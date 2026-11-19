@@ -1,0 +1,12 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+  - "plugins/*"
+  - "plugins/*/adapter"
+  - "scripts"
+  - "services/gateway"
+  - "infra/cloudflare"
+
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
