@@ -1,0 +1,30 @@
+{
+  "name": "@linkgate/gate",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./web": "./src/web.ts",
+    "./express": "./src/express.ts",
+    "./hono": "./src/hono.ts",
+    "./testing": "./test/fixtures.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@linkgate/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@noble/curves": "^2.4.0",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "express": "5.3.0",
+    "hono": "4.13.19",
+    "typescript": "^5.9.0",
+    "viem": "2.58.0",
+    "vitest": "^5.1.1"
+  }
+}
