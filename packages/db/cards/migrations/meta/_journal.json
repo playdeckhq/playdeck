@@ -1,0 +1,251 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1790431248410,
+      "tag": "0000_cards_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1790431277839,
+      "tag": "0001_cards_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790431288763,
+      "tag": "0002_cards_search_functions",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1790800000000,
+      "tag": "0003_keyword_posts",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791486577241,
+      "tag": "0004_takedown_requests_and_alias",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791486713122,
+      "tag": "0005_unclaimed_search_functions",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791716354496,
+      "tag": "0006_claimed_generated_column",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791716465934,
+      "tag": "0007_search_use_claimed",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1791717664316,
+      "tag": "0008_s04_attribution_columns_and_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791717672197,
+      "tag": "0009_s04_funnel_view",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1791806302036,
+      "tag": "0010_s10_owner_home",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1791806406082,
+      "tag": "0011_s10_owner_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1791872548301,
+      "tag": "0012_s12_intro_projection",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1791872623786,
+      "tag": "0013_s12_intro_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1791881343607,
+      "tag": "0014_s12_deletion_compatibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1792059034848,
+      "tag": "0015_s10_visitor_privacy",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1792059035930,
+      "tag": "0016_s10_visitor_consent_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792059115804,
+      "tag": "0017_s10_visit_owner_binding",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792145224529,
+      "tag": "0018_named_visitor_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792232665725,
+      "tag": "0019_cards_network",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1792241047864,
+      "tag": "0020_network_atomic_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1792244063617,
+      "tag": "0021_reconcile_owner_metadata",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1792244068900,
+      "tag": "0022_reconcile_cards_live_contracts",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1792485890344,
+      "tag": "0023_network_messaging_v2",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1792518523462,
+      "tag": "0024_connection_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1792518523821,
+      "tag": "0025_networking_controls",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1792568072811,
+      "tag": "0026_group_memory_agent_replies",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1792575824152,
+      "tag": "0027_group_memory_followups",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1792587521491,
+      "tag": "0028_agent_reply_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1792749252415,
+      "tag": "0029_owner_timezone",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1792970379266,
+      "tag": "0030_filter_cards",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1793002051188,
+      "tag": "0031_card_suggestions",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1793113095783,
+      "tag": "0032_companion_devices",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1793285560055,
+      "tag": "0033_asks",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1793347345679,
+      "tag": "0034_builder_recaps",
+      "breakpoints": true
+    }
+  ]
+}

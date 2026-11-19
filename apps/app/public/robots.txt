@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /onboarding/
+Disallow: /dashboard/
+Disallow: /g/
+Sitemap: https://app.playdeck.co/sitemap.xml
