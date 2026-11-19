@@ -1,0 +1,19 @@
+{
+  "name": "playdeck",
+  "private": true,
+  "packageManager": "pnpm@10.15.1",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @playdeck/console dev",
+    "build": "pnpm --filter @playdeck/console build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "dev:app": "pnpm --filter @playdeck/app dev",
+    "build:app": "pnpm --filter @playdeck/app build",
+    "linkgate": "pnpm --silent --filter @linkgate/agent linkgate",
+    "test:api": "cd services/api && .venv/bin/python -m pytest -q",
+    "test:memory": "cd services/memory && .venv/bin/python -m pytest -q -m 'not integration'"
+  }
+}

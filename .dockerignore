@@ -1,0 +1,15 @@
+# Keep images small and keep secrets out of them.
+**/node_modules
+**/.next
+**/out
+**/.venv
+**/__pycache__
+**/.env
+**/.env.*
+!**/.env.example
+**/*.env
+infra/local
+infra/host/secrets
+docs
+**/.pytest_cache
+**/logs
