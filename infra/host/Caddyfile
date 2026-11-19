@@ -1,0 +1,16 @@
+# Two names, both with certificates Caddy fetches by itself.
+
+# What agents call. Everything a caller may reach is decided by the gateway.
+{$GATE_DOMAIN} {
+	# These routes are for the API alone, which reaches the gateway inside the server. They also ask for the
+	# gate key, and are closed here as well so that nobody outside can even try one.
+	@internal path /internal/*
+	respond @internal 404
+
+	reverse_proxy gateway:8010
+}
+
+# What the owner's app calls. Agent routes on this name are refused by the API unless they came through the gate.
+{$API_DOMAIN} {
+	reverse_proxy api:8000
+}

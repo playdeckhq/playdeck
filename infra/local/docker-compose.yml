@@ -1,0 +1,43 @@
+# Loopback-only front door for the local Supabase stack (see docs/LOCAL_DEV.md).
+#
+# The Supabase CLI publishes its ports on every network interface, and this Docker setup
+# ignores a per-network default bind address. So the stack's network is created here as an
+# internal network, where Docker publishes nothing, and these three forwarders are the only
+# way in. Each one listens on 127.0.0.1 and relays to a container the CLI starts later.
+#
+# Start this BEFORE `supabase start`: the CLI reuses the network by name and reaches its own
+# database through 127.0.0.1:54322 while it starts.
+name: playdeck-local
+
+services:
+  api:
+    image: alpine/socat:1.8.0.3
+    command: ["TCP-LISTEN:54321,fork,reuseaddr", "TCP:supabase_kong_playdeck:8000"]
+    ports:
+      - "127.0.0.1:54321:54321"
+    networks: [edge, supabase]
+    restart: unless-stopped
+
+  db:
+    image: alpine/socat:1.8.0.3
+    command: ["TCP-LISTEN:54322,fork,reuseaddr", "TCP:supabase_db_playdeck:5432"]
+    ports:
+      - "127.0.0.1:54322:54322"
+    networks: [edge, supabase]
+    restart: unless-stopped
+
+  studio:
+    image: alpine/socat:1.8.0.3
+    command: ["TCP-LISTEN:54323,fork,reuseaddr", "TCP:supabase_studio_playdeck:3000"]
+    ports:
+      - "127.0.0.1:54323:54323"
+    networks: [edge, supabase]
+    restart: unless-stopped
+
+networks:
+  # An ordinary bridge: a container needs one to publish a port at all.
+  edge: {}
+  # The name the CLI derives from project_id in supabase/config.toml.
+  supabase:
+    name: supabase_network_playdeck
+    internal: true

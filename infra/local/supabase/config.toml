@@ -1,0 +1,68 @@
+# Local Supabase stack for Playdeck development (see docs/LOCAL_DEV.md).
+# The schema is NOT managed here: it comes from packages/db (`db:migrate`).
+# Only the services the product uses are enabled: Postgres, Auth, REST, Realtime, Studio.
+
+project_id = "playdeck"
+
+[api]
+enabled = true
+port = 54321
+# The `cards` schema exists after db:migrate but nothing in this repo reads it through REST.
+# Add it here if a cards API is run against this stack.
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.migrations]
+enabled = false
+
+[db.seed]
+enabled = false
+
+[realtime]
+enabled = true
+
+[studio]
+enabled = true
+port = 54323
+api_url = "http://127.0.0.1"
+# The CLI default reads a model key from the environment for Studio's assistant. Keep it empty.
+openai_api_key = ""
+
+[local_smtp]
+enabled = false
+
+[storage]
+enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:3000"
+additional_redirect_urls = ["http://127.0.0.1:3000", "http://localhost:3000"]
+jwt_expiry = 3600
+# All five are generated per machine by infra/local/setup_env.py and read from supabase/.env
+# (gitignored), so this stack never runs on the CLI's shared default keys.
+jwt_secret = "env(SUPABASE_AUTH_JWT_SECRET)"
+anon_key = "env(SUPABASE_AUTH_ANON_KEY)"
+service_role_key = "env(SUPABASE_AUTH_SERVICE_ROLE_KEY)"
+publishable_key = "env(SUPABASE_AUTH_PUBLISHABLE_KEY)"
+secret_key = "env(SUPABASE_AUTH_SECRET_KEY)"
+enable_signup = true
+enable_anonymous_sign_ins = false
+minimum_password_length = 6
+
+[auth.email]
+enabled = true
+# No mail server runs locally, so sign-ups are confirmed immediately.
+enable_confirmations = false

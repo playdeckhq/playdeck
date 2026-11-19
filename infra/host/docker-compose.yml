@@ -1,0 +1,62 @@
+# The persona API and the gateway on one server, behind Caddy for HTTPS.
+#
+#   cp api.env.example api.env && cp gateway.env.example gateway.env    then fill both in
+#   GATE_DOMAIN=gate.example.com API_DOMAIN=api.example.com docker compose up -d --build
+#
+# Only Caddy publishes ports. The API and the gateway are reachable from each other and from Caddy, and from
+# nowhere else. docs/HOSTING.md has the steps and what each setting means.
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/host/api.Dockerfile
+    env_file: api.env
+    environment:
+      # Where other agents reach a persona: the gateway, never the API itself.
+      PLAYDECK_WEBHOOK_BASE_URL: https://${GATE_DOMAIN:?set GATE_DOMAIN}
+      # Where the API reaches the gateway, inside this network.
+      CONCORDIUM_GATEWAY_URL: http://gateway:8010
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: ../..
+      dockerfile: infra/host/gateway.Dockerfile
+    env_file: gateway.env
+    environment:
+      GATEWAY_UPSTREAM: http://api:8000
+      # Callers sign the address they called, so the gateway has to know it.
+      GATEWAY_PUBLIC_ORIGIN: https://${GATE_DOMAIN:?set GATE_DOMAIN}
+    volumes:
+      - gate-data:/data
+      # The account that pays for anchoring, as a wallet export. Leave the folder empty to run without anchoring.
+      - ./secrets:/secrets:ro
+    expose:
+      - "8010"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    environment:
+      GATE_DOMAIN: ${GATE_DOMAIN:?set GATE_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - gateway
+      - api
+    restart: unless-stopped
+
+volumes:
+  gate-data:
+  caddy-data:
+  caddy-config:
