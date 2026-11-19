@@ -1,0 +1,34 @@
+{
+  "name": "@playdeck/gateway",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx --env-file-if-exists=.env src/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "demo": "tsx demo/call-persona.ts",
+    "anchor": "tsx --env-file-if-exists=.env src/anchor-cli.ts",
+    "verify": "tsx --env-file-if-exists=.env src/verify-cli.ts",
+    "paid-service": "tsx demo/paid-service.ts",
+    "demo-pay": "tsx demo/pay-persona.ts"
+  },
+  "dependencies": {
+    "@concordium/web-sdk": "12.0.2",
+    "@hono/node-server": "^2.1.9",
+    "@linkgate/core": "workspace:*",
+    "@linkgate/gate": "workspace:*",
+    "@x402/concordium": "2.31.0",
+    "@x402/core": "2.31.0",
+    "@x402/fetch": "2.31.0",
+    "@x402/hono": "2.31.0",
+    "hono": "4.13.19",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0",
+    "viem": "2.58.0",
+    "vitest": "^5.1.1"
+  }
+}
