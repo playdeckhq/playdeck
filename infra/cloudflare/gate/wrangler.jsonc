@@ -1,0 +1,34 @@
+// The gateway on Cloudflare Containers. Deploy from infra/cloudflare:  pnpm deploy:gate
+// Secrets (wrangler secret put -c gate/wrangler.jsonc NAME): GATEWAY_KEY (the API's CONCORDIUM_GATE_KEY),
+// GATEWAY_LOG_SUPABASE_KEY (the service role key), and to anchor, GATEWAY_ANCHOR_EXPORT as the export's text.
+{
+    "$schema": "../node_modules/wrangler/config-schema.json",
+    "name": "persona-gate",
+    "main": "worker.ts",
+    "compatibility_date": "2025-11-01",
+    "observability": { "enabled": true },
+    "containers": [
+        {
+            "class_name": "PersonaGate",
+            "image": "../../host/gateway.Dockerfile",
+            "image_build_context": "../../..",
+            "instance_type": "basic",
+            "max_instances": 1
+        }
+    ],
+    "durable_objects": { "bindings": [{ "name": "PERSONA_GATE", "class_name": "PersonaGate" }] },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PersonaGate"] }],
+    "vars": {
+        // Only the gateway calls this; the workers.dev name answers whatever the state of the domain's DNS.
+        "GATEWAY_UPSTREAM": "https://persona-api.tech-ff1.workers.dev",
+        // Callers sign the address they called, so the gateway has to know it. Both names: cards pinned on
+        // Concordium and stored push addresses send callers to the workers.dev one.
+        "GATEWAY_PUBLIC_ORIGIN": "https://gate.playdeck.co,https://persona-gate.tech-ff1.workers.dev",
+        "GATEWAY_REQUESTS_PER_MINUTE": "60",
+        "GATEWAY_LINK_URL": "https://www.playdeck.co/#concordium",
+        // A container keeps no disk between runs, so the record goes to the database's gate_log table, under the
+        // names the image gives the files (/data/gate-receipts.jsonl and its anchors). Renaming would start a new chain.
+        "GATEWAY_LOG_SUPABASE_URL": "https://yfgrfgtnrcnotegxialc.supabase.co",
+        "GATEWAY_ANCHOR_EVERY_MINUTES": "60"
+    }
+}

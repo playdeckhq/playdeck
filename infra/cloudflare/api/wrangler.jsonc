@@ -1,0 +1,51 @@
+// The persona API on Cloudflare Containers. Deploy from infra/cloudflare:  pnpm deploy:api
+// Secrets (wrangler secret put -c api/wrangler.jsonc NAME): SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_KEY,
+// APP_SECRET_KEY, TOKEN_ENCRYPTION_KEY, CONCORDIUM_GATE_KEY, the model provider's settings, and any sign-in
+// provider's id and secret. docs/HOSTING.md lists them with what each is for.
+{
+    "$schema": "../node_modules/wrangler/config-schema.json",
+    "name": "persona-api",
+    "main": "worker.ts",
+    "compatibility_date": "2025-11-01",
+    "observability": { "enabled": true },
+    "containers": [
+        {
+            "class_name": "PersonaApi",
+            "image": "../../host/api.Dockerfile",
+            "image_build_context": "../../..",
+            // 1 GiB and a quarter of a core: Python with its libraries loaded sits well under that.
+            "instance_type": "basic",
+            "max_instances": 1
+        }
+    ],
+    "durable_objects": { "bindings": [{ "name": "PERSONA_API", "class_name": "PersonaApi" }] },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PersonaApi"] }],
+    "vars": {
+        "CONCORDIUM_NETWORK": "testnet",
+        // The app, as the browser reaches it: what the API allows cross-origin and sends people back to.
+        "FRONTEND_URL": "https://app.playdeck.co",
+        // The app's workers.dev address still serves the same app, and its pages call this API from there.
+        "FRONTEND_EXTRA_ORIGINS": "https://persona-web.tech-ff1.workers.dev",
+        "PUBLIC_PAGE_BASE_URL": "https://app.playdeck.co",
+        // Where other agents reach a persona: the gateway, never this API. It stays on the workers.dev name, which
+        // keeps answering: it is pinned on Concordium in each registered persona's card address and stored in
+        // persona rows, and the API takes a persona whose stored address differs from it for one on another
+        // server. Moving it means re-pinning those cards and rewriting those rows.
+        "PLAYDECK_WEBHOOK_BASE_URL": "https://persona-gate.tech-ff1.workers.dev",
+        // The API's own calls to the gateway's internal routes; nobody else sees this address.
+        "CONCORDIUM_GATEWAY_URL": "https://persona-gate.tech-ff1.workers.dev",
+        "CONCORDIUM_MAX_PAYMENT_MICRO_CCD": "50000",
+        "CONCORDIUM_CARD_INDEX_HOURS": "6",
+        // No registry, deployer or card service stands beside this deployment: the API does without them.
+        "PLAYDECK_REGISTRY_URL": "",
+        "PLAYDECK_DEPLOYER_URL": "",
+        "CONCORDIUM_CARD_BASE_URL": "",
+        "WALLET_SIGNIN_EMAIL_DOMAIN": "wallet.playdeck.co",
+        // Where each sign-in provider sends people back. The API's own defaults point at localhost, and the app
+        // does not serve /api/*, so these name this Worker. Register the same addresses with each provider.
+        "GOOGLE_REDIRECT_URI": "https://api.playdeck.co/api/oauth/google/callback",
+        "NOTION_REDIRECT_URI": "https://api.playdeck.co/api/oauth/notion/callback",
+        "LINKEDIN_REDIRECT_URI": "https://api.playdeck.co/api/oauth/linkedin/callback",
+        "GITHUB_REDIRECT_URI": "https://api.playdeck.co/api/oauth/github/callback"
+    }
+}

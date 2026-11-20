@@ -1,0 +1,21 @@
+{
+  "name": "@playdeck/cloudflare",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The three Workers that put the persona API, the gateway and the app on Cloudflare Containers.",
+  "type": "module",
+  "scripts": {
+    "types": "for w in api gate web; do wrangler types -c $w/wrangler.jsonc --path $w/worker-configuration.d.ts || exit 1; done",
+    "typecheck": "pnpm types && tsc -p api && tsc -p gate && tsc -p web",
+    "deploy:api": "wrangler deploy -c api/wrangler.jsonc",
+    "deploy:gate": "wrangler deploy -c gate/wrangler.jsonc",
+    "deploy:web": "wrangler deploy -c web/wrangler.jsonc"
+  },
+  "dependencies": {
+    "@cloudflare/containers": "0.3.7"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "wrangler": "4.86.0"
+  }
+}
