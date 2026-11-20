@@ -1,0 +1,125 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1790429838838,
+      "tag": "0000_baseline_persona",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1790430024353,
+      "tag": "0001_persona_drop_public_read",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791872547386,
+      "tag": "0002_s12_intro_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1791872622685,
+      "tag": "0003_s12_intro_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791876857256,
+      "tag": "0004_s12_audit_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791881342579,
+      "tag": "0005_s12_deletion_compatibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791881946908,
+      "tag": "0006_s12_meeting_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1792482188212,
+      "tag": "0007_network_inbox_read_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1792482198435,
+      "tag": "0008_network_inbox_activity",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795037673353,
+      "tag": "0009_persona_concordium",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795054103093,
+      "tag": "0010_persona_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795057848401,
+      "tag": "0011_persona_call_price",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795074115689,
+      "tag": "0012_concordium_agent_cards",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795105915691,
+      "tag": "0013_wallet_signin",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795106110444,
+      "tag": "0014_wallet_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795113230157,
+      "tag": "0015_gate_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795212854786,
+      "tag": "0016_persona_memory_vectors",
+      "breakpoints": true
+    }
+  ]
+}
