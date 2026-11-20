@@ -1,0 +1,63 @@
+# Core Server
+fastapi>=0.115.0
+uvicorn[standard]>=0.34.0
+python-dotenv>=1.0.0
+python-multipart>=0.0.9  # required for FastAPI UploadFile (voice transcription)
+
+# Supabase
+supabase>=2.0.0
+
+# OAuth & HTTP
+httpx>=0.27.0
+authlib>=1.3.0
+
+# Twitter/X
+tweepy>=4.14.0
+
+# Google Calendar
+google-api-python-client>=2.130.0
+google-auth-httplib2>=0.2.0
+google-auth-oauthlib>=1.2.0
+
+# LinkedIn
+requests>=2.31.0
+
+# Playdeck Network identity + messaging is now handled by our own modules
+# (agent/playdeck_identity.py, agent/agent_message.py) using `cryptography`
+# directly. No playdeckai-agent SDK dependency.
+
+# Ed25519 crypto (already pulled in by google-auth etc, listing explicitly)
+cryptography>=42.0.0
+
+# secp256k1 key and Ethereum-style message signing for the persona's key on Base, which the
+# Concordium Key Registry binds to its owner (agent/concordium/keys.py)
+eth-account>=0.13.0
+
+# MCP dependencies (from contextaware)
+duckduckgo_search
+googlesearch-python
+beautifulsoup4
+flask
+
+# AI / LLM
+openai>=1.30.0
+google-genai>=1.0.0
+# Second agent engine (agent/engine_pydantic.py), off unless AGENT_ENGINE=pydantic. Pinned: the engine maps its
+# stream events and reads its model profile keys, which move between releases.
+pydantic-ai-slim[openai]==2.71.0
+# The engine's traces, exported only when OTEL_EXPORTER_OTLP_ENDPOINT is set.
+opentelemetry-sdk==1.45.2
+opentelemetry-exporter-otlp-proto-http==1.45.2
+
+# Utilities
+pydantic>=2.0.0
+python-jose[cryptography]>=3.3.0
+
+# Async WebSocket (for batched heartbeat manager)
+websockets>=14.0
+# Error reports (services/error_reports.py); off unless SENTRY_DSN is set.
+sentry-sdk[fastapi]>=2.20,<3
+# python:3.12-slim has no system time zone database; without this every ZoneInfo lookup fails and dates fall back to UTC.
+tzdata>=2024.1
+# Sealed memory engine (agent/sealed_memory.py). Pinned: it registers its store through Mem0 internals.
+mem0ai==2.2.1
