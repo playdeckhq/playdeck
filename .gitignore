@@ -1,0 +1,61 @@
+node_modules
+.next
+.vercel
+dist
+coverage
+.env
+.env.*
+!.env.example
+.DS_Store
+*.tsbuildinfo
+
+# Python services (services/api, services/memory, plugins)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.uv/
+*.log
+
+# Local development state (docs/LOCAL_DEV.md): generated keypair, Supabase CLI scratch files
+infra/local/secrets/
+infra/local/supabase/.temp/
+infra/local/supabase/.branches/
+
+# The static export of the site (apps/console), and the Cloudflare tool's own state
+apps/console/out/
+.wrangler/
+
+# What the local stack writes while it runs: service output and the gate's record, which names users and callers
+infra/local/logs/
+
+# Settings for a server (docs/HOSTING.md). They hold keys. The examples beside them are kept.
+infra/host/*.env
+!infra/host/*.env.example
+
+# State of the linkgate command, and a card it wrote to the current folder
+.linkgate/
+/agent-card.json
+
+# Every settings file under infra/host holds keys, at any depth (the Cloudflare ones sit one folder down).
+infra/host/**/*.env
+!infra/host/**/*.env.example
+*.secrets.env
+*.pem
+*.key
+
+# Kept out of the repository: notes and reports, the retired memory service and the AI-app plugins it served,
+# and build or vendored output.
+docs/
+plugins/
+services/memory/
+site-out.zip
+*.zip
+contracts/lib/
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+.turbo/
+apps/console/public/agents/*.local.*
+infra/host/secrets/

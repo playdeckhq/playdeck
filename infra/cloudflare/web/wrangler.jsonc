@@ -1,0 +1,32 @@
+// The owner's app on Cloudflare Containers. Deploy from infra/cloudflare:  pnpm deploy:web
+// The anon key below is the hosted project's public key: every browser that loads the app gets it, and row
+// level security is what stands between it and the data. The service role key is never here.
+{
+    "$schema": "../node_modules/wrangler/config-schema.json",
+    "name": "persona-web",
+    "main": "worker.ts",
+    "compatibility_date": "2025-11-01",
+    "observability": { "enabled": true },
+    "containers": [
+        {
+            "class_name": "PersonaWeb",
+            "image": "../../host/app.Dockerfile",
+            "image_build_context": "../../..",
+            "instance_type": "basic",
+            "max_instances": 1,
+            // Build arguments for app.Dockerfile: a Next.js app reads its public settings when it is built.
+            "image_vars": {
+                "NEXT_PUBLIC_SUPABASE_URL": "https://yfgrfgtnrcnotegxialc.supabase.co",
+                "NEXT_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlmZ3JmZ3RucmNub3RlZ3hpYWxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUwOTczODksImV4cCI6MjExMDY3MzM4OX0.cXAr23mlesXY3lpTEM0OgRQ4oWz-hBmhQKYZHbC8acA",
+                "NEXT_PUBLIC_API_URL": "https://api.playdeck.co",
+                "NEXT_PUBLIC_PAGE_BASE_URL": "https://app.playdeck.co",
+                "NEXT_PUBLIC_FEATURE_LINKEDIN_SIGNIN": "false",
+                "NEXT_PUBLIC_FEATURE_S12_INTROS": "false",
+                "NEXT_PUBLIC_TELEGRAM_BOT": "PlaydeckAppBot",
+                "NEXT_PUBLIC_SENTRY_DSN": "https://bace28333266bed284064035fe00f316@o4512465187438592.ingest.de.sentry.io/4512466239619152"
+            }
+        }
+    ],
+    "durable_objects": { "bindings": [{ "name": "PERSONA_WEB", "class_name": "PersonaWeb" }] },
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PersonaWeb"] }]
+}
