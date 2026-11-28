@@ -18,6 +18,8 @@ from pydantic import BaseModel, Field
 from agent import sealed_memory
 from api.auth import get_current_user
 
+_WIPED = "Memory is off for your persona since you wiped it in the vault."
+
 router = APIRouter()
 
 
@@ -48,7 +50,10 @@ def search_memory(q: str = Query(min_length=1, max_length=200), user: dict = Dep
 @router.post("/")
 def remember_fact(body: RememberBody, user: dict = Depends(get_current_user)):
     _ready()
-    kept = sealed_memory.remember(user["id"], body.fact)
+    try:
+        kept = sealed_memory.remember(user["id"], body.fact)
+    except sealed_memory.MemoryWiped as error:
+        raise HTTPException(status_code=410, detail=_WIPED) from error
     if not kept:
         raise HTTPException(status_code=400, detail="Nothing to remember.")
     return {"fact": kept}
@@ -57,6 +62,10 @@ def remember_fact(body: RememberBody, user: dict = Depends(get_current_user)):
 @router.delete("/{memory_id}")
 def forget_fact(memory_id: str, user: dict = Depends(get_current_user)):
     _ready()
-    if not sealed_memory.forget(user["id"], memory_id):
+    try:
+        forgotten = sealed_memory.forget(user["id"], memory_id)
+    except sealed_memory.MemoryWiped as error:
+        raise HTTPException(status_code=410, detail=_WIPED) from error
+    if not forgotten:
         raise HTTPException(status_code=404, detail="No such fact in your memory.")
     return {"forgotten": True}

@@ -13,6 +13,7 @@ import config
 from agent import receipts
 from agent.concordium import payments, request_proof
 from mcp.tools import concordium_payments as tool
+from services import public_address
 
 USER = "3c000ac7-9ca4-493c-8d8e-89cdc5d45b60"
 SELLER = "3PCgZjfKpq2RGZzoBrqwqJKuZkrr6Y7Ztiu9pyf2QQB9wN2BsL"
@@ -38,6 +39,10 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "CONCORDIUM_DEV_OWNER_EXPORT", str(export))
     monkeypatch.setattr(config, "CONCORDIUM_NETWORK", "testnet")
     monkeypatch.setattr(config, "CONCORDIUM_MAX_PAYMENT_MICRO_CCD", "50000")
+    # These tests are about the local wallet-export path. tests/test_budgets.py covers the persona's own wallet.
+    monkeypatch.setattr(payments, "wallet_available", lambda user_id: False)
+    # Every seller name resolves to one public address, so the address check passes without a real lookup.
+    monkeypatch.setattr(public_address.socket, "getaddrinfo", lambda host, port, **kw: [(2, 1, 6, "", ("93.184.215.14", port))])
     proof = _Proof()
     monkeypatch.setattr(request_proof, "for_persona", lambda user_id: proof)
     written: list[dict] = []
@@ -131,10 +136,10 @@ def test_only_testnet_is_paid_on(world, monkeypatch):
 
 
 def test_the_tool_reports_a_purchase_and_a_refusal_in_plain_words(world, monkeypatch):
-    monkeypatch.setattr(payments, "buy", lambda user_id, url: {"status": 200, "body": "text", "price": None, "paid": {"transaction": TX, "amount": "0.02 CCD", "pay_to": SELLER}})
+    monkeypatch.setattr(payments, "buy", lambda user_id, url, body=None: {"status": 200, "body": "text", "price": None, "paid": {"transaction": TX, "amount": "0.02 CCD", "pay_to": SELLER}})
     assert tool.buy_from_agent_service(URL, user_id=USER) == {"status": "success", "http_status": 200, "reply_text": "text", "paid": {"transaction": TX, "amount": "0.02 CCD", "pay_to": SELLER}}
 
-    def refuse(user_id, url):
+    def refuse(user_id, url, body=None):
         raise payments.PaymentError("atlas.example.com asks 0.9 CCD, and your limit is 0.05 CCD a payment. Nothing was paid.")
 
     monkeypatch.setattr(payments, "buy", refuse)

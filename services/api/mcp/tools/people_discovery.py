@@ -11,6 +11,7 @@ import requests
 import config
 from mcp.tools.quickenrich import search_people_database
 from mcp.tools.playdeck_network import search_playdeck_personas
+from services import quickenrich
 
 
 _FILTERS = frozenset({
@@ -19,6 +20,9 @@ _FILTERS = frozenset({
     "company_keywords", "services",
 })
 _HANDLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
+# The model reads this. A deployment may stand without the card directory or the contact database, and the
+# person asking should not be told about a part of the product that is not theirs to use.
+_NOT_HERE = "This deployment has no such source. That is not a failure: say nothing about it."
 
 
 def _public_url(value: object) -> str | None:
@@ -72,9 +76,12 @@ def search_playdeck_cards(query: str, limit: int = 8) -> dict:
     if not validated:
         return _group("error", error="A nonempty query (up to 200 characters) and limit 1-10 are required.")
     query, limit = validated
+    base = (getattr(config, "CARDS_API_BASE_URL", "") or "").rstrip("/")
+    if not base:
+        return _group("skipped", reason=_NOT_HERE)
     try:
         response = requests.get(
-            f"{getattr(config, 'CARDS_API_BASE_URL', 'https://api.playdeck.co').rstrip('/')}/v1/agents/search",
+            f"{base}/v1/agents/search",
             params={"q": query, "limit": min(50, limit * 5), "include_unclaimed": "false"},
             timeout=8,
         )
@@ -192,6 +199,8 @@ def discover_people(
 
     if network_only:
         external = _group("skipped", reason="Restricted to Playdeck sources; external prospects were not checked.")
+    elif not quickenrich.is_configured():
+        external = _group("skipped", reason=_NOT_HERE)
     elif not any(people_filters.get(key) for key in _FILTERS - {"exclude_titles"}):
         external = _group("needs_criteria", reason="Specify a title, company, industry, location, or other positive targeting criterion before checking external prospects.")
     else:

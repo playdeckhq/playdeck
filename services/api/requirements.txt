@@ -61,3 +61,5 @@ sentry-sdk[fastapi]>=2.20,<3
 tzdata>=2024.1
 # Sealed memory engine (agent/sealed_memory.py). Pinned: it registers its store through Mem0 internals.
 mem0ai==2.2.1
+# Passkey approval of spends (agent/budgets.py): WebAuthn registration and assertion checks.
+webauthn>=2.5,<3

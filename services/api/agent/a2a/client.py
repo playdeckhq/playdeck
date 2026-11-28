@@ -103,6 +103,7 @@ class A2AClient:
         push_url: Optional[str] = None,
         push_token: Optional[str] = None,
         timeout: Optional[float] = None,
+        extensions: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         """Sync (blocking) message/send. Returns the receiver's Task dict.
 
@@ -133,6 +134,7 @@ class A2AClient:
             data=data,
             context_id=context_id,
             task_id=task_id,
+            extensions=extensions,
         )
 
         params: dict[str, Any] = {"message": msg}
@@ -183,6 +185,7 @@ class A2AClient:
         text: str = "",
         data: Any = None,
         task_id: Optional[str] = None,
+        extensions: Optional[dict[str, Any]] = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Async iterator over status-update / artifact-update events
         emitted by the server's message/stream SSE response.
@@ -193,7 +196,7 @@ class A2AClient:
         `final == True` or when the server closes the connection.
         """
         msg = self._build_signed_message(
-            text=text, data=data, context_id=context_id, task_id=task_id,
+            text=text, data=data, context_id=context_id, task_id=task_id, extensions=extensions,
         )
         body = {
             "jsonrpc": "2.0",
@@ -344,7 +347,10 @@ class A2AClient:
         data: Any,
         context_id: str,
         task_id: Optional[str],
+        extensions: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
+        """The message, signed. `extensions` is extension data by its URI (A2A §4.6), such as our receipt and the
+        "sent by" line: it is put in the metadata before signing, so the signature covers it."""
         parts: list[dict[str, Any]] = []
         if data is not None:
             parts.append({"kind": "data", "data": data})
@@ -364,6 +370,9 @@ class A2AClient:
         }
         if task_id:
             msg["taskId"] = task_id
+        if extensions:
+            msg["metadata"] = dict(extensions)
+            msg["extensions"] = list(extensions)
 
         sign_message(
             msg,

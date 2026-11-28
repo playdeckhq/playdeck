@@ -13,7 +13,7 @@ def test_a_sync_keeps_facts_and_writes_one_receipt(monkeypatch):
     kept, receipts = [], []
     monkeypatch.setattr(sealed_memory, "available", lambda: True)
     monkeypatch.setattr(sealed_memory, "learn", lambda u, fact, src, p, v: kept.append((fact, p, v)) or {"fact": fact})
-    monkeypatch.setattr(sealed_memory, "learn_summary", lambda u, text, src: [{"fact": "Ships weekly"}])
+    monkeypatch.setattr(sealed_memory, "learn_summary", lambda u, text, src, conversation_id=None: [{"fact": "Ships weekly"}])
     monkeypatch.setattr(sealed_memory, "learned_from", lambda u, src, n: receipts.append((src, n)))
     assert asyncio.run(bridge.declare_fact("u1", "has_skill", "Rust", source_system="github"))
     assert asyncio.run(bridge.declare_fact("u1", "is_building", "Playdeck", source_system="github"))

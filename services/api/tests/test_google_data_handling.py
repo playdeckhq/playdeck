@@ -222,6 +222,7 @@ def _booking(monkeypatch, recipient_answer: dict) -> MagicMock:
     monkeypatch.setattr(meetings, "_supabase", lambda: database)
     monkeypatch.setattr(meetings, "_supabase_anon", lambda: MagicMock())
     monkeypatch.setattr(meetings, "_participant_name", lambda user_id: "Someone")
+    monkeypatch.setattr(meetings, "_has_calendar", lambda user_id: True)
     answers = {"u-initiator": {"success": True, "event_id": "evt-a"}, "u-recipient": recipient_answer}
     monkeypatch.setattr(calendar, "create_event", lambda user_id, **kwargs: answers[user_id])
     monkeypatch.setattr(calendar, "delete_event", lambda user_id, event_id: {"success": True})

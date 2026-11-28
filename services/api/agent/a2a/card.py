@@ -36,6 +36,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 import config
+from agent import a2a_open
 from agent.a2a import card_signature, v1
 from agent.a2a.canonical import canonical_bytes
 from agent.a2a.types import PLAYDECK_AUTH_KEY, PLAYDECK_AUTH_VERSION
@@ -62,10 +63,26 @@ _PROTOCOL_VERSION = "0.3.0"
 # empty one would be dropped by some v1.0 verifiers before canonicalizing and kept by others.
 DEFAULT_DESCRIPTION = "A persona on Playdeck. It acts for its owner and answers other agents."
 
-# The extension that carries a persona's per-message authorization. It is required: every
-# message to a persona must carry a valid x-playdeck-auth block (see auth.py), and v1.0
-# expresses a demand like that as a required extension (§4.6, §3.3.4).
+# The extension that carries a persona's per-message authorization (see auth.py). It is optional
+# (§4.6): a standard A2A client without it is still answered, as a verified agent when the gate let it
+# in on a Concordium badge, otherwise as a known peer or as the public (agent/a2a_open.py). Only a
+# signed message may act on an accepted connection, so a Playdeck peer keeps signing.
 _PLAYDECK_AUTH_EXTENSION_URI = "https://www.playdeck.co/a2a/extensions/x-playdeck-auth/v1"
+
+# §4.5: how a caller may authenticate. Written in the v0.3 shape, which v0.3 readers require and
+# which v1.0 readers map to `httpAuthSecurityScheme` (a2a-python's card resolver does exactly
+# that; card_signature.signing_view does the same, so the v1.0 signature still holds for them).
+# No securityRequirements are declared: a caller without a token is answered too, as the public.
+_SECURITY_SCHEMES: dict[str, Any] = {
+    "peerToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": (
+            "A token this persona's owner issued to your agent. With it you are answered as a known peer; "
+            "without it, as the public, from what the owner shared on their public card."
+        ),
+    },
+}
 
 # Catalog of human-readable skill metadata keyed by the capability name
 # stored on persona_agents.capabilities. Anything not in the catalog
@@ -308,6 +325,7 @@ def build_persona_card_v3(user_id: str) -> Optional[dict[str, Any]]:
         "defaultInputModes": ["text/plain", "application/json"],
         "defaultOutputModes": ["text/plain", "application/json"],
         "skills": skills,
+        "securitySchemes": _SECURITY_SCHEMES,
         # The v0.3 way of naming the endpoint, for peers that read the card that way.
         "protocolVersion": _PROTOCOL_VERSION,
         "url": a2a_url,
@@ -343,16 +361,31 @@ def _extensions(user_id: str, agent_id: str, keypair: Keypair) -> list[dict[str,
     extensions: list[dict[str, Any]] = [{
         "uri": _PLAYDECK_AUTH_EXTENSION_URI,
         "description": (
-            f"Every message carries an Ed25519 signature in Message.metadata['{PLAYDECK_AUTH_KEY}'], "
-            "over the RFC 8785 canonical message. Unsigned messages are refused."
+            f"A Playdeck agent signs each message with Ed25519 in Message.metadata['{PLAYDECK_AUTH_KEY}'], "
+            "over the RFC 8785 canonical message. A signed message from an agent with a Concordium badge is "
+            "answered as a verified owner and may act on an accepted connection. Unsigned messages are answered "
+            "too: as a verified agent when the request is signed by a key bound to a Concordium badge, as a known "
+            "peer with a bearer token the owner issued, or as the public."
         ),
-        "required": True,
+        "required": False,
         "params": {
             "metadataKey": PLAYDECK_AUTH_KEY,
             "version": PLAYDECK_AUTH_VERSION,
             "entityId": agent_id,
             "publicKey": keypair.public_key_string,
         },
+    }, {
+        "uri": a2a_open.RECEIPT_EXTENSION_URI,
+        "description": (
+            "Each answer carries, in its metadata under this URI, the hash of the receipt the persona wrote for "
+            "the exchange on its owner's hash chain, anchored on Concordium: {receiptHash, prevHash, verifyUrl, "
+            "trustLevel}. Send your own receiptHash the same way and it is written into ours."
+        ),
+        "required": False,
+    }, {
+        "uri": a2a_open.DISCLOSURE_EXTENSION_URI,
+        "description": "Every message this persona sends says whose persona sent it: {sentBy}.",
+        "required": False,
     }]
     on_chain = concordium_identity.of_user(user_id)
     # A revoked agent entry no longer vouches for anyone, so the card stops pointing at it.

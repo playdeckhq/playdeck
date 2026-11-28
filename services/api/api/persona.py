@@ -666,6 +666,8 @@ async def agent_channel_send(user_id: str, req: AgentChannelSend, caller: Caller
         intent=Intent.AGENT_TO_AGENT,
         origin_kind="agent_send",
         origin_ref={"thread_id": req.thread_id},
+        # A service sends for the persona under the owner's rules; a signed-in owner sends it themselves.
+        decided_by="rule" if caller.is_service else "you",
     ))
 
     def _log_outcome(finished_task: "asyncio.Task"):

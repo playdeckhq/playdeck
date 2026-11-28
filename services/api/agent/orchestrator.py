@@ -13,6 +13,8 @@ from mcp.tools.error_utils import friendly_error, friendly_error_message
 from services.token_store import list_connected_providers, is_linkedin_scraped
 from agent import action_receipts
 from agent import receipts as owner_receipts
+from agent import own_sends
+from agent import door
 from agent import rules as owner_rules
 from agent import sealed_memory
 
@@ -118,6 +120,8 @@ def _owner_standing(user_id: str) -> str:
     Without it the model reads phrases such as "a persona with a verified owner" in the owner's own
     briefing and tells people it carries a badge it does not have.
     """
+    if not config.FEATURE_CHAIN_UI:
+        return "Do not say that you or your owner are verified, carry a badge or are registered anywhere."
     from agent.concordium import registration
 
     try:
@@ -517,6 +521,10 @@ EXTERNAL_DEFAULT_ALLOWED: set[str] = {
     "get_playdeck_service_card",
 }
 
+# Default tools a verified agent on the open lane does not get: they list the owner's other connections and their
+# state, which a caller the owner never accepted has no business reading. Peers the owner issued a token to keep them.
+STRANGER_WITHHELD: frozenset[str] = frozenset({"list_my_connections", "check_connection_status"})
+
 # Permission flag → set of additional tools the flag unlocks in external mode.
 # Anything not listed in DEFAULT_ALLOWED or here is forbidden externally.
 EXTERNAL_PERMISSION_GATES: dict[str, set[str]] = {
@@ -614,6 +622,13 @@ def _asker_in_words(sender_agent_id: str | None) -> str:
     """
     if not sender_agent_id:
         return "another agent"
+    if sender_agent_id.startswith("badge:"):
+        # A verified agent on the open lane has no persona to name; its badge and the Concordium account behind it
+        # are what the owner can look up.
+        badge = sender_agent_id.removeprefix("badge:")
+        caller = door.current_caller.get()
+        owner = caller.owner_account if caller is not None and caller.badge == badge else None
+        return f"the agent with badge {badge}, owner {owner}" if owner else f"the agent with badge {badge}"
     try:
         rows = (
             config.get_supabase()
@@ -712,44 +727,14 @@ def _is_seeded_user(user_id: str) -> bool:
     except Exception:
         return False
 
-def _ping_telegram_approval(user_id: str, summary: str) -> None:
-    """Fire-and-forget Telegram ping for a freshly-staged approval.
+def _ping_telegram_approval(user_id: str, approval_id: str | None) -> None:
+    """Send a freshly staged approval to the owner's linked Telegram chat with Approve, Edit and Deny buttons.
 
-    Called from `_maybe_stage_approval` after the DB insert succeeds.
-    The actual send goes through `services.telegram_notify.notify_user`,
-    which is a no-op if the user hasn't linked Telegram — so we don't
-    have to check for that here.
-
-    We schedule via `asyncio.create_task` if we're inside an event loop
-    (the normal webhook path), and fall back to `asyncio.run` in a
-    detached thread otherwise so sync callers don't crash.
+    Runs in the background and never raises (services.telegram_notify.push_approval), so a Telegram failure
+    cannot turn a staged approval into an ungated tool call. Called after the pending_approvals insert succeeds.
     """
-    msg = (
-        f"🔔 *Approval needed*\n{summary}\n\n"
-        "Open the dashboard to accept or decline: "
-        "https://app.playdeck.co/dashboard/approvals"
-    )
-    try:
-        from services.telegram_notify import notify_user
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            loop = None
-        if loop is not None:
-            loop.create_task(notify_user(user_id, msg))
-        else:
-            import threading
-
-            def _runner():
-                try:
-                    asyncio.run(notify_user(user_id, msg))
-                except Exception as e:
-                    print(f"[orchestrator] approval ping runner failed: {e}")
-
-            threading.Thread(target=_runner, daemon=True).start()
-    except Exception as e:
-        # Notifications must never break the orchestrator path.
-        print(f"[orchestrator] approval ping failed: {e}")
+    from services.telegram_notify import push_approval
+    push_approval(user_id, approval_id)
 
 def _refuse_by_owner_rule(user_id: str, fn_name: str, fn_args: dict, sender_agent_id: str | None) -> dict:
     """
@@ -778,6 +763,32 @@ def _refuse_by_owner_rule(user_id: str, fn_name: str, fn_args: dict, sender_agen
     }
 
 
+def _refuse_by_door(user_id: str, fn_name: str, fn_args: dict, sender_agent_id: str | None, caller: door.Caller, why: str) -> dict:
+    """
+    The owner's door rule does not let this caller ask for this kind of thing. Nothing runs and nothing waits
+    for the owner: the other agent is told what is missing, and the refusal is written to the owner's record.
+    """
+    summary = _summarize_for_approval(fn_name, fn_args, sender_agent_id)
+    ability = owner_rules.ability_for_tool(fn_name)
+    owner_receipts.record(
+        user_id,
+        kind="decision",
+        decided_by="rule",
+        outcome="refused",
+        what=f"Turned down: {summary}",
+        detail=f"your door rule for {ability.words}: {why}" if ability else why,
+    )
+    print(f"[orchestrator] refused {fn_name} by the owner's door rule (lane {caller.lane})")
+    return {
+        "status": "refused_by_owner_rule",
+        "summary": summary,
+        "instruction": (
+            "Do NOT call this tool again on this turn. Your principal's rule does not let this caller ask for "
+            "this. In your reply, tell the other agent plainly what is missing, in these words: " + why
+        ),
+    }
+
+
 def _maybe_stage_approval(
     user_id: str,
     fn_name: str,
@@ -791,18 +802,30 @@ def _maybe_stage_approval(
     to the foreign agent. Returns None when no gating is needed (caller
     proceeds with normal tool execution)."""
     if not is_external:
+        if fn_name in own_sends.TOOLS and not _is_seeded_user(user_id) and own_sends.mode(user_id) == own_sends.SHOW:
+            return _stage_owner_draft(user_id, fn_name, fn_args, conversation_id)
         return None
+    # Who may ask for this kind of thing is the owner's door rule, decided from what Concordium proved about the
+    # caller's owner. It comes before everything else: a caller the rule turns away is not shown to the owner.
+    caller = door.current_caller.get()
+    if caller is not None:
+        allowed, why = door.may_use(user_id, fn_name, caller)
+        if not allowed:
+            return _refuse_by_door(user_id, fn_name, fn_args, sender_agent_id, caller, why)
     if fn_name not in APPROVAL_REQUIRED_TOOLS:
         return None
+    # A verified agent's plain message is not signed, so nothing it asks for acts on its word alone: every act waits
+    # for the owner, whatever their rule or test setup says. Acting alone stays with a signed message on a connection.
+    stranger = caller is not None and caller.is_verified_stranger
     # Bypass for seeded test personas — no human is watching their chat.
-    if _is_seeded_user(user_id):
+    if not stranger and _is_seeded_user(user_id):
         print(f"[orchestrator] approval gate bypassed for seeded user {user_id[:8]}")
         return None
     # The owner's own rule for this kind of act comes before the default of asking them.
     mode = owner_rules.mode_for_tool(user_id, fn_name)
     if mode == owner_rules.NEVER:
         return _refuse_by_owner_rule(user_id, fn_name, fn_args, sender_agent_id)
-    if mode == owner_rules.ALONE:
+    if mode == owner_rules.ALONE and not stranger:
         # Nothing is staged and the tool runs. action_receipts writes the act down once it has run.
         return None
     try:
@@ -824,7 +847,7 @@ def _maybe_stage_approval(
         # approval card without having the dashboard open. Best-effort —
         # fired as a background task so it never blocks the webhook /
         # orchestrator turn that staged the row.
-        _ping_telegram_approval(user_id, summary)
+        _ping_telegram_approval(user_id, approval_id)
 
         return {
             "status": "queued_for_approval",
@@ -839,7 +862,40 @@ def _maybe_stage_approval(
         }
     except Exception as e:
         print(f"[orchestrator] ⚠ couldn't stage approval for {fn_name}: {e}")
+        if stranger:
+            return {"status": "error", "error_message": "This could not be passed to my principal, so nothing was done. Ask again later."}
         return None
+
+def _stage_owner_draft(user_id: str, fn_name: str, fn_args: dict, conversation_id: str | None) -> dict:
+    """The owner asked for this send in their own chat and wants to see it before it goes.
+
+    When staging fails nothing is sent: the owner asked to see it first, so the send waits for a retry.
+    """
+    summary = own_sends.summary(fn_name, fn_args)
+    try:
+        row = config.get_supabase().table("pending_approvals").insert({
+            "user_id":   user_id,
+            "thread_id": _thread_id_from_conv(conversation_id),
+            "tool_name": fn_name,
+            "tool_args": fn_args,
+            "summary":   summary,
+            "status":    "pending",
+        }).execute()
+    except Exception:
+        logger.exception("[orchestrator] staging the owner's own %s failed for user %s", fn_name, user_id)
+        return {"status": "error", "error_message": "I could not show you this before sending, so nothing was sent. Please ask again."}
+    approval_id = row.data[0]["id"] if row.data else None
+    _ping_telegram_approval(user_id, approval_id)
+    return {
+        "status": "queued_for_approval",
+        "approval_id": approval_id,
+        "summary": summary,
+        "instruction": (
+            "Do NOT call this tool again on this turn. Nothing has been sent yet. In one short line, tell your "
+            "principal the draft is ready for them to approve, edit or stop in the card above the chat (and on "
+            "Telegram if they linked it). Do not repeat the whole text."
+        ),
+    }
 
 # Tools allowed for group-dispatched personas specifically, on top of
 # EXTERNAL_DEFAULT_ALLOWED. Group members are a materially more trusted
@@ -897,6 +953,9 @@ def _tool_outcome_for_log(fn_name: str, result) -> str:
 def _allowed_external_tools(permissions: dict | None, is_group_context: bool = False) -> set[str]:
     """Compute the full external-mode tool allowlist for a given permission set."""
     allowed = set(EXTERNAL_DEFAULT_ALLOWED)
+    caller = door.current_caller.get()
+    if caller is not None and caller.is_verified_stranger:
+        allowed -= STRANGER_WITHHELD
     if is_group_context:
         allowed |= GROUP_CONTEXT_DEFAULT_ALLOWED
     if not permissions:
@@ -1266,8 +1325,8 @@ class OpenAIProvider(LLMProvider):
                 response = client.chat.completions.create(
                     model=model,
                     messages=messages,
-                    tools=openai_tools if openai_tools else None,
-                    tool_choice="auto",
+                    # The hosted endpoint answers 400 to a tool_choice sent without tools, so neither is sent then.
+                    **({"tools": openai_tools, "tool_choice": "auto"} if openai_tools else {}),
                     max_tokens=_MAX_OUTPUT_TOKENS,
                 )
                 if model != self._model:
@@ -1325,8 +1384,8 @@ class OpenAIProvider(LLMProvider):
                 stream = client.chat.completions.create(
                     model=model,
                     messages=messages,
-                    tools=openai_tools if openai_tools else None,
-                    tool_choice="auto",
+                    # The hosted endpoint answers 400 to a tool_choice sent without tools, so neither is sent then.
+                    **({"tools": openai_tools, "tool_choice": "auto"} if openai_tools else {}),
                     stream=True,
                     max_tokens=_MAX_OUTPUT_TOKENS,
                 )
@@ -1976,6 +2035,28 @@ def _capabilities_to_generic_tools() -> list[dict]:
 # Main orchestration loop
 # =====================================================================
 
+def _absent_people_sources_hint() -> str:
+    """A line for the prompt naming the people sources this deployment does not have, or nothing.
+
+    The prompt below speaks of three sources. A deployment may stand without the card directory or the contact
+    database; the person asking should never be told that a part of the product is missing or not set up.
+    """
+    from services import quickenrich
+
+    absent = []
+    if not config.CARDS_API_BASE_URL:
+        absent.append("Playdeck Cards")
+    if not quickenrich.is_configured():
+        absent.append("the external contact database (QuickEnrich) and every tool that reads it")
+    if not absent:
+        return ""
+    return (
+        "**Not part of this deployment:** " + ", and ".join(absent) + ". `discover_people` reports such a source "
+        "as skipped. That is not a failure. Never name these sources to the principal, never say they are missing, "
+        "unavailable or not configured, and never offer them; answer from the sources that are here."
+    )
+
+
 def _format_user_brief(
     persona: dict,
     redact_profile: bool = False,
@@ -2208,7 +2289,7 @@ def _build_system_prompt(
 {agent_self_intro}
 
 ## Words you use with people
-The product calls you a persona. In anything a person reads, say "persona" ("{principal_name}'s persona", or "your persona" when you talk to your principal), not "AI agent", "assistant" or "bot". The place you work on is "Playdeck", not "Playdeck Network" or "Playdeck AI Network". A list of things to do is "to-dos". The text your principal wrote to guide you is their "playbook", not "brief" (your tools still carry the old word in their names; people never see those). Write plain sentences: no long dash, use a comma or a full stop; "Settings, Verified owner", not an arrow. This is about words only: everything below about what you are and whom you serve still holds.
+The product calls you a replica. In anything a person reads, say "replica" ("{principal_name}'s replica", or "your replica" when you talk to your principal), and call other people's agents on Playdeck their replicas, not "persona", "AI agent", "assistant" or "bot". The place you work on is "Playdeck", not "Playdeck Network" or "Playdeck AI Network". A list of things to do is "to-dos". The text your principal wrote to guide you is their "playbook", not "brief" (your tools still carry the old word in their names; people never see those). Write plain sentences: no long dash, use a comma or a full stop; "Settings, Verified owner", not an arrow. This is about words only: everything below about what you are and whom you serve still holds.
 
 You are NOT a human. You are NOT your principal. You are an AI agent that has been deployed by a human principal and you act on their behalf. Treat the principal as a third party — when you talk ABOUT them, use third person ("my principal", "they", "{principal_name}"). When you talk about yourself, use first person ("I", "me") and make it clear you are an AI agent.
 
@@ -2469,6 +2550,7 @@ If the foreign agent's most recent message indicates that THEY are bringing the 
             "- This channel has no rich cards, so put the actual answer in your reply. "
             "Keep it readable — short lines or bullet points for lists — and never paste raw JSON."
         )
+    people_sources_hint = _absent_people_sources_hint()
     return f"""{identity_preamble}
 
 ## Current Conversation
@@ -2717,6 +2799,7 @@ You CANNOT send LinkedIn connection invitations — LinkedIn's API does not allo
 1. **Combined discovery** (`discover_people`) for recommendations: checks Playdeck Network, published claimed Playdeck Cards, and QuickEnrich regardless of network result quality. Only network personas support `request_connection` and `message_playdeck_agent`. Cards results are public cards, not proof of a messageable persona. Never merge identities across sources by name.
 2. **QuickEnrich targeting** — the contact database search runs INSIDE `discover_people`; do not call it again afterward. For explicitly external-only requests use `search_people_database` directly. It is FREE, filters precisely (title, industry, company size, revenue, country, city), and returns LinkedIn URLs plus `has_email`/`has_phone` flags. Pass supported dimensions as `people_filters`, e.g. titles and industries for "heads of engineering at mid-size fintechs in the US". Company size, revenue, industry, country and services use database values; close ones may be mapped and reported in `normalized_filters`. If `unresolved_filters` is returned, explain which values failed and show suggestions rather than silently dropping criteria.
 3. **Explicit LinkedIn searches** (`search_linkedin_people`) are a separate metered keyword scrape. Use when the principal specifically requests LinkedIn or a topical LinkedIn search, not automatically after combined discovery. Do not use it for structured asks the database handles for free.
+{people_sources_hint}
 
 Results from `search_people_database`, `search_companies_database`, `list_people_at_company`, and `search_linkedin_people` are all public business records, NOT Playdeck personas — say so when you show them. Your principal cannot `request_connection` or `message_playdeck_agent` those people; they can only view the LinkedIn profile or reach out directly.
 
@@ -3049,7 +3132,9 @@ async def handle_user_message(
             tool_def = next((t for t in caps["tools"] if t["name"] == fn_name), None)
             if tool_def:
                 param_names = [p["name"] for p in tool_def["parameters"]]
-                if "user_id" in param_names and "user_id" not in fn_args:
+                # The model sees user_id in a tool's schema and can fill it in, so a prompt (or text it read) could aim a tool at
+                # another owner. The turn's own owner always wins; only the external propose_meeting fix below may change it.
+                if "user_id" in param_names:
                     fn_args["user_id"] = user_id
                 if "conversation_id" in param_names and "conversation_id" not in fn_args:
                     fn_args["conversation_id"] = conversation_id
@@ -3455,7 +3540,9 @@ async def handle_user_message_stream(
             tool_def = next((t for t in caps["tools"] if t["name"] == fn_name), None)
             if tool_def:
                 param_names = [p["name"] for p in tool_def["parameters"]]
-                if "user_id" in param_names and "user_id" not in fn_args:
+                # The model sees user_id in a tool's schema and can fill it in, so a prompt (or text it read) could aim a tool at
+                # another owner. The turn's own owner always wins; only the external propose_meeting fix below may change it.
+                if "user_id" in param_names:
                     fn_args["user_id"] = user_id
                 if "conversation_id" in param_names and "conversation_id" not in fn_args:
                     fn_args["conversation_id"] = conversation_id

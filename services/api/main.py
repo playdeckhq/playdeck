@@ -5,7 +5,10 @@ Registers all routers and starts the application.
 Run with:  uvicorn main:app --reload --port 8000
 """
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 import config
@@ -14,9 +17,12 @@ from services import error_reports
 # Before the app is built, so the FastAPI integration sees every route.
 error_reports.start()
 
+logger = logging.getLogger("playdeck.api")
+
 # ── Routers ──────────────────────────────────────────────────────────
 from api.auth import router as auth_router
 from api.wallet_auth import router as wallet_auth_router
+from api.passkey_auth import router as passkey_auth_router
 from api.guards import public
 from api.oauth_routes import router as oauth_router
 from api.chat import router as chat_router
@@ -24,6 +30,8 @@ from api.connections import router as connections_router
 from api.people import router as people_router
 from api.persona import router as persona_router
 from api.concordium import router as concordium_router
+from api.owner_proofs import router as owner_proofs_router
+from api.door import router as door_router
 from api.receipts import router as receipts_router
 from agent.a2a_router import router as a2a_router
 from api.meetings import router as meetings_router
@@ -34,6 +42,8 @@ from api.approvals import router as approvals_router
 from api.matches import router as matches_router
 from api.todos import router as todos_router
 from api.memory import router as memory_router
+from api.learned import router as learned_router
+from api.budgets import router as budgets_router
 from api.voice import router as voice_router
 from api.groups import router as groups_router
 from api.services import router as services_router
@@ -42,6 +52,16 @@ from api.pages import router as pages_router
 from api.transcribe import router as transcribe_router
 from api.public_search import router as public_search_router
 from api.public_ask import router as public_ask_router
+from api.briefs import router as briefs_router
+from api.account_export import router as account_export_router
+from api.record_export import router as record_export_router
+from api.public_verify import router as public_verify_router
+from api.public_persona import sharing_router, public_router as public_persona_router
+from api.network import router as network_router
+from api.agent_peers import router as agent_peers_router, gate_router as agent_peers_gate_router
+from api.gates import router as gates_router
+from api.bring import router as bring_router
+from api.brought_servers import router as brought_servers_router
 from api.intros import router as intros_router
 from api.vault import router as vault_router
 from api.rules import router as rules_router
@@ -160,6 +180,19 @@ app = FastAPI(
 # the class doesn't take it as a parameter.
 app.openapi_version = "3.0.2"
 
+# ── Unhandled errors answer as JSON 500s, inside CORS ─────────────────
+# Starlette turns an unhandled exception into a 500 in its outermost layer, outside CORSMiddleware, so that answer
+# carried no Access-Control-Allow-Origin. The browser then reported a CORS failure ("Failed to fetch") and the app
+# could not tell a server error from a lost connection. Added before CORS, this layer sits inside it.
+@app.middleware("http")
+async def answer_unhandled_errors(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception:
+        logger.exception("unhandled error on %s %s", request.method, request.url.path)
+        return JSONResponse(status_code=500, content={"detail": "Something went wrong on our side. Try again."})
+
+
 # ── CORS (allow Next.js frontend) ────────────────────────────────────
 app.add_middleware(
     CORSMiddleware,
@@ -180,15 +213,21 @@ app.add_middleware(
 # ── Mount routers ────────────────────────────────────────────────────
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
 app.include_router(wallet_auth_router, prefix="/api/auth/wallet", tags=["Auth"])
+app.include_router(passkey_auth_router, prefix="/api/auth/passkey", tags=["Auth"])
 app.include_router(oauth_router, prefix="/api/oauth", tags=["OAuth"])
 app.include_router(chat_router, prefix="/api/chat", tags=["Chat"])
 app.include_router(connections_router, prefix="/api/connections", tags=["Connections"])
 app.include_router(people_router, prefix="/api/people", tags=["People"])
 app.include_router(persona_router, prefix="/api/persona", tags=["Persona"])
 app.include_router(concordium_router, prefix="/api/concordium", tags=["Concordium"])
+app.include_router(owner_proofs_router, prefix="/api/concordium", tags=["Concordium"])
+app.include_router(door_router, prefix="/api/concordium", tags=["Concordium"])
 app.include_router(receipts_router, prefix="/api/receipts", tags=["Receipts"])
 app.include_router(vault_router, prefix="/api/vault", tags=["Vault"])
 app.include_router(rules_router, prefix="/api/rules", tags=["Rules"])
+app.include_router(briefs_router, prefix="/api/briefs", tags=["Briefs"])
+app.include_router(account_export_router, prefix="/api/account", tags=["Account"])
+app.include_router(record_export_router, prefix="/api/account", tags=["Account"])
 # A2A v3 transport. Mounted at the same prefix as the persona router
 # so the per-persona base URL `/api/persona/{user_id}` is the discoverable
 # entity_url: peers fetch the signed card from
@@ -203,6 +242,8 @@ app.include_router(approvals_router, prefix="/api/approvals", tags=["Approvals"]
 app.include_router(matches_router, prefix="/api/matches", tags=["Matches"])
 app.include_router(todos_router, prefix="/api/todos", tags=["Todos"])
 app.include_router(memory_router, prefix="/api/memory", tags=["Memory"])
+app.include_router(learned_router, prefix="/api/learned", tags=["Learned"])
+app.include_router(budgets_router, prefix="/api/budgets", tags=["Budgets"])
 app.include_router(voice_router, prefix="/api/voice", tags=["Voice"])
 app.include_router(groups_router, prefix="/api/groups", tags=["Groups"])
 app.include_router(services_router, prefix="/api/services", tags=["Services"])
@@ -211,6 +252,15 @@ app.include_router(pages_router, prefix="/api/pages", tags=["Pages"])
 app.include_router(transcribe_router, prefix="/api/transcribe", tags=["Transcribe"])
 app.include_router(public_search_router, prefix="/api/public", tags=["Public"])
 app.include_router(public_ask_router, prefix="/api/public", tags=["Public"])
+app.include_router(public_verify_router, prefix="/api/public", tags=["Public"])
+app.include_router(sharing_router, prefix="/api/sharing", tags=["Sharing"])
+app.include_router(public_persona_router, prefix="/api/public", tags=["Public"])
+app.include_router(network_router, prefix="/api/network", tags=["Network"])
+app.include_router(agent_peers_router, prefix="/api/agent-peers", tags=["Agent peers"])
+app.include_router(agent_peers_gate_router, prefix="/api/persona", tags=["A2A"])
+app.include_router(gates_router, prefix="/api/gates", tags=["Gates"])
+app.include_router(bring_router, prefix="/api/bring", tags=["Bring"])
+app.include_router(brought_servers_router, prefix="/api/brought-servers", tags=["Outside tools"])
 app.include_router(intros_router,prefix="/api/intros",tags=["Intros"])
 
 

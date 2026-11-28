@@ -35,9 +35,14 @@ SUPABASE_URL: str = os.getenv("SUPABASE_URL", "http://127.0.0.1:54321")
 SUPABASE_ANON_KEY: str = os.getenv("SUPABASE_ANON_KEY", "")
 SUPABASE_SERVICE_KEY: str = os.getenv("SUPABASE_SERVICE_KEY", "")
 FEATURE_S12_INTROS: bool = os.getenv("FEATURE_S12_INTROS", "false").lower() in ("1", "true", "yes")
+# Off until the hackathon closes on 30 Nov 2026, matching the app's NEXT_PUBLIC_FEATURE_CHAIN_UI: while off, the
+# persona is not told about its standing on the chain, so it does not bring up screens the app is hiding.
+FEATURE_CHAIN_UI: bool = os.getenv("FEATURE_CHAIN_UI", "false").lower() in ("1", "true", "yes")
 # Dedicated Cards credential, never accepted as a generic Persona service key.
 CARDS_INTRO_SERVICE_TOKEN: str = os.getenv("CARDS_INTRO_SERVICE_TOKEN", "")
-CARDS_API_BASE_URL: str = os.getenv("CARDS_API_BASE_URL", "https://api.playdeck.co")
+# Empty means this deployment has no card directory: people search then leaves cards out. The old default,
+# api.playdeck.co, has been this API itself since the app moved hosts, and it has no card search.
+CARDS_API_BASE_URL: str = os.getenv("CARDS_API_BASE_URL", "")
 S12_REQUESTER_DAILY_CAP: int = max(1, int(os.getenv("S12_REQUESTER_DAILY_CAP", "10")))
 S12_CARD_DAILY_CAP: int = max(1, int(os.getenv("S12_CARD_DAILY_CAP", "20")))
 
@@ -142,10 +147,13 @@ CONCORDIUM_CARD_INDEX_HOURS: str = os.getenv("CONCORDIUM_CARD_INDEX_HOURS", "0")
 # persona, so the owner can be shown. Empty when there is no gateway.
 CONCORDIUM_GATEWAY_URL: str = os.getenv("CONCORDIUM_GATEWAY_URL", "")
 
-# A user needs an e-mail address in Supabase, and an account that signs in with a Concordium
-# wallet has none to give. It gets a placeholder at this domain, which takes no mail, so nobody
+# A user needs an e-mail address in Supabase, and someone who signs in with a wallet or a
+# passkey has none to give. It gets a placeholder at this domain, which takes no mail, so nobody
 # can sign in to the user by having a link or a code sent there.
 WALLET_SIGNIN_EMAIL_DOMAIN: str = os.getenv("WALLET_SIGNIN_EMAIL_DOMAIN", "wallet.playdeck.co")
+
+# How many new users may be made with a passkey in a day (agent/passkey_signin.py).
+PASSKEY_NEW_USERS_PER_DAY: int = int(os.getenv("PASSKEY_NEW_USERS_PER_DAY", "200"))
 
 # Groq — used for voice-to-text via Whisper. Free tier, no credit card.
 GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
@@ -255,6 +263,12 @@ FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:3000")
 FRONTEND_EXTRA_ORIGINS: list[str] = [
     o.strip().rstrip("/") for o in os.getenv("FRONTEND_EXTRA_ORIGINS", "").split(",") if o.strip()
 ]
+# Where outside MCP servers' sign-in servers send the owner back (agent/outside_sign_in.py): an app page that hands
+# the answer to the API in the owner's own session. Registered with each sign-in server, so keep it fixed once owners
+# have signed in. https, or http on localhost; anything else turns signing in off.
+OUTSIDE_TOOLS_REDIRECT_URI: str = os.getenv(
+    "OUTSIDE_TOOLS_REDIRECT_URI", f"{FRONTEND_URL.rstrip('/')}/dashboard/settings/outside-tools/callback"
+).strip()
 
 # ── Sealed vault (services/vault) ─────────────────────────────────────
 # Where the vault answers, and the secret only this API knows for its guarded routes. Empty: no vault.

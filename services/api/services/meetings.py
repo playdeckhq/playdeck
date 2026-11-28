@@ -59,7 +59,7 @@ ALLOWED_TRANSITIONS: dict[tuple[str, str], str] = {
     ("countered", "cancel"):  "cancelled",
     ("accepted",  "cancel"):  "cancelled",  # pull-back after accept but before booking completes
     # Once booked onto calendars, either side can still cancel — we'll
-    # delete the events from both calendars in the booking unwind path.
+    # delete the events from whichever calendars hold them in the booking unwind path.
     ("scheduled", "cancel"):  "cancelled",
     # 'book_failed' is a terminal state set automatically after a failed
     # booking attempt. The user can retry by re-accepting from the UI,
@@ -139,8 +139,25 @@ def _resolve_participants(sb, thread_id: str) -> dict[str, str]:
 
 # ── Payload validation ───────────────────────────────────────────────
 
+def _as_utc(value: Any) -> str:
+    """An ISO 8601 time as a UTC instant ending in Z.
+
+    Calendar booking reads a time without an offset as UTC (create_event's default time zone), while a browser reads
+    the same string as its own local time. Storing every time with its offset fixed keeps the card, the .ics file and
+    the calendar event on one instant.
+    """
+    text = str(value).strip()
+    try:
+        moment = datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text)
+    except ValueError as error:
+        raise MeetingError(f"'{value}' is not an ISO 8601 date and time") from error
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _clean_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    """Keep only known payload fields; strip empty values."""
+    """Keep only known payload fields; strip empty values; fix both times to UTC."""
     out: dict[str, Any] = {}
     for k in PAYLOAD_FIELDS:
         v = payload.get(k)
@@ -151,6 +168,8 @@ def _clean_payload(payload: dict[str, Any]) -> dict[str, Any]:
         raise MeetingError("title is required")
     if not out.get("start_time") or not out.get("end_time"):
         raise MeetingError("start_time and end_time are required")
+    for key in ("start_time", "end_time"):
+        out[key] = _as_utc(out[key])
     return out
 
 
@@ -336,8 +355,8 @@ def respond_to_proposal(
         history_entry["payload"] = patch["payload"]
     patch["history"] = _append_history(row.get("history") or [], history_entry)
 
-    # If the user is cancelling a task that was already booked onto both
-    # calendars, clean up the calendar events first. We do this BEFORE the
+    # If the user is cancelling a task that was already booked, clean up
+    # its calendar events first. We do this BEFORE the
     # DB update so the row still has the event IDs when we read them.
     if action == "cancel" and current_status == "scheduled":
         try:
@@ -371,13 +390,23 @@ def respond_to_proposal(
             logger.error(f"[meetings] booking worker crashed for {task_id}: {e}")
             new_row = _mark_book_failed(task_id, new_row, f"booking worker crashed: {e}")
         if new_row.get("status") == "scheduled":
-            # The meeting is now on the other side's calendar as well. They were not asked again:
-            # their own proposal decided it, and their record says so.
+            # The meeting is confirmed for the other side as well. They were not asked again:
+            # their own proposal decided it, and their record says so, and whether it is on their calendar.
             from agent import action_receipts
             booked = new_row
+            # Whoever proposed the times last is the proposer. Not simply the other side of this request: after a
+            # failed booking either person may press "Try booking again", the proposer included.
+            proposer = next(
+                (h.get("actor_user_id") for h in reversed(booked.get("history") or [])
+                 if h.get("action") in ("proposed", "counter") and h.get("actor_user_id")),
+                other_participant(booked, actor_user_id),
+            )
+            accepter = other_participant(booked, proposer)
+            proposer_side = "initiator" if proposer == booked["initiator_user_id"] else "recipient"
+            on_calendar = bool((booked.get("calendar_event_ids") or {}).get(proposer_side))
             action_receipts.after_the_fact(
                 lambda: action_receipts.record_meeting_booked(
-                    other_participant(booked, actor_user_id), meeting_title(booked), _participant_name(actor_user_id)
+                    proposer, meeting_title(booked), _participant_name(accepter), on_calendar=on_calendar
                 ),
                 "a meeting booked for its proposer",
             )
@@ -446,10 +475,11 @@ def get(task_id: str) -> dict | None:
 
 # ── Calendar booking worker ──────────────────────────────────────────
 #
-# When a task flips to 'accepted', we immediately try to write the
-# event onto both users' Google Calendars. Success → status='scheduled'
-# and the event IDs are stored on the row. Failure → 'book_failed' with
-# the error captured in history so both sides can see what went wrong.
+# When a task flips to 'accepted', we immediately write the event onto
+# each user's Google Calendar that is connected. Success → status='scheduled'
+# and the event IDs are stored on the row; a side with no calendar is named
+# in history. A connected calendar that refuses → 'book_failed' with the
+# error captured in history so both sides can see what went wrong.
 #
 # v1 keeps this inline (no queue worker): the extra latency on the
 # respond endpoint is small and keeps the code path trivial to reason
@@ -548,14 +578,17 @@ def _mark_book_failed(task_id: str, row: dict, reason: str) -> dict:
     return new_row
 
 
-def _mark_scheduled(task_id: str, row: dict, event_ids: dict[str, str]) -> dict:
-    """Flip a task to scheduled and store the calendar event IDs."""
+def _mark_scheduled(task_id: str, row: dict, event_ids: dict[str, str], without_calendar: list[str]) -> dict:
+    """Flip a task to scheduled and store the calendar event IDs, naming each side that has no calendar to hold it."""
     sb = _supabase()
-    history = _append_history(row.get("history") or [], {
+    entry: dict[str, Any] = {
         "at": _now_iso(),
         "action": "booked",
         "calendar_event_ids": event_ids,
-    })
+    }
+    if without_calendar:
+        entry["without_calendar"] = without_calendar
+    history = _append_history(row.get("history") or [], entry)
     updated = sb.table("agent_tasks").update({
         "status": "scheduled",
         "history": history,
@@ -573,15 +606,36 @@ def _mark_scheduled(task_id: str, row: dict, event_ids: dict[str, str]) -> dict:
     return new_row
 
 
+# Any of these on the stored Google token lets the booking write to the owner's primary calendar. events.owned is
+# what the app asks for today (api/oauth_routes.py); the two wider ones come from connections made before that.
+_CALENDAR_WRITE_SCOPES = frozenset({
+    "https://www.googleapis.com/auth/calendar.events.owned",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/calendar",
+})
+
+
+def _has_calendar(user_id: str) -> bool:
+    """True when the user connected Google with a scope that can put an event on their calendar."""
+    from services.token_store import get_tokens
+
+    tokens = get_tokens(user_id=user_id, provider="google")
+    if not tokens:
+        return False
+    return not _CALENDAR_WRITE_SCOPES.isdisjoint((tokens.get("scope") or "").split())
+
+
 def book_accepted_meeting(row: dict) -> dict:
     """
     Perform calendar booking for a task that just entered 'accepted'.
-    Writes the event onto BOTH participants' primary calendars, stores
+    Writes the event onto each participant's primary calendar that is connected, stores
     the resulting event IDs on the row, and flips the row to 'scheduled'.
 
-    On failure: rolls back any half-created events and flips to
-    'book_failed' with a reason. Returns the final (possibly updated)
-    task row so callers can return it straight to the UI.
+    Two people agreeing is what confirms a meeting, so a side with no calendar connected
+    does not stop it: that side is named on the booking, and the app offers them the event
+    to add by hand. A connected calendar that refuses the event (a clash, a revoked token)
+    still fails the booking, rolls back any half-created event and flips to 'book_failed'.
+    Returns the final task row so callers can return it straight to the UI.
     """
     _require_intro_meeting_grant(_supabase(), row["thread_id"])
     task_id = row["id"]
@@ -592,32 +646,34 @@ def book_accepted_meeting(row: dict) -> dict:
     initiator_name = _participant_name(initiator_id)
     recipient_name = _participant_name(recipient_id)
 
-    # Step 1: book on initiator's calendar
-    result_a = _create_event_for(initiator_id, row, recipient_name)
-    if not result_a.get("success"):
-        return _mark_book_failed(task_id, row, f"initiator calendar: {_why_booking_failed(result_a)}")
+    event_ids: dict[str, str] = {}
+    without_calendar: list[str] = []
+    sides = (
+        ("initiator", initiator_id, recipient_name),
+        ("recipient", recipient_id, initiator_name),
+    )
+    # Both reads happen before any event exists: a read that fails between the two creates would leave the first
+    # event on its calendar with no id on the row to remove it by.
+    connected = {side: _has_calendar(user_id) for side, user_id, _ in sides}
+    for side, user_id, other_name in sides:
+        if not connected[side]:
+            without_calendar.append(side)
+            continue
+        result = _create_event_for(user_id, row, other_name)
+        if not result.get("success"):
+            # Roll back what was already created so nobody is left with an orphan event.
+            for booked_side, event_id in event_ids.items():
+                booked_user = initiator_id if booked_side == "initiator" else recipient_id
+                _delete_event_for(booked_user, event_id)
+            return _mark_book_failed(task_id, row, f"{side} calendar: {_why_booking_failed(result)}")
+        event_ids[side] = result.get("event_id") or ""
 
-    event_id_a = result_a.get("event_id")
-
-    # Step 2: book on recipient's calendar
-    result_b = _create_event_for(recipient_id, row, initiator_name)
-    if not result_b.get("success"):
-        # Roll back the initiator event so we don't leave an orphan.
-        if event_id_a:
-            _delete_event_for(initiator_id, event_id_a)
-        return _mark_book_failed(task_id, row, f"recipient calendar: {_why_booking_failed(result_b)}")
-
-    event_id_b = result_b.get("event_id")
-
-    return _mark_scheduled(task_id, row, {
-        "initiator": event_id_a or "",
-        "recipient": event_id_b or "",
-    })
+    return _mark_scheduled(task_id, row, event_ids, without_calendar)
 
 
 def unbook_meeting(row: dict) -> None:
     """
-    Best-effort removal of both calendar events for a scheduled task.
+    Best-effort removal of the calendar events of a scheduled task.
     Called from respond_to_proposal when a scheduled task is cancelled.
     Failures are logged but don't block the cancel — leaving a stale
     event in a user's calendar is annoying but not catastrophic, and

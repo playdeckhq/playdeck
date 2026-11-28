@@ -17,6 +17,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
+from urllib.parse import unquote
 
 import httpx
 from fastapi import HTTPException, Request
@@ -80,6 +81,71 @@ def caller(request: Request) -> VerifiedAgent | None:
         owner_account=owner,
         key=request.headers.get("X-Verified-Agent-Key", ""),
     )
+
+
+# How the gateway names the door a caller came through (services/gateway/src/app.ts, CallerLane).
+LANE_VERIFIED = "verified"
+LANE_PEER = "peer"
+LANE_PUBLIC = "public"
+# A caller whose key the holder of an Agent ID stands behind on BNB Chain. The gateway read that; nothing about
+# such a caller is verified on Concordium.
+LANE_AGENT_ID = "agent-id"
+
+
+@dataclass(frozen=True)
+class Inbound:
+    """Who is calling a persona's A2A endpoint, and through which door the gateway let them in."""
+
+    lane: str
+    # Set on the verified lane: the agent and its accountable owner on Concordium.
+    agent: VerifiedAgent | None = None
+    # Set on the peer lane: the peer the owner issued the caller's token to.
+    peer_id: str | None = None
+    peer_name: str | None = None
+
+
+def inbound(request: Request) -> Inbound | None:
+    """
+    Which door the gateway let this caller through, or None when no gate is configured.
+
+    A caller the gateway names no lane for is read as it always was: an agent with a badge. So
+    a gateway from before the open lanes keeps working, and anything short of the gate key and
+    a named lane is held to the badge.
+
+    Raises 401 for a request that did not come through the gate.
+    """
+    lane = request.headers.get("X-Caller-Lane", "")
+    if lane not in (LANE_PEER, LANE_PUBLIC, LANE_AGENT_ID):
+        verified = caller(request)
+        return None if verified is None else Inbound(lane=LANE_VERIFIED, agent=verified)
+
+    expected = config.CONCORDIUM_GATE_KEY
+    if not expected:
+        # With no gateway in front, nobody vouches for a lane header. The caller of this function
+        # decides the lane itself from what the request carries.
+        return None
+    given = request.headers.get("X-Gate-Key", "")
+    if not hmac.compare_digest(given.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Agents reach this persona through its gate.")
+    # An Agent ID caller is answered as a public caller is: from what the owner made public. What more it may ask
+    # is the owner's door to say (agent/door.py), which reads the caller's own headers.
+    if lane in (LANE_PUBLIC, LANE_AGENT_ID):
+        return Inbound(lane=LANE_PUBLIC)
+
+    peer_id = request.headers.get("X-Verified-Peer-Id", "")
+    if not peer_id:
+        raise HTTPException(status_code=502, detail="The gate did not say which peer is calling.")
+    return Inbound(
+        lane=LANE_PEER,
+        peer_id=peer_id,
+        peer_name=unquote(request.headers.get("X-Verified-Peer-Name", "")) or None,
+    )
+
+
+def from_gateway(request: Request) -> bool:
+    """True when the request carries the gate key. Only the gateway holds it."""
+    expected = config.CONCORDIUM_GATE_KEY
+    return bool(expected) and hmac.compare_digest(request.headers.get("X-Gate-Key", "").encode(), expected.encode())
 
 
 @dataclass(frozen=True)

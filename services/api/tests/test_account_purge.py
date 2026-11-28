@@ -21,11 +21,16 @@ def test_erasing_deletes_every_sealed_memory_row_of_the_user(monkeypatch):
 
     persona_manager.erase_sealed_memory(USER)
 
-    database.table.assert_called_once_with("persona_memory_vectors")
-    database.table.return_value.delete.return_value.eq.assert_called_once_with("user_id", USER)
+    # Memory rows, the lessons learned from them, and the vault-sealed key that opens them.
+    assert [call.args for call in database.table.call_args_list] == [
+        ("persona_memory_vectors",),
+        ("persona_lessons",),
+        ("persona_memory_keys",),
+    ]
+    assert all(call.args == ("user_id", USER) for call in database.table.return_value.delete.return_value.eq.call_args_list)
     # Every collection Mem0 keeps: no collection filter after the owner's.
     database.table.return_value.delete.return_value.eq.return_value.eq.assert_not_called()
-    database.table.return_value.delete.return_value.eq.return_value.execute.assert_called_once()
+    assert database.table.return_value.delete.return_value.eq.return_value.execute.call_count == 3
 
 
 def test_rows_are_erased_without_a_seal_key(monkeypatch):
@@ -35,7 +40,7 @@ def test_rows_are_erased_without_a_seal_key(monkeypatch):
 
     persona_manager.erase_sealed_memory(USER)
 
-    database.table.return_value.delete.return_value.eq.return_value.execute.assert_called_once()
+    assert database.table.return_value.delete.return_value.eq.return_value.execute.call_count == 3
 
 
 def test_a_database_that_does_not_take_the_delete_is_an_error(monkeypatch):

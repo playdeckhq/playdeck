@@ -14,12 +14,26 @@ from agent.concordium import payments
 logger = logging.getLogger(__name__)
 
 
-def buy_from_agent_service(url: str, user_id: str = "") -> dict:
-    """Fetch `url` for the principal's persona, paying the seller in CCD if it asks and the price is within the principal's limit."""
+# json_body is typed `dict = None`, as call_playdeck_service's data is: the orchestrator turns the annotation into the
+# model's parameter type, and reads "dict | None" as a string.
+def buy_from_agent_service(url: str, user_id: str = "", json_body: dict = None) -> dict:
+    """
+    Fetch `url` for the principal's persona, paying the seller if it asks and the price is within the principal's
+    budget. With `json_body`, the request is a POST of that JSON object.
+
+    Args:
+        url: The paid address, https only.
+        user_id: Auto-injected by the orchestrator: the calling principal.
+        json_body: A JSON object to POST, for a seller that takes its question in the body (for example {"mint": "..."}).
+                   Leave it out for a GET.
+    """
     if not user_id:
         return {"status": "error", "error_message": "I can only pay on behalf of a signed-in principal."}
     try:
-        bought = payments.buy(user_id, url.strip())
+        bought = payments.buy(user_id, url.strip(), body=json_body)
+    except payments.ApprovalNeeded as waiting:
+        # Nothing was paid. The owner approves with a passkey in the app, so the persona hands them the link.
+        return {"status": "needs_approval", "error_message": f"{waiting} Approve it here: {waiting.link}", "approve_url": waiting.link}
     except payments.PaymentError as error:
         return {"status": "not_bought", "error_message": str(error)}
     except Exception:

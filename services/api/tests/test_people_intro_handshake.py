@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from api.guards import Caller
+
 
 class _Result:
     def __init__(self, data):
@@ -101,6 +103,7 @@ async def test_agent_send_marks_pending_intro_as_connection_request(monkeypatch)
     result = await persona.agent_channel_send(
         "sender-user",
         persona.AgentChannelSend(thread_id="thread-1", content="Hello from the intro flow"),
+        caller=Caller(user_id="sender-user"),
     )
 
     assert result["delivery"]["delivered"] is True
@@ -108,6 +111,8 @@ async def test_agent_send_marks_pending_intro_as_connection_request(monkeypatch)
     assert captured["text"] == "Hello from the intro flow"
     assert captured["data"]["kind"] == persona.CONNECTION_REQUEST_DATA_KIND
     assert captured["data"]["sender_agent_id"] == "zns:sender"
+    # The signed-in owner sent it, so its receipt says so.
+    assert captured["decided_by"] == "you"
     assert captured["data"]["text"] == "Hello from the intro flow"
 
 
@@ -159,6 +164,8 @@ async def test_agent_send_leaves_accepted_messages_as_plain_text(monkeypatch):
     await persona.agent_channel_send(
         "sender-user",
         persona.AgentChannelSend(thread_id="thread-1", content="Normal accepted-thread message"),
+        caller=Caller(user_id=None, service="night-job"),
     )
 
     assert captured["data"] is None
+    assert captured["decided_by"] == "rule"

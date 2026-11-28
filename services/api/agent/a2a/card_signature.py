@@ -70,9 +70,43 @@ _CARD = {
 }
 
 
+# A security scheme written in the v0.3 shape names its kind in `type`. A v1.0 reader holds it as
+# the matching member of the SecurityScheme oneof (§4.5.1); a2a-python's card resolver maps it so
+# (client/card_resolver.py, _handle_security_compatibility). The fields each member keeps are those
+# of spec/a2a.proto; the reader drops the rest when it parses.
+_LEGACY_SCHEMES = {
+    "apiKey": ("apiKeySecurityScheme", ("description", "location", "name")),
+    "http": ("httpAuthSecurityScheme", ("description", "scheme", "bearerFormat")),
+    "oauth2": ("oauth2SecurityScheme", None),
+    "openIdConnect": ("openIdConnectSecurityScheme", None),
+    "mutualTLS": ("mtlsSecurityScheme", None),
+}
+
+
+def _security_schemes_as_read(schemes: Any) -> Any:
+    """securitySchemes as a v1.0 reader holds them, with v0.3-shaped entries mapped to the v1.0 shape."""
+    if not isinstance(schemes, dict):
+        return schemes
+    read: dict[str, Any] = {}
+    for name, scheme in schemes.items():
+        mapped = _LEGACY_SCHEMES.get(scheme.get("type")) if isinstance(scheme, dict) else None
+        if mapped is None:
+            read[name] = scheme
+            continue
+        member, fields = mapped
+        inner = {key: value for key, value in scheme.items() if key != "type"}
+        if member == "apiKeySecurityScheme" and "in" in inner:
+            inner["location"] = inner.pop("in")
+        read[name] = {member: inner if fields is None else {key: inner[key] for key in fields if key in inner}}
+    return read
+
+
 def signing_view(card: dict[str, Any]) -> dict[str, Any]:
     """The part of `card` a v1.0 signature covers (§8.4.1 steps 1 and 3)."""
-    return _without_empty(_project(card, _CARD)) or {}
+    projected = _project(card, _CARD)
+    if isinstance(projected, dict) and "securitySchemes" in projected:
+        projected["securitySchemes"] = _security_schemes_as_read(projected["securitySchemes"])
+    return _without_empty(projected) or {}
 
 
 def sign_card(card: dict[str, Any], keypair: Keypair, *, jku: Optional[str] = None) -> dict[str, str]:

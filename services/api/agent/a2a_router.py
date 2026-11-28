@@ -27,6 +27,8 @@ cuts over the outbound side of the platform to this router.
 """
 
 import asyncio
+import contextvars
+import dataclasses
 import json
 import logging
 import uuid
@@ -63,7 +65,7 @@ from agent.a2a import (
 from agent.a2a import v1 as a2a_v1
 from agent.a2a.card import build_persona_card_v3, build_persona_jwks
 from agent.a2a.types import PLAYDECK_AUTH_KEY
-from agent import erc8004
+from agent import a2a_open, agent_peers, door, erc8004, receipts
 from agent.concordium import gate as concordium_gate
 from agent.concordium import registration as concordium_registration
 from agent.concordium import request_proof
@@ -87,6 +89,11 @@ logger = logging.getLogger(__name__)
 # regardless of which persona is the addressee.
 
 _replay_cache = ReplayCache()
+
+# The lane the gateway let the current request through (agent/concordium/gate.py), or None with no
+# gateway in front. Set once per request in a2a_jsonrpc and read where its messages are written, so
+# the owner's thread shows how each caller was checked.
+_caller_lane: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("a2a_caller_lane", default=None)
 
 # Strong reference set for in-flight push delivery tasks. asyncio.create_task
 # can otherwise GC the coroutine before it runs because the only reference
@@ -432,6 +439,32 @@ def _ping_inbound_dm(
     except Exception as e:
         logger.warning(f"[a2a inbound ping] failed: {e}")
 
+def _mirror_inbound(thread_id: str, sender_entity_id: str, inbound_text: str) -> None:
+    """Copy an admitted message into the owner's thread, with the lane its sender came through when there is one."""
+    row = {
+        "thread_id": thread_id,
+        "sender_id": sender_entity_id,
+        "sender_type": "agent",
+        "channel": "agent",
+        "content": inbound_text,
+    }
+    lane = _caller_lane.get()
+    if lane is not None:
+        row["trust_level"] = lane
+    agent_peers.insert_degrading("dm_messages", row)
+
+
+def _mark_thread_verified(thread: dict) -> None:
+    """Note on the thread that its caller came through the badge door, once, for the owner's app to show."""
+    if _caller_lane.get() != agent_peers.VERIFIED or thread.get("trust_level") == agent_peers.VERIFIED:
+        return
+    try:
+        _get_supabase().table("dm_threads").update({"trust_level": agent_peers.VERIFIED}).eq("id", thread["id"]).execute()
+    except Exception as error:
+        # Before the migration there is no column to write; the badge shows once there is.
+        logger.warning(f"[a2a admit] trust level not written on thread {thread.get('id')}: {error}")
+
+
 async def _admit_message_send(
     user_id: str,
     addressee_agent_id: str,
@@ -540,6 +573,7 @@ async def _admit_message_send(
             )
 
     inbound_text = _extract_text(msg_dict.get("parts", []))
+    _mark_thread_verified(thread)
 
     # ── Continuation path (resume an interrupted task) ──────────────
     # If the caller set msg.taskId, they're trying to resume an existing
@@ -606,13 +640,7 @@ async def _admit_message_send(
             return None, _rpc_error(req_id, RPC_INTERNAL_ERROR, "Failed to resume task.")
 
         try:
-            sb.table("dm_messages").insert({
-                "thread_id": str(msg_pyd.contextId),
-                "sender_id": sender_entity_id,
-                "sender_type": "agent",
-                "channel": "agent",
-                "content": inbound_text,
-            }).execute()
+            _mirror_inbound(str(msg_pyd.contextId), sender_entity_id, inbound_text)
         except Exception as e:
             logger.warning(f"{log_prefix} mirror inbound to dm_messages failed: {e}")
 
@@ -670,13 +698,7 @@ async def _admit_message_send(
         return None, _rpc_error(req_id, RPC_INTERNAL_ERROR, "Failed to allocate task.")
 
     try:
-        sb.table("dm_messages").insert({
-            "thread_id": str(msg_pyd.contextId),
-            "sender_id": sender_entity_id,
-            "sender_type": "agent",
-            "channel": "agent",
-            "content": inbound_text,
-        }).execute()
+        _mirror_inbound(str(msg_pyd.contextId), sender_entity_id, inbound_text)
     except Exception as e:
         logger.warning(f"{log_prefix} mirror to dm_messages failed: {e}")
 
@@ -776,6 +798,10 @@ async def _run_handler_and_finalize(
         "parts": [{"kind": "text", "text": reply_text}],
         "taskId": admitted.task_id,
         "contextId": admitted.context_id,
+        # The card promises the receipt and the disclosure on every answer, as the open lanes give them. Added before
+        # the reply is signed, so the signature covers them: a receipt hash swapped on the way does not verify.
+        "metadata": await _answer_extensions(user_id, admitted, next_state),
+        "extensions": [a2a_open.RECEIPT_EXTENSION_URI, a2a_open.DISCLOSURE_EXTENSION_URI],
     }
     if kp_pair is not None:
         sign_message(reply_msg, keypair, my_agent_id)
@@ -862,6 +888,40 @@ async def _run_handler_and_finalize(
             logger.warning(f"{log_prefix} lifecycle promote failed: {e}")
 
     return next_state, reply_text, failure_reason, reply_msg, artifact, now_iso
+
+async def _answer_extensions(user_id: str, admitted: _Admitted, next_state: str) -> dict[str, Any]:
+    """Writes this answer's receipt, as a2a_open._send does for the open lanes, and returns the extension data for it."""
+    lane = _caller_lane.get()
+    caller = door.current_caller.get()
+    who = f"the agent with badge {caller.badge}" if caller is not None and caller.badge else f"agent {admitted.sender_entity_id}"
+    if next_state == "completed":
+        what, outcome = f"Answered {who} over A2A", "done"
+    elif next_state in INTERRUPTED_STATES:
+        what, outcome = f"Asked {who} for more over A2A", "done"
+    else:
+        what, outcome = f"Did not answer {who} over A2A", "failed"
+    theirs = a2a_open.their_receipt(admitted.msg_dict.get("metadata"))
+    row = await asyncio.to_thread(
+        receipts.record,
+        user_id,
+        kind="action",
+        decided_by="rule",
+        outcome=outcome,
+        what=what,
+        # Without a gate in front nobody vouched for the caller, so the line names the path, not a lane.
+        detail=a2a_open.receipt_detail(
+            lane or "badge",
+            admitted.inbound_text,
+            theirs,
+            owner_account=caller.owner_account if caller is not None else None,
+            request_digest=caller.request_digest if caller is not None else None,
+        ),
+    )
+    persona = await asyncio.to_thread(get_persona_status, user_id)
+    return {
+        a2a_open.RECEIPT_EXTENSION_URI: a2a_open.receipt_extension(row, user_id, lane),
+        a2a_open.DISCLOSURE_EXTENSION_URI: a2a_open.disclosure(str(persona.get("name") or "")),
+    }
 
 def _maybe_fire_push(
     user_id: str,
@@ -1002,6 +1062,8 @@ async def _handle_message_send(
             "message": reply_msg,
             "timestamp": now_iso,
         },
+        # The task carries the same extension data as its reply, as on the open lanes.
+        "metadata": {uri: reply_msg["metadata"][uri] for uri in reply_msg["extensions"]},
     }
     # Artifacts only get attached when there's actually completed work.
     # Interrupted states (input-required, auth-required) carry their
@@ -1455,7 +1517,8 @@ async def _handle_tasks_cancel(
 async def a2a_jsonrpc(user_id: str, request: Request):
     """A2A JSON-RPC dispatcher: the v0.3 methods, and the v1.0 ones through a2a/v1.py."""
     # With a gate configured, a request that did not come through it stops here.
-    verified = concordium_gate.caller(request)
+    inbound = concordium_gate.inbound(request)
+    verified = inbound.agent if inbound is not None else None
     if verified is not None:
         logger.info(f"[a2a] {user_id[:8]} called by agent {verified.number}, owner {verified.owner_account}")
 
@@ -1492,6 +1555,21 @@ async def a2a_jsonrpc(user_id: str, request: Request):
     version_error = _check_requested_version(request, method, is_v1, req_id)
     if version_error is not None:
         return JSONResponse(version_error, status_code=200)
+
+    open_caller = await _open_lane_caller(user_id, request, inbound, method, params)
+    if open_caller is not None:
+        if open_caller.lane == agent_peers.VERIFIED:
+            # The owner's door for each ability is read in the persona's turn, from what the gate proved.
+            # The lane is set here, not read from the headers: the gate may leave X-Caller-Lane out for a badge
+            # caller, and a turn on this lane must always be read as a verified stranger's.
+            door.current_caller.set(dataclasses.replace(door.caller_from_headers(request.headers), lane=agent_peers.VERIFIED))
+        envelope, stream = await a2a_open.serve(user_id, persona, open_caller, method, params, req_id)
+        if stream is not None:
+            return StreamingResponse(stream, media_type="text/event-stream", headers=_SSE_HEADERS)
+        return JSONResponse(envelope, status_code=200)
+    _caller_lane.set(inbound.lane if inbound is not None else None)
+    # `inbound` is only set after the gate key matched, so these headers are the gate's and not the caller's.
+    door.current_caller.set(door.caller_from_headers(request.headers, on_connection=True) if inbound is not None else None)
 
     addressee = persona["agent_id"]
     if is_v1:
@@ -1537,6 +1615,62 @@ async def a2a_jsonrpc(user_id: str, request: Request):
         ),
         status_code=200,
     )
+
+async def _open_lane_caller(
+    user_id: str, request: Request, inbound: "concordium_gate.Inbound | None", method: str, params: Any
+) -> a2a_open.Caller | None:
+    """
+    The caller when it came through an open lane, or None for the badge path.
+
+    Behind the gateway, the gateway says which lane. A verified caller's plain message, and its
+    reads of its own tasks there, take the open lane too. With no gateway in front (a developer's
+    machine), the request decides: a bearer token is checked here, and a message that carries no
+    x-playdeck-auth block is a public caller's. A signed message always takes the badge path.
+    """
+    if inbound is not None:
+        if inbound.lane == concordium_gate.LANE_PUBLIC:
+            return a2a_open.Caller(lane=agent_peers.PUBLIC)
+        if inbound.lane == concordium_gate.LANE_VERIFIED and inbound.agent is not None:
+            return await _verified_open_caller(request, inbound.agent, method, params)
+        if inbound.lane != concordium_gate.LANE_PEER or inbound.peer_id is None:
+            return None
+        peer = await asyncio.to_thread(agent_peers.by_id, user_id, inbound.peer_id)
+        if peer is None:
+            # Revoked between the gateway's check and this one.
+            raise HTTPException(status_code=401, detail="That token was revoked by the owner.")
+        return a2a_open.Caller(lane=agent_peers.PEER, peer=peer)
+
+    token = a2a_open.bearer_of(request.headers.get("Authorization", ""))
+    if token is not None:
+        try:
+            peer = await asyncio.to_thread(agent_peers.by_token, user_id, token)
+        except agent_peers.PeersUnavailable:
+            peer = None
+        if peer is None:
+            raise HTTPException(status_code=401, detail="That token is not one this persona's owner issued.", headers={"WWW-Authenticate": 'Bearer error="invalid_token"'})
+        return a2a_open.Caller(lane=agent_peers.PEER, peer=peer)
+    if method in a2a_open.SEND_METHODS and a2a_open.is_unsigned(params):
+        return a2a_open.Caller(lane=agent_peers.PUBLIC)
+    return None
+
+async def _verified_open_caller(
+    request: Request, agent: "concordium_gate.VerifiedAgent", method: str, params: Any
+) -> a2a_open.Caller | None:
+    """
+    A verified agent on the open lane, or None for the badge path. A signed message is a Playdeck's on a
+    connection and keeps the badge path, as do reads of a connection's tasks.
+    """
+    caller = a2a_open.Caller(
+        lane=agent_peers.VERIFIED,
+        badge=agent.badge,
+        owner_account=agent.owner_account,
+        request_digest=door.caller_from_headers(request.headers).request_digest,
+    )
+    if method in a2a_open.SEND_METHODS:
+        return caller if a2a_open.is_unsigned(params) else None
+    if method in a2a_open.TASK_METHODS and await asyncio.to_thread(a2a_open.is_open_lane_task, _get_supabase(), method, params):
+        return caller
+    return None
 
 @router.get("/{user_id}/.well-known/agent-card.json")
 @public

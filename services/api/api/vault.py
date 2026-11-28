@@ -15,7 +15,7 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from agent import receipts
+from agent import receipts, sealed_memory
 from api.guards import Caller, public, self_only, self_or_service
 from services import vault_client
 
@@ -78,6 +78,7 @@ class WipeBody(BaseModel):
 async def vault_wipe(user_id: str, body: WipeBody, caller: Caller = Depends(self_only())):
     """Only the owner, never a service: this cannot be undone, the tokens are gone."""
     signed = await asyncio.to_thread(_guarded, vault_client.wipe, user_id, body.reason)
+    await asyncio.to_thread(sealed_memory.forget_vault_key, user_id)
     await asyncio.to_thread(
         receipts.record,
         user_id,

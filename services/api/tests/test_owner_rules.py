@@ -6,6 +6,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import config
 from agent import orchestrator, persona_manager
 from agent import receipts
 from agent import rules as owner_rules
@@ -180,7 +181,11 @@ def test_rules_that_cannot_be_read_fall_back_to_asking(gate, store, monkeypatch)
     assert gate("propose_meeting")["status"] == "queued_for_approval"
 
 
-def test_what_the_owner_asks_for_themselves_is_not_stopped_by_a_rule(gate, store, written):
+def test_what_the_owner_asks_for_themselves_is_not_stopped_by_a_rule(gate, store, written, monkeypatch):
+    # Rules are for other agents. The owner's own sends follow agent/own_sends.py, here set to send at once.
+    from agent import own_sends
+
+    monkeypatch.setattr(own_sends, "mode", lambda _user: own_sends.SEND)
     owner_rules.save(USER, {"mail": "never"})
     assert gate("send_gmail_email", is_external=False) is None
     assert written == []
@@ -223,6 +228,7 @@ def test_the_app_cannot_save_a_choice_an_ability_does_not_allow(app_client, writ
 def test_the_persona_is_told_it_is_verified_only_when_its_registration_is_complete(monkeypatch, record, may_say_verified):
     from agent.concordium import registration
 
+    monkeypatch.setattr(config, "FEATURE_CHAIN_UI", True)
     monkeypatch.setattr(registration, "load_record", lambda _user_id: record)
     assert ("You may say so" in orchestrator._owner_standing(USER)) is may_say_verified
 
@@ -230,11 +236,23 @@ def test_the_persona_is_told_it_is_verified_only_when_its_registration_is_comple
 def test_a_persona_that_cannot_read_its_record_does_not_claim_an_owner(monkeypatch):
     from agent.concordium import registration
 
+    monkeypatch.setattr(config, "FEATURE_CHAIN_UI", True)
+
     def away(_user_id):
         raise RuntimeError("database is away")
 
     monkeypatch.setattr(registration, "load_record", away)
     assert "Do not say that they are" in orchestrator._owner_standing(USER)
+
+
+def test_with_the_chain_screens_off_the_persona_claims_no_standing_and_reads_no_record(monkeypatch):
+    from agent.concordium import registration
+
+    monkeypatch.setattr(config, "FEATURE_CHAIN_UI", False)
+    monkeypatch.setattr(registration, "load_record", lambda _user_id: {"status": "pinned"})
+    standing = orchestrator._owner_standing(USER)
+    assert "You may say so" not in standing
+    assert "Concordium" not in standing
 
 
 
@@ -283,3 +301,22 @@ def test_an_asker_that_cannot_be_looked_up_is_another_agent(monkeypatch):
     # when the approval line names who asked
     # then it still reads, without a name and without the id
     assert orchestrator._asker_in_words("agent-77") == "another agent"
+
+
+def test_a_profile_save_keeps_every_server_owned_key(store, monkeypatch):
+    # given sharing, briefs, own sends, the time zone and a last-sent time were each set by their own writer
+    from agent import own_sends
+
+    owner_rules.save(USER, {"mail": "never"})
+    own_sends.save(USER, own_sends.SEND)
+    profile = persona_manager._get_supabase().table("persona_agents").select("profile").eq("user_id", USER).execute().data[0]["profile"]
+    profile.update({"public_ask": {"enabled": True}, "briefs": {"paused": True}, "timezone": "Asia/Kolkata", "last_morning_brief_at": 5.0})
+    persona_manager._get_supabase().table("persona_agents").update({"profile": profile}).eq("user_id", USER).execute()
+    monkeypatch.setattr(persona_manager, "get_persona_status", lambda _user_id: {})
+    # when a page saves a stale copy that leaves them out or carries older values
+    persona_manager.update_persona_profile(USER, {"profile": {"bio": "new", "timezone": "UTC", "briefs": {"paused": False}}})
+    # then each is as its writer left it, and the page's own field changed
+    kept = persona_manager._get_supabase().table("persona_agents").select("profile").eq("user_id", USER).execute().data[0]["profile"]
+    assert kept["bio"] == "new"
+    assert kept["public_ask"] == {"enabled": True} and kept["briefs"] == {"paused": True}
+    assert kept["own_sends"] == "send" and kept["timezone"] == "Asia/Kolkata" and kept["last_morning_brief_at"] == 5.0

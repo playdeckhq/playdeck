@@ -17,10 +17,18 @@ Handshake flow:
 Memory flow:
   1. Load the persisted message list from telegram_chat_history into
      orchestrator._conversations[conv_id].
-  2. Call handle_user_message — it appends the new turn to that list
+  2. Call handle_user_message_stream — it appends the new turn to that list
      in place, exactly as it would for an ephemeral in-memory conv.
   3. Read the updated list back out of _conversations and upsert it
      to the DB so the next turn picks up the context.
+
+Texting:
+  The persona answers like a person texting: "typing…" while it works, the
+  reply shown as a draft while it is written (sendMessageDraft), then one to
+  three short messages (services/telegram_notify.py). A voice note is read
+  into text with the same speech backends as the web composer
+  (api/transcribe.py) and answered the same way. The first text after linking
+  is something from the owner's day, not a welcome.
 
 Slash commands:
   Routed through `_dispatch_slash_command`. Each command has its own
@@ -43,12 +51,16 @@ from typing import Any, Awaitable, Callable
 import asyncio
 import hmac
 import secrets
+from email.utils import parseaddr
 
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 
-from agent.orchestrator import _conversations, handle_user_message
-from services import telegram_store
+from agent import action_receipts, persona_voice
+from agent.orchestrator import _conversations, handle_user_message_stream
+from api import transcribe
+from api.approvals import decide_approval
+from services import telegram_notify, telegram_store
 import config
 from api.auth import get_current_user
 from api.guards import public
@@ -112,24 +124,7 @@ async def send_telegram_message(
 
 # ── Markdown escaping ────────────────────────────────────────────────
 
-_MD_ESCAPE = {
-    "_": "\\_",
-    "*": "\\*",
-    "[": "\\[",
-    "]": "\\]",
-    "`": "\\`",
-}
-
-
-def _escape_md(text: str | None) -> str:
-    """Escape Telegram Markdown (legacy/v1) special chars in user-provided
-    strings so a name like `John_Doe` doesn't get interpreted as italic."""
-    if not text:
-        return ""
-    out = []
-    for ch in str(text):
-        out.append(_MD_ESCAPE.get(ch, ch))
-    return "".join(out)
+_escape_md = telegram_notify.escape_md
 
 
 def _truncate_list(rows: list[str], cap: int = MAX_LIST_ROWS) -> list[str]:
@@ -861,6 +856,426 @@ def create_link_code(user: dict = Depends(get_current_user)):
     return {"code": code, "expires_in": 900}
 
 
+# ── Approvals from the chat ──────────────────────────────────────────
+#
+# services.telegram_notify.push_approval sends each staged approval with Approve, Edit and Deny buttons. A press
+# arrives here as a callback_query and is decided through api.approvals.decide_approval, the path the app uses, so
+# the receipt, the decline note to the other agent and the voice learning are the same.
+#
+# Security: callback_data is only "apv:<action>:<approval id>", with no signature. A Telegram client can send any
+# callback_data on a bot message in its own chat, so the data proves nothing; what decides is that the press comes
+# from the chat linked to the approval's owner (decide_approval and load_approval look the approval up by id AND
+# that owner). A signature would add nothing to that check, since knowing an approval id never lets anyone but its
+# owner decide it.
+
+# Provider tag for "the next message in this chat is the new text of an approval" in oauth_pending_state, the
+# table for short-lived single-use state (15-minute TTL). Kept there, not in memory, so a restart between the
+# press and the reply does not hand the owner's new text to the persona as a chat message.
+TELEGRAM_EDIT_PROVIDER = "telegram_edit"
+
+# Approvals being decided by this process. A double tap sends two presses, and both would find the approval
+# still pending and run the tool twice.
+_deciding: set[str] = set()
+
+
+def _edit_state_key(chat_id: int | str) -> str:
+    return f"{TELEGRAM_EDIT_PROVIDER}:{chat_id}"
+
+
+def _await_edit(chat_id: int | str, user_id: str, approval_id: str, message_id: int | None) -> None:
+    key = _edit_state_key(chat_id)
+    # The key is the primary key, so an earlier Edit press that got no reply is cleared first.
+    _pop_pending_state(key, TELEGRAM_EDIT_PROVIDER)
+    # code_verifier is a free text column; here it carries the approval and the message holding its buttons.
+    _store_pending_state(key, user_id, TELEGRAM_EDIT_PROVIDER, f"{approval_id} {message_id or ''}".strip())
+
+
+def _approved_outcome(tool_name: str, result: Any, edited: bool) -> str:
+    if action_receipts.failed(result):
+        return "Approved, but it did not go through. Your receipts show it as failed."
+    if edited:
+        return "Approved with your edits"
+    return "Approved and sent" if tool_name in persona_voice.DRAFT_FIELDS else "Approved and done"
+
+
+async def _close_card(chat_id: int | str, message_id: int | None, user_id: str, approval_id: str, outcome: str) -> None:
+    """Replace the approval's buttons with the outcome."""
+    if message_id is None:
+        return
+    approval = await asyncio.to_thread(telegram_notify.load_approval, user_id, approval_id)
+    text = telegram_notify.approval_card(approval, outcome) if approval else f"*{_escape_md(outcome)}*"
+    await telegram_notify.call_bot(
+        "editMessageText",
+        {"chat_id": chat_id, "message_id": message_id, "text": text, "parse_mode": "Markdown"},
+    )
+
+
+async def _decide(
+    user_id: str, approval_id: str, decision: str, edited_args: dict | None = None
+) -> tuple[str | None, str]:
+    """Decide through the app's path. Returns (outcome for the card, short answer); no outcome when nothing was
+    decided and the card stays as it is."""
+    if approval_id in _deciding:
+        return None, "Already on it."
+    _deciding.add(approval_id)
+    tasks = BackgroundTasks()
+    try:
+        decided = await decide_approval(user_id, approval_id, decision, edited_args, tasks)
+    except HTTPException as e:
+        if e.status_code == 409:
+            return "Already decided", "Already decided."
+        if e.status_code == 500:
+            return str(e.detail), str(e.detail)
+        return None, str(e.detail)
+    finally:
+        _deciding.discard(approval_id)
+    await tasks()
+    if decided["status"] == "declined":
+        return "Denied", "Denied."
+    approval = await asyncio.to_thread(telegram_notify.load_approval, user_id, approval_id)
+    outcome = _approved_outcome((approval or {}).get("tool_name") or "", decided.get("result"), edited_args is not None)
+    return outcome, outcome + "."
+
+
+async def _start_edit(chat_id: int, user_id: str, approval_id: str, message_id: int | None) -> str:
+    approval = await asyncio.to_thread(telegram_notify.load_approval, user_id, approval_id)
+    if not approval:
+        return "Approval not found."
+    if approval.get("status") != "pending":
+        await _close_card(chat_id, message_id, user_id, approval_id, "Already decided")
+        return "Already decided."
+    fields = persona_voice.DRAFT_FIELDS.get(approval.get("tool_name") or "")
+    if not fields:
+        return "Only a drafted mail, post or message can be edited."
+    await asyncio.to_thread(_await_edit, chat_id, user_id, approval_id, message_id)
+    prompt = "Send the new text as your next message. It replaces the draft, and the recipients stay the same."
+    if "subject" in fields:
+        prompt += " To change the subject too, start with a line like: Subject: your new subject"
+    await send_telegram_message(chat_id, prompt + "\nSend /cancel to keep the draft.", parse_mode=None)
+    return "Send the new text."
+
+
+async def _answer_approval_button(callback: dict) -> str:
+    """Act on one button press and return the short answer Telegram shows."""
+    parsed = telegram_notify.parse_approval_callback(callback.get("data"))
+    if not parsed:
+        return "That button no longer works."
+    action, approval_id = parsed
+    message = callback.get("message") or {}
+    chat_id = (message.get("chat") or {}).get("id")
+    message_id = message.get("message_id")
+    # Security: deciding sends mail and posts in the owner's name, so only the owner's private chat with the bot
+    # can do it, never a group the owner linked, where anyone in the group could press the buttons.
+    if chat_id is None or (callback.get("from") or {}).get("id") != chat_id:
+        return "Decide this in your own chat with Playdeck."
+    user_id = await asyncio.to_thread(telegram_store.get_user_id_for_chat, chat_id)
+    if not user_id:
+        return "This chat is not linked to Playdeck."
+    if action == telegram_notify.EDIT:
+        return await _start_edit(chat_id, user_id, approval_id, message_id)
+    decision = "approve" if action == telegram_notify.APPROVE else "decline"
+    outcome, answer = await _decide(user_id, approval_id, decision)
+    if outcome:
+        await _close_card(chat_id, message_id, user_id, approval_id, outcome)
+    return answer
+
+
+async def process_callback_query(callback: dict) -> None:
+    """Handle an inline button press. Every press is answered, or the owner's button keeps spinning."""
+    answer = "That did not work. Try again in the app."
+    try:
+        answer = await _answer_approval_button(callback)
+    except Exception:
+        logger.exception("[Telegram] approval button failed")
+    finally:
+        if callback.get("id"):
+            await telegram_notify.call_bot("answerCallbackQuery", {"callback_query_id": callback["id"], "text": answer})
+
+
+def _edited_args_from_reply(fields: tuple[str, ...], text: str) -> dict:
+    """The owner's reply as edited_args: the whole reply is the message, unless a mail's reply opens with a
+    "Subject:" line, and a reply that is only that line changes only the subject. Only text fields are ever set,
+    so the recipients cannot change."""
+    message = text.strip()
+    edited: dict = {}
+    if "subject" in fields:
+        first, _, rest = message.partition("\n")
+        label, colon, subject = first.partition(":")
+        if colon and label.strip().lower() == "subject":
+            edited["subject"] = subject.strip()
+            message = rest.strip()
+            if not message:
+                return edited
+    edited[fields[-1]] = message
+    return edited
+
+
+async def _take_edit_reply(user_id: str, chat_id: int, text: str) -> bool:
+    """If the owner pressed Edit, use this message as the new text and approve. True when the message was used."""
+    pending = await asyncio.to_thread(_pop_pending_state, _edit_state_key(chat_id), TELEGRAM_EDIT_PROVIDER)
+    if not pending or pending["user_id"] != user_id:
+        return False
+    if text.strip().startswith("/"):
+        if text.strip().split("@", 1)[0] != "/cancel":
+            return False
+        await send_telegram_message(chat_id, "Okay, the draft is unchanged. Its buttons still work.", parse_mode=None)
+        return True
+    approval_id, _, message_ref = (pending.get("code_verifier") or "").partition(" ")
+    message_id = int(message_ref) if message_ref.isdigit() else None
+    approval = await asyncio.to_thread(telegram_notify.load_approval, user_id, approval_id)
+    fields = persona_voice.DRAFT_FIELDS.get((approval or {}).get("tool_name") or "")
+    if not approval or not fields:
+        return False
+    if approval.get("status") != "pending":
+        await send_telegram_message(chat_id, "That was already decided, so your text was not used.", parse_mode=None)
+        return True
+    edited_args = _edited_args_from_reply(fields, text)
+    drafted = approval.get("tool_args") or {}
+    changed = any(drafted.get(key) != value for key, value in edited_args.items())
+    outcome, answer = await _decide(user_id, approval_id, "approve", edited_args if changed else None)
+    if outcome:
+        await _close_card(chat_id, message_id, user_id, approval_id, outcome)
+        await send_telegram_message(chat_id, answer, parse_mode=None)
+    else:
+        await send_telegram_message(chat_id, f"{answer} Press Edit on the approval to try again.", parse_mode=None)
+    return True
+
+
+# ── The first text after linking ─────────────────────────────────────
+#
+# The first thing the persona says once the owner links Telegram is something from their day, found within a
+# minute: the next meeting, then mail waiting on them, then something new on what they work on. A welcome alone
+# would teach the owner that these texts can be skipped.
+
+FIRST_TEXT_BUDGET_SECONDS = 45.0
+LINKED_TEXT = "Linked. This is your Playdeck persona, so text me here the way you would text a person."
+NOTHING_YET_TEXT = (
+    "Connect Gmail and Google Calendar in the app, and I will text you what is next each morning. "
+    "Until then, ask me anything here."
+)
+
+
+def _owner_profile(user_id: str) -> dict:
+    from agent.persona_manager import get_persona_status
+
+    profile = get_persona_status(user_id).get("profile")
+    return profile if isinstance(profile, dict) else {}
+
+
+def _owner_interests(user_id: str) -> list[str]:
+    raw = _owner_profile(user_id).get("interests")
+    if isinstance(raw, str):
+        return [part.strip() for part in raw.split(",") if part.strip()]
+    return [str(part).strip() for part in raw if str(part).strip()] if isinstance(raw, list) else []
+
+
+def _local_zone(time_zone: str | None):
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    try:
+        return ZoneInfo(time_zone) if time_zone else timezone.utc
+    except (ZoneInfoNotFoundError, ValueError):
+        return timezone.utc
+
+
+def _next_meeting_text(user_id: str, now: datetime) -> str | None:
+    from mcp.tools.google.calendar import list_events
+
+    time_zone = _owner_profile(user_id).get("timezone")
+    listed = list_events(
+        user_id=user_id, max_results=5, time_min=now.isoformat(), time_max=(now + timedelta(days=1)).isoformat()
+    )
+    for event in (listed.get("events") or []) if listed.get("success") else []:
+        start = _parse_iso_to_dt(event.get("start") or "")
+        # An all-day event has no time of day, and one already running is no news to its attendee.
+        if "T" not in (event.get("start") or "") or not start or start <= now:
+            continue
+        zone = _local_zone(time_zone)
+        local = start.astimezone(zone)
+        day = "today" if local.date() == now.astimezone(zone).date() else "tomorrow"
+        at = local.strftime("%I:%M %p").lstrip("0") + ("" if time_zone else " UTC")
+        title = _escape_md(event.get("summary") or "(No title)")
+        return f"Your next meeting is *{title}*, {day} at {at}. Want me to pull together what I know before it?"
+    return None
+
+
+def _waiting_mail_text(user_id: str) -> str | None:
+    from mcp.tools.google.gmail import list_threads_needing_reply
+
+    found = list_threads_needing_reply(user_id, 1)
+    if not found.get("success") or not found.get("threads"):
+        return None
+    thread = found["threads"][0]
+    name, address = parseaddr(thread.get("from") or "")
+    who = _escape_md(name or address or "Someone")
+    subject = _escape_md(thread.get("subject") or "(no subject)")
+    return (
+        f"{who} is waiting on a reply about *{subject}*. "
+        "Want me to draft one into your Gmail Drafts? Nothing is sent without you."
+    )
+
+
+def _web_find_text(user_id: str) -> str | None:
+    from mcp.tools.web import search_web
+
+    # Security: the search goes to an outside service, so it is made from the interests on the owner's profile,
+    # which the network already shows, and never from what sealed memory holds.
+    interests = _owner_interests(user_id)[:2]
+    if not interests:
+        return None
+    topic = ", ".join(interests)[:80]
+    found = search_web(objective=f"Something new this week about {topic}", queries=[topic], max_results=1)
+    results = [r for r in (found.get("results") or []) if r.get("url")] if found.get("success") else []
+    if not results:
+        return None
+    title = _escape_md(results[0].get("title") or "This")
+    return f"Saw this, since you follow {_escape_md(topic)}: {title}\n{results[0]['url']}"
+
+
+async def _first_useful_text(user_id: str) -> str | None:
+    """One concrete thing from the owner's day, or None when nothing could be found in time."""
+    deadline = asyncio.get_running_loop().time() + FIRST_TEXT_BUDGET_SECONDS
+    now = datetime.now(timezone.utc)
+    finders = (("next meeting", lambda: _next_meeting_text(user_id, now)),
+               ("waiting mail", lambda: _waiting_mail_text(user_id)),
+               ("web find", lambda: _web_find_text(user_id)))
+    for name, find in finders:
+        left = deadline - asyncio.get_running_loop().time()
+        if left <= 0:
+            return None
+        try:
+            text = await asyncio.wait_for(asyncio.to_thread(find), timeout=left)
+        except asyncio.TimeoutError:
+            logger.info("[Telegram] first text: %s took too long for %s", name, user_id)
+            return None
+        except Exception:
+            logger.exception("[Telegram] first text: %s failed for %s", name, user_id)
+            continue
+        if text:
+            return text
+    return None
+
+
+async def _greet_after_linking(user_id: str, chat_id: int) -> None:
+    await send_telegram_message(chat_id, LINKED_TEXT, parse_mode=None)
+    async with telegram_notify.typing(chat_id):
+        text = await _first_useful_text(user_id)
+    await send_telegram_message(chat_id, text or NOTHING_YET_TEXT, parse_mode="Markdown" if text else None)
+
+
+# ── Talking with the persona ─────────────────────────────────────────
+
+# A short pause between the messages of one reply, with "typing…" in it, so they arrive like texts and not as a
+# block.
+BUBBLE_PAUSE_SECONDS = 0.6
+NOT_LINKED_TEXT = (
+    "⚠️ Your Telegram account is not linked to an active Persona. "
+    "Please go to the Playdeck Dashboard and click 'Connect Telegram'."
+)
+TURN_FAILED_TEXT = "That did not go through on my side. Try again in a moment."
+
+
+async def _send_bubbles(chat_id: int, reply: str) -> None:
+    for index, bubble in enumerate(telegram_notify.split_bubbles(reply) or ["Done."]):
+        if index:
+            await telegram_notify.send_typing(chat_id)
+            await asyncio.sleep(BUBBLE_PAUSE_SECONDS)
+        await send_telegram_message(chat_id, bubble)
+
+
+async def _converse(user_id: str, chat_id: int, text: str) -> None:
+    """One turn with the persona: "typing…", the reply drafted live as it is written, then short messages."""
+    conv_id = _conv_id_for(str(chat_id))
+    _conversations[conv_id] = telegram_store.load_history(conv_id)
+    draft = telegram_notify.DraftStream(chat_id)
+    reply, failed = "", False
+    async with telegram_notify.typing(chat_id):
+        await draft.restart()
+        async for event in handle_user_message_stream(
+            user_id=user_id,
+            message=text,
+            conversation_id=conv_id,
+            surface="telegram",  # no rich cards here — keep answers inline
+        ):
+            kind = event.get("type")
+            if kind == "text":
+                await draft.add(event.get("delta") or "")
+            elif kind == "text_to_thinking":
+                # The text so far was the persona thinking aloud before using a tool, not its answer.
+                await draft.restart()
+            elif kind == "error":
+                failed = True
+            elif kind == "done":
+                reply = event.get("reply") or ""
+
+    telegram_store.save_history(
+        user_id=user_id,
+        conversation_id=conv_id,
+        messages=_conversations.get(conv_id, []),
+    )
+    if failed:
+        await send_telegram_message(chat_id, TURN_FAILED_TEXT, parse_mode=None)
+        return
+    await _send_bubbles(chat_id, reply)
+
+
+# ── Voice notes ──────────────────────────────────────────────────────
+
+# Telegram lets a bot download files of up to 20 MB (getFile).
+VOICE_DOWNLOAD_CAP = 20 * 1024 * 1024
+VOICE_OFF_TEXT = "Voice notes are not switched on here yet. Send it as text."
+VOICE_UNHEARD_TEXT = "I could not hear that voice note. Try again, or type it."
+HEARD_PREVIEW_CHARS = 300
+
+
+async def _read_voice(voice: dict, run_url: str | None) -> str | None:
+    """The voice note as text, through the web composer's speech backends. None when it could not be read."""
+    found = await telegram_notify.bot_result("getFile", {"file_id": voice.get("file_id")})
+    data = await telegram_notify.download_file((found or {}).get("file_path") or "")
+    if not data:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            if run_url is None:
+                content_type = voice.get("mime_type") or "audio/ogg"
+                text = await transcribe._read_with_groq(client, "voice.ogg", data, content_type)
+            else:
+                text = await transcribe._read_with_workers_ai(client, run_url, data)
+    except Exception:
+        logger.exception("[Telegram] reading a voice note failed")
+        return None
+    return text or None
+
+
+async def process_telegram_voice(chat_id: int, voice: dict) -> None:
+    """Answer a voice note as if its words had been typed. It never counts as the new text of an approval: a
+    misheard word would then go out in the owner's name."""
+    user_id = await asyncio.to_thread(telegram_store.get_user_id_for_chat, str(chat_id))
+    if not user_id:
+        await send_telegram_message(chat_id, NOT_LINKED_TEXT)
+        return
+    run_url = None if config.GROQ_API_KEY else transcribe._workers_ai_run_url()
+    if not config.GROQ_API_KEY and run_url is None:
+        await send_telegram_message(chat_id, VOICE_OFF_TEXT, parse_mode=None)
+        return
+    if (voice.get("file_size") or 0) > VOICE_DOWNLOAD_CAP:
+        await send_telegram_message(chat_id, "That voice note is too long for me. Send a shorter one.", parse_mode=None)
+        return
+
+    async with telegram_notify.typing(chat_id):
+        text = await _read_voice(voice, run_url)
+    if not text:
+        await send_telegram_message(chat_id, VOICE_UNHEARD_TEXT, parse_mode=None)
+        return
+    heard = text if len(text) <= HEARD_PREVIEW_CHARS else text[: HEARD_PREVIEW_CHARS - 1].rstrip() + "…"
+    await send_telegram_message(chat_id, f"Heard: “{heard}”", parse_mode=None)
+    try:
+        await _converse(user_id, chat_id, text)
+    except Exception:
+        logger.exception("[Telegram] answering a voice note failed for %s", user_id)
+        await send_telegram_message(chat_id, TURN_FAILED_TEXT, parse_mode=None)
+
+
 # ── Webhook entry point ──────────────────────────────────────────────
 
 async def process_telegram_message(chat_id: int, text: str):
@@ -878,29 +1293,25 @@ async def process_telegram_message(chat_id: int, text: str):
             )
             return
         await asyncio.to_thread(telegram_store.link_chat_to_user, chat_id_str, pending["user_id"])
-        await send_telegram_message(
-            chat_id,
-            "✅ Awesome! Your Telegram is now securely linked to your Playdeck Agent. "
-            "You can chat with me directly here! What would you like to do?",
-        )
+        await _greet_after_linking(pending["user_id"], chat_id)
         return
 
     # 2. Reject unauthenticated chats
     user_id = telegram_store.get_user_id_for_chat(chat_id_str)
     if not user_id:
-        await send_telegram_message(
-            chat_id,
-            "⚠️ Your Telegram account is not linked to an active Persona. "
-            "Please go to the Playdeck Dashboard and click 'Connect Telegram'.",
-        )
+        await send_telegram_message(chat_id, NOT_LINKED_TEXT)
         return
 
-    # 3. Basic /start (no token) after link — friendly welcome
+    # 3. The reply to an Edit press on an approval is its new text, not a chat message.
+    if await _take_edit_reply(user_id, chat_id, text):
+        return
+
+    # 4. Basic /start (no token) after link — friendly welcome
     if text.strip() == "/start":
         await send_telegram_message(chat_id, "Welcome back! What can I assist you with today?")
         return
 
-    # 4. Slash commands — direct dispatch (no LLM round-trip).
+    # 5. Slash commands — direct dispatch (no LLM round-trip).
     parsed = _parse_slash(text.strip())
     if parsed:
         cmd_base, arg_str = parsed
@@ -915,29 +1326,12 @@ async def process_telegram_message(chat_id: int, text: str):
         )
         return
 
-    conv_id = _conv_id_for(chat_id_str)
-
-    # 5. Orchestrate through the agent for free-form text.
+    # 6. Free-form text goes to the persona.
     try:
-        _conversations[conv_id] = telegram_store.load_history(conv_id)
-
-        result = await handle_user_message(
-            user_id=user_id,
-            message=text,
-            conversation_id=conv_id,
-            surface="telegram",  # no rich cards here — keep answers inline
-        )
-        reply = result.get("reply", "Done.")
-
-        telegram_store.save_history(
-            user_id=user_id,
-            conversation_id=conv_id,
-            messages=_conversations.get(conv_id, []),
-        )
-
-        await send_telegram_message(chat_id, reply)
-    except Exception as e:
-        await send_telegram_message(chat_id, f"❌ Error processing request: {str(e)}")
+        await _converse(user_id, chat_id, text)
+    except Exception:
+        logger.exception("[Telegram] answering a message failed for %s", user_id)
+        await send_telegram_message(chat_id, TURN_FAILED_TEXT, parse_mode=None)
 
 
 @router.post("/webhook")
@@ -964,10 +1358,16 @@ async def telegram_webhook(request: Request, background_tasks: BackgroundTasks):
     except Exception:
         return {"status": "ok"}
 
-    if "message" in data and "text" in data["message"]:
-        chat_id = data["message"]["chat"]["id"]
-        text = data["message"]["text"]
+    message = data.get("message") if isinstance(data.get("message"), dict) else {}
+    voice = message.get("voice") or message.get("audio")
+    if "text" in message:
+        chat_id = message["chat"]["id"]
+        text = message["text"]
         background_tasks.add_task(process_telegram_message, chat_id, text)
+    elif isinstance(voice, dict) and voice.get("file_id"):
+        background_tasks.add_task(process_telegram_voice, message["chat"]["id"], voice)
+    elif isinstance(data.get("callback_query"), dict):
+        background_tasks.add_task(process_callback_query, data["callback_query"])
 
     return {"status": "ok"}
 

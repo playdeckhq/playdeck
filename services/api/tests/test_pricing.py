@@ -8,7 +8,7 @@ from starlette.requests import Request
 
 import config
 from agent import receipts
-from agent.concordium import pricing, registration
+from agent.concordium import pricing, registration, sellers, service, tokens
 from api import concordium as concordium_api
 from api.guards import Caller
 
@@ -42,17 +42,21 @@ class _Table:
 @pytest.fixture
 def persona(monkeypatch):
     """A persona with a verified owner and no price. Tests change the row to change the case."""
-    row = {"user_id": USER, "badge": BADGE, "owner_account": OWNER, "status": "pinned", "price_micro_ccd": None}
+    row = {"user_id": USER, "badge": BADGE, "token_id": "1259", "owner_account": OWNER, "status": "pinned", "price_micro_ccd": None}
     table = _Table(row)
     monkeypatch.setattr(registration, "load_record", lambda user_id: table.row)
+    # The chain's agentWallet for token 1259. It starts as the owner, as the registry sets it at register.
+    chain = {"1259": OWNER}
+    monkeypatch.setattr(sellers, "registered_wallet", lambda token_id: chain[token_id])
+    table.chain = chain
     monkeypatch.setattr(config, "get_supabase", lambda: type("Database", (), {"table": lambda self, name: table})())
     return table
 
 
 def test_calls_are_free_until_the_owner_sets_a_price(persona):
     assert pricing.price_of(USER) is None
-    assert pricing.set_price(USER, 20_000) == pricing.Price(micro_ccd=20_000, pay_to=OWNER)
-    assert pricing.price_of(USER) == pricing.Price(micro_ccd=20_000, pay_to=OWNER)
+    assert pricing.set_price(USER, 20_000) == pricing.Price(micro_ccd=20_000, pay_to=OWNER, badge=BADGE)
+    assert pricing.price_of(USER) == pricing.Price(micro_ccd=20_000, pay_to=OWNER, badge=BADGE)
     assert pricing.set_price(USER, None) is None
     assert pricing.price_of(USER) is None
 
@@ -103,9 +107,10 @@ def _set(micro_ccd: str | None) -> dict:
 
 
 def test_the_owner_sets_and_clears_the_price_and_anyone_can_read_it(persona):
-    assert _set("20000") == {"micro_ccd": "20000", "pay_to": OWNER}
-    assert asyncio.run(concordium_api.concordium_price(USER)) == {"micro_ccd": "20000", "pay_to": OWNER}
-    assert _set(None) == {"micro_ccd": None, "pay_to": None}
+    priced = {"micro_ccd": "20000", "eudemo": None, "prices": [{"asset": "CCD", "amount": "20000"}], "pay_to": OWNER, "badge": BADGE}
+    assert _set("20000") == priced
+    assert asyncio.run(concordium_api.concordium_price(USER)) == priced
+    assert _set(None) == {"micro_ccd": None, "eudemo": None, "prices": [], "pay_to": None, "badge": None}
 
 
 @pytest.mark.parametrize("text", ["0.02", "-5", "2e4", "", " 20000", "٢٠٠٠٠", "9" * 19])
@@ -181,3 +186,85 @@ def test_a_receipt_that_could_not_be_written_asks_the_gateway_to_report_again(le
     with pytest.raises(HTTPException) as raised:
         _paid(GATE_KEY)
     assert raised.value.status_code == 503
+
+
+VAULT_ACCOUNT = "3PCgZjfKpq2RGZzoBrqwqJKuZkrr6Y7Ztiu9pyf2QQB9wN2BsL"
+
+
+def test_the_price_names_the_wallet_on_chain_not_the_owner_in_the_database(persona):
+    pricing.set_price(USER, 20_000)
+    persona.chain["1259"] = VAULT_ACCOUNT
+    assert pricing.price_of(USER) == pricing.Price(micro_ccd=20_000, pay_to=VAULT_ACCOUNT, badge=BADGE)
+    # No wallet on chain any more (revoked or transferred): nobody is asked to pay.
+    persona.chain["1259"] = None
+    assert pricing.price_of(USER) is None
+    assert pricing.asks_price(USER) is True
+
+
+def test_a_registry_that_cannot_say_whom_to_pay_stops_the_price(persona, monkeypatch):
+    persona.row["price_micro_ccd"] = 20_000
+
+    def down(token_id):
+        raise service.RegistryError("agent_of: the registry service is unreachable")
+
+    monkeypatch.setattr(sellers, "registered_wallet", down)
+    with pytest.raises(service.RegistryError):
+        pricing.price_of(USER)
+
+
+
+# ── EUDemo, a test euro token ─────────────────────────────────────────
+
+
+@pytest.fixture
+def allow_list(monkeypatch):
+    """The accounts on the EUDemo allow list, as the wallet proxy would answer for each."""
+    listed = {OWNER}
+    monkeypatch.setattr(tokens, "listed", lambda account, unit: account in listed)
+    return listed
+
+
+def _set_both(**fields) -> dict:
+    return asyncio.run(concordium_api.concordium_set_price(USER, concordium_api.PriceRequest(**fields), caller=Caller(user_id=USER)))
+
+
+def test_a_call_can_be_priced_in_eudemo_next_to_ccd_and_each_unit_changes_alone(persona, allow_list):
+    persona.row["price_eudemo"] = None
+    both = _set_both(micro_ccd="20000", eudemo="500000")
+    assert both["prices"] == [{"asset": "CCD", "amount": "20000"}, {"asset": "EUDemo", "amount": "500000"}]
+    # Leaving EUDemo out of the request leaves it as it is; null stops taking it.
+    assert _set_both(micro_ccd="30000")["eudemo"] == "500000"
+    only = _set_both(micro_ccd=None)
+    assert (only["micro_ccd"], only["prices"]) == (None, [{"asset": "EUDemo", "amount": "500000"}])
+    assert pricing.asks_price(USER) is True
+    assert _set_both(eudemo=None)["prices"] == []
+
+
+def test_an_eudemo_price_nobody_could_receive_is_refused_in_words(persona, allow_list):
+    persona.row["price_eudemo"] = None
+    allow_list.clear()
+    with pytest.raises(pricing.PriceError, match="is not on the EUDemo allow list yet"):
+        pricing.set_price(USER, pricing.UNCHANGED, 500_000)
+    assert persona.row["price_eudemo"] is None
+
+
+def test_an_eudemo_price_before_the_database_update_says_so(persona, allow_list, monkeypatch):
+    class _Old(_Table):
+        def execute(self):
+            if self._changes and "price_eudemo" in self._changes:
+                raise RuntimeError("Could not find the 'price_eudemo' column of 'persona_concordium' in the schema cache")
+            return super().execute()
+
+    old = _Old(persona.row)
+    monkeypatch.setattr(config, "get_supabase", lambda: type("Database", (), {"table": lambda self, name: old})())
+    with pytest.raises(pricing.PriceError, match="0021_eudemo"):
+        pricing.set_price(USER, pricing.UNCHANGED, 500_000)
+    assert pricing.set_price(USER, 20_000).micro_ccd == 20_000
+
+
+def test_a_paid_call_in_eudemo_names_the_unit_and_an_unknown_unit_is_refused(ledger):
+    assert _paid(GATE_KEY, micro_ccd=None, amount="500000", asset="EUDemo") == {"recorded": True}
+    assert ledger[0]["what"] == "Was paid 0.5 EUDemo by agent JyP9…n7WL for a call"
+    with pytest.raises(HTTPException) as raised:
+        _paid(GATE_KEY, micro_ccd=None, amount="500000", asset="EURR")
+    assert raised.value.status_code == 409

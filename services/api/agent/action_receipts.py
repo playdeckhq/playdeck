@@ -11,7 +11,10 @@ the app, and the calendar entry that follows for the other side when a proposal 
 
 Reading is not recorded, and neither is what stays inside the persona: notes, todos, memory.
 Payments are not listed either. agent/concordium/payments.py writes their receipts itself,
-because only it knows the amount and the rule that allowed it.
+because only it knows the amount and the rule that allowed it. Nor are messages to another
+Playdeck or to an agent from the registry (message_playdeck_agent, call_playdeck_agent): the
+send in agent/a2a/transport.py writes their one receipt before the message leaves, since the
+message carries its hash.
 """
 
 from __future__ import annotations
@@ -70,8 +73,6 @@ _ACTS: dict[str, tuple[str | None, Callable[[dict], str]]] = {
     "post_tweet": ("x", lambda a: "Posted on X"),
     "send_twitter_dm": ("x", lambda a: "Sent a message on X"),
     "request_connection": (None, lambda a: f"Asked to connect with {_piece(a, 'target_name', 'another persona')}"),
-    "message_playdeck_agent": (None, lambda a: f"Wrote to the persona {_piece(a, 'target_agent_id', 'of someone else')}"),
-    "call_playdeck_agent": (None, lambda a: f"Called the agent {_piece(a, 'entity_id', 'with no id')}"),
     "call_playdeck_service": (None, lambda a: f"Called the service {_piece(a, 'entity_id', 'with no id')}"),
     "publish_page": (None, lambda a: f"Published a page: {_named(a, 'title', 'no title')}"),
     "update_page": (None, lambda a: f"Changed the published page {_piece(a, 'slug', 'with no address')}"),
@@ -129,15 +130,18 @@ def record_meeting_answer(user_id: str, action: str, title: str | None, other_na
     )
 
 
-def record_meeting_booked(user_id: str, title: str | None, accepted_by: str) -> None:
+def record_meeting_booked(user_id: str, title: str | None, accepted_by: str, *, on_calendar: bool = True) -> None:
     """
-    A meeting this owner proposed was accepted by the other side, and is now on this owner's
-    calendar too. Nobody asked them again: their own proposal is what decided it.
+    A meeting this owner proposed was accepted by the other side, and is confirmed. It is on this
+    owner's calendar when they have one connected. Nobody asked them again: their own proposal is
+    what decided it.
     """
+    agreed = f"proposed it, and {_piece({'name': accepted_by}, 'name', 'the other side')} accepted"
     receipts.record(
         user_id, kind="action", decided_by="you", outcome="done",
-        what=f"Put {_meeting(title, accepted_by)} on your calendar",
-        detail=f"proposed it, and {_piece({'name': accepted_by}, 'name', 'the other side')} accepted", app="calendar",
+        what=f"Put {_meeting(title, accepted_by)} on your calendar" if on_calendar else f"Confirmed {_meeting(title, accepted_by)}",
+        detail=agreed if on_calendar else f"{agreed}; no calendar is connected, so it is not on one",
+        app="calendar",
     )
 
 

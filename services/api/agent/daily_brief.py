@@ -30,8 +30,12 @@ SNAPSHOT_FACTS = 6
 async def generate_morning_brief(
     user_id: str,
     time_zone: str | None = None,
+    opening: str | None = None,
 ) -> str | None:
     """Generate a morning brief for a user.
+
+    `opening` is a section placed first, under the heading: the night job's "While you slept" report
+    (agent/night_job.py). It counts as something to report on its own.
 
     Returns a Markdown string ready for display, or None if there's
     nothing interesting to report.
@@ -41,6 +45,10 @@ async def generate_morning_brief(
 
     lines.append(f"**Morning brief for {today_str}**")
     lines.append("")
+
+    if opening:
+        lines.append(opening)
+        lines.append("")
 
     # ── Calendar section ─────────────────────────────────────────
     events = await _fetch_today_events(user_id, time_zone)

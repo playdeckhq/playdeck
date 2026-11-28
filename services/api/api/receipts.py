@@ -31,9 +31,26 @@ logger = logging.getLogger(__name__)
 _HASH = re.compile(r"^[0-9a-f]{64}$")
 
 
+_PERSON_FIELDS = ("owner", "key", "chain", "ledger")
+
+
+def _person(call: dict) -> dict | None:
+    """
+    Who stood behind a caller on the Agent ID lane, as the gate read it from BNB Chain. None for every other
+    caller, and for a block that is missing a part: half a name is not shown as one.
+    """
+    person = call.get("person")
+    if not isinstance(person, dict) or any(not isinstance(person.get(field), str) or not person[field] for field in _PERSON_FIELDS):
+        return None
+    rests_on = person.get("restsOn")
+    return {**{field: person[field] for field in _PERSON_FIELDS}, "rests_on": rests_on if isinstance(rests_on, str) else None}
+
+
 def _from_call(call: dict) -> dict:
     """One line of the gate's record, in the form the app shows receipts in."""
     badge = call.get("badge")
+    lane = call.get("level")
+    peer = call.get("peer")
     return {
         "hash": call.get("hash"),
         "previous": call.get("prev"),
@@ -44,6 +61,15 @@ def _from_call(call: dict) -> dict:
         "reason": call.get("error"),
         # Known only for a caller that named a badge. The owner's account is set once the checks passed.
         "agent": {"badge": badge, "owner_account": call.get("ownerAccount")} if badge else None,
+        # Which door the caller came to, as the gate's record names it (services/gateway/src/app.ts, callsTo):
+        # "verified" with a badge, "peer" with a token the owner issued, "public" with no proof, "agent-id" with
+        # an Agent ID holder behind its key. None: the gate named no door, which for a call it let through means
+        # it could not check. A door this build does not know is passed on as it is.
+        "lane": lane if isinstance(lane, str) and lane else None,
+        # The id of the peer whose token held, on the peer lane.
+        "peer": peer if isinstance(peer, str) and peer else None,
+        # Set only on the Agent ID lane. Such a caller has no badge and no verified owner on Concordium.
+        "person": _person(call),
         # The Concordium transaction that anchors the record up to this line, once there is one.
         "anchor": call.get("anchoredIn"),
     }
@@ -51,6 +77,9 @@ def _from_call(call: dict) -> dict:
 
 # How a receipt for a payment names what caused it: the word, then the transaction on Concordium.
 _PAYMENT_SOURCE = "payment:"
+# How a receipt for an owner's own registry call names it (agent/concordium/sponsoring.py): the transaction the
+# owner signed, which shows the owner as sender and, when Playdeck paid the fee, the sponsor on a separate line.
+_OWNER_CALL_SOURCE = "concordium:"
 
 
 def _from_row(row: dict, witnessed: dict[str, str | None]) -> dict:
@@ -68,6 +97,7 @@ def _from_row(row: dict, witnessed: dict[str, str | None]) -> dict:
         "app": row.get("app"),
         # For a payment: the transfer itself, which anyone can look up. None for everything else.
         "payment": source[len(_PAYMENT_SOURCE):] if source.startswith(_PAYMENT_SOURCE) else None,
+        "transaction": source[len(_OWNER_CALL_SOURCE):] if source.startswith(_OWNER_CALL_SOURCE) else None,
         "anchor": witnessed.get(row["hash"]),
     }
 

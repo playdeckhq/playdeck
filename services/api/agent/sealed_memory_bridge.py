@@ -4,7 +4,8 @@ The memory calls the GitHub, LinkedIn and X syncs make, answered by sealed memor
 The syncs were written against an older memory service with structured facts (predicate, value). The same calls land
 here: a structured fact becomes a plain sentence, kept with its predicate and value so the next sync can tell what is
 already known. The syncs call declare_fact for each fact, then ingest_turns once with a summary when anything was new;
-that summary call also writes the one receipt for the sync.
+that summary call also writes the one receipt for the sync. Facts picked from the summary keep it as their source, so
+the owner can see the line of their profile each one came from.
 """
 
 from __future__ import annotations
@@ -71,9 +72,13 @@ async def declare_fact(user_id: str, predicate: str, value: str, source_system: 
     # The GitHub sync calls this without asking is_enabled first; with no seal key it keeps nothing.
     if not sealed_memory.available():
         return False
-    kept = await asyncio.to_thread(
-        sealed_memory.learn, user_id, sentence(predicate, value), source_system, canonical_predicate(predicate), value
-    )
+    try:
+        kept = await asyncio.to_thread(
+            sealed_memory.learn, user_id, sentence(predicate, value), source_system, canonical_predicate(predicate), value
+        )
+    except sealed_memory.MemoryWiped:
+        # The owner wiped the persona in the vault: syncs keep nothing until memory is back. Logged once there.
+        return False
     if kept:
         _pending[(user_id, source_system)] += 1
     return kept is not None
@@ -82,8 +87,15 @@ async def declare_fact(user_id: str, predicate: str, value: str, source_system: 
 async def ingest_turns(user_id: str, turns: list[dict], conversation_id: str | None = None, source_system: str = "chat"):
     if not sealed_memory.available():
         return []
+    if await asyncio.to_thread(sealed_memory.memory_wiped, user_id):
+        _pending.pop((user_id, source_system), None)
+        return []
     text = "\n".join(turn.get("content") or "" for turn in turns if turn.get("role") == "user").strip()
-    added = await asyncio.to_thread(sealed_memory.learn_summary, user_id, text, source_system) if text else []
+    added = (
+        await asyncio.to_thread(sealed_memory.learn_summary, user_id, text, source_system, conversation_id)
+        if text
+        else []
+    )
     count = _pending.pop((user_id, source_system), 0) + len(added)
     await asyncio.to_thread(sealed_memory.learned_from, user_id, source_system, count)
     return added

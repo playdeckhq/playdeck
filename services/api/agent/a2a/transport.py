@@ -34,15 +34,19 @@ conversation.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
 import time
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Awaitable, Callable, Optional, Protocol
+from typing import Any, AsyncIterator, Awaitable, Callable, Optional, Protocol
 
 import httpx
 
-from agent.a2a.client import A2AClient
+from agent import a2a_open, receipts
+from agent.a2a import card as persona_card
+from agent.a2a.client import A2AClient, A2AError
 
 logger = logging.getLogger(__name__)
 
@@ -312,6 +316,118 @@ def configure_callback_registrar(reg: Optional[CallbackRegistrar]) -> None:
 CardFetcher = Callable[[str], Awaitable[Optional[dict[str, Any]]]]
 
 
+# How a receipt names the peer, by what it is: another Playdeck on a connection, an agent from the registry, or a
+# service. Each holds the words for the sent receipt, the failed one, the one with no answer in time, and the label
+# that starts the detail line. Every line names the peer's id: the network page ties a sent message to its receipt
+# by that id (api/network.py _names_peer).
+_PEER_WORDS = {
+    "connection": (
+        "Wrote to the Playdeck {peer} over A2A",
+        "Message to the Playdeck {peer} did not go through",
+        "No answer in time from the Playdeck {peer}",
+        "connection",
+    ),
+    "agent": (
+        "Called the agent {peer} over A2A",
+        "Call to the agent {peer} did not go through",
+        "No answer in time from the agent {peer}",
+        "registry agent",
+    ),
+    "service": (
+        "Called the service {peer} over A2A",
+        "Call to the service {peer} did not go through",
+        "No answer in time from the service {peer}",
+        "service",
+    ),
+}
+
+
+def _failure_code(error: BaseException) -> str:
+    if isinstance(error, A2AError):
+        return str(error.code)
+    if isinstance(error, httpx.HTTPStatusError):
+        return f"http {error.response.status_code}"
+    if isinstance(error, httpx.TimeoutException):
+        return "timeout"
+    if isinstance(error, httpx.HTTPError):
+        return "network"
+    if isinstance(error, asyncio.CancelledError):
+        return "cancelled"
+    if isinstance(error, ValueError):
+        return "not sent"
+    return "error"
+
+
+@dataclass
+class _Sending:
+    """
+    The one receipt of one message this Playdeck sends, and the receipt that corrects it when the send fails, as
+    agent/a2a_outbound.py writes them for outside agents. The tools that send leave their receipt to this.
+    """
+
+    user_id: str
+    peer: str
+    kind: str
+    text: str
+    data: Any
+    decided_by: str
+    hash: Optional[str] = None
+
+    def _words(self, index: int) -> str:
+        return _PEER_WORDS[self.kind][index].format(peer=self.peer)
+
+    async def start(self) -> dict[str, Any]:
+        """
+        Writes the sent receipt and returns the extension data the message carries: that receipt and the "sent by"
+        line. Called with nothing but the send itself left to do; raises when the receipt cannot be written, so
+        nothing goes out unrecorded.
+        """
+        persona = await asyncio.to_thread(persona_card.active_persona, self.user_id)
+        # What was sent, hashed: the receipt names the message without holding it.
+        digest = hashlib.sha256(json.dumps({"data": self.data, "text": self.text}, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+        sent = await asyncio.to_thread(
+            receipts.write,
+            self.user_id,
+            kind="action",
+            decided_by=self.decided_by,
+            outcome="done",
+            what=self._words(0),
+            detail=f"{_PEER_WORDS[self.kind][3]} · {self.peer} · message sha256:{digest}",
+        )
+        self.hash = sent.get("hash")
+        return {
+            a2a_open.RECEIPT_EXTENSION_URI: a2a_open.receipt_extension(sent, self.user_id),
+            a2a_open.DISCLOSURE_EXTENSION_URI: a2a_open.disclosure(str((persona or {}).get("name") or "")),
+        }
+
+    def failed(self, error: BaseException, *, answer_late: bool = False) -> None:
+        """
+        The receipt that corrects the sent one. Written without awaiting, because it is also written while the task
+        is being cancelled, where an await may never finish. receipts.record logs a receipt it cannot write, so the
+        send's own error still goes on.
+        """
+        if answer_late:
+            what, detail = self._words(2), f"timeout · our receipt {self.hash} · it was sent, and no answer came within the wait"
+        else:
+            what, detail = self._words(1), f"{_failure_code(error)} · our receipt {self.hash}"
+        receipts.record(self.user_id, kind="action", decided_by="rule", outcome="failed", what=what, detail=detail)
+
+
+async def _recorded_stream(open_stream: Callable[[dict[str, Any]], AsyncIterator[dict[str, Any]]], sending: _Sending) -> AsyncIterator[dict[str, Any]]:
+    # The message of a stream leaves when the stream is first read, so its receipt is written then: a stream that is
+    # never read sends nothing and records nothing.
+    extensions = await sending.start()
+    try:
+        async for event in open_stream(extensions):
+            yield event
+    except GeneratorExit:
+        # The reader stopped reading. The message went out; that is not a failed send.
+        raise
+    except BaseException as error:
+        sending.failed(error)
+        raise
+
+
 async def dispatch(
     client: A2AClient,
     *,
@@ -328,6 +444,8 @@ async def dispatch(
     hints: Optional[TransportHints] = None,
     origin_kind: str = "unknown",
     origin_ref: Optional[dict[str, Any]] = None,
+    decided_by: str = "rule",
+    peer_kind: Optional[str] = None,
 ) -> DispatchResult:
     """Send a message to a peer using the transport their card permits.
 
@@ -336,25 +454,34 @@ async def dispatch(
     ``origin_ref`` describe what triggered the send (e.g.
     ``"chat"`` + ``{"chat_message_id": ...}``) so the eventual reply
     can be routed to the right surface in the UI.
+
+    Each message sent leaves one receipt, decided by ``decided_by`` and worded by ``peer_kind``: "agent" for an
+    agent from the registry; otherwise a ``zns:svc:`` id is a service and anything else another Playdeck on a
+    connection. A failed send adds the receipt that corrects it.
     """
     if intent is None:
         intent = infer_intent(peer_entity_id)
 
     peer_card = await _fetch_peer_card_cached(client, peer_card_url)
     transport = pick_transport(peer_card, intent=intent, hints=hints)
+    kind = peer_kind or ("service" if ":svc:" in peer_entity_id else "connection")
+    sending = _Sending(user_id=user_id, peer=peer_entity_id, kind=kind, text=text, data=data, decided_by=decided_by)
 
     if transport == Transport.STREAM:
         # Stream is caller-driven: we hand back the async iterator and
         # let them consume it (and write events into chat_messages or
         # a SSE proxy at their convenience).
-        stream = client.stream(
-            peer_a2a_url,
-            context_id=context_id,
-            text=text,
-            data=data,
-            task_id=task_id,
-        )
-        return DispatchResult(transport=Transport.STREAM, stream=stream)
+        def open_stream(extensions: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
+            return client.stream(
+                peer_a2a_url,
+                context_id=context_id,
+                text=text,
+                data=data,
+                task_id=task_id,
+                extensions=extensions,
+            )
+
+        return DispatchResult(transport=Transport.STREAM, stream=_recorded_stream(open_stream, sending))
 
     if transport == Transport.GET:
         # GET is only sensible when we already have a task_id.
@@ -390,6 +517,7 @@ async def dispatch(
                 f"[a2a dispatch] row created cb={callback_id} PUSH → {peer_a2a_url} | "
                 f"push_url={push_url} token={push_token[:12]}..."
             )
+            extensions = await sending.start()
             try:
                 task = await client.send(
                     peer_a2a_url,
@@ -399,7 +527,9 @@ async def dispatch(
                     task_id=task_id,
                     push_url=push_url,
                     push_token=push_token,
+                    extensions=extensions,
                 )
+            # Listed before the catch-all on purpose: a read timeout here is a slow peer, not a failed send.
             except httpx.ReadTimeout as e:
                 # The request reached the peer (connect + write succeeded)
                 # but their orchestrator didn't finish within our client
@@ -420,6 +550,9 @@ async def dispatch(
                     push_url=push_url,
                     push_token=push_token,
                 )
+            except BaseException as error:
+                sending.failed(error)
+                raise
             peer_task_id = task.get("id") if isinstance(task, dict) else None
             print(
                 f"[a2a dispatch] peer ack: task_id={peer_task_id} "
@@ -478,12 +611,22 @@ async def dispatch(
     # the shortened budget — SERVICE_CALL already defaults to SEND as its
     # fast path and services are expected to answer quickly regardless.
     send_timeout = AGENT_TO_AGENT_SEND_TIMEOUT_SEC if intent == Intent.AGENT_TO_AGENT else None
-    task = await client.send(
-        peer_a2a_url,
-        context_id=context_id,
-        text=text,
-        data=data,
-        task_id=task_id,
-        timeout=send_timeout,
-    )
+    extensions = await sending.start()
+    try:
+        task = await client.send(
+            peer_a2a_url,
+            context_id=context_id,
+            text=text,
+            data=data,
+            task_id=task_id,
+            timeout=send_timeout,
+            extensions=extensions,
+        )
+    except httpx.ReadTimeout as error:
+        # The request was written and the peer did not answer within the wait: the message most likely arrived.
+        sending.failed(error, answer_late=True)
+        raise
+    except BaseException as error:
+        sending.failed(error)
+        raise
     return DispatchResult(transport=Transport.SEND, task=task)

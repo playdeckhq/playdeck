@@ -20,16 +20,14 @@ class ContextAware:
             print("Passing token is not recommended. only do if you know what youre doing!")
             print("Generating a token is recommended. Use 'python -m ContextAware generate_token' to generate a token.")
             self.token = token
-            print("Token set to:", self.token)
             return
         if disable:
             self.token = None
             print("Security disabled. NOT RECOMMENDED!")
             return
         
-        print("Generating API KEY. Use this to call the MCP server")
+        # The key is returned to the caller and never printed: stdout ends up in hosted logs.
         self.token = sha256(os.urandom(16)).hexdigest()
-        print("API KEY:", self.token)
         return self.token
 
     def tool(self, name=None, description=None):

@@ -252,6 +252,7 @@ def test_persona_search_skips_card_fetch_when_resolve_webhooks_false():
         "card": {},  # card embedded but no URL → would normally trigger a fetch
     }
     with patch("mcp.tools.playdeck_network.requests.post", return_value=_registry_response([registry_row])), \
+         patch("mcp.tools.playdeck_network.config.PLAYDECK_REGISTRY_URL", "https://registry.example"), \
          patch("mcp.tools.playdeck_network._get_avatar_map", return_value={}), \
          patch("mcp.tools.playdeck_network._local_persona_fallback", return_value=[]), \
          patch("mcp.tools.playdeck_network._fetch_agent_card", side_effect=AssertionError("card fetch should be skipped")) as fetch_mock:
@@ -273,6 +274,7 @@ def test_persona_search_sends_enrich_false_to_registry_when_asked():
         return post_mock(url, json=json, timeout=timeout)
 
     with patch("mcp.tools.playdeck_network.requests.post", side_effect=_fake_post), \
+         patch("mcp.tools.playdeck_network.config.PLAYDECK_REGISTRY_URL", "https://registry.example"), \
          patch("mcp.tools.playdeck_network._get_avatar_map", return_value={}), \
          patch("mcp.tools.playdeck_network._local_persona_fallback", return_value=[]):
         search_playdeck_personas(query="AI founder", top_k=5, user_id="", resolve_webhooks=False, enrich=False)
@@ -292,6 +294,7 @@ def test_persona_search_resolves_webhook_when_flag_true():
         "card": {},
     }
     with patch("mcp.tools.playdeck_network.requests.post", return_value=_registry_response([registry_row])), \
+         patch("mcp.tools.playdeck_network.config.PLAYDECK_REGISTRY_URL", "https://registry.example"), \
          patch("mcp.tools.playdeck_network._get_avatar_map", return_value={}), \
          patch("mcp.tools.playdeck_network._local_persona_fallback", return_value=[]), \
          patch("mcp.tools.playdeck_network._fetch_agent_card", return_value={"url": "https://x/a2a/v1", "preferredTransport": "JSONRPC"}), \

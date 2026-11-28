@@ -356,6 +356,7 @@ def test_calls_and_the_owners_own_receipts_come_as_one_list_newest_first(databas
         "detail": None,
         "app": "gmail",
         "payment": None,
+        "transaction": None,
         "anchor": "tx-9",
     }
     assert (unsigned["allowed"], unsigned["reason"], unsigned["agent"]) == (False, "agent_proof_required", None)

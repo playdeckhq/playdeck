@@ -31,6 +31,7 @@ import json
 import logging
 
 import config
+from agent import brief_settings, own_sends, public_share
 from agent import rules as owner_rules
 from agent.heartbeat_manager import get_heartbeat_manager
 from agent.playdeck_identity import (
@@ -497,6 +498,8 @@ def erase_sealed_memory(user_id: str) -> None:
     """
     try:
         _get_supabase().table("persona_memory_vectors").delete().eq("user_id", user_id).execute()
+        for table in ("persona_lessons", "persona_memory_keys"):
+            _get_supabase().table(table).delete().eq("user_id", user_id).execute()
     except Exception as error:
         raise MemoryEraseError(f"Sealed memory could not be erased ({type(error).__name__}).") from error
 
@@ -675,6 +678,15 @@ def get_persona_status(user_id: str) -> dict:
         "brief_content": persona.get("brief_content"),
     }
 
+_SERVER_OWNED_PROFILE_KEYS = (
+    owner_rules.PROFILE_KEY,
+    public_share.PROFILE_KEY,
+    brief_settings.PROFILE_KEY,
+    own_sends.PROFILE_KEY,
+    "timezone",
+)
+
+
 def update_persona_profile(user_id: str, updates: dict) -> dict:
     """
     Update a persona's editable fields (name, description, capabilities, profile).
@@ -700,19 +712,44 @@ def update_persona_profile(user_id: str, updates: dict) -> dict:
         raise ValueError("No valid fields to update.")
 
     if "profile" in patch:
-        # The owner's rules sit in the same JSON and change only through agent/rules.py, which
-        # leaves a receipt. A profile save must neither drop them nor rewrite them.
+        # These keys sit in the same JSON but each has its own writer (rules, sharing, briefs, own sends, the
+        # time zone kept from chat, and the brief loop's last-sent times). Pages save a copy of the profile read
+        # when they opened, so a profile save must neither drop these keys nor bring back an older value.
         incoming = dict(patch["profile"] or {})
-        incoming.pop(owner_rules.PROFILE_KEY, None)
-        kept = (existing.data[0].get("profile") or {}).get(owner_rules.PROFILE_KEY)
-        if kept is not None:
-            incoming[owner_rules.PROFILE_KEY] = kept
+        stored = existing.data[0].get("profile") or {}
+        for owned_key in [*_SERVER_OWNED_PROFILE_KEYS, *(key for key in stored if key.startswith("last_") and key.endswith("_at"))]:
+            incoming.pop(owned_key, None)
+            if stored.get(owned_key) is not None:
+                incoming[owned_key] = stored[owned_key]
         patch["profile"] = incoming
 
     sb.table("persona_agents").update(patch).eq("user_id", user_id).execute()
 
     logger.info(f"[persona] Updated profile for user {user_id}: {list(patch.keys())}")
     return get_persona_status(user_id)
+
+def remember_time_zone(user_id: str, time_zone: str) -> bool:
+    """Keep the owner's IANA time zone on the persona, so the morning brief and evening recap land in their hours.
+
+    Returns True when the stored zone changed. Unknown zone names are ignored.
+    """
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    try:
+        ZoneInfo(time_zone)
+    except (ZoneInfoNotFoundError, ValueError):
+        return False
+    sb = _get_supabase()
+    rows = sb.table("persona_agents").select("profile").eq("user_id", user_id).eq("active", True).execute().data
+    if not rows:
+        return False
+    profile = dict(rows[0].get("profile") or {})
+    if profile.get("timezone") == time_zone:
+        return False
+    profile["timezone"] = time_zone
+    sb.table("persona_agents").update({"profile": profile}).eq("user_id", user_id).eq("active", True).execute()
+    return True
+
 
 def get_persona_by_agent_id(agent_id: str) -> dict | None:
     """Look up a persona by its agent_id. Returns the full row or None."""

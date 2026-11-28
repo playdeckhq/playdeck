@@ -11,6 +11,9 @@ Concordium API — where a persona stands on Concordium, and the steps that put 
   POST /api/concordium/{user_id}/dev-register     local development: sign every step with a test key
   POST /api/concordium/{user_id}/switch-off       build the call that switches the persona off, for the owner to sign
   POST /api/concordium/{user_id}/dev-switch-off   local development: switch it off with the test key
+  POST /api/concordium/{user_id}/sponsor          have Playdeck co-sign one registry call and pay its fee
+  POST /api/concordium/{user_id}/sent             record who signed a registry call and who paid its fee
+  POST /api/concordium/{user_id}/agent-wallet     build the call that points the persona's agentWallet at its own account
   GET  /api/concordium/{user_id}/agent-card.json  the Agent Card, byte for byte as pinned (public)
   GET  /api/concordium/{user_id}/price            what a call to the persona costs (public)
   PUT  /api/concordium/{user_id}/price            the owner sets or clears that price
@@ -32,8 +35,8 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 import config
-from agent import receipts
-from agent.concordium import dev_signer, directory, pricing, registration, service
+from agent import receipts, sealed_memory
+from agent.concordium import agent_wallet, dev_signer, directory, pricing, registration, service, sponsoring
 from services import vault_client
 from api.guards import Caller, current_caller, public, self_only, self_or_service
 
@@ -47,15 +50,20 @@ class NextStepRequest(BaseModel):
 
 
 class PriceRequest(BaseModel):
-    # Micro CCD as digits, or null to make calls free. Text, because money is never a float.
-    micro_ccd: str | None
+    # Micro CCD as digits, or null to stop taking CCD. Text, because money is never a float.
+    micro_ccd: str | None = None
+    # Millionths of EUDemo (a test euro token) as digits, or null to stop taking it. Left out: unchanged.
+    eudemo: str | None = None
 
 
 class PaidRequest(BaseModel):
-    # The agent that paid, the amount in micro CCD as digits, and the transfer on Concordium.
+    # The agent that paid, the amount in the unit's smallest part as digits, the unit, and the transfer on Concordium.
+    # A gateway from before EUDemo sends micro_ccd and no unit.
     badge: str
-    micro_ccd: str
     transaction: str
+    amount: str | None = None
+    asset: str = "CCD"
+    micro_ccd: str | None = None
 
 
 def _whole_number(text: str) -> int:
@@ -78,8 +86,8 @@ async def _run(action, *arguments):
     except pricing.PriceError as error:
         # The price is out of range, or the persona has no owner on chain to be paid.
         raise HTTPException(status_code=409, detail=str(error)) from error
-    except (service.RegistryError, dev_signer.DevSignerError) as error:
-        # Something upstream failed: the registry service, the node or the local signer.
+    except (service.RegistryError, dev_signer.DevSignerError, vault_client.VaultUnavailable) as error:
+        # Something upstream failed: the registry service, the node, the local signer or the vault.
         logger.warning("[concordium] upstream failure: %s", error)
         raise HTTPException(status_code=502, detail=str(error)) from error
 
@@ -154,6 +162,9 @@ def _note_switched_off(user_id: str, state: dict) -> dict:
 
 def _wipe_vault(user_id: str) -> None:
     """The vault half of the off switch. A vault that is down is tried again on the next refresh."""
+    # The chain already says the owner revoked this persona, so its memory key goes even when the vault is down:
+    # a vault that comes back and derives the same key must not open what was sealed before.
+    sealed_memory.forget_vault_key(user_id)
     try:
         signed = vault_client.wipe(user_id, "revoked on Concordium")
     except vault_client.VaultUnavailable as error:
@@ -188,6 +199,51 @@ async def concordium_switch_off(user_id: str, request: NextStepRequest, caller: 
     except registration.RegistrationError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     return await _run(registration.switch_off, user_id, owner)
+
+
+class SponsorRequest(BaseModel):
+    owner_account: str
+    # The call as /next or /switch-off built it: contract address, receive name, parameter hex, energy.
+    transaction: dict
+
+
+class SentRequest(BaseModel):
+    step: str
+    transaction_hash: str
+    owner_account: str
+    sponsor: str | None = None
+
+
+@router.post("/{user_id}/sponsor")
+async def concordium_sponsor(user_id: str, request: SponsorRequest, caller: Caller = Depends(self_only())):
+    """
+    Ask Playdeck's fee payer to co-sign one of this persona's registry calls. The owner then signs it in the wallet
+    as sender. {"sponsored": false, "reason"} means the owner sends it unsponsored and pays the fee.
+    """
+    return await _run(sponsoring.sponsor, user_id, request.owner_account.strip(), request.transaction)
+
+
+@router.post("/{user_id}/sent")
+async def concordium_sent(user_id: str, request: SentRequest, caller: Caller = Depends(self_only())):
+    """Write the receipt for a registry call the owner sent: who signed it, who paid the fee, which transaction."""
+    sponsor = request.sponsor.strip() if request.sponsor else None
+    written = await _run(
+        lambda: sponsoring.record_sent(
+            user_id, step=request.step, transaction=request.transaction_hash.strip().lower(), sender=request.owner_account.strip(), sponsor_account=sponsor
+        )
+    )
+    if request.step == "set_wallet":
+        agent_wallet.moved(user_id)
+    return {"recorded": written is not None, "receipt_hash": (written or {}).get("hash")}
+
+
+@router.post("/{user_id}/agent-wallet")
+async def concordium_agent_wallet(user_id: str, request: NextStepRequest, caller: Caller = Depends(self_only())):
+    """
+    Build the owner's setAgentWallet call naming the persona's own vault account, with that account's signature in
+    it. {"status": "unavailable", "reason"} while the vault cannot sign it: payments then stay with the owner's account.
+    """
+    return await _run(agent_wallet.prepare, user_id, request.owner_account.strip())
 
 
 @router.post("/{user_id}/dev-switch-off")
@@ -238,7 +294,14 @@ async def concordium_agent_card(user_id: str):
 
 
 def _priced(price: pricing.Price | None) -> dict:
-    return {"micro_ccd": None if price is None else str(price.micro_ccd), "pay_to": None if price is None else price.pay_to}
+    # `prices` is what the gateway reads; `micro_ccd` and `eudemo` are each unit's price for the app.
+    return {
+        "micro_ccd": None if price is None or price.micro_ccd is None else str(price.micro_ccd),
+        "eudemo": None if price is None or price.eudemo is None else str(price.eudemo),
+        "prices": [] if price is None else [{"asset": unit, "amount": str(amount)} for unit, amount in price.amounts()],
+        "pay_to": None if price is None else price.pay_to,
+        "badge": None if price is None else price.badge,
+    }
 
 
 @router.get("/{user_id}/price")
@@ -255,9 +318,15 @@ async def concordium_price(user_id: str):
 
 @router.put("/{user_id}/price")
 async def concordium_set_price(user_id: str, request: PriceRequest, caller: Caller = Depends(self_only())):
-    """Set what other agents pay for a call to this persona, or clear it with null."""
-    amount = None if request.micro_ccd is None else _whole_number(request.micro_ccd)
-    return _priced(await _run(pricing.set_price, user_id, amount))
+    """Set what other agents pay for a call to this persona, in CCD, EUDemo or both, or clear a unit with null."""
+    given = request.model_fields_set
+
+    def amount_of(field: str, text: str | None):
+        if field not in given:
+            return pricing.UNCHANGED
+        return None if text is None else _whole_number(text)
+
+    return _priced(await _run(pricing.set_price, user_id, amount_of("micro_ccd", request.micro_ccd), amount_of("eudemo", request.eudemo)))
 
 
 @router.post("/{user_id}/paid")
@@ -274,8 +343,11 @@ async def concordium_paid(user_id: str, body: PaidRequest, request: Request):
     # Compared in constant time, so the answer's timing says nothing about the key.
     if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
         raise HTTPException(status_code=404, detail="Not found.")
-    amount = _whole_number(body.micro_ccd)
-    if not await _run(pricing.record_payment, user_id, body.badge, amount, body.transaction):
+    said = body.amount if body.amount is not None else body.micro_ccd
+    if said is None:
+        raise HTTPException(status_code=400, detail="A payment names its amount.")
+    amount = _whole_number(said)
+    if not await _run(pricing.record_payment, user_id, body.badge, amount, body.transaction, body.asset):
         # The money has moved either way. Saying so makes the gateway report it again.
         raise HTTPException(status_code=503, detail="The receipt could not be written. Report the payment again.")
     return {"recorded": True}

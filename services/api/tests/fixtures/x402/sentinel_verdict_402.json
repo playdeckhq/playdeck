@@ -1,0 +1,42 @@
+{
+ "note": "SENTINEL's unpaid answer and its gateway agent's CIS-8004 entry (agent_of 981), both read live on 22 Nov 2026. Nothing was paid.",
+ "captured_at": "2026-11-22T03:18:26Z",
+ "request": {
+  "method": "POST",
+  "url": "https://api.sentinelagent.pro/x402/verdict",
+  "json": {
+   "mint": "So11111111111111111111111111111111111111112"
+  }
+ },
+ "status": 402,
+ "headers": {
+  "content-type": "application/json",
+  "payment-required": "eyJ4NDAyVmVyc2lvbiI6MiwiZXJyb3IiOiJQYXltZW50IHJlcXVpcmVkIiwicmVzb3VyY2UiOnsidXJsIjoiaHR0cDovL2FwaS5zZW50aW5lbGFnZW50LnByby94NDAyL3ZlcmRpY3QiLCJkZXNjcmlwdGlvbiI6IlNlbnRpbmVsIHN3YXJtIHZlcmRpY3QiLCJtaW1lVHlwZSI6ImFwcGxpY2F0aW9uL2pzb24ifSwiYWNjZXB0cyI6W3sic2NoZW1lIjoiZXhhY3QiLCJuZXR3b3JrIjoiY2NkOjQyMjEzMzJkMzRlMTY5NDE2OGMyYTBjMGIzZmQwZjI3IiwiYW1vdW50IjoiMTAwMDAwMCIsImFzc2V0IjoiQ0NEIiwicGF5VG8iOiI0WEI1RnIxamdjcDlTdXFUUVF3eWZpWTdMNkNuY1VRdXZHMWRZODNBU3BOOVM0WkRoaCIsIm1heFRpbWVvdXRTZWNvbmRzIjozMDAsImV4dHJhIjp7ImZlZVBheWVyIjoiNDdqcDdxTGRYcXVnOUUyZjRvMzJZTVJMWThTeWZ0QjY3Z1ZxRWJ2eDFZS2JmcTI5bncifX0seyJzY2hlbWUiOiJleGFjdCIsIm5ldHdvcmsiOiJjY2Q6NDIyMTMzMmQzNGUxNjk0MTY4YzJhMGMwYjNmZDBmMjciLCJhbW91bnQiOiIxMDAwMCIsImFzc2V0IjoiRVVEZW1vIiwicGF5VG8iOiI0N2pwN3FMZFhxdWc5RTJmNG8zMllNUkxZOFN5ZnRCNjdnVnFFYnZ4MVlLYmZxMjludyIsIm1heFRpbWVvdXRTZWNvbmRzIjozMDAsImV4dHJhIjp7ImZlZVBheWVyIjoiNDdqcDdxTGRYcXVnOUUyZjRvMzJZTVJMWThTeWZ0QjY3Z1ZxRWJ2eDFZS2JmcTI5bncifX1dfQ==",
+  "x-sentinel-price-ccd": "1"
+ },
+ "body": "{\"error\":\"Payment required\"}",
+ "registry_agent_of": {
+  "network": "testnet",
+  "token_address": "JyP9XuYWbM5LAuY1BXBRN",
+  "token_id": "981",
+  "token_id_u64": 981,
+  "owner_account": "4XB5Fr1jgcp9SuqTQQwyfiY7L6CncUQuvG1dY83ASpN9S4ZDhh",
+  "agent_uri": "https://api.sentinelagent.pro/.well-known/agent-card.json",
+  "metadata_hash_hex": "e0bcd93654bc76ec70b19f82f2500f7bd2fc8916e4fb55215b504d90aeb17e5f",
+  "external_reference": {
+   "contract_address": {
+    "index": 12801,
+    "subindex": 0
+   },
+   "kind": "Cis8",
+   "key": {
+    "namespace": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+    "key_type": "ed25519",
+    "public_key_hex": "23d5fd1a624a6cc9791bcd64680373eae9664182ccebbd0e613388ad847b28ab"
+   }
+  },
+  "agent_wallet": "4XB5Fr1jgcp9SuqTQQwyfiY7L6CncUQuvG1dY83ASpN9S4ZDhh",
+  "status": "Active",
+  "registered_at": "2026-11-01T17:26:04.437+00:00"
+ }
+}

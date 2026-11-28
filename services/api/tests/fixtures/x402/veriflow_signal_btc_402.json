@@ -1,0 +1,26 @@
+{
+ "note": "VeriFlow's unpaid answer and its CIS-8004 entry (agent_of 1313), both read live on 22 Nov 2026. Nothing was paid.",
+ "captured_at": "2026-11-22T03:16:48Z",
+ "request": {
+  "method": "GET",
+  "url": "https://veriflow-yrhp.onrender.com/signal/BTC"
+ },
+ "status": 402,
+ "headers": {
+  "content-type": "application/json; charset=utf-8",
+  "payment-required": "eyJ4NDAyVmVyc2lvbiI6MiwiZXJyb3IiOiJQYXltZW50IHJlcXVpcmVkIiwicmVzb3VyY2UiOnsidXJsIjoiaHR0cHM6Ly92ZXJpZmxvdy15cmhwLm9ucmVuZGVyLmNvbS9zaWduYWwvQlRDIiwiZGVzY3JpcHRpb24iOiJWZXJpRmxvdyByaXNrLXJlZ2ltZSBzaWduYWwgKFJJU0tfT04gLyBSSVNLX09GRiksIGNvbW1pdHRlZCBvbi1jaGFpbiIsIm1pbWVUeXBlIjoiYXBwbGljYXRpb24vanNvbiJ9LCJhY2NlcHRzIjpbeyJzY2hlbWUiOiJleGFjdCIsIm5ldHdvcmsiOiJjY2Q6NDIyMTMzMmQzNGUxNjk0MTY4YzJhMGMwYjNmZDBmMjciLCJhbW91bnQiOiIxMDAwMDAwIiwiYXNzZXQiOiJDQ0QiLCJwYXlUbyI6IjNXU0FKd1RacVZSeXBuR01rVWpXMjhRREVTOGgxRlVCb0N3cnpRMXJkTjM1TkdhdmY4IiwibWF4VGltZW91dFNlY29uZHMiOjMwMCwiZXh0cmEiOnsiYnV5ZXJQcm9vZiI6WyJhZHVsdCIsInJlZ2lvbiJdLCJidXllclByb29mUG9saWN5Ijp7ImlkIjoiNmUxNjU0YjUzNTE5N2IyMyIsInByb3RvY29sIjoiQ29uY29yZGl1bSBWZXJpZnkgJiBBY2Nlc3MgVjEgKHJlcXVlc3QgKyBhdWRpdCBhbmNob3JlZCBvbi1jaGFpbikiLCJtaW5BZ2UiOjE4LCJyZXN0cmljdGVkQ291bnRyaWVzIjpbIkNVIiwiSVIiLCJLUCIsIlNZIiwiVVMiXSwicmV2ZWFsZWQiOiJub3RoaW5nIOKAlCB6ZXJvLWtub3dsZWRnZSBwcm9vZiB0aGF0IHRoZSBjb25kaXRpb25zIGhvbGQifSwiYnV5ZXJQcm9vZlVybCI6Imh0dHBzOi8vdmVyaWZsb3cteXJocC5vbnJlbmRlci5jb20vdmVyaWZ5IiwiZmVlUGF5ZXIiOiI0ZE5NWG1OS2EyaTVodkFCZmJSSjZOZWJHb3BhV1NQTm1NcmJ2cm9TemdKRjV3alVOdCJ9fV19"
+ },
+ "body": "{\"error\":\"Payment required\"}",
+ "registry_agent_of": {
+  "network": "testnet",
+  "token_address": "JyP9UWYKh54TD2MUJDfqC",
+  "token_id": "1313",
+  "token_id_u64": 1313,
+  "owner_account": "4dNMXmNKa2i5hvABfbRJ6NebGopaWSPNmMrbvroSzgJF5wjUNt",
+  "agent_uri": "https://raw.githubusercontent.com/jiahaoc040-ai/veriflow/main/agent-card.json",
+  "metadata_hash_hex": "a9f6616c58a1e8ee4f0b37a54b9824445d19afa66b7ee46247f8d8406a699143",
+  "agent_wallet": "3WSAJwTZqVRypnGMkUjW28QDES8h1FUBoCwrzQ1rdN35NGavf8",
+  "status": "Active",
+  "registered_at": "2026-11-20T02:11:38.177+00:00"
+ }
+}

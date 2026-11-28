@@ -460,15 +460,16 @@ async def google_authorize(
     # Brief is stored platform-side (persona_agents.brief_content), not in
     # Google Docs. `drive.file` is retained so the agent can still manage
     # files it creates (or the user explicitly opens via a Picker).
-    # Gmail is split into readonly + send (not gmail.modify/mail.google.com)
-    # so the agent can search/read and send, but can't delete or manage labels.
+    # Gmail is readonly + send + compose (not gmail.modify/mail.google.com): the agent can search, read, send
+    # and save drafts in the owner's Drafts folder, but can't delete or manage labels. compose was added
+    # 21 Nov 2026 for drafts; connections made before then lack it and are asked to reconnect.
     # Calendar asks for the narrowest pair Google offers for what the code does: every call goes to the user's
     # own "primary" calendar (events list/insert/delete, freebusy query), so events.owned plus freebusy covers it
     # and Google's verification review accepts it, where the full `calendar` scope would have to be justified.
     feature_map = {
         "calendar": "https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.freebusy",
         "docs": "https://www.googleapis.com/auth/drive.file",
-        "gmail": "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send",
+        "gmail": "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.compose",
     }
 
     selected_features = [f.strip() for f in features.split(",") if f.strip() in feature_map]

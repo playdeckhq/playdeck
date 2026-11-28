@@ -594,7 +594,9 @@ def _inject_context_arguments(turn: _Turn, fn_name: str, fn_args: dict) -> None:
     if not tool_def:
         return
     param_names = [p["name"] for p in tool_def["parameters"]]
-    if "user_id" in param_names and "user_id" not in fn_args:
+    # The model sees user_id in a tool's schema and can fill it in, so a prompt (or text it read) could aim a tool at
+    # another owner. The turn's own owner always wins; only the external propose_meeting fix below may change it.
+    if "user_id" in param_names:
         fn_args["user_id"] = turn.user_id
     if "conversation_id" in param_names and "conversation_id" not in fn_args:
         fn_args["conversation_id"] = turn.conversation_id

@@ -12,6 +12,7 @@ Settings: VAULT_URL, VAULT_API_SECRET, VAULT_EXPECTED_COMPOSE_HASH (optional, pi
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import logging
 import secrets
@@ -38,6 +39,14 @@ _TIMEOUT = 20
 
 class VaultUnavailable(RuntimeError):
     """The vault is not configured, cannot be reached, or failed its check."""
+
+
+class VaultWiped(VaultUnavailable):
+    """The vault refused because the owner switched this persona off (HTTP 410). Nothing new may be sealed or opened for it."""
+
+
+class VaultOutdated(VaultUnavailable):
+    """The running vault has no such route yet: it was built before the route was added and awaits a redeploy."""
 
 
 @dataclass
@@ -167,6 +176,11 @@ def _call(method: str, path: str, **kwargs) -> dict:
         raise VaultUnavailable(f"the vault did not answer: {type(error).__name__}") from error
     if answer.status_code >= 400:
         detail = answer.json().get("detail") if answer.headers.get("content-type", "").startswith("application/json") else answer.text
+        if answer.status_code == 410:
+            raise VaultWiped(f"the vault refused: {detail}")
+        # The framework's own answer for a path it has no route for; every vault refusal names its reason.
+        if answer.status_code == 404 and detail == "Not Found":
+            raise VaultOutdated(f"the vault has no {path} yet")
         raise VaultUnavailable(f"the vault refused: {detail}")
     return answer.json()
 
@@ -197,3 +211,88 @@ def decide(persona: str, action: dict) -> dict:
 
 def wipe(persona: str, reason: str) -> dict:
     return _call("POST", "/wipe", json={"persona": persona, "reason": reason})
+
+
+def memory_seal(persona: str, plaintext: bytes) -> bytes:
+    """Seal bytes with the persona's own memory key, which is derived inside the vault and never leaves it."""
+    answer = _call("POST", "/memory/seal", json={"persona": persona, "data": base64.b64encode(plaintext).decode()})
+    return base64.b64decode(answer["data"])
+
+
+def memory_open(persona: str, sealed: bytes) -> bytes:
+    """Open what memory_seal sealed for this persona. VaultUnavailable when it does not open, or the persona was wiped."""
+    answer = _call("POST", "/memory/open", json={"persona": persona, "data": base64.b64encode(sealed).decode()})
+    return base64.b64decode(answer["data"])
+
+
+def wallet(persona: str) -> dict:
+    """The persona's Concordium wallet as the vault holds it: account, public key, passkeys. Nothing secret."""
+    return _call("GET", f"/wallet/{persona}")
+
+
+def wallet_address(persona: str) -> str | None:
+    """The persona's own testnet account, or None until the owner has set one up."""
+    return wallet(persona).get("account")
+
+
+def wallet_bind(persona: str, account: str) -> dict:
+    return _call("POST", "/wallet/bind", json={"persona": persona, "account": account})
+
+
+def wallet_import(persona: str, account: str, sign_key: str, verify_key: str) -> dict:
+    return _call("POST", "/wallet/import", json={"persona": persona, "account": account, "sign_key": sign_key, "verify_key": verify_key})
+
+
+def wallet_add_passkey(persona: str, credential_id: str, public_key_der: bytes, rp_id: str, origins: list[str]) -> dict:
+    return _call(
+        "POST",
+        "/wallet/passkey",
+        json={"persona": persona, "credential_id": credential_id, "public_key": base64.b64encode(public_key_der).decode(), "rp_id": rp_id, "origins": origins},
+    )
+
+
+def wallet_limits(persona: str, no_tap_micro_ccd: int, *, tokens: dict[str, dict[str, int]] | None = None) -> dict:
+    """
+    The vault's own copy of the owner's limits: the CCD no-tap limit, and per token {"no_tap", "max_spend"} in the
+    token's smallest unit. A token left out pays nothing from the vault.
+    """
+    return _call("POST", "/wallet/limits", json={"persona": persona, "no_tap_micro_ccd": no_tap_micro_ccd, "tokens": tokens or {}})
+
+
+def wallet_sign(
+    persona: str,
+    *,
+    spend_id: str,
+    spend_hash: str,
+    request: dict,
+    assertion: dict | None,
+    receipt_hash: str,
+    sponsor: str,
+    nonce: int,
+    expiry: int,
+) -> dict:
+    """
+    Have the vault sign one sponsored CCD transfer for an approved spend. The vault takes payee and amount
+    from `request` (what the passkey signed), checks the passkey itself and refuses a spend it signed before.
+    """
+    return _call(
+        "POST",
+        "/wallet/sign",
+        json={
+            "persona": persona,
+            "spend_id": spend_id,
+            "spend_hash": spend_hash,
+            "request": request,
+            "assertion": assertion,
+            "receipt_hash": receipt_hash,
+            "transfer": {"sponsor": sponsor, "nonce": nonce, "expiry": expiry},
+        },
+    )
+
+
+def wallet_agent_wallet_sign(persona: str, *, token_id: str, owner: str, message_hex: str) -> dict:
+    """
+    Have the persona's own account sign the CIS-8004 setAgentWallet message that names it as the agent's wallet.
+    The vault signs only that 162-byte message, for this persona's account. VaultOutdated before its redeploy.
+    """
+    return _call("POST", "/wallet/agent-wallet-sign", json={"persona": persona, "token_id": token_id, "owner": owner, "message": message_hex})

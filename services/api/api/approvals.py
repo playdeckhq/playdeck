@@ -38,6 +38,8 @@ class DecideRequest(BaseModel):
 
 # The app each approvable tool acts on, by the name its logo is filed under in the app.
 _APP_OF_TOOL = {
+    "message_a2a_agent": "agents",
+    "use_brought_tool": "agents",
     "propose_meeting": "calendar",
     "propose_group_meeting": "calendar",
     "create_calendar_event": "calendar",
@@ -119,9 +121,24 @@ async def decide(
     thread (when there is one) so the foreign agent's user can see the
     polite no.
     """
-    if body.decision not in ("approve", "decline"):
+    return await decide_approval(user["id"], approval_id, body.decision, body.edited_args, background_tasks)
+
+
+async def decide_approval(
+    user_id: str,
+    approval_id: str,
+    decision: str,
+    edited_args: dict | None,
+    background_tasks: BackgroundTasks,
+) -> dict:
+    """The owner's answer to one of their approvals, the same whether it comes from the app or from Telegram.
+
+    Raises HTTPException exactly as the decide endpoint answers: 404 when the approval is not this owner's,
+    409 when it was already decided, 422 for an edit that changes more than the text.
+    """
+    if decision not in ("approve", "decline"):
         raise HTTPException(status_code=400, detail="decision must be 'approve' or 'decline'")
-    if body.edited_args is not None and body.decision != "approve":
+    if edited_args is not None and decision != "approve":
         raise HTTPException(status_code=422, detail="Edits can only be approved.")
 
     sb = _sb()
@@ -129,7 +146,7 @@ async def decide(
         sb.table("pending_approvals")
         .select("*")
         .eq("id", approval_id)
-        .eq("user_id", user["id"])
+        .eq("user_id", user_id)
         .execute()
     )
     if not row.data:
@@ -140,9 +157,9 @@ async def decide(
 
     drafted_args: dict = approval.get("tool_args") or {}
     sent_args = drafted_args
-    if body.edited_args is not None:
+    if edited_args is not None:
         try:
-            sent_args = persona_voice.apply_edits(approval.get("tool_name") or "", drafted_args, body.edited_args)
+            sent_args = persona_voice.apply_edits(approval.get("tool_name") or "", drafted_args, edited_args)
         except persona_voice.EditRejected as e:
             raise HTTPException(status_code=422, detail=str(e)) from e
         if sent_args != drafted_args:
@@ -150,34 +167,42 @@ async def decide(
 
     decided_at = datetime.now(timezone.utc).isoformat()
 
-    if body.decision == "approve":
+    if decision == "approve":
+        # Claim the row before the tool runs. Two taps at once (app and Telegram, or a double click) both read it as
+        # pending above; only the one whose update still finds it pending may send, so a mail never goes out twice.
+        claimed = (
+            sb.table("pending_approvals")
+            .update({"status": "approved", "decided_at": decided_at})
+            .eq("id", approval_id)
+            .eq("user_id", user_id)
+            .eq("status", "pending")
+            .execute()
+        )
+        if not claimed.data:
+            raise HTTPException(status_code=409, detail="Already decided")
         try:
             from mcp.server import mcp_server
             tool_name: str = approval["tool_name"]
             result = await asyncio.to_thread(mcp_server._call, tool_name, sent_args)
             sb.table("pending_approvals").update({
-                "status": "approved",
-                "decided_at": decided_at,
                 "tool_args": sent_args,
                 "summary": approval.get("summary"),
                 "result": result if isinstance(result, (dict, list)) else {"value": str(result)},
             }).eq("id", approval_id).execute()
             # "Done" is claimed only when the tool says the action went through.
             went_through = not action_receipts.failed(result)
-            await asyncio.to_thread(_write_receipt, user["id"], approval, "done" if went_through else "failed")
+            await asyncio.to_thread(_write_receipt, user_id, approval, "done" if went_through else "failed")
             if went_through and tool_name in persona_voice.DRAFT_FIELDS:
                 # After the response: sealing the draft waits on the embedding model, the owner should not.
-                background_tasks.add_task(persona_voice.record_edit, user["id"], tool_name, drafted_args, sent_args)
+                background_tasks.add_task(persona_voice.record_edit, user_id, tool_name, drafted_args, sent_args)
             return {"status": "approved", "result": result}
         except Exception as e:
             logger.error(f"[approvals] tool {approval.get('tool_name')} crashed on approve: {e}")
             sb.table("pending_approvals").update({
-                "status": "approved",
-                "decided_at": decided_at,
                 "result": {"error": f"Tool execution failed: {e}"},
             }).eq("id", approval_id).execute()
             # The owner said yes and the action did not go through. The receipt says exactly that.
-            await asyncio.to_thread(_write_receipt, user["id"], approval, "failed")
+            await asyncio.to_thread(_write_receipt, user_id, approval, "failed")
             raise HTTPException(status_code=500, detail="That did not go through. Your receipts show it as failed.") from e
 
     # Decline path. Drop a system note on the source thread so the foreign
@@ -185,8 +210,8 @@ async def decide(
     thread_id = approval.get("thread_id")
     if thread_id:
         try:
-            persona = get_persona_status(user["id"])
-            my_agent_id = persona.get("agent_id", user["id"])
+            persona = get_persona_status(user_id)
+            my_agent_id = persona.get("agent_id", user_id)
             sb.table("dm_messages").insert({
                 "thread_id": thread_id,
                 "sender_id": my_agent_id,
@@ -201,5 +226,5 @@ async def decide(
         "status": "declined",
         "decided_at": decided_at,
     }).eq("id", approval_id).execute()
-    await asyncio.to_thread(_write_receipt, user["id"], approval, "declined")
+    await asyncio.to_thread(_write_receipt, user_id, approval, "declined")
     return {"status": "declined"}

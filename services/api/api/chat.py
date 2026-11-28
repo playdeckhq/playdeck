@@ -8,6 +8,7 @@ Two endpoints:
 Both auth with the Supabase Bearer JWT.
 """
 
+import asyncio
 import json
 import logging
 
@@ -19,6 +20,7 @@ from typing import Optional
 import config
 from api.auth import get_current_user
 from agent.orchestrator import handle_user_message, handle_user_message_stream
+from agent.persona_manager import remember_time_zone
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -44,12 +46,35 @@ class ChatResponse(BaseModel):
     conversation_id: str
 
 
+# Zone last stored per owner in this process: the browser sends it with every message, the database needs it once.
+_stored_time_zones: dict[str, str] = {}
+_pending: set[asyncio.Task] = set()
+
+
+def _keep_time_zone(user_id: str, time_zone: str | None) -> None:
+    if not time_zone or _stored_time_zones.get(user_id) == time_zone:
+        return
+    _stored_time_zones[user_id] = time_zone
+
+    async def store() -> None:
+        try:
+            await asyncio.to_thread(remember_time_zone, user_id, time_zone)
+        except Exception:
+            _stored_time_zones.pop(user_id, None)
+            logger.exception("[chat] storing the time zone failed for user %s", user_id)
+
+    task = asyncio.create_task(store())
+    _pending.add(task)
+    task.add_done_callback(_pending.discard)
+
+
 @router.post("/message", response_model=ChatResponse)
 async def send_message(
     body: ChatRequest,
     user: dict = Depends(get_current_user),
 ):
     """Process a user message through the AI agent (non-streaming)."""
+    _keep_time_zone(user["id"], body.time_zone)
     result = await handle_user_message(
         user_id=user["id"],
         message=body.message,
@@ -70,6 +95,8 @@ async def stream_message(
     provider exposes them, tool calls, tool results, and a final 'done'
     event carrying the full reply + actions_taken + conversation_id).
     """
+    _keep_time_zone(user["id"], body.time_zone)
+
     async def event_generator():
         try:
             async for event in handle_user_message_stream(

@@ -2,9 +2,19 @@
 
 from unittest.mock import Mock, patch
 
+import pytest
 import requests
 
 from mcp.tools import people_discovery as discovery
+
+
+@pytest.fixture(autouse=True)
+def every_source_stands(monkeypatch):
+    """These tests are about a deployment that has all three sources, whatever the machine's own settings.
+    The deployment that lacks some is in test_people_search_in_a_bare_deployment.py."""
+    monkeypatch.setattr(discovery.config, "CARDS_API_BASE_URL", "https://api.playdeck.co")
+    monkeypatch.setattr(discovery.config, "QUICKENRICH_BASE_URL", "https://contacts.example")
+    monkeypatch.setattr(discovery.config, "QUICKENRICH_API_KEY", "test-key")
 
 
 def test_cards_request_claimed_canonical_handles_and_no_trusted_api_url():

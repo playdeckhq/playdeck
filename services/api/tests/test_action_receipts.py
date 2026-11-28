@@ -54,7 +54,7 @@ def test_a_payment_is_left_to_the_code_that_knows_the_amount(written):
 def test_the_body_of_a_message_never_goes_into_a_receipt(written):
     action_receipts.record(USER, "send_gmail_email", {"to": "sam@example.com", "subject": "Hello", "body": "the secret plan"}, {}, True)
     action_receipts.record(USER, "post_to_linkedin", {"text": "the secret plan"}, {}, True)
-    action_receipts.record(USER, "message_playdeck_agent", {"target_agent_id": "concordium:JyP9", "message": "the secret plan"}, {}, True)
+    action_receipts.record(USER, "send_linkedin_dm", {"recipient": "Sam", "message": "the secret plan"}, {}, True)
     action_receipts.record(USER, "publish_page", {"title": "Notes", "content": "the secret plan"}, {}, True)
     assert len(written) == 4
     assert not any("secret" in row["what"] for row in written)

@@ -385,9 +385,9 @@ def test_all_seven_tools_are_registered_with_descriptions():
     (Now eight — get_suggested_people joined the original seven — but the
     name stays for history; see git blame if it's confusing.)
     """
-    from mcp.server import mcp_server
+    from mcp.server import create_mcp_server
 
-    caps = {t["name"]: t for t in mcp_server.get_capabilities()["tools"]}
+    caps = {t["name"]: t for t in create_mcp_server().get_capabilities()["tools"]}
     expected = [
         "search_people_database", "search_companies_database", "list_people_at_company",
         "get_email_for_person", "get_phone_for_person", "identify_person_by_email",
@@ -405,9 +405,9 @@ def test_no_tool_declares_a_dict_param():
     dict → a property-less JSON Schema `object`, which strict function-calling
     backends reject. The nested include/exclude shape is flattened instead.
     """
-    from mcp.server import mcp_server
+    from mcp.server import create_mcp_server
 
-    caps = {t["name"]: t for t in mcp_server.get_capabilities()["tools"]}
+    caps = {t["name"]: t for t in create_mcp_server().get_capabilities()["tools"]}
     for name in ("search_people_database", "search_companies_database"):
         for param in caps[name]["parameters"]:
             assert param["type"] != "dict", f"{name}.{param['name']} is a dict"

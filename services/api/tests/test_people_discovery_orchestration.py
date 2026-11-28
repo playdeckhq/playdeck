@@ -106,7 +106,13 @@ def test_prompt_routes_people_and_preserves_source_boundaries(discovery_environm
     assert "Do NOT search the network" in prompt
 
 
-def test_discovery_generic_schema_advertises_nested_filters(discovery_environment):
+def test_discovery_generic_schema_advertises_nested_filters(discovery_environment, monkeypatch):
+    # The nested filters are copied from the contact-database search, which is offered only where a contact
+    # database is set up.
+    from mcp import server
+
+    monkeypatch.setattr(server.contact_database, "is_configured", lambda: True)
+    monkeypatch.setattr(orchestrator, "mcp_server", server.create_mcp_server())
     registered = next(t for t in orchestrator.mcp_server.get_capabilities()["tools"] if t["name"] == "discover_people")
     assert {"query", "user_id", "people_filters", "network_only"} <= {p["name"] for p in registered["parameters"]}
     tool = next(t for t in orchestrator._capabilities_to_generic_tools() if t["name"] == "discover_people")

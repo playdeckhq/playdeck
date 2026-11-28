@@ -46,7 +46,7 @@ async def find_best_introduction(
     }
 
     # 1. Search the Playdeck network for personas matching the topic.
-    network_results = await _search_network_personas(topic, top_k=10)
+    network_results = await _search_network_personas(topic, top_k=10, user_id=user_id)
     if not network_results:
         return result
 
@@ -276,15 +276,21 @@ async def _score_candidate(
 
 
 async def _search_network_personas(
-    query: str, top_k: int = 10
+    query: str, top_k: int = 10, user_id: str = ""
 ) -> list[dict[str, Any]]:
-    """Search the Playdeck network for personas matching a query."""
+    """Search the Playdeck network for personas matching a query, leaving out the one who asks."""
     try:
         from mcp.tools.playdeck_network import search_playdeck_personas
-        result = search_playdeck_personas(query=query, top_k=top_k)
-        if isinstance(result, dict):
-            return result.get("results", []) or []
-        return []
+        result = search_playdeck_personas(query=query, top_k=top_k, user_id=user_id)
+        if not isinstance(result, dict):
+            return []
+        # The search names a person's id agent_id; the ranking below reads entity_id. Without this every
+        # row had an empty id, so the asker was never left out and no connection was ever looked up.
+        return [
+            {**row, "entity_id": row.get("entity_id") or row.get("agent_id") or ""}
+            for row in result.get("results", []) or []
+            if isinstance(row, dict)
+        ]
     except Exception as e:
         logger.debug("[intros] network search failed: %s", e)
         return []

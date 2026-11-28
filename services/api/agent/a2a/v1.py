@@ -277,8 +277,8 @@ def error_to_v1(envelope: dict[str, Any]) -> dict[str, Any]:
     """A JSON-RPC error envelope with its details in the v1.0 form (§9.5).
 
     `data` becomes a list of google.rpc.ErrorInfo objects. A request with no x-playdeck-auth
-    at all is refused as ExtensionSupportRequiredError (§3.3.4), since the card marks that
-    extension required.
+    at all that reaches the badge path (a caller the gateway let through on its Concordium badge)
+    is refused as ExtensionSupportRequiredError (§3.3.4): on that path the extension is required.
     """
     error = dict(envelope.get("error") or {})
     data = error.get("data")

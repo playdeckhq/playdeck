@@ -15,7 +15,15 @@ import base64
 from email import message_from_bytes
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from mcp.tools.google.gmail import get_email_details, send_email
+
+
+@pytest.fixture(autouse=True)
+def _no_owner_lookup(monkeypatch):
+    """The disclosure line under every sent mail reads the owner's records; these tests are about threading only."""
+    monkeypatch.setattr("agent.disclosure.outgoing_line", lambda _user_id: "Sent by a persona on Playdeck.")
 
 
 def _decoded_headers(send_call_kwargs) -> dict:

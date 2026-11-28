@@ -224,6 +224,8 @@ def _discover_registry(q: str, top_k: int, avatars: dict[str, str]) -> list[dict
     Returns same {name, agent_id, description, avatar_url} shape as _discover_local.
     Returns [] on any error — callers treat registry as best-effort supplement.
     """
+    if not config.PLAYDECK_REGISTRY_URL:
+        return []
     registry_q = q if (q and q.lower() not in ("", "persona")) else "persona"
     try:
         resp = requests.post(
@@ -436,6 +438,9 @@ def _call_registry_search(query: str, kind: str, top_k: int) -> tuple[list[dict]
     caller is responsible for trimming the returned rows to its own
     top_k after any further client-side filtering.
     """
+    # A deployment may stand without a registry. Nothing was asked, so nothing failed.
+    if not config.PLAYDECK_REGISTRY_URL:
+        return [], None
     filtered = kind in ("persona", "agent", "service")
     requested = max(int(top_k), _REGISTRY_POOL_FLOOR) if filtered else int(top_k)
     body: dict[str, Any] = {
@@ -487,6 +492,9 @@ def _deployer_running_entities() -> list[dict]:
         hit = _DEPLOYER_CACHE.get("running")
         if hit is not None and (time.time() - hit[0]) < _DEPLOYER_CACHE_TTL:
             return hit[1]
+
+    if not config.PLAYDECK_DEPLOYER_URL:
+        return []
 
     rows: list[dict] = []
     try:
@@ -630,6 +638,11 @@ def search_playdeck_network(query: str, top_k: int = 8, kind: str = "any", user_
     raw_query = (query or "").strip()
     top_k = max(1, min(int(top_k or 8), 25))
     kind = (kind or "any").lower().strip()
+
+    # Without a registry there are no services or outside agents to list: the people this deployment hosts
+    # are its whole network, and only the persona search below can read them.
+    if kind in ("any", "agent") and not config.PLAYDECK_REGISTRY_URL:
+        kind = "persona"
 
     if kind == "persona":
         # Delegate straight to search_playdeck_personas rather than duplicating
@@ -919,45 +932,48 @@ def search_playdeck_personas(query: str, top_k: int = 5, user_id: str = "", reso
     # ourselves against the query below.
     registry_matched: list[dict] = []
     registry_error: str | None = None
-    try:
-        resp = requests.post(
-            f"{config.PLAYDECK_REGISTRY_URL}/v1/search",
-            json={
-                "query": "persona",
-                "tags": ["persona"],
-                "max_results": max(int(top_k), _REGISTRY_POOL_FLOOR),
-                # enrich=True embeds the full AgentCard per candidate —
-                # that's a ~5-7s registry-side cost for zero benefit to
-                # callers that only need the bio summary + ranking.
-                "enrich": enrich,
-                "status": "any",  # don't filter out agents whose heartbeat is mid-cycle
-            },
-            timeout=10,
-        )
-        resp.raise_for_status()
-        for a in resp.json().get("results", []):
-            caps = a.get("capability_summary") or a.get("capabilities") or {}
-            if isinstance(caps, str):
-                try:
-                    caps = json.loads(caps)
-                except Exception:
-                    caps = {}
-            tags = a.get("tags", [])
-            is_persona = "persona" in tags
-            if not is_persona and isinstance(caps, dict):
-                is_persona = "persona" in caps.get("services", []) or "persona" in caps.get("skills", [])
-            if not is_persona:
-                continue
-            aid = a.get("entity_id") or a.get("agent_id") or ""
-            if not aid or (self_id and aid == self_id):
-                continue
-            registry_matched.append(a)
-    except requests.exceptions.Timeout:
-        registry_error = "Registry timed out."
-        logger.warning("[playdeck_network] persona registry search timed out")
-    except Exception as e:
-        registry_error = f"Registry search failed: {e}"
-        logger.warning(f"[playdeck_network] persona registry search failed: {e!r}")
+    # A deployment may stand without a registry (hosted: infra/cloudflare/api/wrangler.jsonc). Then the
+    # people it hosts itself are the whole network, and finding nobody is an answer, not a failure.
+    if config.PLAYDECK_REGISTRY_URL:
+        try:
+            resp = requests.post(
+                f"{config.PLAYDECK_REGISTRY_URL}/v1/search",
+                json={
+                    "query": "persona",
+                    "tags": ["persona"],
+                    "max_results": max(int(top_k), _REGISTRY_POOL_FLOOR),
+                    # enrich=True embeds the full AgentCard per candidate —
+                    # that's a ~5-7s registry-side cost for zero benefit to
+                    # callers that only need the bio summary + ranking.
+                    "enrich": enrich,
+                    "status": "any",  # don't filter out agents whose heartbeat is mid-cycle
+                },
+                timeout=10,
+            )
+            resp.raise_for_status()
+            for a in resp.json().get("results", []):
+                caps = a.get("capability_summary") or a.get("capabilities") or {}
+                if isinstance(caps, str):
+                    try:
+                        caps = json.loads(caps)
+                    except Exception:
+                        caps = {}
+                tags = a.get("tags", [])
+                is_persona = "persona" in tags
+                if not is_persona and isinstance(caps, dict):
+                    is_persona = "persona" in caps.get("services", []) or "persona" in caps.get("skills", [])
+                if not is_persona:
+                    continue
+                aid = a.get("entity_id") or a.get("agent_id") or ""
+                if not aid or (self_id and aid == self_id):
+                    continue
+                registry_matched.append(a)
+        except requests.exceptions.Timeout:
+            registry_error = "Registry timed out."
+            logger.warning("[playdeck_network] persona registry search timed out")
+        except Exception as e:
+            registry_error = f"Registry search failed: {e}"
+            logger.warning(f"[playdeck_network] persona registry search failed: {e!r}")
 
     # Score every candidate (local + registry) against the query with the
     # same keyword-overlap logic, so ranking is apples-to-apples regardless
@@ -1642,10 +1658,14 @@ def _signed_a2a_send(
     hints=None,
     origin_kind: str = "mcp_tool",
     origin_ref: Optional[dict] = None,
+    decided_by: str,
+    peer_kind: Optional[str] = None,
 ) -> dict:
     """Sign one A2A v3 message with the sender persona's derived keypair and
     dispatch it to `peer_a2a_url`. Wire-only — the caller owns URL
-    resolution, DB writes, and prompt shaping.
+    resolution, DB writes, and prompt shaping. The send writes the message's
+    one receipt (agent/a2a/transport.py), decided by `decided_by` and worded
+    by `peer_kind`.
 
     Returns one of:
       * ``{"error": ...}`` — pre-flight failure (no persona keypair).
@@ -1690,6 +1710,8 @@ def _signed_a2a_send(
             hints=hints,
             origin_kind=origin_kind,
             origin_ref=origin_ref or {},
+            decided_by=decided_by,
+            peer_kind=peer_kind,
         )
         return (result.task or {}), result.transport, result.callback_id
 
@@ -1791,6 +1813,9 @@ def _send_via_a2a_v3(
         text=message_text,
         origin_kind="mcp_tool",
         origin_ref={"thread_id": context_id, "tool": "message_playdeck_agent"},
+        # The tools that send are never offered to another agent (the orchestrator's external allowlist leaves them
+        # out), so only the owner's own turns run them: the owner decided.
+        decided_by="you",
     )
 
 def _message_exists_on_thread(
@@ -2210,6 +2235,9 @@ def _dispatch_agent_call_bg(entity_id: str, text: str, data: "Any", user_id: str
             hints=TransportHints(force=Transport.PUSH),
             origin_kind="mcp_tool",
             origin_ref=origin_ref,
+            # Only the owner's own turns run call_playdeck_agent (see _send_via_a2a_v3).
+            decided_by="you",
+            peer_kind="agent",
         )
         cb_id = delivery.get("callback_id")
         task = delivery.get("task")

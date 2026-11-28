@@ -18,6 +18,7 @@ from agent import a2a_router, erc8004
 from agent.a2a import card, v1
 from agent.a2a.auth import _entity_id_prefix, sign_message, verify_message
 from agent.a2a.canonical import canonical_bytes
+from agent.a2a.types import PLAYDECK_AUTH_KEY
 from agent.a2a.card_signature import verify_card
 from agent.concordium import identity, pricing, registration
 from agent.playdeck_identity import keypair_from_seed
@@ -46,6 +47,16 @@ RECORD = {
     "key_address": "0x0e9581A486D94908Ed56b0cA063424782D6d3409",
 }
 TESTNET = "ccd:4221332d34e1694168c2a0c0b3fd0f27"
+GATE_KEY = "test-gate-key"
+# The headers the gateway adds for a caller it let through on a Concordium badge. The routing
+# tests call through that door: without a gateway an unsigned message is a public caller's
+# (agent/a2a_open.py, tested in test_a2a_open.py).
+THROUGH_THE_BADGE_DOOR = {
+    "X-Gate-Key": GATE_KEY,
+    "X-Caller-Lane": "verified",
+    "X-Verified-Agent-Badge": RECORD["badge"],
+    "X-Verified-Agent-Owner": RECORD["owner_account"],
+}
 CONTEXT = "5b0c4f6e-1f0e-4f43-9a3a-0d6c8a0b7a11"
 TASK = "8a1e3b52-6c0a-4f0e-9d0b-3b8f1f2a9c44"
 
@@ -80,6 +91,7 @@ def client(monkeypatch, persona):
     monkeypatch.setattr(a2a_router, "get_persona_status", lambda uid: {"deployed": uid == USER, "agent_id": AGENT})
     monkeypatch.setattr(registration, "is_switched_off", lambda uid: False)
     monkeypatch.setattr(a2a_router, "_persona_keypair", lambda uid: (KEYPAIR, AGENT))
+    monkeypatch.setattr(config, "CONCORDIUM_GATE_KEY", GATE_KEY)
     app = FastAPI()
     app.include_router(a2a_router.router, prefix="/api/persona")
     return TestClient(app)
@@ -87,7 +99,7 @@ def client(monkeypatch, persona):
 
 def _rpc(client, method, params, headers=None):
     body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-    return client.post(f"/api/persona/{USER}/a2a/v1", json=body, headers=headers or {}).json()
+    return client.post(f"/api/persona/{USER}/a2a/v1", json=body, headers={**THROUGH_THE_BADGE_DOOR, **(headers or {})}).json()
 
 
 def _b64url_decode(text):
@@ -110,10 +122,12 @@ def test_card_has_the_v1_shape_and_keeps_the_v03_fields(persona):
     assert all({"id", "name", "description", "tags"} <= set(skill) for skill in signed["skills"])
     assert signed["provider"] == {"organization": "Acme", "url": "https://api.example"}
     assert signed["iconUrl"] == "https://img.example/alex.png"
-    # The old non-standard HTTP scheme is gone; the signed-message rule is a required extension.
-    assert "securitySchemes" not in signed and "security" not in signed
+    # A standard client may call: a bearer token is offered, never demanded, and the signed-message
+    # rule is an optional extension that earns the verified lane.
+    assert signed["securitySchemes"] == {"peerToken": {"type": "http", "scheme": "bearer", "description": signed["securitySchemes"]["peerToken"]["description"]}}
+    assert "security" not in signed and "securityRequirements" not in signed
     auth_extension = signed["capabilities"]["extensions"][0]
-    assert auth_extension["required"] is True
+    assert auth_extension["required"] is False
     assert auth_extension["params"]["publicKey"] == KEYPAIR.public_key_string
     # Older peers still find the endpoint where they always did.
     assert signed["url"] == signed["supportedInterfaces"][0]["url"]
@@ -162,6 +176,10 @@ def test_card_without_a_live_concordium_entry_names_none(persona, record):
     assert identity.BADGE_EXTENSION_URI not in uris
 
 
+def _badge_extension(signed):
+    return next(e for e in signed["capabilities"]["extensions"] if e["uri"] == identity.BADGE_EXTENSION_URI)
+
+
 def test_signed_card_verifies_and_a_tampered_one_does_not(persona):
     signed = card.build_persona_card_v3(USER)
     text = json.dumps(signed)
@@ -174,7 +192,8 @@ def test_signed_card_verifies_and_a_tampered_one_does_not(persona):
         lambda c: c.update(name="Mallory's persona"),
         lambda c: c["supportedInterfaces"][0].update(url="https://evil.example/a2a/v1"),
         lambda c: c["skills"].pop(),
-        lambda c: c["capabilities"]["extensions"][1]["params"]["owner"].update(account=f"{TESTNET}:someone-else"),
+        lambda c: _badge_extension(c)["params"]["owner"].update(account=f"{TESTNET}:someone-else"),
+        lambda c: c["securitySchemes"]["peerToken"].update(scheme="basic"),
         lambda c: c["capabilities"].update(streaming=False),
     ):
         changed = copy.deepcopy(signed)
@@ -195,6 +214,11 @@ def test_v1_signature_is_a_standard_jws_over_the_v1_fields(persona):
         {k: v for k, v in extension.items() if (k, v) != ("required", False)}
         for extension in v1_fields["capabilities"]["extensions"]
     ]
+    # §4.5.1: a v1.0 reader holds the v0.3-shaped http scheme as the httpAuthSecurityScheme member.
+    v1_fields["securitySchemes"] = {
+        name: {"httpAuthSecurityScheme": {k: v for k, v in scheme.items() if k != "type"}}
+        for name, scheme in v1_fields["securitySchemes"].items()
+    }
     # Every value in this card is ASCII text, a bool or an int, for which this is RFC 8785.
     payload = json.dumps(v1_fields, sort_keys=True, separators=(",", ":")).encode()
     signature = signed["signatures"][0]
@@ -275,6 +299,11 @@ def _v1_message(text="Can we meet Tuesday?"):
     }
 
 
+def _signed(message=None):
+    """A message signed by a Playdeck: through the badge door only a signed message takes the badge path."""
+    return sign_message(message if message is not None else _v1_message(), PEER, PEER_AGENT)
+
+
 @pytest.fixture
 def send_calls(monkeypatch):
     calls = []
@@ -288,12 +317,12 @@ def send_calls(monkeypatch):
 
 
 def test_both_send_method_names_reach_the_same_handler(client, send_calls):
-    legacy = _rpc(client, "message/send", {"message": {**_v1_message(), "role": "user", "parts": [{"kind": "text", "text": "hi"}]}})
+    legacy = _rpc(client, "message/send", {"message": _signed({**_v1_message(), "role": "user", "parts": [{"kind": "text", "text": "hi"}]})})
     assert legacy["result"]["kind"] == "task"
     assert legacy["result"]["status"]["state"] == "completed"
     assert send_calls[0].get("signed_message") is None
 
-    wire = _v1_message()
+    wire = _signed()
     answer = _rpc(client, "SendMessage", {"message": wire, "configuration": {"returnImmediately": True}})
     task = answer["result"]["task"]
     assert "kind" not in task
@@ -310,7 +339,7 @@ def test_both_send_method_names_reach_the_same_handler(client, send_calls):
 
 
 def test_v1_reply_is_resigned_in_its_v1_shape(client, send_calls):
-    reply = _rpc(client, "SendMessage", {"message": _v1_message()})["result"]["task"]["status"]["message"]
+    reply = _rpc(client, "SendMessage", {"message": _signed()})["result"]["task"]["status"]["message"]
     assert reply["role"] == "ROLE_AGENT" and reply["parts"] == [{"text": "Tuesday at 10 works."}]
     assert verify_message(reply, mode="strict")["entity_id"] == AGENT
 
@@ -353,16 +382,18 @@ def test_v1_push_config_methods_take_the_flat_shape(client, monkeypatch):
 
 
 def test_v1_stream_opens_with_the_task(client, monkeypatch):
+    wire = _signed()
+
     async def fake_events(user_id, addressee, params, req_id, *, signed_message=None):
-        assert signed_message == _v1_message()
+        assert signed_message == wire
         yield a2a_router._rpc_result(req_id, a2a_router._status_update_event(task_id=TASK, context_id=CONTEXT, state="submitted", final=False))
         yield a2a_router._rpc_result(req_id, a2a_router._status_update_event(task_id=TASK, context_id=CONTEXT, state="working", final=False))
         yield a2a_router._rpc_result(req_id, a2a_router._artifact_update_event(task_id=TASK, context_id=CONTEXT, artifact=_legacy_task()["artifacts"][0]))
         yield a2a_router._rpc_result(req_id, a2a_router._status_update_event(task_id=TASK, context_id=CONTEXT, state="completed", final=True, message=_reply()))
 
     monkeypatch.setattr(a2a_router, "_message_stream_events", fake_events)
-    body = {"jsonrpc": "2.0", "id": 1, "method": "SendStreamingMessage", "params": {"message": _v1_message()}}
-    response = client.post(f"/api/persona/{USER}/a2a/v1", json=body)
+    body = {"jsonrpc": "2.0", "id": 1, "method": "SendStreamingMessage", "params": {"message": wire}}
+    response = client.post(f"/api/persona/{USER}/a2a/v1", json=body, headers=THROUGH_THE_BADGE_DOOR)
     events = [json.loads(line[len("data: "):])["result"] for line in response.text.splitlines() if line.startswith("data: ")]
 
     assert [next(iter(e)) for e in events] == ["task", "statusUpdate", "artifactUpdate", "statusUpdate"]
@@ -383,7 +414,7 @@ def test_requested_version_is_held_to(client, send_calls):
     assert _rpc(client, "GetTask", {"id": TASK}, {"A2A-Version": "2.0"})["error"]["code"] == -32009
     assert _rpc(client, "message/send", {"message": _v1_message()}, {"A2A-Version": "1.0"})["error"]["code"] == -32601
     assert _rpc(client, "SendMessage", {"message": _v1_message()}, {"A2A-Version": "0.3"})["error"]["code"] == -32601
-    assert "result" in _rpc(client, "SendMessage", {"message": _v1_message()}, {"A2A-Version": "1.0.1"})
+    assert "result" in _rpc(client, "SendMessage", {"message": _signed()}, {"A2A-Version": "1.0.1"})
     assert send_calls
 
 
@@ -427,12 +458,15 @@ def test_a_message_changed_after_signing_is_refused(admission):
     assert error["data"][0]["reason"] == "BAD_SIGNATURE"
 
 
-def test_an_unsigned_message_is_refused_on_both_method_names(admission):
-    v1_error = _rpc(admission, "SendMessage", {"message": _v1_message()})["error"]
+def test_an_empty_auth_block_through_the_badge_door_is_refused_on_both_method_names(admission):
+    # A plain message with no block takes the open lane (test_a2a_verified_open.py). One that names the block and
+    # carries nothing in it stays on the badge path, where the extension is required.
+    empty = {"metadata": {PLAYDECK_AUTH_KEY: {}}}
+    v1_error = _rpc(admission, "SendMessage", {"message": {**_v1_message(), **empty}})["error"]
     assert v1_error["code"] == v1.A2A_EXTENSION_SUPPORT_REQUIRED
     assert v1_error["data"][0]["reason"] == "MISSING_AUTH"
 
-    legacy_message = {**_v1_message(), "role": "user", "parts": [{"kind": "text", "text": "hi"}]}
+    legacy_message = {**_v1_message(), "role": "user", "parts": [{"kind": "text", "text": "hi"}], **empty}
     legacy_error = _rpc(admission, "message/send", {"message": legacy_message})["error"]
     assert legacy_error["code"] == -32100
     assert legacy_error["data"] == {"reason": "missing_auth"}
