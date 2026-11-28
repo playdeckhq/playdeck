@@ -7,12 +7,12 @@ interface IOwnerCredential {
     function balanceOf(address owner) external view returns (uint256);
 }
 
-/// @title PersonaLedger
+/// @title PlaydeckLedger
 /// @notice Says which person stands behind an agent's key, keeps that agent's record of decisions, and passes
 /// payments for its work straight to that person.
 /// @dev No owner, no upgrade, no pause, and it never keeps money: `pay` forwards the whole amount in the same
 /// call. The only outside contract it reads is the credential fixed at deployment.
-contract PersonaLedger {
+contract PlaydeckLedger {
     /// @notice The newest point of a key's record of decisions.
     /// @param head Hash of the newest receipt in the key's hash chain.
     /// @param count How many receipts the chain holds up to `head`.
@@ -77,6 +77,14 @@ contract PersonaLedger {
     /// binding cannot be used for a later one.
     mapping(address key => uint256 nonce) public nonces;
 
+    /// @notice How many keys `owner` stands behind right now.
+    mapping(address owner => uint256 keys) public keyCountOf;
+
+    /// @notice How many addresses stand behind at least one key right now.
+    /// @dev It counts bindings, not credentials: an owner who stopped holding the credential still counts until
+    /// their last key is released, although `isVerified` already answers false for their keys.
+    uint256 public ownerCount;
+
     /// @param credential The identity token an owner must hold, or the zero address for none.
     constructor(IOwnerCredential credential) {
         CREDENTIAL = credential;
@@ -104,6 +112,10 @@ contract PersonaLedger {
 
         nonces[key] += 1;
         _ownerOf[key] = msg.sender;
+        // An owner is counted once, when their first key is bound, however many keys follow.
+        uint256 keysBefore = keyCountOf[msg.sender];
+        keyCountOf[msg.sender] = keysBefore + 1;
+        if (keysBefore == 0) ownerCount += 1;
         emit Bound(msg.sender, key);
     }
 
@@ -117,6 +129,10 @@ contract PersonaLedger {
 
         nonces[key] += 1;
         delete _ownerOf[key];
+        // A bound key was counted for its owner in `bind`, so neither subtraction can go below zero.
+        uint256 keysLeft = keyCountOf[owner] - 1;
+        keyCountOf[owner] = keysLeft;
+        if (keysLeft == 0) ownerCount -= 1;
         emit Released(owner, key, msg.sender);
     }
 
@@ -186,7 +202,7 @@ contract PersonaLedger {
 
     function _domainSeparator() private view returns (bytes32) {
         return keccak256(
-            abi.encode(DOMAIN_TYPEHASH, keccak256("PersonaLedger"), keccak256("1"), block.chainid, address(this))
+            abi.encode(DOMAIN_TYPEHASH, keccak256("PlaydeckLedger"), keccak256("1"), block.chainid, address(this))
         );
     }
 

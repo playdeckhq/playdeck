@@ -57,3 +57,13 @@ export async function readSolanaSecretKey(source: string, env: Record<string, st
     }
     return Uint8Array.from(bytes);
 }
+
+// Matches a bearer token as RFC 6750 section 2.1 allows it: letters, digits and -._~+/ with optional = padding.
+const BEARER_TOKEN = /^[A-Za-z0-9\-._~+/]{8,512}=*$/;
+
+/** Reads a bearer token an owner issued to this agent, named as `env:NAME` or `file:path`. */
+export async function readPeerToken(source: string, env: Record<string, string | undefined> = process.env): Promise<string> {
+    const token = await read(source, env);
+    if (!BEARER_TOKEN.test(token)) throw new Error('the token is not a bearer token: letters, digits and -._~+/ only');
+    return token;
+}

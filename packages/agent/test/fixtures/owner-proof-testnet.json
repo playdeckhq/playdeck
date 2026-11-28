@@ -1,0 +1,198 @@
+{
+ "type": "concordium-owner-proof",
+ "version": 1,
+ "network": "testnet",
+ "badge": "JyP9YKdMU6vqcwZE7jxPm",
+ "account": "3jygqN9aTw4zsMrHGU6kYwaxQKsgshsU3q6bgNpNQMnnkjjUF9",
+ "proves": [
+  "adult",
+  "eu-nationality"
+ ],
+ "created": "2026-11-21T20:19:03.952Z",
+ "recordId": "abfd5a80-a1cb-4f43-9465-aa5ad3ceb6ee",
+ "request": {
+  "type": "ConcordiumVerificationRequestV1",
+  "context": {
+   "type": "ConcordiumUnfilledContextInformationV1",
+   "given": [
+    {
+     "label": "Nonce",
+     "context": "3d9de66b3407645816bc20f143ddb28b1d51834eb976d7a0da376615c9804525"
+    },
+    {
+     "label": "ConnectionID",
+     "context": "35b6bf4e-8c26-4f50-a022-6a912f59723a"
+    },
+    {
+     "label": "ResourceID",
+     "context": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9YKdMU6vqcwZE7jxPm"
+    },
+    {
+     "label": "ContextString",
+     "context": "Playdeck owner proof: adult, eu-nationality"
+    }
+   ],
+   "requested": [
+    "BlockHash"
+   ]
+  },
+  "subjectClaims": [
+   {
+    "type": "identity",
+    "source": [
+     "accountCredential"
+    ],
+    "statements": [
+     {
+      "type": "AttributeInRange",
+      "attributeTag": "dob",
+      "lower": "18000101",
+      "upper": "20081122"
+     },
+     {
+      "type": "AttributeInSet",
+      "attributeTag": "nationality",
+      "set": [
+       "AT",
+       "BE",
+       "BG",
+       "CY",
+       "CZ",
+       "DK",
+       "EE",
+       "FI",
+       "FR",
+       "DE",
+       "GR",
+       "HU",
+       "IE",
+       "IT",
+       "LV",
+       "LT",
+       "LU",
+       "MT",
+       "NL",
+       "PL",
+       "PT",
+       "RO",
+       "SK",
+       "SI",
+       "ES",
+       "SE",
+       "HR"
+      ]
+     }
+    ],
+    "issuers": [
+     "did:ccd:testnet:idp:0",
+     "did:ccd:testnet:idp:1",
+     "did:ccd:testnet:idp:3",
+     "did:ccd:testnet:idp:4",
+     "did:ccd:testnet:idp:5"
+    ]
+   }
+  ],
+  "transactionRef": "15f2d20645b3886f7f4ddac6acec66aa2cfaaf9f6bc93a49f627961957e3c6a1"
+ },
+ "presentation": {
+  "type": [
+   "VerifiablePresentation",
+   "ConcordiumVerifiablePresentationV1"
+  ],
+  "presentationContext": {
+   "type": "ConcordiumContextInformationV1",
+   "given": [
+    {
+     "label": "Nonce",
+     "context": "3d9de66b3407645816bc20f143ddb28b1d51834eb976d7a0da376615c9804525"
+    },
+    {
+     "label": "ConnectionID",
+     "context": "35b6bf4e-8c26-4f50-a022-6a912f59723a"
+    },
+    {
+     "label": "ResourceID",
+     "context": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9YKdMU6vqcwZE7jxPm"
+    },
+    {
+     "label": "ContextString",
+     "context": "Playdeck owner proof: adult, eu-nationality"
+    }
+   ],
+   "requested": [
+    {
+     "label": "BlockHash",
+     "context": "a919f0f932dcccac7b07f07caaa491c64753d5051035faffffc6cdc2bd763733"
+    }
+   ]
+  },
+  "verifiableCredential": [
+   {
+    "type": [
+     "VerifiableCredential",
+     "ConcordiumVerifiableCredentialV1",
+     "ConcordiumAccountBasedCredential"
+    ],
+    "credentialSubject": {
+     "id": "did:ccd:testnet:cred:a7d3493e18302a7d1c796e08babad5c70e538db7174592738e459ed2c8682aa4171f25c947bc70a58a224d53da142fb5",
+     "statement": [
+      {
+       "type": "AttributeInRange",
+       "attributeTag": "dob",
+       "lower": "18000101",
+       "upper": "20081122"
+      },
+      {
+       "type": "AttributeInSet",
+       "attributeTag": "nationality",
+       "set": [
+        "AT",
+        "BE",
+        "BG",
+        "CY",
+        "CZ",
+        "DE",
+        "DK",
+        "EE",
+        "ES",
+        "FI",
+        "FR",
+        "GR",
+        "HR",
+        "HU",
+        "IE",
+        "IT",
+        "LT",
+        "LU",
+        "LV",
+        "MT",
+        "NL",
+        "PL",
+        "PT",
+        "RO",
+        "SE",
+        "SI",
+        "SK"
+       ]
+      }
+     ]
+    },
+    "issuer": "did:ccd:testnet:idp:0",
+    "proof": {
+     "created": "2026-11-21T20:19:03.624Z",
+     "proofValue": "0000000000000002028e5f2c25b22ebd7445b80e94f832811c118870197b846ec3db527dd68e131bc49005f68334ef37e7dd3a8a31891adc1aa81edf20885fca1e4928f0b74abc4027d85ff778ffe359042a15c4abec9196e16ffadfcfa61cec67525c9d550ffcb9bd8b1cc4387dc8c1cdedfe4691dc410a02e5b419d0aa7cfcf3fdc5bcbeb42a7f6f6b167b04d224c6e28e0f12e80cc7cc4c8d3c94beb8090681b94e9ec1df89ced1cefbf1de6d995189ca3b0a67b01d2f7ad22a179f408d49aa130152e94f44818d3a6285b84b4dc4e5ec1bff628d8dc0f6b57b90037ad7a5b1029205e1995ad88525a8d66d3babcf7557bb0d4fa2936931203e38dab0f18de0982f2d63c9d7b3d26c37b22022730d25f1534be64fde3d3520562fc0b358d81420d3e57f7f398c9500000007b2bb891f746466c36808d6091bba6a0d2a2a339004d872cb98abde26a5f48807443deb567ed4e3999f933fcfdc197383ae7bac6053f46480f6e439b5310a6dfd7edcee6fedcfe22af14c0353208fd32468b520f6e5d56b092aba139aa000e618a8ddb092851fe5f59489005ef2b561c8834fe656c019d74dd5ea9dc45581d406a708e8461514034b4047c217893b5cad84dfd0f84e7f3b8e006224eedd646d54a9402b741d8e27b7a2732af2bc15b40d0f35af3f62ff9cd06aee243a3ddaced3b7516eaee59a6fb051aec9501e8c5d567b14bbfd1acbeaf74646a8541a99a177ab846ac28b54f60802b2b850dd2b9410b3e1900d0da9588ed9c6b0079c4caa9063d5eb1b2d66ceb0ad08718005b38a0826eb8c418635cb4779fb39b3e8e580079070abb6726d9684642d63950a6b250be0d779b05b0da719e03c35116cd6af050bab4f331b99961ac96dfa8e808c3b9aae0570607e4e0f19de3ed4abffc28170c3cf3d27d9c489d80c366ec311b629540992f6ee4a03c80e785e7b7e2a4a90f4a6b604b99f034b8cec4d11332a858187aa3a9579043fdcaf37830fab92faa4a0569052a78ce0b3007c58d46dc38764b281ad141e6d79c6647bfa26f8bddadb05b5fe044c76abe407129dcff2c2a265e0da7661420e315e4659cfeb1f7a53ba95a4f863cefcad69f1def897675fc90c401c97b0a5a552ee9bb33575f2c94ec5f449a7b408a11aeb0f612fa28df4020e6a835bca06efc69f7ba42f6ce470108cfa6d2754a17d1a64235e433b49805bcf8e7d810f849a03709b0936991eaeaa484d80ab51bc0c69a3dfdb2a0e9e418c330cc051a1ed86a96335f67b47939d51f34137710ded8bc0abd7f5db923fd923bbf1878932a39b0c0fb016e757027d017beca3f0c56cb023396d639d53c2b3ce192a5079257ef37de5c17107ba8d0b5d2d055906fbf22b87e7c0f7670b7d86d2d7f4236220765f220209a30499e9dea94c662441183e286c26d0939a28990d49cf23cf3150f9a9c514efd419e6c31207563003b6b5a6738b5c97ae934d95a170d572df316592a5ccc6175b0041725e219acb925d31632b289711411d1473b37b77be7e97280050f2b3a8b2e8cdf0f248702389730315bab0ec3092b2b052b0f76f39500b4f1377e4bb1ab89eba90ab02419031853e16f6fee66ca80c4ccf91f30bc77f39020ed92ae62c2cabba1738734877874f58586128965d565c6abb23c49513768f6ff49b736dca96a7a2fb269256c230253009ec758e02690d5ec0f864d5c183023126cf0e300fb5686e8c974351bcd31ce7dc85c97edf0b41218971d1315c28a806808f69b7b34e362918ffbb64b163264f0030b6e1cccbdfefa27e24991cc085ea555b3b3f3c70ceff8b42bfd1cc972412701218e10d013a11bb10a49b4394e5cdef408129ccfc477ee00de89729e700000005b69f16ba7b649c2a6cc453e35cfac3c0817ebaa96cfe80d168e9f7e8c747a9899ed0b1fc0f78ea8ff5a67b5252138e0e8d352e3b71a152e2ff201d064ef5edee6c0e0b1fefa6de314ae5856419144384558bd06cac3dc142addac609a8dd37d08766ba6a4058e847180942817d9bbf28609be0cb2e30cbad266c9bfb28697670c661346d06450739efa8687f17e3db01a4d91bfc45a984f4f02e466613bdd47fec29921f3474dc3a99c2720940d5d973c0b945811810b485f94231a53df70473a0067b78f09b3ce53a5c5cf750d618d920021fda93c4912d7ded53946574af8d9309ed029c2acae30bb751ca7a7d6a48b50d438d15362faf2b6a78d3b50f8f59ac97b93a1095ab88668cfb10e1c2d1c97441170cc570bbc38af798d41b4e0e39a0cecaf37b441bfce42f7773ac413b4d81bf9c59c426f4785cb7bbdbf19f7d9a6f8d63ef8c80c6bd404b5efc9c892f309803c50c38e76c319f58e4675fb67cdc263c7b905e8f42521fd11be51077f8739795a233577ba47eb2dc7cdfa932390f8bfa9b559f1f1df11ad1b12f3c996cbd45b698436815f70ecd80efb05c387b2ee4cfa13dad7f36a6a565783347777e3ba9611502fd0e0628fdbba2eb1b59518dd62c8f3d59395481e5be71ae5c8cb8242db1da7119ea9d2a77723d026323ba4b3f2c95efa6e790912fb126af587d6711bae13d3902e259c6934029e49302327a5636f1818e755f93ab7b492309294919f03a7a28dad184a00b38a81b1ad09eee",
+     "type": "ConcordiumZKProofV4"
+    }
+   }
+  ],
+  "proof": {
+   "created": "2026-11-21T20:19:03.624Z",
+   "proofValue": "",
+   "type": "ConcordiumWeakLinkingProofV1"
+  }
+ },
+ "anchors": {
+  "request": "15f2d20645b3886f7f4ddac6acec66aa2cfaaf9f6bc93a49f627961957e3c6a1",
+  "record": "0cbe6b693bb885114e04df1e5120fc19441b404cb00675daa58f9f8f63ae4599"
+ }
+}

@@ -21,6 +21,7 @@ every service listed as a reader.
 | `persona_receipts` | persona | — (persona-api only; one hash-chained row for each thing an owner or their persona decided) |
 | `concordium_agent_cards` | persona | — (persona-api only; the Agent Cards read from agents on Concordium, kept so agents can be found by what they say) |
 | `wallet_signin_challenges`, `wallet_accounts` | persona | — (persona-api only; a sign-in message handed to a Concordium wallet, good once; and which user each account signs in as) |
+| `passkey_signin_challenges`, `signin_passkeys` | persona | — (persona-api only; a question handed to a device's passkey, good once; and which user each passkey signs in as) |
 | `gate_log` | persona | — (the gateway only, with the service role; its receipts and anchors as rows, where it runs without a disk) |
 | `cards.agent_profile_cards`, `cards.x_accounts`, `cards.x_mentions`, `cards.x_conversations`, `cards.keyword_posts`, `cards.takedown_requests` | cards | — (service role only; cards-web goes through cards-api) |
 | `cards.visitor_preferences`, `cards.profile_visits` | cards | cards-api only; consent-bound owner reads |

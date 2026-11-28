@@ -120,7 +120,11 @@ export function ethCall(call: Call = {}): Promise<Request> {
 /** A request signed with the Solana test key. */
 export function solanaCall(call: Call = {}): Promise<Request> {
     const headers = new Headers({ [BADGE_HEADER]: call.badge ?? SOLANA_BADGE });
-    const request = new Request(call.url ?? 'https://api.example.com/v1/report?week=47', { headers });
+    const request = new Request(call.url ?? 'https://api.example.com/v1/report?week=47', {
+        method: call.method ?? (call.body === undefined ? 'GET' : 'POST'),
+        headers,
+        ...(call.body === undefined ? {} : { body: call.body }),
+    });
     return signSolanaRequest(
         request,
         { chain: SOLANA_CHAIN, publicKey: SOLANA_PUBLIC, sign: (message) => ed25519.sign(message, SOLANA_SECRET) },

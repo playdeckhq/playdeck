@@ -1,17 +1,29 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { guard, type GateOptions, type GateReceipt, type VerifiedAgent } from '@linkgate/gate/web';
+import { guard, type AgentIdLookup, type GateOptions, type GateReceipt, type KnownPeer, type OpenLanes, type ReceiptSink, type VerifiedAgent } from '@linkgate/gate/web';
 import type { FacilitatorClient } from '@x402/core/server';
 import { Hono, type Context } from 'hono';
 
 import { checkAnchors, readAnchors, readReceipts, type AnchorChain } from './anchor';
-import { CallPrices, Paywalls, settlementOf, type CallPrice } from './pay';
+import { CallPrices, Paywalls, callPriceFrom, paidIn, settlementOf, type CallPrice, type PriceAmount } from './pay';
+import { mountGateUrls } from './gateurl';
+import { mountMcpDoor, type PersonaCall } from './mcpdoor';
+import { plainPersonaId } from './personaid';
 import { chainHolds, isWitness, type Witness } from './receipts';
+import type { ownerProofHandlers } from './ownerproof';
+import { parseSponsorCall, type Sponsor } from './sponsor';
+import { ConcordiumTokens, type TokenReader } from './tokens';
 import { checkSignature, parseSigned, type AccountReader, type SignatureCheck } from './wallet';
 
 // The one door other agents use to reach a persona. The persona's API stays on a private address. This gateway is
 // what faces the internet: it lets a request through only when the caller is an agent with an accountable owner
 // on Concordium, and it tells the API who that is.
+//
+// With `open` set, a persona's A2A endpoint has two more doors, so a standard A2A client can call it: a known peer
+// with a token the owner issued (checked against the API, which keeps the tokens), and a public caller with no
+// credentials at all, counted per address. The API is told which door each caller came through and decides what
+// each may ask; a caller with a badge always takes the badge door.
 
 export interface GatewayConfig {
     /** Where the persona API listens. Only the gateway reaches it. */
@@ -42,15 +54,35 @@ export interface GatewayConfig {
      * With a facilitator set, a persona whose owner has put a price on calls is paid before a call is passed on.
      * The price and the account to pay are read from the API. Without it every call is free.
      */
-    payments?: { facilitator: FacilitatorClient };
+    payments?: {
+        facilitator: FacilitatorClient;
+        /** Where a token's allow list is read, so a token price the payee cannot receive is not offered. Tests pass their own. */
+        tokens?: TokenReader;
+    };
     /**
      * Where an account's keys are read from. With it set, the API can have a message checked that a person signed
      * with their Concordium wallet, which is how it signs them in.
      */
     accounts?: AccountReader;
+    /** With it set, the API can have an owner's registry call co-signed, so Playdeck pays its fee (sponsor.ts). */
+    sponsor?: Pick<Sponsor, 'sponsor'>;
+    /** With it set, the API can start and finish an owner's proof of a fact (ownerproof.ts). */
+    ownerProofs?: ReturnType<typeof ownerProofHandlers>;
+    /** The open doors on a persona's A2A endpoint. Without it only callers with a badge pass, as before. */
+    open?: {
+        /** Let in callers with a bearer token the persona's owner issued. */
+        peers: boolean;
+        /** Let in callers with no credentials, at most this many requests per address per minute. */
+        publicPerMinute?: number;
+        /** Let in agents whose key the holder of an Agent ID stands behind on BNB Chain (agentid.ts). */
+        agentId?: AgentIdLookup;
+    };
     /** How to reach the API. Tests pass their own. */
     fetch?: typeof fetch;
 }
+
+/** How the gateway names the door a caller came through, to the API. */
+export type CallerLane = 'verified' | 'peer' | 'public' | 'agent-id';
 
 /** How many of a persona's newest calls are handed out at once. */
 const CALLS_SHOWN = 50;
@@ -66,8 +98,9 @@ const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // Matches a SHA-256 in hex: exactly 64 characters, each 0 to 9 or a to f.
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
-// Matches a price as the API writes it: a whole number of micro CCD in digits, with no sign, point or exponent.
-const WHOLE_NUMBER = /^[0-9]{1,18}$/;
+// Matches the persona's user id in the path of its A2A endpoint or its MCP door (mcpdoor.ts), and captures it.
+const PERSONA_PATH = /^\/(?:api\/persona|mcp)\/([0-9a-f-]{36})(?:\/|$)/i;
+
 
 /** The route agents call a persona on, as the payment middleware reads routes. */
 const CALL_ROUTE = 'POST /api/persona/:userId/a2a/v1';
@@ -85,6 +118,70 @@ const TO_CALLER = ['content-type', 'cache-control'];
 
 function refuse(status: 400 | 401 | 404 | 413 | 502 | 503, error: string): Response {
     return Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+/**
+ * The address a public caller is counted by. The forwarder in front of the gateway sets cf-connecting-ip, and
+ * otherwise appends the address it saw to X-Forwarded-For: the last entry is the one added by a proxy we run,
+ * while earlier ones are whatever the caller chose to send.
+ */
+function callerAddress(request: Request): string {
+    const direct = request.headers.get('cf-connecting-ip')?.trim();
+    if (direct) return direct;
+    const forwarded = request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
+    return forwarded || 'unknown';
+}
+
+// Task states in which a task ended with nothing answered, in A2A v0.3 and v1.0 spelling. The open lane ends a task
+// "rejected" over its daily cap and "failed" when the persona's turn failed (agent/a2a_open.py).
+const REFUSED_STATES = new Set(['rejected', 'failed', 'TASK_STATE_REJECTED', 'TASK_STATE_FAILED']);
+// States on the way to an end, which say nothing yet about whether the call was answered.
+const UNDER_WAY_STATES = new Set(['submitted', 'working', 'TASK_STATE_SUBMITTED', 'TASK_STATE_WORKING']);
+
+function field(value: unknown, name: string): unknown {
+    return typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[name] : undefined;
+}
+
+/** The task state a JSON-RPC result names: a v0.3 task or status update, or a v1.0 task, bare or under `task` or `statusUpdate`. */
+function stateIn(result: unknown): unknown {
+    for (const holder of [result, field(result, 'task'), field(result, 'statusUpdate')]) {
+        const state = field(field(holder, 'status'), 'state');
+        if (typeof state === 'string') return state;
+    }
+    return undefined;
+}
+
+type Said = 'refused' | 'under way' | 'answered';
+
+function saidIn(envelope: string): Said {
+    let said: unknown;
+    try {
+        said = JSON.parse(envelope);
+    } catch {
+        return 'answered';
+    }
+    if (field(said, 'error') !== undefined && field(said, 'result') === undefined) return 'refused';
+    const state = stateIn(field(said, 'result'));
+    if (typeof state === 'string' && REFUSED_STATES.has(state)) return 'refused';
+    if (typeof state === 'string' && UNDER_WAY_STATES.has(state)) return 'under way';
+    return 'answered';
+}
+
+/**
+ * The bytes of an answer in which the Playdeck refused the call, or null when it answered. A JSON-RPC answer refuses
+ * when it carries `error` and no `result`, or a task that ended rejected or failed. A stream refuses when its last
+ * event does and no event before it answered; progress events in between do not count either way. Anything else, an
+ * answer that cannot be read included, is not a refusal.
+ */
+async function refusalIn(response: Response): Promise<ArrayBuffer | null> {
+    const type = response.headers.get('content-type') ?? '';
+    const isStream = type.includes('text/event-stream');
+    if (response.status >= 400 || (!isStream && !type.includes('application/json'))) return null;
+    const bytes = await response.clone().arrayBuffer();
+    const text = new TextDecoder().decode(bytes);
+    const envelopes = isStream ? text.split('\n').flatMap((line) => (line.startsWith('data:') ? [line.slice('data:'.length).trim()] : [])) : [text];
+    const said = envelopes.map(saidIn);
+    return said.at(-1) === 'refused' && !said.includes('answered') ? bytes : null;
 }
 
 function pick(from: Headers, names: string[]): Headers {
@@ -114,16 +211,66 @@ export function createGateway(config: GatewayConfig): Hono {
         return origin === undefined ? here : new URL(here.pathname + here.search, origin);
     }
 
-    async function forward(c: Context, init: { method: string; headers: Headers; body?: ArrayBuffer }): Promise<Response> {
+    async function forward(c: Context, init: { method: string; headers: Headers; body?: ArrayBuffer; signal?: AbortSignal }, path?: string): Promise<Response> {
         const from = new URL(c.req.url);
         let answer: Response;
         try {
-            answer = await send(new URL(from.pathname + from.search, config.upstream), init);
+            answer = await send(new URL(path ?? from.pathname + from.search, config.upstream), init);
         } catch {
             return refuse(502, 'persona_unreachable');
         }
         return new Response(answer.body, { status: answer.status, headers: pick(answer.headers, TO_CALLER) });
     }
+
+    /**
+     * The peer a bearer token belongs to, asked of the API, which keeps the owners' tokens hashed. Null when no
+     * live token of this persona's owner matches. Throws when the API cannot say, and the gate then refuses.
+     */
+    async function peerOf(token: string, request: Request): Promise<KnownPeer | null> {
+        const userId = PERSONA_PATH.exec(new URL(request.url).pathname)?.[1];
+        if (userId === undefined) return null;
+        const answer = await send(new URL(`/api/persona/${userId}/a2a/peer`, config.upstream), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Gate-Key': config.gateKey },
+            body: JSON.stringify({ token }),
+        });
+        if (answer.status === 404) return null;
+        if (!answer.ok) throw new Error(`the API answered ${answer.status} when asked for a peer`);
+        const said: unknown = await answer.json();
+        const id = typeof said === 'object' && said !== null && 'id' in said ? said.id : undefined;
+        const name = typeof said === 'object' && said !== null && 'name' in said ? said.name : undefined;
+        if (typeof id !== 'string' || id === '' || typeof name !== 'string') throw new Error('the API answered something that is not a peer');
+        return { id, name };
+    }
+
+    // The gate keeps spent nonces and rate buckets per options object, so each one is built once here and reused
+    // for every request. Its decisions are held back per request (see `gated`), through this store rather than
+    // by building new options per request, which would start every request with nothing spent and nothing counted.
+    const decisions = new AsyncLocalStorage<{ decision?: GateReceipt }>();
+    const record = config.gate.receipts;
+    const holding: ReceiptSink | undefined =
+        record === undefined
+            ? undefined
+            : {
+                  write: async (receipt) => {
+                      const slot = decisions.getStore();
+                      if (slot === undefined) throw new Error('the gate decided outside a request');
+                      slot.decision = receipt;
+                  },
+              };
+    const holdingReceipts = (options: GateOptions): GateOptions => (holding === undefined ? options : { ...options, receipts: holding });
+    const lanes: OpenLanes | undefined =
+        config.open === undefined
+            ? undefined
+            : {
+                  ...(config.open.peers ? { peers: peerOf } : {}),
+                  ...(config.open.publicPerMinute === undefined
+                      ? {}
+                      : { public: { limitPerCaller: { requests: config.open.publicPerMinute, perSeconds: 60 }, callerOf: callerAddress } }),
+                  ...(config.open.agentId === undefined ? {} : { agentId: config.open.agentId }),
+              };
+    const badgeGate = holdingReceipts(config.gate);
+    const openGate = lanes === undefined ? badgeGate : holdingReceipts({ ...config.gate, lanes });
 
     const charging =
         config.payments === undefined
@@ -134,25 +281,34 @@ export function createGateway(config: GatewayConfig): Hono {
     async function readPrice(userId: string): Promise<CallPrice | null> {
         const answer = await send(new URL(`/api/concordium/${userId}/price`, config.upstream), { method: 'GET', headers: { Accept: 'application/json' } });
         if (!answer.ok) throw new Error(`the API answered ${answer.status} when asked for a price`);
-        const said: unknown = await answer.json();
-        const amount = typeof said === 'object' && said !== null && 'micro_ccd' in said ? said.micro_ccd : undefined;
-        const payTo = typeof said === 'object' && said !== null && 'pay_to' in said ? said.pay_to : undefined;
-        if (amount === null) return null;
-        if (typeof amount !== 'string' || !WHOLE_NUMBER.test(amount) || typeof payTo !== 'string' || payTo === '') {
-            throw new Error('the API answered something that is not a price');
+        const price = callPriceFrom(await answer.json());
+        if (price === null) return null;
+        // A token the payee is not allowed to receive would fail on chain. It is left out while another unit
+        // remains; a price in that token only stays, and the facilitator refuses it in words (pay.ts withAllowList).
+        const tokens = config.payments?.tokens ?? new ConcordiumTokens();
+        const offered: PriceAmount[] = [];
+        for (const entry of price.amounts) {
+            const listed =
+                entry.unit === 'CCD' ||
+                (await tokens.listed(price.payTo, entry.unit).catch((cause: unknown) => {
+                    // An allow list that cannot be read is not a yes. That unit is left out, and calls go on in the others.
+                    console.error(`the ${entry.unit} allow list could not be read for persona ${userId}: ${cause instanceof Error ? cause.message : 'unknown error'}`);
+                    return false;
+                }));
+            if (listed) offered.push(entry);
         }
-        return { microCcd: BigInt(amount), payTo };
+        return offered.length === 0 ? price : { ...price, amounts: offered };
     }
 
     /**
      * Tells the API that a call was paid for, so the owner gets a receipt. The transfer is final on Concordium
      * by now, whatever happens here: a report that fails is tried again, then logged with the transfer's hash.
      */
-    async function reportPayment(userId: string, badge: string, price: CallPrice, transaction: string): Promise<void> {
+    async function reportPayment(userId: string, badge: string, paidWith: PriceAmount, transaction: string): Promise<void> {
         const report = {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Gate-Key': config.gateKey },
-            body: JSON.stringify({ badge, micro_ccd: price.microCcd.toString(), transaction }),
+            body: JSON.stringify({ badge, asset: paidWith.unit, amount: paidWith.amount.toString(), transaction }),
         };
         let problem = '';
         for (let attempt = 1; attempt <= PAYMENT_REPORTS; attempt += 1) {
@@ -169,42 +325,41 @@ export function createGateway(config: GatewayConfig): Hono {
 
     /**
      * Checks the caller, then hands the request to the API with the caller's verified identity attached. With
-     * `priced` set, a persona whose owner asks a price is paid first.
+     * `priced` set, a persona whose owner asks a price is paid first. With `open` set, the open lanes apply too.
      */
-    const gated = (passedOn: string[], priced = false) => async (c: Context): Promise<Response | undefined> => {
-        const userId = c.req.param('userId') ?? '';
-        if (!USER_ID.test(userId)) return refuse(404, 'not_found');
+    const gated = (passedOn: string[], priced = false, open = false) => async (c: Context): Promise<Response> => {
+        const userId = plainPersonaId(c);
+        if (userId === null) return refuse(404, 'not_found');
         if (Number(c.req.header('content-length') ?? 0) > MAX_BODY_BYTES) return refuse(413, 'request_too_large');
         const body = await c.req.arrayBuffer();
         if (body.byteLength > MAX_BODY_BYTES) return refuse(413, 'request_too_large');
+        const here = new URL(c.req.url);
+        const checked = new Request(addressCalled(here, c.req.header('x-forwarded-host')), { method: c.req.method, headers: c.req.raw.headers, body });
+        return passCall(c, { userId, checked, upstreamPath: here.pathname + here.search, headers: pick(c.req.raw.headers, passedOn), body, priced, open, payable: true });
+    };
 
-        const asCalled = addressCalled(new URL(c.req.url), c.req.header('x-forwarded-host'));
+    /**
+     * One call to a persona through the gate, from whichever door it came in by: the A2A route above or the MCP door
+     * (mcpdoor.ts). The caller is checked on `call.checked`, the request as it sent it; what goes on to the API is
+     * `call.body` at `call.upstreamPath`, with the caller's identity attached.
+     */
+    const passCall = async (c: Context, call: PersonaCall): Promise<Response> => {
+        const { userId, body } = call;
+        const asPassed = (headers: Headers) => ({ method: 'POST', headers, body, ...(call.signal === undefined ? {} : { signal: call.signal }) });
 
         // The gate's decision is held back until it is known how the call ends. A caller that passes every check
         // and then does not pay was not let through, and the record must not say it was.
-        const record = config.gate.receipts;
-        let decision: GateReceipt | undefined;
-        const holding: GateOptions =
-            record === undefined
-                ? config.gate
-                : {
-                      ...config.gate,
-                      receipts: {
-                          write: async (receipt) => {
-                              decision = receipt;
-                          },
-                      },
-                  };
-        const outcome = await guard(new Request(asCalled, { method: c.req.method, headers: c.req.raw.headers, body }), holding);
+        const slot: { decision?: GateReceipt } = {};
+        const outcome = await decisions.run(slot, () => guard(call.checked, call.open ? openGate : badgeGate));
 
         /**
          * Writes the decision, as the gate made it or as the call turned out. Returns a refusal when it cannot be
          * written: a request that passes without leaving a record is worse than one that is turned away.
          */
         const write = async (turnedOut: Partial<GateReceipt> = {}): Promise<Response | null> => {
-            if (record === undefined || decision === undefined) return null;
+            if (record === undefined || slot.decision === undefined) return null;
             try {
-                await record.write({ ...decision, ...turnedOut });
+                await record.write({ ...slot.decision, ...turnedOut });
                 return null;
             } catch {
                 return refuse(503, 'verification_unavailable');
@@ -212,23 +367,75 @@ export function createGateway(config: GatewayConfig): Hono {
         };
 
         if (outcome instanceof Response) return (await write()) ?? outcome;
+        if ('lane' in outcome) {
+            // An open lane is never charged: a peer was invited by the owner, and a public caller is only ever
+            // answered from what the owner made public.
+            const headers = new Headers(call.headers);
+            headers.set('X-Gate-Key', config.gateKey);
+            headers.set('X-Caller-Lane', outcome.lane satisfies CallerLane);
+            if (outcome.lane === 'peer') {
+                headers.set('X-Verified-Peer-Id', outcome.peer.id);
+                // A header value is a byte string. The name is the owner's own words, so it is sent percent-encoded.
+                headers.set('X-Verified-Peer-Name', encodeURIComponent(outcome.peer.name));
+            }
+            return (await write()) ?? forward(c, asPassed(headers), call.upstreamPath);
+        }
+        if ('person' in outcome) {
+            // A persona's price is paid on Concordium and reported against the caller's badge, and this caller has
+            // none. Until paying on this lane is designed, a persona with a price does not take the call: it is
+            // never passed on free.
+            if (call.priced && charging !== null) {
+                let asked: CallPrice | null;
+                try {
+                    asked = await charging.prices.of(userId);
+                } catch {
+                    return (await write()) ?? refuse(502, 'persona_unreachable');
+                }
+                if (asked !== null) {
+                    return (
+                        (await write({ allowed: false, error: 'payment_required' })) ??
+                        Response.json(
+                            { error: 'paid_calls_need_a_badge', detail: 'This Playdeck asks a price. Paid calls are taken from agents with a badge on Concordium.' },
+                            { status: 403, headers: { 'Cache-Control': 'no-store' } }
+                        )
+                    );
+                }
+            }
+            const headers = new Headers(call.headers);
+            headers.set('X-Gate-Key', config.gateKey);
+            headers.set('X-Caller-Lane', 'agent-id' satisfies CallerLane);
+            headers.set('X-Agent-Id-Owner', outcome.person.owner);
+            headers.set('X-Agent-Id-Key', `${outcome.person.chain}:${outcome.person.key}`);
+            headers.set('X-Agent-Id-Ledger', outcome.person.ledger);
+            // "agent-id" or "test-stand-in": the API must not call a stand-in Agent ID.
+            headers.set('X-Agent-Id-Credential', outcome.person.credential);
+            return (await write()) ?? forward(c, asPassed(headers), call.upstreamPath);
+        }
         // The gate can be set to let callers through unchecked while the registry is down. This gateway is not
         // set that way, and a persona must never take an unchecked caller for a verified one.
         const agent: VerifiedAgent | null = outcome.agent;
         if (agent === null) return (await write()) ?? refuse(503, 'registry_unavailable');
 
         const deliver = (): Promise<Response> => {
-            const headers = pick(c.req.raw.headers, passedOn);
+            const headers = new Headers(call.headers);
             headers.set('X-Gate-Key', config.gateKey);
+            headers.set('X-Caller-Lane', 'verified' satisfies CallerLane);
             headers.set('X-Verified-Agent-Badge', agent.badge);
             headers.set('X-Verified-Agent-Number', agent.tokenId.toString());
             headers.set('X-Verified-Agent-Owner', agent.ownerAccount);
             headers.set('X-Verified-Agent-Key', `${agent.chain}:${agent.address}`);
-            return forward(c, { method: c.req.method, headers, body });
+            // Set here only, after the proof held: the caller's own headers never reach the API on this path.
+            if (agent.requestDigest !== undefined) headers.set('X-Verified-Request-Digest', agent.requestDigest);
+            if (agent.ownerFacts !== undefined) {
+                headers.set('X-Verified-Owner-Facts', agent.ownerFacts.proves.join(','));
+                headers.set('X-Verified-Owner-Proved-On', agent.ownerFacts.provedOn);
+                headers.set('X-Verified-Owner-Proof', agent.ownerFacts.record);
+            }
+            return forward(c, asPassed(headers), call.upstreamPath);
         };
 
         let price: CallPrice | null = null;
-        if (priced && charging !== null) {
+        if (call.priced && charging !== null) {
             try {
                 price = await charging.prices.of(userId);
             } catch {
@@ -237,25 +444,58 @@ export function createGateway(config: GatewayConfig): Hono {
             }
         }
         if (price === null || charging === null) return (await write()) ?? deliver();
+        if (!call.payable) {
+            // This door has no way to carry a payment. The call is refused in words, and the record says it was not
+            // paid, as for a caller that is shown the price and does not pay.
+            const a2a = new URL(`/api/persona/${userId}/a2a/v1`, call.checked.url).toString();
+            return (
+                (await write({ allowed: false, error: 'payment_required' })) ??
+                Response.json(
+                    { error: 'payment_required', detail: `This Playdeck asks a price for each call, paid on Concordium. This door cannot take a payment: call its A2A address ${a2a} with an x402 client to pay.` },
+                    { status: 402, headers: { 'Cache-Control': 'no-store' } }
+                )
+            );
+        }
 
         // The caller is who it says it is, and this persona has a price. The payment middleware answers 402 with
         // the price, or checks the payment that came with the request, runs the call and settles the payment.
         let reached = false;
+        const held: { refusal: ArrayBuffer | null } = { refusal: null };
         const answer = await charging.paywalls.for(price)(c, async () => {
             reached = true;
-            c.res = (await write()) ?? (await deliver());
+            const unwritten = await write();
+            if (unwritten !== null) {
+                c.res = unwritten;
+                return;
+            }
+            const delivered = await deliver();
+            held.refusal = await refusalIn(delivered);
+            // A call the Playdeck refused is not paid for. The middleware settles an answer below 400 and cancels
+            // the rest, so the refusal passes through it as a 409 and is handed back below as the API sent it.
+            c.res = held.refusal === null ? delivered : new Response(held.refusal, { status: 409, headers: delivered.headers });
         });
-        if (!reached) return (await write({ allowed: false, error: 'payment_required' })) ?? answer ?? undefined;
+        if (!reached) return (await write({ allowed: false, error: 'payment_required' })) ?? answer ?? c.res;
+        if (held.refusal !== null) {
+            // Hono serves `c.res` once it was set, so the refusal goes back there too.
+            c.res = new Response(held.refusal, { status: 200, headers: c.res.headers });
+            return c.res;
+        }
 
         const settled = settlementOf(c.res);
-        if (settled !== null) await reportPayment(userId, agent.badge, price, settled.transaction);
-        return answer ?? undefined;
+        const paidWith = paidIn(c.req.raw, price);
+        if (settled !== null && paidWith !== null) await reportPayment(userId, agent.badge, paidWith, settled.transaction);
+        return answer ?? c.res;
     };
 
     /** Agent Cards are public: anyone checking a badge has to be able to read the card. */
-    function open(c: Context): Promise<Response> | Response {
+    async function open(c: Context): Promise<Response> {
         if (!USER_ID.test(c.req.param('userId') ?? '')) return refuse(404, 'not_found');
-        return forward(c, { method: 'GET', headers: pick(c.req.raw.headers, ['accept']) });
+        const answer = await forward(c, { method: 'GET', headers: pick(c.req.raw.headers, ['accept']) });
+        // Only public documents come through here (the card, its keys, the registration file), so any web page may
+        // read them: the Verify page checks the card's signature in the visitor's own browser, not on our server.
+        const shared = new Response(answer.body, answer);
+        shared.headers.set('Access-Control-Allow-Origin', '*');
+        return shared;
     }
 
     /** True when the request carries the gate key. Both sides are hashed first, so the comparison takes the same time whatever was sent. */
@@ -287,6 +527,10 @@ export function createGateway(config: GatewayConfig): Hono {
                 at: receipt.at,
                 allowed: receipt.allowed,
                 error: receipt.error,
+                // Lines from before there were lanes name no level: a badge on them means the badge door.
+                level: receipt.level ?? (receipt.badge === null ? null : 'verified'),
+                peer: receipt.peer ?? null,
+                person: receipt.person ?? null,
                 badge: receipt.badge,
                 ownerAccount: receipt.ownerAccount,
                 hash: receipt.hash,
@@ -374,12 +618,33 @@ export function createGateway(config: GatewayConfig): Hono {
         return c.json(outcome, 200, { 'Cache-Control': 'no-store' });
     }
 
+    async function sponsorCall(c: Context): Promise<Response> {
+        const sponsor = config.sponsor;
+        if (sponsor === undefined) return refuse(404, 'not_found');
+        if (!fromApi(c)) return refuse(401, 'gate_key_required');
+        const call = parseSponsorCall(await c.req.json().catch(() => null));
+        if (typeof call === 'string') return c.json({ sponsored: false, reason: call }, 400);
+        const answer = await sponsor.sponsor(call);
+        if (!answer.ok) return c.json({ sponsored: false, reason: answer.reason }, answer.status);
+        return c.json({ sponsored: true, sponsor: answer.sponsor, transaction: answer.transaction, expiry: answer.expiry }, 200, { 'Cache-Control': 'no-store' });
+    }
+
+    async function ownerProof(c: Context, step: 'start' | 'finish'): Promise<Response> {
+        if (config.ownerProofs === undefined) return refuse(404, 'not_found');
+        if (!fromApi(c)) return refuse(401, 'gate_key_required');
+        const answer = await config.ownerProofs[step](await c.req.json().catch(() => null));
+        return c.json(answer.body, answer.status, { 'Cache-Control': 'no-store' });
+    }
+
     app.get('/health', (c) => c.json({ status: 'ok' }));
+    app.post('/internal/sponsor', sponsorCall);
+    app.post('/internal/owner-proof/start', (c) => ownerProof(c, 'start'));
+    app.post('/internal/owner-proof/finish', (c) => ownerProof(c, 'finish'));
     app.get('/internal/calls/:userId', callsTo);
     app.post('/internal/witness', witness);
     app.get('/internal/check/:userId/:hash', check);
     app.post('/internal/wallet-signature', walletSignature);
-    app.post('/api/persona/:userId/a2a/v1', gated(TO_API, true));
+    app.post('/api/persona/:userId/a2a/v1', gated(TO_API, true, true));
     // A push brings back work the persona itself asked for. Nobody is charged for delivering it.
     app.post('/api/persona/push/:userId', gated(TO_API_FOR_PUSH));
     app.get('/api/persona/:userId/.well-known/agent-card.json', open);
@@ -387,6 +652,24 @@ export function createGateway(config: GatewayConfig): Hono {
     app.get('/api/persona/:userId/.well-known/jwks.json', open);
     app.get('/api/persona/:userId/.well-known/agent-registration.json', open);
     app.get('/api/concordium/:userId/agent-card.json', open);
+    app.get('/api/concordium/:userId/.well-known/concordium-proof.json', open);
+    app.get('/api/concordium/:userId/owner-facts', open);
+    // A gate URL puts this same door in front of an address an owner chose, with no code on their side (gateurl.ts).
+    mountGateUrls(app, {
+        upstream: config.upstream,
+        gateKey: config.gateKey,
+        gate: config.gate,
+        asCalled: (c) => addressCalled(new URL(c.req.url), c.req.header('x-forwarded-host')),
+        callerOf: callerAddress,
+        ...(config.receipts === undefined ? {} : { receiptsFile: config.receipts.file }),
+        ...(config.fetch === undefined ? {} : { fetch: config.fetch }),
+    });
+    // Any MCP client asks a persona through this same door, with one address and nothing to install (mcpdoor.ts).
+    mountMcpDoor(app, {
+        pass: passCall,
+        asCalled: (c) => addressCalled(new URL(c.req.url), c.req.header('x-forwarded-host')),
+        allowedOrigins: publicOrigins.map((origin) => origin.origin),
+    });
     // Everything else on the API belongs to the owner's own app and is not reachable from here.
     app.all('*', () => refuse(404, 'not_found'));
 

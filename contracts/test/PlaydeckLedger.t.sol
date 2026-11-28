@@ -2,7 +2,7 @@
 pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
-import {IOwnerCredential, PersonaLedger} from "../src/PersonaLedger.sol";
+import {IOwnerCredential, PlaydeckLedger} from "../src/PlaydeckLedger.sol";
 
 /// An identity token reduced to the one question the ledger asks of it.
 contract CredentialStub is IOwnerCredential {
@@ -19,18 +19,18 @@ contract CredentialStub is IOwnerCredential {
 
 /// An owner whose address refuses money.
 contract RefusingOwner {
-    function bindKey(PersonaLedger ledger, address key, uint256 deadline, bytes calldata signature) external {
+    function bindKey(PlaydeckLedger ledger, address key, uint256 deadline, bytes calldata signature) external {
         ledger.bind(key, deadline, signature);
     }
 }
 
 /// An owner that calls back into the ledger while being paid.
 contract ReenteringOwner {
-    PersonaLedger private immutable LEDGER;
+    PlaydeckLedger private immutable LEDGER;
     address private immutable KEY;
     bool public released;
 
-    constructor(PersonaLedger ledger, address key) {
+    constructor(PlaydeckLedger ledger, address key) {
         LEDGER = ledger;
         KEY = key;
     }
@@ -45,7 +45,7 @@ contract ReenteringOwner {
     }
 }
 
-contract PersonaLedgerTest is Test {
+contract PlaydeckLedgerTest is Test {
     // secp256k1 order. s and (order - s) sign the same message.
     uint256 private constant CURVE_ORDER = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141;
 
@@ -55,7 +55,7 @@ contract PersonaLedgerTest is Test {
     event Paid(address indexed key, address indexed owner, address indexed payer, uint256 amount, bytes32 request);
 
     CredentialStub private credential;
-    PersonaLedger private ledger;
+    PlaydeckLedger private ledger;
 
     address private owner = makeAddr("owner");
     address private stranger = makeAddr("stranger");
@@ -65,14 +65,14 @@ contract PersonaLedgerTest is Test {
 
     function setUp() public {
         credential = new CredentialStub();
-        ledger = new PersonaLedger(credential);
+        ledger = new PlaydeckLedger(credential);
         credential.give(owner);
         (key, keySecret) = makeAddrAndKey("persona key");
         deadline = block.timestamp + 1 hours;
     }
 
     function _proof(
-        PersonaLedger target,
+        PlaydeckLedger target,
         uint256 secret,
         address forOwner,
         address forKey,
@@ -117,7 +117,7 @@ contract PersonaLedgerTest is Test {
         // given a key that signed for someone who holds no identity token
         bytes memory signature = _proof(ledger, keySecret, stranger, key, 0, deadline);
         // then the bind is refused
-        vm.expectRevert(abi.encodeWithSelector(PersonaLedger.NoCredential.selector, stranger));
+        vm.expectRevert(abi.encodeWithSelector(PlaydeckLedger.NoCredential.selector, stranger));
         vm.prank(stranger);
         ledger.bind(key, deadline, signature);
     }
@@ -127,7 +127,7 @@ contract PersonaLedgerTest is Test {
         credential.give(stranger);
         bytes memory signature = _proof();
         // then they cannot claim the key with it
-        vm.expectRevert(PersonaLedger.BadKeyProof.selector);
+        vm.expectRevert(PlaydeckLedger.BadKeyProof.selector);
         vm.prank(stranger);
         ledger.bind(key, deadline, signature);
     }
@@ -137,7 +137,7 @@ contract PersonaLedgerTest is Test {
         (, uint256 otherSecret) = makeAddrAndKey("other key");
         bytes memory signature = _proof(ledger, otherSecret, owner, key, 0, deadline);
         // then the owner cannot bind the key it names
-        vm.expectRevert(PersonaLedger.BadKeyProof.selector);
+        vm.expectRevert(PlaydeckLedger.BadKeyProof.selector);
         vm.prank(owner);
         ledger.bind(key, deadline, signature);
     }
@@ -145,7 +145,7 @@ contract PersonaLedgerTest is Test {
     function test_bind_refusesAnExpiredSignature() public {
         bytes memory signature = _proof();
         vm.warp(deadline + 1);
-        vm.expectRevert(abi.encodeWithSelector(PersonaLedger.ProofExpired.selector, deadline));
+        vm.expectRevert(abi.encodeWithSelector(PlaydeckLedger.ProofExpired.selector, deadline));
         vm.prank(owner);
         ledger.bind(key, deadline, signature);
     }
@@ -154,19 +154,19 @@ contract PersonaLedgerTest is Test {
         _bind();
         credential.give(stranger);
         bytes memory signature = _proof(ledger, keySecret, stranger, key, ledger.nonces(key), deadline);
-        vm.expectRevert(abi.encodeWithSelector(PersonaLedger.KeyAlreadyBound.selector, key, owner));
+        vm.expectRevert(abi.encodeWithSelector(PlaydeckLedger.KeyAlreadyBound.selector, key, owner));
         vm.prank(stranger);
         ledger.bind(key, deadline, signature);
     }
 
     function test_bind_refusesTheZeroKey() public {
-        vm.expectRevert(PersonaLedger.ZeroKey.selector);
+        vm.expectRevert(PlaydeckLedger.ZeroKey.selector);
         vm.prank(owner);
         ledger.bind(address(0), deadline, new bytes(65));
     }
 
     function test_bind_refusesASignatureOfTheWrongLength() public {
-        vm.expectRevert(PersonaLedger.BadKeyProof.selector);
+        vm.expectRevert(PlaydeckLedger.BadKeyProof.selector);
         vm.prank(owner);
         ledger.bind(key, deadline, new bytes(64));
     }
@@ -178,16 +178,16 @@ contract PersonaLedgerTest is Test {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(keySecret, digest);
         bytes memory mirrored = abi.encodePacked(r, bytes32(CURVE_ORDER - uint256(s)), v == 27 ? uint8(28) : uint8(27));
         // then it is refused, although it recovers to the same key
-        vm.expectRevert(PersonaLedger.BadKeyProof.selector);
+        vm.expectRevert(PlaydeckLedger.BadKeyProof.selector);
         vm.prank(owner);
         ledger.bind(key, deadline, mirrored);
     }
 
     function test_bind_refusesASignatureMadeForAnotherLedger() public {
         // given the same key signed for a different deployment
-        PersonaLedger other = new PersonaLedger(credential);
+        PlaydeckLedger other = new PlaydeckLedger(credential);
         bytes memory signature = _proof(other, keySecret, owner, key, 0, deadline);
-        vm.expectRevert(PersonaLedger.BadKeyProof.selector);
+        vm.expectRevert(PlaydeckLedger.BadKeyProof.selector);
         vm.prank(owner);
         ledger.bind(key, deadline, signature);
     }
@@ -198,14 +198,14 @@ contract PersonaLedgerTest is Test {
         // when the chain id changes under it
         vm.chainId(block.chainid + 1);
         // then the old signature no longer binds
-        vm.expectRevert(PersonaLedger.BadKeyProof.selector);
+        vm.expectRevert(PlaydeckLedger.BadKeyProof.selector);
         vm.prank(owner);
         ledger.bind(key, deadline, signature);
     }
 
     function test_bind_asksForNoCredentialWhenTheLedgerHasNone() public {
         // given a ledger deployed without a credential, as on a chain where identity is checked off chain
-        PersonaLedger open = new PersonaLedger(IOwnerCredential(address(0)));
+        PlaydeckLedger open = new PlaydeckLedger(IOwnerCredential(address(0)));
         bytes memory signature = _proof(open, keySecret, stranger, key, 0, deadline);
         // when anyone binds a key they hold
         vm.prank(stranger);
@@ -240,13 +240,13 @@ contract PersonaLedgerTest is Test {
 
     function test_release_refusesAStranger() public {
         _bind();
-        vm.expectRevert(abi.encodeWithSelector(PersonaLedger.NotKeyOrOwner.selector, stranger));
+        vm.expectRevert(abi.encodeWithSelector(PlaydeckLedger.NotKeyOrOwner.selector, stranger));
         vm.prank(stranger);
         ledger.release(key);
     }
 
     function test_release_refusesAKeyThatIsNotBound() public {
-        vm.expectRevert(abi.encodeWithSelector(PersonaLedger.KeyNotBound.selector, key));
+        vm.expectRevert(abi.encodeWithSelector(PlaydeckLedger.KeyNotBound.selector, key));
         vm.prank(owner);
         ledger.release(key);
     }
@@ -259,7 +259,7 @@ contract PersonaLedgerTest is Test {
         vm.prank(key);
         ledger.release(key);
         // then the owner cannot take it back with the signature from the first binding
-        vm.expectRevert(PersonaLedger.BadKeyProof.selector);
+        vm.expectRevert(PlaydeckLedger.BadKeyProof.selector);
         vm.prank(owner);
         ledger.bind(key, deadline, signature);
     }
@@ -304,7 +304,7 @@ contract PersonaLedgerTest is Test {
         emit Anchored(key, head, 3);
         vm.prank(key);
         ledger.anchor(key, head, 3);
-        PersonaLedger.Anchor memory stored = ledger.anchorOf(key);
+        PlaydeckLedger.Anchor memory stored = ledger.anchorOf(key);
         assertEq(stored.head, head);
         assertEq(stored.count, 3);
         assertEq(stored.at, block.timestamp);
@@ -319,20 +319,20 @@ contract PersonaLedgerTest is Test {
 
     function test_anchor_refusesAStranger() public {
         _bind();
-        vm.expectRevert(abi.encodeWithSelector(PersonaLedger.NotKeyOrOwner.selector, stranger));
+        vm.expectRevert(abi.encodeWithSelector(PlaydeckLedger.NotKeyOrOwner.selector, stranger));
         vm.prank(stranger);
         ledger.anchor(key, keccak256("receipt 1"), 1);
     }
 
     function test_anchor_refusesAKeyThatIsNotBound() public {
-        vm.expectRevert(abi.encodeWithSelector(PersonaLedger.KeyNotBound.selector, key));
+        vm.expectRevert(abi.encodeWithSelector(PlaydeckLedger.KeyNotBound.selector, key));
         vm.prank(key);
         ledger.anchor(key, keccak256("receipt 1"), 1);
     }
 
     function test_anchor_refusesAnEmptyHead() public {
         _bind();
-        vm.expectRevert(PersonaLedger.EmptyHead.selector);
+        vm.expectRevert(PlaydeckLedger.EmptyHead.selector);
         vm.prank(key);
         ledger.anchor(key, bytes32(0), 1);
     }
@@ -341,9 +341,9 @@ contract PersonaLedgerTest is Test {
         _bind();
         vm.startPrank(key);
         ledger.anchor(key, keccak256("receipt 5"), 5);
-        vm.expectRevert(abi.encodeWithSelector(PersonaLedger.AnchorNotForward.selector, uint64(5), uint64(5)));
+        vm.expectRevert(abi.encodeWithSelector(PlaydeckLedger.AnchorNotForward.selector, uint64(5), uint64(5)));
         ledger.anchor(key, keccak256("another receipt 5"), 5);
-        vm.expectRevert(abi.encodeWithSelector(PersonaLedger.AnchorNotForward.selector, uint64(5), uint64(4)));
+        vm.expectRevert(abi.encodeWithSelector(PlaydeckLedger.AnchorNotForward.selector, uint64(5), uint64(4)));
         ledger.anchor(key, keccak256("receipt 4"), 4);
         vm.stopPrank();
     }
@@ -363,7 +363,7 @@ contract PersonaLedgerTest is Test {
         vm.startPrank(key);
         ledger.anchor(key, keccak256("first"), first);
         if (second <= first) {
-            vm.expectRevert(abi.encodeWithSelector(PersonaLedger.AnchorNotForward.selector, first, second));
+            vm.expectRevert(abi.encodeWithSelector(PlaydeckLedger.AnchorNotForward.selector, first, second));
             ledger.anchor(key, keccak256("second"), second);
             assertEq(ledger.anchorOf(key).count, first);
         } else {
@@ -389,14 +389,14 @@ contract PersonaLedgerTest is Test {
 
     function test_pay_refusesAnEmptyPayment() public {
         _bind();
-        vm.expectRevert(PersonaLedger.NothingSent.selector);
+        vm.expectRevert(PlaydeckLedger.NothingSent.selector);
         vm.prank(stranger);
         ledger.pay(key, keccak256("request"));
     }
 
     function test_pay_refusesAKeyThatIsNotBound() public {
         vm.deal(stranger, 1 ether);
-        vm.expectRevert(abi.encodeWithSelector(PersonaLedger.KeyNotBound.selector, key));
+        vm.expectRevert(abi.encodeWithSelector(PlaydeckLedger.KeyNotBound.selector, key));
         vm.prank(stranger);
         ledger.pay{value: 1 wei}(key, keccak256("request"));
     }
@@ -408,7 +408,7 @@ contract PersonaLedgerTest is Test {
         refusing.bindKey(ledger, key, deadline, _proof(ledger, keySecret, address(refusing), key, 0, deadline));
         vm.deal(stranger, 1 ether);
         // then the payment reverts and the payer keeps the money
-        vm.expectRevert(abi.encodeWithSelector(PersonaLedger.PaymentRefused.selector, address(refusing)));
+        vm.expectRevert(abi.encodeWithSelector(PlaydeckLedger.PaymentRefused.selector, address(refusing)));
         vm.prank(stranger);
         ledger.pay{value: 0.5 ether}(key, keccak256("request"));
         assertEq(stranger.balance, 1 ether);

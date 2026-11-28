@@ -33,7 +33,7 @@ app.use('/paid/*', async (c, next) => {
     if (outcome.agent === null) return c.json({ error: 'registry_unavailable' }, 503);
     await next();
 });
-app.use(paid([{ route: 'GET /paid/summary', payTo: seller.value.address, priceMicroCcd: PRICE_MICRO_CCD, description: 'A market summary' }], client));
+app.use(paid([{ route: 'GET /paid/summary', payTo: seller.value.address, prices: [{ unit: 'CCD', amount: PRICE_MICRO_CCD }], description: 'A market summary' }], client));
 app.get('/paid/summary', (c) => c.json({ summary: 'Sample text from the stand-in paid service.' }));
 
 serve({ fetch: app.fetch, hostname: '127.0.0.1', port: PORT }, (address) => {

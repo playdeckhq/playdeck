@@ -43,11 +43,15 @@ export const dmThreads = pgTable(
     lastMessageAt: tstz('last_message_at'),
     lastMessagePreview: text('last_message_preview'),
     lastMessageSenderId: text('last_message_sender_id'),
+    // How the other side was checked: 'verified' = a Concordium badge and a signed request, 'peer' = a token the
+    // owner issued (agent_peers), 'public' = no credentials. Null on threads from before it was recorded.
+    trustLevel: text('trust_level'),
     createdAt: tstz('created_at').defaultNow(),
     updatedAt: tstz('updated_at').defaultNow(),
   },
   (t) => [
     unique('dm_threads_initiator_id_receiver_id_key').on(t.initiatorId, t.receiverId),
+    check('dm_threads_trust_level_check', sql`trust_level IS NULL OR trust_level IN ('verified', 'peer', 'public')`),
     check('dm_threads_status_check', sql`status IN ('pending', 'accepted', 'declined', 'blocked', 'revoked')`),
     check('dm_threads_initiator_mode_check', sql`initiator_mode IN ('human', 'agent')`),
     check('dm_threads_receiver_mode_check', sql`receiver_mode IN ('human', 'agent')`),
@@ -85,10 +89,13 @@ export const dmMessages = pgTable(
     senderType: text('sender_type').notNull().default('human'),
     channel: text('channel').notNull().default('human'),
     content: text('content').notNull(),
+    // As on dm_threads: how the sender was checked. Null on messages from before it was recorded.
+    trustLevel: text('trust_level'),
     createdAt: tstz('created_at').defaultNow(),
   },
   (t) => [
     fk('dm_messages_thread_id_fkey', t.threadId, dmThreads.id, 'cascade'),
+    check('dm_messages_trust_level_check', sql`trust_level IS NULL OR trust_level IN ('verified', 'peer', 'public')`),
     check('dm_messages_sender_type_check', sql`sender_type IN ('human', 'agent', 'system')`),
     check('dm_messages_channel_check', sql`channel IN ('human', 'agent')`),
     index('dm_messages_thread_created_idx').on(t.threadId, t.createdAt.desc().nullsFirst()),

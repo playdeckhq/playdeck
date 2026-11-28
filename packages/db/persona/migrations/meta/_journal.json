@@ -120,6 +120,76 @@
       "when": 1795212854786,
       "tag": "0016_persona_memory_vectors",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1795222941434,
+      "tag": "0017_persona_learned",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795222970092,
+      "tag": "0018_persona_budgets",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795222995135,
+      "tag": "0019_agent_peers",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795293073805,
+      "tag": "0020_owner_proofs",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795294141699,
+      "tag": "0021_eudemo",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795317403660,
+      "tag": "0022_agent_gates",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795317404154,
+      "tag": "0023_outside_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795333904171,
+      "tag": "0024_brought_servers",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795455504813,
+      "tag": "0025_outside_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795563803505,
+      "tag": "0026_passkey_signin",
+      "breakpoints": true
     }
   ]
 }

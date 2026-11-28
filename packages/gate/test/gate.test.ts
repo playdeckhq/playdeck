@@ -282,3 +282,88 @@ describe('when things break', () => {
         expect(await verifyRequest(await ethCall(), failing)).toMatchObject({ allowed: false, status: 503, error: 'verification_unavailable' });
     });
 });
+
+describe('the open lanes', () => {
+    const PEER = { id: 'peer-1', name: "Sam's agent" };
+    const lookups: string[] = [];
+    const peers = async (token: string): Promise<typeof PEER | null> => {
+        lookups.push(token);
+        return token === 'pd_peer_good' ? PEER : null;
+    };
+    const open = (limit = { requests: 2, perSeconds: 60 }): GateOptions => ({
+        ...options,
+        lanes: { peers, public: { limitPerCaller: limit, callerOf: (request) => request.headers.get('x-caller') ?? 'unknown' } },
+    });
+    const withBearer = (token: string) => new Request('https://api.example.com/v1/ask', { headers: { Authorization: `Bearer ${token}` } });
+
+    beforeEach(() => {
+        lookups.length = 0;
+    });
+
+    it('are closed unless the operator opens them', async () => {
+        expect(await errorOf(await answer(withBearer('pd_peer_good')))).toBe('agent_proof_required');
+        expect(await errorOf(await answer(new Request('https://api.example.com/v1/ask')))).toBe('agent_proof_required');
+        expect(lookups).toEqual([]);
+    });
+
+    it('let a peer in by the token its owner issued, and name it', async () => {
+        expect(await verifyRequest(withBearer('pd_peer_good'), open())).toEqual({ allowed: true, level: 'peer', peer: PEER });
+        expect(await guard(withBearer('pd_peer_good'), open())).toEqual({ agent: null, lane: 'peer', peer: PEER });
+    });
+
+    it('refuse a token nobody holds, in the bearer scheme', async () => {
+        const response = await answer(withBearer('pd_peer_revoked'), open());
+        expect(response?.status).toBe(401);
+        expect(await errorOf(response)).toBe('bad_peer_token');
+        expect(response?.headers.get('www-authenticate')).toContain('Bearer realm="https://api.example.com", error="invalid_token"');
+    });
+
+    it('say a bearer token would be heard, when turning away a caller with no proof', async () => {
+        const limited: GateOptions = { ...options, lanes: { peers } };
+        const response = await answer(new Request('https://api.example.com/v1/ask'), limited);
+        expect(response?.headers.get('www-authenticate')).toBe('AgentProof realm="https://api.example.com", Bearer realm="https://api.example.com"');
+    });
+
+    it('refuse rather than guess when the peer list cannot be read', async () => {
+        const broken: GateOptions = { ...options, lanes: { peers: () => Promise.reject(new Error('database down')) } };
+        expect(await verifyRequest(withBearer('pd_peer_good'), broken)).toMatchObject({ allowed: false, status: 503, error: 'verification_unavailable' });
+    });
+
+    it('judge a signed request by its badge, whatever token it also carries', async () => {
+        const signed = await ethCall();
+        const both = new Request(signed, { headers: new Headers(signed.headers) });
+        both.headers.set('Authorization', 'Bearer pd_peer_good');
+        expect(await verifyRequest(both, open())).toMatchObject({ allowed: true, level: 'verified' });
+        expect(lookups).toEqual([]);
+    });
+
+    it('do not take a failed signature for a public caller', async () => {
+        const signed = await ethCall();
+        const changed = new Request(signed.url, { method: 'POST', headers: signed.headers, body: 'changed' });
+        expect(await verifyRequest(changed, open())).toMatchObject({ allowed: false, status: 401, error: 'bad_signature' });
+    });
+
+    it('let a caller with no credentials through as public, counted per caller', async () => {
+        const from = (caller: string) => new Request('https://api.example.com/v1/ask', { headers: { 'x-caller': caller } });
+        const gate = open({ requests: 1, perSeconds: 60 });
+        expect(await verifyRequest(from('a'), gate)).toEqual({ allowed: true, level: 'public', caller: 'a' });
+        expect(await verifyRequest(from('a'), gate)).toMatchObject({ allowed: false, status: 429, error: 'rate_limited' });
+        expect(await verifyRequest(from('b'), gate)).toMatchObject({ allowed: true, level: 'public' });
+    });
+
+    it('name the lane in the receipt, and leave a badge caller\'s receipt as it always was', async () => {
+        const written: GateReceipt[] = [];
+        const recording: GateOptions = { ...open(), receipts: { write: async (receipt) => void written.push(receipt) } };
+        await verifyRequest(withBearer('pd_peer_good'), recording);
+        await verifyRequest(withBearer('pd_peer_revoked'), recording);
+        await verifyRequest(new Request('https://api.example.com/v1/ask'), recording);
+        await verifyRequest(await ethCall(), recording);
+        expect(written.map((receipt) => [receipt.allowed, receipt.level, receipt.peer])).toEqual([
+            [true, 'peer', 'peer-1'],
+            [false, 'peer', null],
+            [true, 'public', null],
+            [true, undefined, undefined],
+        ]);
+        expect(Object.keys(written[3] ?? {})).not.toContain('level');
+    });
+});

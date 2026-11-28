@@ -198,6 +198,16 @@ describe('what is reachable through the gateway', () => {
         expect(api.seen).toHaveLength(0);
     });
 
+    it('takes a call for a persona only at its id as the app writes it', async () => {
+        const { app, api } = gateway();
+        // Capitals and percent-escapes name the same persona to the API, and would slip past rules kept by the id.
+        for (const id of [USER.toUpperCase(), `%33${USER.slice(1)}`]) {
+            const response = await app.request(await ethCall({ url: `${ORIGIN}/api/persona/${id}/a2a/v1`, body: RPC }));
+            expect(response.status).toBe(404);
+        }
+        expect(api.seen).toHaveLength(0);
+    });
+
     it('refuses a request that is too large before reading it', async () => {
         const { app, api } = gateway();
         const response = await app.request(A2A, { method: 'POST', headers: { 'Content-Length': '2000000' }, body: RPC });

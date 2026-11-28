@@ -28,6 +28,8 @@ export const personaConcordium = pgTable(
     // What another agent pays for one call to this persona, in micro CCD (a millionth of a CCD). Null: calls are
     // free. The gateway asks for it before it passes a call on, and it is paid to `owner_account`.
     priceMicroCcd: bigint('price_micro_ccd', { mode: 'bigint' }),
+    // The same price in EUDemo, a test euro token with 6 decimals, in its smallest unit. Null: not priced in it.
+    priceEudemo: bigint('price_eudemo', { mode: 'bigint' }),
     createdAt: tstz('created_at').defaultNow(),
     updatedAt: tstz('updated_at').defaultNow(),
   },
@@ -39,6 +41,7 @@ export const personaConcordium = pgTable(
     check('persona_concordium_status_check', sql`${t.status} in ('none', 'key_bound', 'registered', 'pinned', 'revoked')`),
     // At least one micro CCD, and at most 1,000 CCD: a price above that is a slip of the hand, not a price.
     check('persona_concordium_price_check', sql`${t.priceMicroCcd} is null or ${t.priceMicroCcd} between 1 and 1000000000`),
+    check('persona_concordium_price_eudemo_check', sql`${t.priceEudemo} is null or ${t.priceEudemo} between 1 and 1000000000`),
     serviceRolePolicy('persona_concordium', { withCheck: true }),
   ],
 );

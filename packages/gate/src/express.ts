@@ -1,12 +1,16 @@
 import type { NextFunction, Request as ExpressRequest, RequestHandler, Response as ExpressResponse } from 'express';
 
 import { refusalResponse } from './http';
-import type { GateOptions, VerifiedAgent } from './types';
+import type { AgentIdPerson, GateOptions, KnownPeer, VerifiedAgent } from './types';
 import { verifyRequest } from './verify';
 
 /** What the gate adds to an Express request. */
 export interface GatedRequest extends ExpressRequest {
     agent?: VerifiedAgent | null;
+    /** The peer whose token let the request in, when the gate has a peer lane. */
+    peer?: KnownPeer | null;
+    /** The Agent ID holder behind the caller's key, when the gate has that lane. Not a verified owner on Concordium. */
+    person?: AgentIdPerson | null;
     /** The body exactly as it arrived. Set it with `express.json({ verify: (req, _res, buf) => { req.rawBody = buf } })`. */
     rawBody?: Buffer;
 }
@@ -52,6 +56,8 @@ export function gate(options: GateOptions): RequestHandler {
             .then(async (verdict) => {
                 if (verdict.allowed) {
                     req.agent = verdict.level === 'verified' ? verdict.agent : null;
+                    req.peer = verdict.level === 'peer' ? verdict.peer : null;
+                    req.person = verdict.level === 'agent-id' ? verdict.person : null;
                     next();
                     return;
                 }

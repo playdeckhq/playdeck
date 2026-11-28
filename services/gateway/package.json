@@ -23,6 +23,7 @@
     "@x402/fetch": "2.31.0",
     "@x402/hono": "2.31.0",
     "hono": "4.13.19",
+    "linkgate": "workspace:*",
     "tsx": "4.23.15"
   },
   "devDependencies": {

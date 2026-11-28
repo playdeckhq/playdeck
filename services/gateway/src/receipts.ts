@@ -52,7 +52,17 @@ export function isWitness(line: ChainedLine): line is ChainedWitness {
  * from a line of the file.
  */
 export function hashReceipt(prev: string, receipt: GateReceipt): string {
-    const fields = [receipt.at, receipt.method, receipt.path, receipt.allowed, receipt.error, receipt.badge, receipt.ownerAccount];
+    const fields: unknown[] = [receipt.at, receipt.method, receipt.path, receipt.allowed, receipt.error, receipt.badge, receipt.ownerAccount];
+    // A caller that came through an open lane adds its lane and peer at the end. A badge caller's line carries
+    // neither, so it hashes exactly as every line written before there were lanes, and old records still hold.
+    if (receipt.level !== undefined) fields.push(receipt.level, receipt.peer ?? null);
+    // Who stood behind an Agent ID caller, and what that rested on, is part of what the line says, so the hash
+    // covers it: none of it can be changed in the file afterwards. A line without it hashes as before.
+    if (receipt.person !== undefined) fields.push(receipt.person.owner, receipt.person.key, receipt.person.chain, receipt.person.ledger, receipt.person.restsOn);
+    // The digest of the request the caller signed ties this line to the exact bytes its key signed, and the owner's
+    // receipt names the same digest; covered by the hash, it cannot be swapped in the file once anchored. It goes in
+    // last, as one more field, so a line without it hashes as before.
+    if (receipt.requestDigest !== undefined) fields.push(receipt.requestDigest);
     return createHash('sha256').update(prev).update(JSON.stringify(fields)).digest('hex');
 }
 
