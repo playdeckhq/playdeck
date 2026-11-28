@@ -27,11 +27,11 @@
         // The app's workers.dev address still serves the same app, and its pages call this API from there.
         "FRONTEND_EXTRA_ORIGINS": "https://persona-web.tech-ff1.workers.dev",
         "PUBLIC_PAGE_BASE_URL": "https://app.playdeck.co",
-        // Where other agents reach a persona: the gateway, never this API. It stays on the workers.dev name, which
-        // keeps answering: it is pinned on Concordium in each registered persona's card address and stored in
-        // persona rows, and the API takes a persona whose stored address differs from it for one on another
-        // server. Moving it means re-pinning those cards and rewriting those rows.
-        "PLAYDECK_WEBHOOK_BASE_URL": "https://persona-gate.tech-ff1.workers.dev",
+        // Where other agents reach a persona: the gateway, never this API. The workers.dev name keeps answering too.
+        // The API takes a persona whose stored address (persona_agents.webhook_url) differs from this for one on
+        // another server, so changing it means rewriting those rows. The pinned Concordium card (on www) names no
+        // endpoint, so it does not change with this.
+        "PLAYDECK_WEBHOOK_BASE_URL": "https://gate.playdeck.co",
         // The API's own calls to the gateway's internal routes; nobody else sees this address.
         "CONCORDIUM_GATEWAY_URL": "https://persona-gate.tech-ff1.workers.dev",
         "CONCORDIUM_MAX_PAYMENT_MICRO_CCD": "50000",

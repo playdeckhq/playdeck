@@ -21,6 +21,7 @@
                 "NEXT_PUBLIC_API_URL": "https://api.playdeck.co",
                 "NEXT_PUBLIC_PAGE_BASE_URL": "https://app.playdeck.co",
                 "NEXT_PUBLIC_FEATURE_LINKEDIN_SIGNIN": "false",
+                "NEXT_PUBLIC_GOOGLE_CLIENT_ID": "288764841030-cjsdfhf2ejdfhiah2c5gk63uqoeoti0d.apps.googleusercontent.com",
                 "NEXT_PUBLIC_FEATURE_S12_INTROS": "false",
                 "NEXT_PUBLIC_TELEGRAM_BOT": "PlaydeckAppBot",
                 "NEXT_PUBLIC_SENTRY_DSN": "https://bace28333266bed284064035fe00f316@o4512465187438592.ingest.de.sentry.io/4512466239619152"

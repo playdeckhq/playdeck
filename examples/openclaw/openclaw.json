@@ -1,0 +1,26 @@
+{
+  "mcp": {
+    "servers": {
+      "linkgate": {
+        "command": "npx",
+        "args": ["-y", "linkgate", "mcp"],
+        "env": {
+          "LINKGATE_AGENT_KEY": "file:/home/you/.openclaw/agent.key",
+          "LINKGATE_CHAIN": "<the label you linked the key under>",
+          "LINKGATE_BADGE": "<your badge>",
+          "LINKGATE_PEER_TOKENS": "gate.playdeck.co=pd_peer_..."
+        }
+      }
+    }
+  },
+  "channels": {
+    "a2a": {
+      "peers": {
+        "alex": {
+          "url": "https://gate.playdeck.co/api/persona/<id>/a2a/v1",
+          "outboundToken": "${PLAYDECK_ALEX_TOKEN}"
+        }
+      }
+    }
+  }
+}

@@ -7,11 +7,13 @@ RUN corepack enable && corepack prepare pnpm@10.15.1 --activate
 
 WORKDIR /repo
 
-# Only what the gateway needs: the workspace files, the two packages it is built on, and itself. The other
+# Only what the gateway needs: the workspace files, the packages it is built on, and itself. The other
 # workspace members named in pnpm-workspace.yaml are absent on purpose, and pnpm skips what is not there.
+# packages/agent is here for the owner-proof check, which the gateway runs from its source (src/ownerproof.ts).
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
 COPY packages/core packages/core
 COPY packages/gate packages/gate
+COPY packages/agent packages/agent
 COPY services/gateway services/gateway
 
 RUN pnpm install --frozen-lockfile --filter "@playdeck/gateway..."

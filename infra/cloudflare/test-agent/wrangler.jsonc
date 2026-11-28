@@ -1,0 +1,8 @@
+{
+  // A test agent for gate URLs (see worker.js). Its one secret, GATE_SECRET, is set with `wrangler secret put`
+  // from the gate's secret, which the API shows once when the gate is made.
+  "name": "playdeck-test-agent",
+  "main": "worker.js",
+  "compatibility_date": "2025-11-01",
+  "workers_dev": true
+}

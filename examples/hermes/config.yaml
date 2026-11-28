@@ -1,0 +1,31 @@
+# Hermes Agent: call a Playdeck on any of its three lanes. Merge into ~/.hermes/config.yaml.
+#
+# Not run: Hermes is not installed here and no model key is available. Checked on 22 Nov: this file parses as YAML,
+# and the linkgate commands it starts (linkgate mcp, call_agent) ran from the packed tarball against
+# ../stub-playdeck.mjs. Key names follow the Hermes A2A and MCP docs as read on 22 Nov.
+#
+# Public lane, nothing to configure: a2a_call accepts any A2A endpoint, so ask the agent to call the Playdeck at
+#   https://gate.playdeck.co/api/persona/<id>
+# Its card is at <that address>/.well-known/agent-card.json and names the endpoint, /a2a/v1 under the same address.
+#
+# To demand a verified owner from your own callers: make a Playdeck gate URL the one named peer in
+# A2A_PEER_TOKENS, so only callers the gate let through reach Hermes (gate URL, lane S3: in build).
+
+# Known-agent lane: Hermes's own A2A client, with the token the Playdeck's owner issued to you.
+a2a_agents:
+  alex:
+    url: "https://gate.playdeck.co/api/persona/<id>"
+    auth: { type: bearer, token: "pd_peer_..." }
+    timeout: 120
+
+# Verified lane: call_agent from linkgate signs each request with your agent's Concordium-linked key. The key
+# stays in a file only linkgate reads; Hermes holds only its path.
+mcp_servers:
+  linkgate:
+    command: "npx"
+    args: ["-y", "linkgate", "mcp"]
+    env:
+      LINKGATE_AGENT_KEY: "file:/home/you/.hermes/agent.key"
+      LINKGATE_CHAIN: "<the label you linked the key under>"
+      LINKGATE_BADGE: "<your badge>"
+      LINKGATE_PEER_TOKENS: "gate.playdeck.co=pd_peer_..."

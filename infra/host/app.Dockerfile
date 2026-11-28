@@ -34,6 +34,10 @@ ARG NEXT_PUBLIC_MCP_URL=
 ARG NEXT_PUBLIC_TELEGRAM_BOT=
 ARG NEXT_PUBLIC_FEATURE_LINKEDIN_SIGNIN=false
 ARG NEXT_PUBLIC_FEATURE_S12_INTROS=false
+# "Continue with Google" on the sign-in page (src/lib/google-signin.ts). Empty hides the button.
+ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID=
+# Chain screens (src/lib/chainUi.ts). Anything but "true" hides them.
+ARG NEXT_PUBLIC_FEATURE_CHAIN_UI=
 # Error reports (src/instrumentation*.ts). Empty sends none.
 ARG NEXT_PUBLIC_SENTRY_DSN=
 
@@ -53,6 +57,8 @@ ENV NEXT_TELEMETRY_DISABLED=1 \
     NEXT_PUBLIC_TELEGRAM_BOT=$NEXT_PUBLIC_TELEGRAM_BOT \
     NEXT_PUBLIC_FEATURE_LINKEDIN_SIGNIN=$NEXT_PUBLIC_FEATURE_LINKEDIN_SIGNIN \
     NEXT_PUBLIC_FEATURE_S12_INTROS=$NEXT_PUBLIC_FEATURE_S12_INTROS \
+    NEXT_PUBLIC_GOOGLE_CLIENT_ID=$NEXT_PUBLIC_GOOGLE_CLIENT_ID \
+    NEXT_PUBLIC_FEATURE_CHAIN_UI=$NEXT_PUBLIC_FEATURE_CHAIN_UI \
     NEXT_PUBLIC_SENTRY_DSN=$NEXT_PUBLIC_SENTRY_DSN
 
 # The build's id (see deploymentId in apps/app/next.config.ts): the time of the build is new for every build that
