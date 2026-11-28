@@ -1,0 +1,45 @@
+/* ---- how it works: the replica's diagrams ---------------------------------------------------------------------- */
+
+/* These diagrams are built from the dg- parts in globals.css. This file adds only what those parts lack. */
+
+/* The whole replica: you on the left, the apps on the right and visitors under the replica's computer. The areas
+   keep the names the dg-zone, dg-link, dg-host and dg-down classes already place themselves in. */
+.rd-map {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.9fr) auto minmax(0, 1fr);
+    grid-template-areas:
+        '.   .  host     .   .'
+        'you in vault    out apps'
+        '.   .  dvault   .   .'
+        '.   .  visitors .   .';
+    gap: 10px 12px;
+}
+
+.dg-zone.rd-zone--visitors {
+    grid-area: visitors;
+    background: #e3e9ff;
+}
+
+/* A state beside a box's name, smaller than the page's tags so the name still reads first. */
+.rd-part .tag {
+    padding: 1px 9px;
+    font-size: 0.78rem;
+}
+
+/* Getting started: what each step leaves on the replica's disk. */
+.dg-cell.rd-cell--kept {
+    background: #e3e9ff;
+}
+
+@media (max-width: 900px) {
+    .rd-map {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: 'you' 'in' 'host' 'vault' 'out' 'apps' 'visitors';
+    }
+
+    /* In one column the visitors come after the apps, so an arrow from the replica's computer would point at the
+       wrong zone. The visitors' own line says where they come in. */
+    .rd-map .dg-down--vault {
+        display: none;
+    }
+}

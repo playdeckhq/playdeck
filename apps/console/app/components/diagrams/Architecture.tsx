@@ -18,7 +18,6 @@ const PAD = 14;
 
 const PILL_CLASS: Record<BuildState, string> = {
     Live: 'arch-pill arch-pill--live',
-    Built: 'arch-pill arch-pill--built',
     'In build': 'arch-pill arch-pill--build',
     Designed: 'arch-pill',
 };
@@ -142,8 +141,8 @@ export function ArchitectureDrawing() {
                 You sign in to the app with your Concordium ID and wallet. The app talks to the persona engine, built on
                 Pydantic AI, which holds sealed memory, the persona voice and the tools that reach your apps. The persona’s
                 calls and answers pass through the gate, which checks every caller and anchors hash-chained receipts on
-                Concordium every hour, to and from other agents over A2A v1.0, an ERC-8004 file and x402. The Phala vault sits
-                under the engine; moving the memory key and app tokens into it is designed, not built.
+                Concordium, to and from other agents over A2A v1.0 and an ERC-8004 file. The Phala vault sits under the engine and
+                holds the memory key and the persona’s own account key; moving app tokens into it is in build.
             </desc>
 
             <Box
@@ -210,11 +209,11 @@ export function ArchitectureDrawing() {
                 Icon={Plug}
                 title="Connections"
                 code="our own OAuth"
-                lines={['Gmail, Calendar,', 'Notion, GitHub and', 'more, with only the', 'access you pick.']}
+                lines={['GitHub, Notion,', 'Drive, Calendar and', 'more, with only the', 'access you pick.']}
             />
 
             <Arrow x1={95} y1={ENGINE.y + ENGINE.h + 4} x2={95} y2={ROW3.y - 4} dashed />
-            <Pill x={107} y={ENGINE.y + ENGINE.h + 9} state={STACK.vaultKeys.state} />
+            <Pill x={107} y={ENGINE.y + ENGINE.h + 9} state={STACK.tokens.state} />
             <Arrow x1={320} y1={ENGINE.y + ENGINE.h + 4} x2={320} y2={ROW3.y - 4} />
 
             <Box
@@ -225,9 +224,9 @@ export function ArchitectureDrawing() {
                 Icon={LockKeyhole}
                 title="Phala vault"
                 code="Intel TDX, attested"
-                lines={['Keys are born inside', 'and stay there. App', 'tokens and the memory', 'key move in next.']}
+                lines={['Holds your memory', 'key and its own', 'account key. App', 'tokens move in next.']}
                 tone="vault"
-                pills={[{ state: 'Built' }]}
+                pills={[{ state: 'Live' }]}
             />
             <Box
                 x={225}
@@ -236,7 +235,7 @@ export function ArchitectureDrawing() {
                 h={ROW3.h}
                 Icon={ShieldCheck}
                 title="The gate"
-                lines={['Checks every caller.', 'Each decision is a', 'receipt, chained by', 'hash and anchored', 'hourly on Concordium.']}
+                lines={['Checks every caller.', 'Each decision is a', 'receipt, chained by', 'hash and anchored', 'on Concordium.']}
                 tone="ink"
                 pills={[{ state: 'Live' }]}
             />
@@ -248,7 +247,7 @@ export function ArchitectureDrawing() {
                 h={ROW3.h}
                 Icon={Network}
                 title="Other agents"
-                lines={['A2A v1.0, with a', 'signed Agent Card.', 'ERC-8004 file points', 'to your Concordium ID.', 'Paid over x402.']}
+                lines={['A2A v1.0, with a', 'signed Agent Card.', 'ERC-8004 file points', 'to your Concordium ID.', 'Three ways in.']}
                 pills={[
                     { label: 'A2A', state: STACK.a2a.state },
                     { label: 'ERC-8004', state: STACK.erc8004.state },
@@ -258,7 +257,7 @@ export function ArchitectureDrawing() {
             <g className="arch-legend">
                 <path className="arch-arrow--dashed" d={`M0 ${HEIGHT - 26}h28`} />
                 <text x={38} y={HEIGHT - 21}>
-                    A dashed line is designed, not built yet.
+                    A dashed line is not live yet.
                 </text>
             </g>
         </svg>
@@ -271,13 +270,13 @@ const NOTES: Note[] = [
         text: 'The engine is Pydantic AI and the memory is Mem0, both open source, so what decides and what remembers can be read by anyone.',
     },
     {
-        title: 'Your key, but held by us for now',
-        text: 'Each fact is sealed with a key derived for you alone, from a master key our server holds today. Until that key moves into the vault, this protects copies of the database, not against our server.',
+        title: 'Your key, locked by the vault',
+        text: 'Each fact is encrypted with a key of your own, and since 21 Nov that key is locked by the vault on Phala, so only the vault can open it. Our server holds the secret that lets it ask the vault to open your memory.',
     },
     {
         title: 'Open standards outside',
         sample: 'A2A v1.0, ERC-8004, x402',
-        text: 'Other agents find, check and pay your persona with standards they already speak. Concordium supplies the verified human behind the card.',
+        text: 'Other agents find and check your persona with standards they already speak. Concordium supplies the verified human behind the card.',
     },
 ];
 
@@ -285,14 +284,14 @@ const NOTES: Note[] = [
 // joined, one line per state, most finished first.
 function today(): { state: BuildState; text: string }[] {
     const lines: { state: BuildState; text: string }[] = [
-        { state: 'Live', text: 'Wallet sign-in, the app on its public address, and the gate with its hourly anchor on Concordium testnet.' },
-        { state: 'Built', text: 'The Phala vault: it has run sealed on Phala Cloud, and its hardware proof checked out.' },
+        { state: 'Live', text: 'Wallet sign-in, the app on its public address, and the gate with its anchor on Concordium testnet.' },
+        { state: 'Live', text: 'The Phala vault, holding your memory key and the persona’s own account, with its proof on the verify page.' },
         { state: STACK.memory.state, text: 'Sealed memory.' },
         { state: STACK.engine.state, text: 'The Pydantic AI engine.' },
         { state: STACK.voice.state, text: 'The persona voice.' },
         { state: STACK.a2a.state, text: 'A2A v1.0 with a signed Agent Card.' },
         { state: STACK.erc8004.state, text: 'The ERC-8004 registration file.' },
-        { state: STACK.vaultKeys.state, text: 'App tokens and the memory key held inside the vault, drawn dashed.' },
+        { state: STACK.tokens.state, text: 'App tokens moving into the vault, drawn dashed.' },
     ];
     return STATES.map((state) => ({
         state,
@@ -309,7 +308,7 @@ export function Architecture() {
         <Diagram
             id="the-whole-stack"
             title={['The whole stack,', 'in one picture.']}
-            lead="A verified human behind it, a sealed vault under it, payable over x402. You sign with your Concordium wallet, the persona thinks and remembers in its engine, the gate checks everyone who calls, and the Phala vault is where its keys will live."
+            lead="You sign with your Concordium wallet, the persona thinks and remembers in its engine, the gate checks everyone who calls, and the Phala vault holds the key to its memory."
             today={today()}
         >
             <div className="arch-frame">

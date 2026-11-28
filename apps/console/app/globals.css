@@ -411,8 +411,91 @@ h1 .serif {
     margin-top: 34px;
 }
 
-.hero-cta--note {
-    margin-top: 18px;
+/* The replica's state under the buttons, in the white pill the floating cards' notes wear, so it reads as part of the
+   hero rather than a box of its own. */
+.hero-live {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    margin-top: 30px;
+}
+
+.hero-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 16px;
+    max-width: 100%;
+    padding: 6px 6px 6px 18px;
+    border-radius: var(--r-pill);
+    background: #fff;
+    box-shadow: 0 0 0 1px rgb(16 17 20 / 0.07), 0 14px 28px -16px rgb(16 17 20 / 0.45);
+}
+
+/* The 46ch cap on .live is for the note standing on its own; in the pill the line runs the pill's width. */
+.hero-live-pill .live {
+    max-width: none;
+    margin: 0;
+    color: var(--ink);
+    font-weight: 500;
+    text-align: left;
+}
+
+.hero-live-pill a {
+    flex: none;
+    padding: 8px 16px;
+    border-radius: var(--r-pill);
+    background: var(--ink);
+    color: #fff;
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.hero-live-pill a:hover { background: #2b2d33; }
+
+.hero-live-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--ink-3);
+    font-size: 0.92rem;
+}
+
+.hero-live-marks {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.hero-live-row a {
+    margin-left: 12px;
+    color: var(--ink-2);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: var(--ink-3);
+    text-underline-offset: 3px;
+}
+
+.hero-live-row a:hover {
+    color: var(--ink);
+    text-decoration-color: var(--ink);
+}
+
+/* On a phone the line wraps, so the pill gives way to plain text with the button under it. */
+@media (max-width: 640px) {
+    .hero-live-pill {
+        flex-direction: column;
+        gap: 12px;
+        padding: 0;
+        background: none;
+        box-shadow: none;
+    }
+
+    .hero-live-pill .live {
+        text-align: center;
+    }
 }
 
 .live {
@@ -1135,6 +1218,34 @@ h3 {
     transform: perspective(1600px) rotateX(calc((1 - var(--enter)) * 14deg)) scale(calc(0.9 + var(--enter) * 0.1));
 }
 
+/* The replica's own pages, in a frame (public/replica). Like .ap below it is laid out once and scaled as a whole; the
+   pages inside bring their own styles, so this is only the window around them. It is drawn at 1360 by 800, the size
+   the replica's pages have room for their side cards, where .ap is 1220 by 720. */
+.ap-track--replica .ap-fit {
+    width: calc(1360px * var(--fit));
+    height: calc(800px * var(--fit));
+}
+
+.rp {
+    width: 1360px;
+    height: 800px;
+    transform-origin: 0 0;
+    transform: scale(var(--fit));
+    border: 1px solid rgb(15 23 42 / 0.14);
+    border-radius: 18px;
+    /* The replica's page colour, so the frame is not a white hole while its pages load. */
+    background: #f7f8fa;
+    box-shadow: 0 50px 90px -50px rgb(15 23 42 / 0.45), 0 2px 6px rgb(15 23 42 / 0.04);
+    overflow: hidden;
+}
+
+.rp iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
+
 /* The app has its own look, apart from this site: its own typeface, cool greys and a single blue. Colour comes from
    the things in it (portraits, app logos, states), not from decoration. */
 .ap {
@@ -1788,9 +1899,10 @@ h3 {
 .ap-me {
     display: flex;
     align-items: center;
-    gap: 10px;
+    /* Tight on purpose: the owner line under the name ("Verified owner, test network") must fit the sidebar. */
+    gap: 8px;
     margin-top: auto;
-    padding: 12px 8px 2px;
+    padding: 12px 4px 2px;
     border-top: 1px solid var(--a-line);
 }
 
@@ -3737,6 +3849,17 @@ button.ap-item:not(.is-on):hover {
     letter-spacing: 0.1em;
 }
 
+.safe-key .app-mark {
+    color: var(--ink);
+}
+
+.safe-key .safe-name {
+    min-width: 86px;
+    color: var(--ink);
+    font-weight: 500;
+    letter-spacing: 0;
+}
+
 .safe-lock {
     position: absolute;
     right: 26px;
@@ -3907,16 +4030,16 @@ button.ap-item:not(.is-on):hover {
 .foot {
     position: relative;
     margin-top: 40px;
-    padding-top: 90px;
+    padding-top: 72px;
     background: linear-gradient(180deg, #fff 0%, #cfe2ff 38%, #6fb0ff 100%);
     overflow: hidden;
 }
 
 .foot-top {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 40px 60px;
+    display: grid;
+    grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+    gap: 32px 56px;
+    align-items: start;
 }
 
 .foot-brand .mark {
@@ -3939,16 +4062,23 @@ button.ap-item:not(.is-on):hover {
 }
 
 
+.foot-fine {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 16px 56px;
+}
+
 .foot-small {
-    max-width: 44ch;
-    margin-top: 14px;
+    max-width: 58ch;
     color: rgb(16 17 20 / 0.62);
     font-size: 0.82rem;
 }
 
 .foot-cols {
-    display: flex;
-    gap: 64px;
+    display: grid;
+    grid-template-columns: repeat(4, max-content);
+    justify-content: space-between;
+    gap: 32px 40px;
 }
 
 .foot-cols div {
@@ -3978,7 +4108,7 @@ button.ap-item:not(.is-on):hover {
 
 .foot-giant {
     position: relative;
-    margin-top: 60px;
+    margin-top: 44px;
     text-align: center;
     line-height: 0;
 }
@@ -4188,8 +4318,13 @@ button.ap-item:not(.is-on):hover {
     }
 
     .foot-cols {
-        flex-wrap: wrap;
-        gap: 32px 44px;
+        grid-template-columns: repeat(2, max-content);
+        justify-content: start;
+        gap: 32px 56px;
+    }
+
+    .foot-fine {
+        flex-direction: column;
     }
 
     .foot-float {
@@ -4202,6 +4337,17 @@ button.ap-item:not(.is-on):hover {
 @media (max-width: 1180px) {
     .hero-floats {
         display: none;
+    }
+}
+
+@media (max-width: 900px) {
+    .foot-top {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .foot-cols {
+        justify-content: start;
+        gap: 32px 56px;
     }
 }
 
@@ -5691,4 +5837,268 @@ button.ap-item:not(.is-on):hover {
 /* On the about page the drawing sits in the text column, under the prose. */
 .arch-inline {
     margin-top: 36px;
+}
+
+/* What comes next: the reason people want each part sits in its own column, wider than a state tag. */
+.parts--next > div {
+    grid-template-columns: 250px minmax(0, 1fr) minmax(0, 0.8fr);
+}
+
+.parts .next-why {
+    color: var(--p-code);
+    font-size: 0.94rem;
+}
+
+@media (max-width: 900px) {
+    .parts--next > div {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+}
+
+/* ---- home page, round 2 ---------------------------------------------------------------------------------------- */
+
+/* The hero lines are longer than the earlier two-word ones, so they may wrap; balance keeps the two halves even. */
+.hero-title span {
+    white-space: normal;
+    text-wrap: balance;
+}
+
+.hero-title-serif {
+    font-size: clamp(32px, 4.4vw, 62px);
+}
+
+.hero-title-sans {
+    font-size: clamp(34px, 4.2vw, 60px);
+}
+
+@media (max-width: 720px) {
+    .hero-title-serif { font-size: min(32px, 8.4vw); }
+    .hero-title-sans { font-size: min(34px, 8.8vw); }
+}
+
+/* A state label next to a section heading, for a headline about a part that is not live. */
+h2 .h2-state {
+    display: inline-block;
+    margin-top: 14px;
+    font-family: var(--sans);
+    font-size: 0.9rem;
+    letter-spacing: 0;
+}
+
+.lanes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    margin-top: 44px;
+}
+
+.lanes li {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 26px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+}
+
+.lanes p {
+    color: var(--ink-2);
+    line-height: 1.5;
+}
+
+.lanes .lanes-gets {
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    color: var(--ink);
+    font-weight: 500;
+}
+
+.terminal {
+    margin-top: 36px;
+    padding: 20px 22px;
+    border-radius: var(--r-md);
+    background: var(--ink);
+    color: #e9ebef;
+    font-family: var(--mono);
+    font-size: 0.86rem;
+    line-height: 1.6;
+    overflow-x: auto;
+}
+
+.strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    margin-top: 28px;
+}
+
+.strip > div {
+    padding: 16px 18px;
+    border-radius: var(--r-md);
+    background: var(--panel);
+}
+
+.strip dt {
+    color: var(--ink-3);
+    font-size: 0.86rem;
+}
+
+.strip dd {
+    margin-top: 4px;
+    font-weight: 500;
+}
+
+.agents {
+    display: grid;
+    gap: 12px;
+    margin-top: 28px;
+}
+
+.agents li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 16px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+}
+
+.agents span {
+    flex: 1 1 260px;
+    color: var(--ink-2);
+}
+
+.stand-small {
+    padding: 28px 32px;
+    border-radius: var(--r-lg);
+    background: linear-gradient(180deg, #f3f8e3 0%, #e2efc4 100%);
+}
+
+.stand-small p {
+    margin-top: 8px;
+    color: rgb(16 17 20 / 0.76);
+}
+
+.stand-small a {
+    display: inline-block;
+    margin-top: 12px;
+}
+
+#receipts .lede,
+#off .lede {
+    margin-top: 24px;
+}
+
+@media (max-width: 900px) {
+    .lanes,
+    .strip {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* How it works: the three flows reuse the lanes' boxes, with a heading sized for a box, not a section. */
+.lanes .flow-title {
+    font-size: 1.16rem;
+    text-align: left;
+}
+
+/* App preview, round 2: the Network orbit and feed, and the Spending page. Sizes are in the frame's own pixels,
+   since the whole frame is scaled as one picture. */
+.ap-pill--known {
+    background: #e8eeff;
+    color: #2747b3;
+}
+
+.ap-orbit-col {
+    overflow: hidden;
+}
+
+.ap-orbit {
+    position: relative;
+    flex: none;
+    height: 300px;
+    margin: 8px 20px 0;
+    border-bottom: 1px solid var(--a-line);
+}
+
+.ap-orbit-ring {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    border-radius: 50%;
+    translate: -50% -50%;
+}
+
+.ap-orbit-ring--verified {
+    width: 116px;
+    height: 116px;
+    border: 1.5px solid var(--a-ok);
+    background: var(--a-ok-soft);
+}
+
+.ap-orbit-ring--known {
+    width: 196px;
+    height: 196px;
+    border: 1.5px dashed #8aa2e6;
+}
+
+.ap-orbit-ring--open {
+    width: 272px;
+    height: 272px;
+    border: 1px dashed var(--a-line-2);
+}
+
+.ap-orbit-me,
+.ap-orbit-face {
+    position: absolute;
+    translate: -50% -50%;
+}
+
+.ap-orbit-me {
+    top: 50%;
+    left: 50%;
+}
+
+.ap-feed-line {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.ap-feed {
+    display: grid;
+    gap: 10px;
+}
+
+.ap-feed li {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--a-line);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.ap-feed small {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--a-accent);
+}
+
+.ap-payask {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    margin: 14px 20px;
+    padding: 14px 16px;
+    border: 1px solid var(--a-wait);
+    border-radius: 12px;
+    background: var(--a-wait-soft);
 }

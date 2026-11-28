@@ -16,7 +16,7 @@ const YOU: Box[] = [
 
 const VAULT: Box[] = [
     { title: 'Front door', text: 'Login and API. HTTPS ends inside the vault, so nobody in between can read it.' },
-    { title: 'Persona', text: 'The agent and its tools: mail, calendar and calls to other agents.' },
+    { title: 'Persona', text: 'The agent and its tools: research, mail, files and calls to other agents.' },
     { title: 'Rule engine', text: 'Your rules decide every action: do alone, ask you first, or never.' },
     { title: 'Token vault', text: 'App tokens, encrypted with a key that never leaves the chip. The disk holds ciphertext only.' },
     { title: 'Chain watcher', text: 'Watches Concordium. If you revoke the persona, it wipes the tokens and stops.' },
@@ -28,7 +28,7 @@ const VAULT: Box[] = [
 const OUTSIDE: Box[] = [
     { title: 'Gmail', text: 'Read, search, send.' },
     { title: 'Google Calendar', text: 'Read events, add and remove them.' },
-    { title: 'Google Drive', text: 'Read the files you point to.' },
+    { title: 'Google Drive', text: 'Read the files it creates.' },
     { title: 'Other agents and paid services', text: 'On any chain. They check your badge, you check theirs. Paid through x402.' },
 ];
 
@@ -42,9 +42,9 @@ const CHAIN: Box[] = [
         code: 'CIS-8004',
         text: 'Your persona is owned by your account. It carries the Verified by Concordium badge and the fingerprint of the vault’s code.',
     },
-    { title: 'Key Registry', code: 'CIS-8', text: 'Binds the vault’s key on Base to your verified account.' },
+    { title: 'Key Registry', code: 'CIS-8', text: 'Binds the persona’s key to your verified account.' },
     { title: 'Receipts', text: 'Hashes of your consents and of the action log. Never the content.' },
-    { title: 'Payments', text: 'Stablecoin transfers through x402. Fees are sponsored, so the persona needs no gas.' },
+    { title: 'Payments', text: 'Transfers through x402. Fees are sponsored, so the persona needs no gas.' },
 ];
 
 function Boxes({ items, className }: { items: Box[]; className: string }) {
@@ -65,12 +65,12 @@ export function WhoHoldsWhat() {
         <Diagram
             id="who-holds-what"
             title={['Who holds what,', 'in four zones.']}
-            lead="Secrets exist only inside the sealed vault. You hold the keys that sign for you, your apps stay where they are, and Concordium is the public notary under all of it."
+            lead="The design: secrets exist only inside the sealed vault. You hold the keys that sign for you, your apps stay where they are, and Concordium is the public notary under all of it. Today the vault holds two of those keys; the line under the drawing says which."
             today={[
                 { state: 'Live', text: 'The Agent Registry and Key Registry on Concordium testnet, with two personas registered.' },
-                { state: 'Built', text: 'Registering a persona from the app, signed calls to other agents, and paying and being paid in test CCD.' },
-                { state: 'Built', text: 'The vault itself: it has run sealed on Phala Cloud, and its hardware proof checked out.' },
-                { state: 'Designed', text: 'Your app keys inside the vault, the app connections through it, and stablecoin payments from it.' },
+                { state: 'Live', text: 'The vault on Phala Cloud, its proof on the verify page, and the two keys it holds today: your memory key and the persona’s own account.' },
+                { state: 'In build', text: 'Registering from a real owner’s wallet, paying and being paid at the public address, and app tokens moving into the vault.' },
+                { state: 'Designed', text: 'The rest of the vault as drawn: the front door, rules, receipts and the model inside it.' },
             ]}
         >
             <div className="dg-map">

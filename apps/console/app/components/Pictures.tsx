@@ -1,7 +1,8 @@
 // The pictures come from `scripts/build-assets.mjs`, which also records where they are from and their licences.
 
-export type PersonId = 'ava' | 'emma' | 'clara' | 'noah' | 'tomas' | 'lena' | 'sofia' | 'oliver' | 'mia' | 'lucas' | 'jonas';
-export type AppId = 'gmail' | 'calendar' | 'drive' | 'linkedin' | 'telegram' | 'github' | 'notion' | 'x';
+// The last three are the replica's own example people, with the same faces as on their replica pages.
+export type PersonId = 'ava' | 'emma' | 'clara' | 'noah' | 'tomas' | 'lena' | 'sofia' | 'oliver' | 'mia' | 'lucas' | 'jonas' | 'aiyana-brooks' | 'noor-haddad' | 'juno-abara';
+export type AppId = 'gmail' | 'calendar' | 'drive' | 'linkedin' | 'telegram' | 'github' | 'notion' | 'slack' | 'x';
 
 /** A drawn portrait of one of the example people. Decorative: wherever it matters, the name stands next to it. */
 export function Portrait({ who, size }: { who: PersonId; size: number }) {

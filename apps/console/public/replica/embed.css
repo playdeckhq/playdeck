@@ -1,0 +1,2 @@
+/* What this copy of the demo adds to the replica's own styles: one link in the note above the pages. */
+.demo-note a.linky { margin-left: 6px; font-weight: 600; }

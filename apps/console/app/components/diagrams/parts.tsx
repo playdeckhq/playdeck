@@ -99,7 +99,7 @@ export function Diagram({ id, title, lead, today, children }: DiagramProps) {
                     <figcaption>
                         <ul className="dg-today">
                             {today.map((entry) => (
-                                <li key={entry.state}>
+                                <li key={entry.text}>
                                     <State value={entry.state} />
                                     {entry.text}
                                 </li>

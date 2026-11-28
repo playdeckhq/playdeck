@@ -3,6 +3,8 @@ import { Fraunces, Geist, Geist_Mono, Nunito, Sora, Source_Serif_4 } from 'next/
 import type { ReactNode } from 'react';
 
 import './globals.css';
+import './panels.css';
+import './replica-diagrams.css';
 
 const sans = Sora({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 const serif = Source_Serif_4({ subsets: ['latin'], variable: '--font-serif', display: 'swap' });
@@ -14,9 +16,9 @@ const brand = Fraunces({ subsets: ['latin'], weight: '900', variable: '--font-br
 // Only the diagrams use this face, and they are all on one page, so the other pages do not preload it.
 const diagram = Nunito({ subsets: ['latin'], variable: '--font-diagram', display: 'swap', preload: false });
 
-const TITLE = 'Playdeck: an AI persona that works as you, sealed from us';
+const TITLE = 'Playdeck: a replica of you that works by your rules';
 const DESCRIPTION =
-    'Playdeck gives you an AI persona that reads your mail, keeps your calendar and answers for you. Its vault is built for a confidential machine on Phala Cloud and has run there with a proof that checks out, and Concordium proves a verified human stands behind every persona.';
+    'Playdeck answers people and agents for you, drafts in your words and learns from every draft you change. You decide what it does alone, what it asks you first and what it never does. Every act leaves a receipt.';
 
 export const metadata: Metadata = {
     metadataBase: new URL('https://playdeck.co'),

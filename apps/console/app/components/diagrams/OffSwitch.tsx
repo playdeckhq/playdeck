@@ -36,8 +36,8 @@ export function OffSwitch() {
             title={['The off switch,', 'three ways out.']}
             lead="You are never locked in. Two of the three ways do not depend on us at all."
             today={[
-                { state: 'Built', text: 'Revoking the persona from the owner’s own account. From then on every gate turns it away and it takes no calls. Run on testnet.' },
-                { state: 'Built', text: 'The vault wiping what it holds when the server sees the revoke. It runs when the vault is up.' },
+                { state: 'Live', text: 'Revoking the persona from the owner’s own account: every gate turns it away and it takes no calls. Agent 1277 was switched off this way on testnet by its owner’s test account (index 19553). Not run yet: a revoke from a real owner’s wallet.' },
+                { state: 'In build', text: 'The vault wiping what it holds, your memory key and the persona’s own account included, when the server sees the revoke. Deployed; it has not run on the hosted stack yet.' },
                 { state: 'Designed', text: 'The Stop button in the app that wipes the tokens. The third way is Google’s own control and needs nothing from us.' },
             ]}
         >

@@ -1,26 +1,29 @@
-import { BadgeCheck, Bot, CircleHelp, LockKeyhole, ReceiptText, type LucideIcon } from 'lucide-react';
+import { Brain, CircleHelp, Fingerprint, KeyRound, LockKeyhole, ReceiptText, ShieldCheck, type LucideIcon } from 'lucide-react';
 
 import { AppMark, Portrait, type AppId } from './Pictures';
 
 const DOES = [
-    'Reads your mail and drafts the replies',
-    'Books, moves and protects your meetings',
-    'Answers people and agents for you',
     'Looks up people and news on the web, with sources',
+    'Drafts your replies in your own voice',
+    'Answers people for you, with only what you opened',
+    'Learns from every draft you change',
     'Asks first before anything leaves your account',
 ];
 
 const WAITING: { app: AppId; what: string }[] = [
-    { app: 'calendar', what: 'Thursday 15:00 with Clara' },
+    { app: 'github', what: 'Two issues that name you' },
     { app: 'drive', what: 'Share the Q3 deck with Noah' },
 ];
 
-const SEALED_KEYS: AppId[] = ['gmail', 'calendar', 'drive'];
+const VAULT_KEYS: { label: string; Icon: LucideIcon }[] = [
+    { label: 'Memory key', Icon: Brain },
+    { label: 'Account key', Icon: KeyRound },
+];
 
 const KEYS: { label: string; Icon: LucideIcon }[] = [
-    { label: 'Verified', Icon: BadgeCheck },
-    { label: 'Sealed', Icon: LockKeyhole },
+    { label: 'Your rules', Icon: ShieldCheck },
     { label: 'On record', Icon: ReceiptText },
+    { label: 'Your key', Icon: LockKeyhole },
 ];
 
 /** The idea of the product in four cards, each with a small picture of the thing it describes. */
@@ -28,7 +31,7 @@ export function Bento() {
     return (
         <div className="bento">
             <article className="bento-card bento-does">
-                <h3>A second you, for the busywork</h3>
+                <h3>A replica of you, on your rules</h3>
                 <ul className="bento-list">
                     {DOES.map((line) => (
                         <li key={line}>{line}</li>
@@ -51,7 +54,7 @@ export function Bento() {
                                 <small>Draft ready</small>
                             </span>
                         </div>
-                        <p>Yes to the pilot at the price we agreed. I am free Tuesday or Thursday…</p>
+                        <p>Yes to the pilot at the price we agreed. Shall I send the terms…</p>
                         <div className="phone-acts">
                             <em>Approve</em>
                             <i>Edit</i>
@@ -70,16 +73,19 @@ export function Bento() {
             </article>
 
             <article className="bento-card bento-sealed">
-                <h3>Sealed from everyone. Even us.</h3>
+                <h3>A vault holds its keys.</h3>
                 <p>
-                    Your mail and calendar keys go into a hardware-sealed vault on Phala Cloud, built so that we cannot
-                    open it.
+                    The key to its memory is locked by a sealed vault on Phala, and its own account key never leaves
+                    it. We cannot open the vault.
                 </p>
                 <div className="safe" aria-hidden="true">
-                    {SEALED_KEYS.map((app) => (
-                        <span key={app} className="safe-key">
-                            <AppMark app={app} size={28} />
-                            <i>•••• •••• ••••</i>
+                    {VAULT_KEYS.map(({ label, Icon }) => (
+                        <span key={label} className="safe-key">
+                            <span className="app-mark" style={{ width: 28, height: 28 }}>
+                                <Icon size={16} />
+                            </span>
+                            <i className="safe-name">{label}</i>
+                            <i>•••• ••••</i>
                         </span>
                     ))}
                     <span className="safe-lock">
@@ -89,10 +95,10 @@ export function Bento() {
             </article>
 
             <article className="bento-card bento-human">
-                <h3>A real human stands behind it.</h3>
+                <h3>You answer for it.</h3>
                 <p>
-                    Every persona is registered on Concordium to an identity-verified, accountable person. Anyone can check
-                    that before they deal with it.
+                    It acts only inside your rules, every act leaves a receipt that nobody can quietly rewrite, and its
+                    memory opens only with your passkey.
                 </p>
                 <ul className="keys" aria-hidden="true">
                     {KEYS.map(({ label, Icon }) => (
@@ -108,13 +114,13 @@ export function Bento() {
 
             <article className="bento-card bento-agents">
                 <div className="bento-agents-text">
-                    <h3>It checks who it talks to</h3>
+                    <h3>It knows who is asking</h3>
                     <p>
-                        Other people&apos;s personas and outside agents reach yours all day. It answers the ones that carry a
-                        Verified by Concordium badge, and turns the rest away.
+                        You sign in with a passkey. A visitor on its public page hears only the facts you opened, and
+                        anything new waits for your yes.
                     </p>
-                    <a className="button button--dark" href="#check">
-                        Try the checker
+                    <a className="button button--dark" href="https://playdeck-b6vx3.sprites.app/demo">
+                        Try the demo
                     </a>
                 </div>
                 <div className="stack" aria-hidden="true">
@@ -123,28 +129,28 @@ export function Bento() {
                             <CircleHelp size={22} />
                         </span>
                         <span>
-                            <b>Unknown agent</b>
-                            <small>No Concordium badge</small>
+                            <b>A visitor</b>
+                            <small>On your public page</small>
                         </span>
-                        <em className="is-no">Refused</em>
+                        <em className="is-no">Opened facts only</em>
                     </div>
                     <div className="stack-card">
                         <Portrait who="clara" size={40} />
                         <span>
-                            <b>Clara&apos;s persona</b>
-                            <small>Thursday 15:00 agreed</small>
+                            <b>Clara Jensen</b>
+                            <small>Asked for your pilot terms</small>
                         </span>
-                        <em>Booked</em>
+                        <em>Waits for you</em>
                     </div>
                     <div className="stack-card">
                         <span className="stack-face">
-                            <Bot size={24} />
+                            <Fingerprint size={24} />
                         </span>
                         <span>
-                            <b>Atlas</b>
-                            <small>Research agent, badge checked</small>
+                            <b>You</b>
+                            <small>Signed in with a passkey</small>
                         </span>
-                        <em>Verified</em>
+                        <em>Owner</em>
                     </div>
                 </div>
             </article>

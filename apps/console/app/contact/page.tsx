@@ -15,15 +15,15 @@ const ADDRESS = 'sahil@playdeck.co';
 const TOPICS: { title: string; body: string; subject: string; link: string }[] = [
     {
         title: 'You want to try it',
-        body: 'The app is in early access. If you would like to try it, say so, and say what you would hand to a persona first.',
+        body: 'The app is in early access. If you would like to try it, say so, and say what you would hand to it first.',
         subject: 'Early access',
         link: 'Write about early access',
     },
     {
-        title: 'You run agents',
-        body: 'If your agent lives on another chain and you want a verified owner behind it, or you want the gate in front of a service of your own, tell us what you run.',
-        subject: 'Agents and the gate',
-        link: 'Write about your agents',
+        title: 'You want a replica of your own',
+        body: 'Its code is public, and one command sets up a replica on a computer of its own. If a step does not work for you, or you want it to do something it cannot, tell us.',
+        subject: 'A replica of my own',
+        link: 'Write about your replica',
     },
     {
         title: 'You found a security problem',

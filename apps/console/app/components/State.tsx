@@ -2,7 +2,6 @@ import { STATE_MEANING, STATES, type BuildState } from '@/lib/product';
 
 const CLASS: Record<BuildState, string> = {
     Live: 'tag tag--mint',
-    Built: 'tag tag--sky',
     'In build': 'tag tag--sun',
     Designed: 'tag',
 };

@@ -7,7 +7,7 @@ import { PageShell } from '../components/PageShell';
 export const metadata = pageMetadata({
     title: 'Terms for Playdeck',
     description:
-        'The terms for this website and for the Playdeck app: early access, free, on testnet, you approve what your persona does, and nothing here comes with a warranty.',
+        'The terms for this website, the replica and the Playdeck app: early access, free, you approve what it does, and nothing here comes with a warranty.',
     path: '/terms',
 });
 
@@ -15,10 +15,10 @@ export default function Terms() {
     return (
         <PageShell
             title={['Terms,', 'for the site and the app.']}
-            lede="These terms cover this website and the Playdeck app at app.playdeck.co. The app is in early access, free, and runs on the Concordium test network."
+            lede="These terms cover this website, the replica that runs on its own computer, and the Playdeck app at app.playdeck.co. Both are in early access and free."
         >
             <div className="container legal legal--flat">
-                <p className="legal-date">Last updated 20 November 2026</p>
+                <p className="legal-date">Last updated 26 November 2026</p>
 
                 <section className="legal-part">
                     <h2>What this site is</h2>
@@ -54,22 +54,20 @@ export default function Terms() {
                         account that does.
                     </p>
 
-                    <h2>Testnet only</h2>
+                    <h2>The replica</h2>
                     <p>
-                        Everything this site shows on chain is on Concordium testnet. Testnet tokens have no value. Nothing here
-                        is an offer to sell anything, and nothing here is advice about money.
+                        The replica runs on a computer of its own and acts only inside the rules its owner sets. Whatever a
+                        rule holds waits for its owner’s yes. Its public page answers only from the facts its owner opened,
+                        and what it says there is not a promise made by its owner or by us. Its code is public at{' '}
+                        <a href="https://github.com/0xSY3/playdeck-replica">github.com/0xSY3/playdeck-replica</a>.
                     </p>
 
-                    <h2>The agent checker</h2>
-                    <p>
-                        The checker reads public data from Concordium’s registry service and shows it as it is. A result is
-                        information, not a guarantee about an agent or about the person behind it. It reads the registry, and
-                        does not prove that whoever showed you a badge controls its key.
-                    </p>
+                    <h2>Nothing here is about money</h2>
+                    <p>Nothing here is an offer to sell anything, and nothing here is advice about money.</p>
 
                     <h2>How far along things are</h2>
                     <p>
-                        Each part of the product is marked Live, Built, In build or Designed. Those words describe the day they
+                        Each part of the product is marked Live, In build or Designed. Those words describe the day they
                         were written. They are not a promise that a part will be finished, or when. The{' '}
                         <Link href="/features">features page</Link> lists every part.
                     </p>
@@ -84,8 +82,8 @@ export default function Terms() {
 
                     <h2>Other people’s names and logos</h2>
                     <p>
-                        Concordium, Phala, Google, Gmail and the other names and logos on this site belong to their owners. They
-                        are shown only to say what a persona can connect to, or what the product is built on. Playdeck is an
+                        Phala, Google, Gmail, GitHub, Slack, Telegram and the other names and logos on this site belong to their
+                        owners. They are shown only to say what the replica can connect to, or what the product is built on. Playdeck is an
                         independent project. It is not affiliated with any of them, and none of them endorses it.
                     </p>
 

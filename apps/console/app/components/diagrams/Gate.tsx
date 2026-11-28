@@ -3,12 +3,12 @@ import { State } from '../State';
 import { Arrow, Diagram, Node, Notes, type Note } from './parts';
 
 // The checks in the order the gate runs them. The fifth has no verifier behind it yet.
-const CHECKS: { text: string; designed?: true }[] = [
+const CHECKS: { text: string; inBuild?: true }[] = [
     { text: 'The signature is fresh and was made by the caller’s key.' },
     { text: 'The badge belongs to an Active agent in a trusted registry.' },
     { text: 'That agent’s bound key is the key that signed.' },
     { text: 'The key binding is still Active, with the same owner.' },
-    { text: 'Owner facts, if you ask for them: over 18, country.', designed: true },
+    { text: 'Owner facts, if you ask for them: 18 or older, lives in the EU, EU national.', inBuild: true },
     { text: 'Your own rules: a deny list, a limit per owner.' },
 ];
 
@@ -33,10 +33,10 @@ export function Gate() {
         <Diagram
             id="the-gate"
             title={['How a caller is checked,', 'at the gate.']}
-            lead="The gate is a few lines in front of an HTTP endpoint. Today it runs in a gateway in front of a persona, and the same check fits any service an agent can call."
+            lead="The gate is a few lines in front of an HTTP endpoint. It runs in front of every persona, and since 22 Nov in front of any address an owner names, at gate.playdeck.co."
             today={[
-                { state: 'Built', text: 'Checks 1 to 4 and 6, the hash-chained log, and an hourly anchor of that log on Concordium testnet, in a gateway on our own machine.' },
-                { state: 'Designed', text: 'Check 5. Until it exists, a gate that asks for an owner fact refuses everyone.' },
+                { state: 'Live', text: 'Checks 1 to 4 and 6, the hash-chained log, and the anchor of that log on Concordium testnet, at a public address. The gate anchors when it starts and every hour while it is awake.' },
+                { state: 'In build', text: 'Check 5, with Concordium’s Verify and Access: written and deployed. Step left: the first fact proved from a real owner’s wallet.' },
             ]}
         >
             <div className="dg-acts">
@@ -54,7 +54,7 @@ export function Gate() {
                                     <i aria-hidden="true">{index + 1}</i>
                                     <span>
                                         {check.text}
-                                        {check.designed === true ? <State value="Designed" /> : null}
+                                        {check.inBuild === true ? <State value="In build" /> : null}
                                     </span>
                                 </li>
                             ))}

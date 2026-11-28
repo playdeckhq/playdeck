@@ -27,7 +27,7 @@ const STEPS: Step[] = [
     },
     {
         title: 'Check the vault',
-        you: 'One click: is this real sealed hardware, running exactly the public code?',
+        you: 'One click: is this real sealed hardware, running the published code?',
         part: 'remote attestation',
         vault: 'Hands over its hardware proof.',
         chain: null,
@@ -41,7 +41,7 @@ const STEPS: Step[] = [
     },
     {
         title: 'Connect your apps',
-        you: 'Pick Gmail, Calendar and so on. Approve on Google’s own page.',
+        you: 'Pick Notion, GitHub, Drive and so on. Approve on each one’s own page.',
         part: 'OAuth inside the vault',
         vault: 'Gets the token directly and seals it.',
         chain: 'A consent receipt: which app, which permissions, when.',
@@ -70,9 +70,9 @@ export function SevenSteps() {
             title={['Getting started,', 'in seven steps.']}
             lead="Read each step across: what you do, what the sealed vault does with it, and what is written on Concordium."
             today={[
-                { state: 'Built', text: 'Step 4 without the vault: a persona is registered on Concordium from inside the app.' },
+                { state: 'In build', text: 'Step 4 without the vault: a persona is registered on Concordium from inside the app. Run with a test key; step left: a real owner’s wallet.' },
                 { state: 'Live', text: 'Step 1, wallet sign-in.' },
-                { state: 'Built', text: 'The vault itself, run on Phala Cloud with a proof that checks out.' },
+                { state: 'Live', text: 'The vault itself on Phala Cloud, with a proof anyone can check on the verify page.' },
                 { state: 'Designed', text: 'The vault’s part in each step, and steps 2, 3, 5, 6 and 7.' },
             ]}
         >

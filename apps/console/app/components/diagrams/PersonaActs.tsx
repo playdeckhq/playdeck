@@ -2,10 +2,10 @@ import { Arrow, Diagram, Node, Notes, type Note } from './parts';
 
 // One request, step by step, with the rule that decides each step.
 const EXAMPLE: { does: string; rule: 'alone' | 'asks you' }[] = [
-    { does: 'Read your calendar', rule: 'alone' },
+    { does: 'Read the Notion pages you chose', rule: 'alone' },
     { does: 'Draft a reply', rule: 'alone' },
     { does: 'Send the reply', rule: 'asks you' },
-    { does: 'Create the event', rule: 'alone' },
+    { does: 'Keep a lesson from your edit', rule: 'alone' },
 ];
 
 const NOTES: Note[] = [
@@ -23,8 +23,8 @@ export function PersonaActs() {
             title={['When the persona wants to act,', 'your rules decide.']}
             lead="The AI only proposes. Rules written in plain code decide, and every outcome leaves a receipt, a blocked attempt included."
             today={[
-                { state: 'Built', text: 'Asking you before something that commits you, and a receipt for each answer you give, anchored on Concordium testnet. What the persona does alone leaves no receipt yet.' },
-                { state: 'Designed', text: 'The rest of this flow.' },
+                { state: 'Live', text: 'Your rules, asking you before something that commits you, and a receipt for each answer you give and for each act the persona takes outside itself, anchored on Concordium testnet.' },
+                { state: 'Designed', text: 'The parts drawn inside the vault: your tokens, the rules and the receipts are on our server today, and the model is an outside service.' },
             ]}
         >
             <div className="dg-acts">
@@ -84,7 +84,7 @@ export function PersonaActs() {
 
             <div className="dg-aside">
                 <div className="dg-example">
-                    <b>An example: “Can we meet on Tuesday?”</b>
+                    <b>An example: “What would a pilot cost us?”</b>
                     <ol>
                         {EXAMPLE.map((step) => (
                             <li key={step.does}>

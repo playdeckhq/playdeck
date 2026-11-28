@@ -8,11 +8,10 @@ export type NavPage = 'features' | 'how-it-works' | 'about';
 
 // A link to a part of the home page is written from the root, so it works from every page.
 const LINKS: { href: string; label: string; page: NavPage | null }[] = [
-    { href: '/#app', label: 'The app', page: null },
+    { href: '/#replica', label: 'Your replica', page: null },
     { href: '/features', label: 'Features', page: 'features' },
     { href: '/how-it-works', label: 'How it works', page: 'how-it-works' },
-    { href: '/#phala', label: 'Phala', page: null },
-    { href: '/#concordium', label: 'Concordium', page: null },
+    { href: '/#vault', label: 'Vault', page: null },
     { href: '/about', label: 'About', page: 'about' },
 ];
 

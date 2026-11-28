@@ -9,19 +9,19 @@ const COLUMNS: { title: string; links: { href: string; label: string }[] }[] = [
     {
         title: 'Product',
         links: [
-            { href: '/#idea', label: 'The idea' },
+            { href: '/#replica', label: 'Your replica' },
             { href: APP_URL, label: 'Open the app' },
             { href: '/#app', label: 'The app, previewed' },
             { href: '/features', label: 'Features' },
             { href: '/how-it-works', label: 'How it works' },
+            { href: 'https://playdeck-b6vx3.sprites.app/demo', label: 'Try the demo' },
         ],
     },
     {
         title: 'Trust',
         links: [
-            { href: '/#phala', label: 'Phala' },
-            { href: '/#concordium', label: 'Concordium' },
-            { href: '/#check', label: 'Check an agent' },
+            { href: '/#vault', label: 'Vault' },
+            { href: '/#receipts', label: 'Receipts' },
             { href: '/security', label: 'Security' },
             { href: '/#limits', label: 'What you still trust' },
         ],
@@ -30,7 +30,8 @@ const COLUMNS: { title: string; links: { href: string; label: string }[] }[] = [
         title: 'Project',
         links: [
             { href: '/about', label: 'About' },
-            { href: '/#status', label: 'Status' },
+            { href: '/about#next', label: 'What comes next' },
+            { href: 'https://github.com/0xSY3/playdeck-replica', label: 'The code' },
             { href: '/contact', label: 'Contact' },
         ],
     },
@@ -51,16 +52,9 @@ export function SiteFooter() {
                 <div className="foot-brand">
                     <Mark size={44} />
                     <p className="foot-tag">
-                        A digital you.
+                        Works as you,
                         <br />
-                        Sealed from us.
-                    </p>
-                    <p className="foot-small">
-                        2026 Playdeck. Built for the Concordium Trusted Agents hackathon. An independent project, not affiliated
-                        with Concordium, Phala or Google. Everything here runs on Concordium testnet.
-                    </p>
-                    <p className="foot-small">
-                        App names and logos belong to their owners and are shown only to say what a persona can connect to.
+                        by your rules.
                     </p>
                 </div>
                 <nav className="foot-cols" aria-label="Footer">
@@ -75,6 +69,14 @@ export function SiteFooter() {
                         </div>
                     ))}
                 </nav>
+                <div className="foot-fine">
+                    <p className="foot-small">
+                        2026 Playdeck. An independent project, not affiliated with the companies it names.
+                    </p>
+                    <p className="foot-small">
+                        App names and logos belong to their owners and are shown only to say what your replica can connect to.
+                    </p>
+                </div>
             </div>
             <div className="foot-giant" aria-hidden="true">
                 <span className="foot-word">playdeck</span>
@@ -88,7 +90,7 @@ export function SiteFooter() {
                     <Portrait who="noah" size={76} />
                 </span>
                 <span className="foot-float foot-float--d">
-                    <AppMark app="calendar" size={68} />
+                    <AppMark app="github" size={68} />
                 </span>
             </div>
         </footer>

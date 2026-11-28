@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <mask id="front">
+    <rect x="8" y="14" width="12" height="46" rx="6" fill="#fff"/>
+    <circle cx="29" cy="31" r="17" fill="#fff"/>
+    <circle cx="29" cy="31" r="7" fill="#000"/>
+  </mask>
+  <mask id="behind">
+    <rect width="64" height="64" fill="#fff"/>
+    <rect x="8.6" y="14.6" width="10.8" height="44.8" rx="5.4" fill="#000"/>
+    <circle cx="29" cy="31" r="16.4" fill="#000"/>
+  </mask>
+  <rect width="64" height="64" rx="16" fill="#101114"/>
+  <g transform="translate(12.5 11.5) scale(0.62)">
+    <g fill="#b4ec5c" mask="url(#behind)">
+      <rect x="18" y="6" width="12" height="34" rx="6"/>
+      <circle cx="39" cy="23" r="17"/>
+    </g>
+    <rect width="64" height="64" fill="#fff" mask="url(#front)"/>
+  </g>
+</svg>

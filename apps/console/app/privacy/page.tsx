@@ -7,18 +7,18 @@ import { PageShell } from '../components/PageShell';
 export const metadata = pageMetadata({
     title: 'Privacy at Playdeck',
     description:
-        'What this website collects, and what the Playdeck app does with your data, including the Google data it reads when you connect your calendar, mail or Drive.',
+        'What this website collects, what the replica keeps, and what the Playdeck app does with your data, including the Google data it reads when you connect your calendar, mail or Drive.',
     path: '/privacy',
 });
 
 export default function Privacy() {
     return (
         <PageShell
-            title={['Privacy,', 'in two parts.']}
-            lede="The first part covers this website. The second covers the Playdeck app at app.playdeck.co, including exactly what it does with the Google data you let it read."
+            title={['Privacy,', 'in three parts.']}
+            lede="The first part covers this website. The second covers the replica that runs on its own computer. The third covers the Playdeck app at app.playdeck.co, including exactly what it does with the Google data you let it read."
         >
             <div className="container legal">
-                <p className="legal-date">Last updated 21 November 2026</p>
+                <p className="legal-date">Last updated 26 November 2026</p>
 
                 <section className="legal-part" id="website">
                     <h2>Part one: this website</h2>
@@ -31,20 +31,16 @@ export default function Privacy() {
 
                     <h3>Hosting</h3>
                     <p>
-                        The site is a set of static files served by Cloudflare Pages. Like any host, Cloudflare logs the requests
-                        it serves, which includes your IP address, the page you asked for and the time. We add no logging of our
-                        own.
+                        The site is a set of static files served by a hosting provider. Like any host, it logs the requests it
+                        serves, which includes your IP address, the page you asked for and the time. We add no logging of our
+                        own. Write to us for the name of any provider listed on this page.
                     </p>
 
                     <h3>The agent checker</h3>
                     <p>
-                        The checker on the home page reads Concordium’s public registry service. When the home page loads, your
-                        browser asks that service for the newest registered agents. When you check an agent, your browser sends
-                        the number or badge you typed to the same service.
-                    </p>
-                    <p>
-                        Those requests go straight from your browser to Concordium and do not pass through us, so Concordium’s
-                        service sees them the way any website sees a visitor.
+                        One older page of this site can look up an agent in a public registry service. On that page your
+                        browser asks the service directly, not through us, so the service sees the request the way any website
+                        sees a visitor.
                     </p>
 
                     <h3>The app preview</h3>
@@ -63,19 +59,82 @@ export default function Privacy() {
                     </p>
                 </section>
 
+                <section className="legal-part" id="replica">
+                    <h2>Part two: the replica</h2>
+                    <p>
+                        The replica runs on a small computer of its own and works for one owner. Its code is public at{' '}
+                        <a href="https://github.com/0xSY3/playdeck-replica">github.com/0xSY3/playdeck-replica</a>.
+                    </p>
+
+                    <h3>Its owner</h3>
+                    <ul>
+                        <li>
+                            <strong>Signing in.</strong> The owner signs in with a passkey. The replica keeps its public half,
+                            which cannot sign in as anyone.
+                        </li>
+                        <li>
+                            <strong>What it knows of you</strong>, and every draft that answers a mail, is encrypted on its disk
+                            with a key made in your browser. The key opens with your passkey or your recovery key. While the
+                            memory is open, its key is in the computer’s working memory; locked, the disk alone gives nothing
+                            away.
+                        </li>
+                        <li>
+                            <strong>Your talks with it</strong> are not written down, except the facts it learns from your own
+                            words. Each fact keeps its source, stays private until you open it, and can be forgotten.
+                        </li>
+                        <li>
+                            <strong>Receipts</strong>: a line for each decision and act. A receipt keeps a hash of the words, not
+                            the words.
+                        </li>
+                        <li>
+                            <strong>Your own pages</strong>, if you give them for a head start: your GitHub, LinkedIn, X or a web
+                            page is read once, and nothing from it is kept until you tick it.
+                        </li>
+                        <li>
+                            <strong>Mail</strong>, if you connect it, is read only while your memory is open. A reply goes only
+                            to the mail’s own sender and thread.
+                        </li>
+                    </ul>
+
+                    <h3>Visitors to its public page</h3>
+                    <p>
+                        The public page takes messages only while its owner has opened it. What you write there and what the
+                        replica answers are kept on its computer so the conversation can go on, up to the 200 newest
+                        conversations, and its owner can read them. A note you leave is kept for its owner until they mark it
+                        done. Your address is used only in the computer’s working memory, to limit how many messages one
+                        address can send; it is not written to disk.
+                    </p>
+
+                    <h3>Who else receives what</h3>
+                    <ul>
+                        <li>
+                            <strong>The model service</strong> receives what each answer needs: the message, and the facts the
+                            replica may use for it.
+                        </li>
+                        <li>
+                            <strong>The apps it reaches</strong>, such as GitHub, Gmail, Slack and Telegram, receive the calls its
+                            owner’s rules allow. Their sign-ins are held by the gateway the calls go through, never on the
+                            replica’s computer.
+                        </li>
+                    </ul>
+                </section>
+
                 <section className="legal-part" id="app">
-                    <h2>Part two: the Playdeck app</h2>
+                    <h2>Part three: the Playdeck app</h2>
                     <p>
                         The app at app.playdeck.co gives you a persona: an assistant that works for you, with the apps you
-                        connect, and asks you before it acts. It is in early access and runs on the Concordium test network.
+                        connect, and asks you before it acts. It is in early access.
                         Playdeck is run by its founder, Sahil Wasnik, who is the person responsible for your data; write to{' '}
                         <a href="mailto:sahil@playdeck.co">sahil@playdeck.co</a>.
                     </p>
 
                     <h3>Your account</h3>
                     <p>
-                        You sign in with your Concordium wallet. We keep your wallet address, the name and short profile you
-                        give your persona, the instructions and rules you write for it, and your conversations with it.
+                        You sign in with Google, a passkey or a wallet. With Google, we receive your name, email address and
+                        profile picture from Google, and nothing else from your Google account. For a passkey we keep its
+                        public half, which cannot sign in as you; for a wallet we keep its address. We also keep the name
+                        and short profile you give your persona, the instructions and rules you write for it, and your
+                        conversations with it.
                     </p>
 
                     <h3 id="google">Google data</h3>
@@ -123,7 +182,7 @@ export default function Privacy() {
                         <li>
                             <strong>Google’s access and refresh tokens</strong>, encrypted with AES-256-GCM before they are
                             written to our database. Our server holds the key, so this protects copies of the database, not
-                            against our own server. Moving the tokens into a sealed vault that we cannot read is planned and not
+                            against our own server. Moving the tokens into the vault on Phala is planned and not
                             done yet.
                         </li>
                         <li>
@@ -134,9 +193,10 @@ export default function Privacy() {
                         <li>
                             <strong>Facts your persona remembers about you</strong>, taken from your chats and from apps you
                             connect (for example your skills from GitHub or your role from LinkedIn). Each fact is encrypted
-                            with AES-256-GCM under a key made for you alone before it is written to our database. Our server
-                            holds the master key it is made from, so as with app tokens this protects copies of the database,
-                            not against our own server; moving it into the sealed vault comes next. Your record shows a
+                            with AES-256-GCM under a key made for you alone before it is written to our database. Since 21 Nov
+                            that key is locked by our vault on Phala, a confidential machine, so only the vault can open it.
+                            Our server holds the secret that lets it ask the vault to open your memory when your persona needs
+                            it. Your record shows a
                             fingerprint of each fact remembered or forgotten, never the fact. You can see every fact and
                             forget any of them in the app, under Memory.
                         </li>
@@ -160,22 +220,23 @@ export default function Privacy() {
                     <h3>Web search, public profiles and error reports</h3>
                     <ul>
                         <li>
-                            <strong>Web search, by Parallel (parallel.ai).</strong> When you ask your persona to look something
-                            up on the web or to read a link, the question and the links go to Parallel, which returns public
-                            pages. Nothing from your calendar, mail or files is sent with them.
+                            <strong>Web search, by a search provider.</strong> When you ask your persona to look something up
+                            on the web or to read a link, the question and the links go to a web search service, which returns
+                            public pages. Nothing from your calendar, mail or files is sent with them.
                         </li>
                         <li>
-                            <strong>Public LinkedIn and X profiles, read by Apify.</strong> If you give your LinkedIn profile
-                            link or your X handle, Apify reads that public profile and its recent posts for your persona.
+                            <strong>Public LinkedIn and X profiles, read by a scraping service.</strong> If you give your
+                            LinkedIn profile link or your X handle, a service that reads public pages fetches that profile and its
+                            recent posts for your persona.
                             Signing in with LinkedIn shares only your name and photo; posting is a separate permission you can
                             grant or leave off.
                         </li>
                         <li>
-                            <strong>Error reports, by Sentry.</strong> When something breaks, the app and our server send Sentry
-                            the error and where it happened: no request content, cookies, headers or account details. For a
-                            quarter of visits, and for every visit that hits an error, Sentry also records a replay of the
+                            <strong>Error reports, by an error-reporting service.</strong> When something breaks, the app and our
+                            server send that service the error and where it happened: no request content, cookies, headers or account details. For a
+                            quarter of visits, and for every visit that hits an error, it also records a replay of the
                             screen with all text, inputs and pictures masked, so we can see where people get stuck without
-                            seeing what they wrote. Reports are kept in Sentry’s European region (Frankfurt).
+                            seeing what they wrote. Reports are kept in the European Union (Frankfurt).
                         </li>
                     </ul>
 
@@ -190,13 +251,37 @@ export default function Privacy() {
                             what the events are) when they look for a time for the group. A group owner can turn this off.
                         </li>
                         <li>
-                            <strong>Other people’s assistants</strong> that talk to your persona only see whether you are free
-                            or busy, and only if you allow it. They never see what your events are.
+                            <strong>Other people’s agents</strong> that call your persona are answered only as your rules
+                            allow. A caller you let anyone ask is answered from what you chose to share. A request to book,
+                            send or pay goes through your rules: you choose whether the persona asks you first or refuses, and
+                            only a meeting proposal can be left to it. They see whether you are free or busy only if you
+                            allow it, never what your events are.
                         </li>
                         <li>
-                            <strong>On chain</strong>, which is public and cannot be edited, only identifiers and hashes are
-                            written: that your persona belongs to your account, the hash of your record of actions, and an off
-                            switch if you use one. The content of your calendar, your mail and your files never goes on chain.
+                            <strong>On a public record</strong>, which anyone can read and nobody can edit: that your persona belongs to your
+                            account, the hash of your record of actions, an off switch if you use one, and each payment, with
+                            its amount and the two accounts. If you prove a fact about yourself, such as being 18 or older, the
+                            request and its checked record are written there as hashes that name your persona’s registry
+                            entry, and your persona’s public files show the fact, your account, the day you proved it and the
+                            proof. Your name, birth date and country are never in it. Everything on that record is on a test
+                            network today. The content of your calendar, your mail and your files never goes on it.
+                        </li>
+                        <li>
+                            <strong>MCP servers you add</strong> are asked for their list of tools when you add them. At each
+                            call you approve, a server receives the tool’s name and the arguments you approved, and nothing
+                            else: not your sign-ins, memory or contacts unless you put them in those arguments. A server that
+                            asks you to sign in also receives the sign-in you made with it. We keep that sign-in encrypted,
+                            send it to no other server, and never show it to your persona; signing out deletes it.
+                        </li>
+                        <li>
+                            <strong>An agent service your persona buys from</strong> receives the request you approved,
+                            including any text sent with it, your persona’s signed badge, which tells it which account stands
+                            behind your persona, and the payment.
+                        </li>
+                        <li>
+                            <strong>The address behind a gate you make</strong> receives the requests the gate let in and,
+                            for a caller with a known owner, that agent’s badge and its owner’s account. The
+                            caller’s signature and sign-in headers stay with the gate.
                         </li>
                     </ul>
 
@@ -211,7 +296,7 @@ export default function Privacy() {
                             <strong>Delete your account</strong> in the app (Settings, You, Delete account). We delete your
                             persona, your tokens (and revoke them at Google), your conversations, your record of actions and
                             your approvals. Messages you posted in other people’s groups stay in those groups without your
-                            name. Hashes already on chain cannot be removed.
+                            name. Hashes already on the public record cannot be removed.
                         </li>
                         <li>
                             <strong>Export</strong> your data from the app, or write to{' '}
@@ -220,8 +305,7 @@ export default function Privacy() {
                         </li>
                     </ul>
                     <p>
-                        We keep your data while your account exists. Your persona can also be stopped from your wallet with the{' '}
-                        <Link href="/how-it-works#the-off-switch">off switch</Link>.
+                        We keep your data while your account exists. Your persona can also be switched off at any time.
                     </p>
 
                     <h3>Security</h3>

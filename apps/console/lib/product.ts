@@ -1,19 +1,59 @@
 export const APP_URL = 'https://app.playdeck.co';
 
-/** How far along one part of the product is. Every page that lists parts uses these four words and no others. */
-export type BuildState = 'Live' | 'Built' | 'In build' | 'Designed';
+/** The test persona's id. Its public card and its verify page are the two pages a stranger can open without a wallet. */
+export const TEST_PERSONA_ID = 'd5db3742-7e69-46fb-8b6d-411e4d477efe';
+
+/** The public verify page: vault proof, newest receipt anchor, owner on Concordium, signed card and registration file. */
+export const VERIFY_URL = `${APP_URL}/verify/${TEST_PERSONA_ID}`;
+
+/** The proof page: every claim on this site next to a check a stranger can run, with no wallet and no account. */
+export const PROOF_URL = `${APP_URL}/proof`;
+
+/** The public card with "Ask my persona": a stranger is answered only from what the owner chose to share. */
+export const CARD_URL = `${APP_URL}/p/${TEST_PERSONA_ID}`;
+
+// Concordium's own check of a registry entry, read by Concordium's service and not by ours. 22 Nov: all three
+// answered `badge_valid: true` on testnet.
+const CHECK_BADGE = 'https://agent-registry-mcp.concordium.com/v1/check-badge';
+export const CHECK_1259 = `${CHECK_BADGE}/JyP9YKdMU6vqcwZE7jxPm?network=testnet`;
+export const CHECK_1275 = `${CHECK_BADGE}/JyP9Yd94NWugtwMiURXqT?network=testnet`;
+export const CHECK_1276 = `${CHECK_BADGE}/JyP9YeEYJYQcj4bVZJaFo?network=testnet`;
+
+// The one explorer the app, the proof page and this site link to (apps/app/src/lib/explorer.ts says why). It serves each
+// page from the server, so every link was checked with one GET. It has no page for one CIS-8004 entry, so agents link
+// Concordium's check and their owner's account instead.
+const EXPLORER = 'https://ccdexplorer.io/testnet';
+export const explorerAccount = (account: string) => `${EXPLORER}/account/${encodeURIComponent(account)}`;
+export const explorerTransaction = (hash: string) => `${EXPLORER}/transaction/${encodeURIComponent(hash)}`;
+export const explorerContract = (index: number, subindex = 0) => `${EXPLORER}/instance/${index}/${subindex}`;
+/** A registerData transaction, such as a receipt anchor: its page shows the registered data. */
+export const explorerRegisteredData = explorerTransaction;
+export const EXPLORER_NAME = 'ccdexplorer.io';
+
+export const OWNER_ON_EXPLORER = explorerAccount('3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s');
+export const AGENT_REGISTRY_ON_EXPLORER = explorerContract(12802);
+export const KEY_REGISTRY_ON_EXPLORER = explorerContract(12801);
+
+/** Links that go in the top row of the home page once they exist. An empty address keeps the link hidden. */
+export const VIDEO_URL = '';
+export const REPO_URL = '';
+
+/**
+ * How far along one part of the product is. Every page that lists parts uses these three words and no others.
+ * Live means it runs today; In build names the one step left.
+ */
+export type BuildState = 'Live' | 'In build' | 'Designed';
 
 export const STATE_MEANING: Record<BuildState, string> = {
-    Live: 'On this site, on the app’s public address, or on Concordium testnet now',
-    Built: 'Written and tested; on the public address, not yet checked there',
-    'In build': 'Being written',
-    Designed: 'Specified, not built yet',
+    Live: 'Running on the replica’s own computer today, or there for a visitor to see on its public page or demo',
+    'In build': 'Written and tested, not yet run live; the one step left is named',
+    Designed: 'Drawn, not written yet',
 };
 
 /** The order the states are listed in wherever they are shown side by side: the most finished first. */
-export const STATES: BuildState[] = ['Live', 'Built', 'In build', 'Designed'];
+export const STATES: BuildState[] = ['Live', 'In build', 'Designed'];
 
-export type GroupId = 'work' | 'owner' | 'vault' | 'record';
+export type GroupId = 'work' | 'asks' | 'proves' | 'agents' | 'pays' | 'record' | 'sealed';
 
 export interface Feature {
     name: string;
@@ -28,128 +68,142 @@ export interface FeatureGroup {
     items: Feature[];
 }
 
-export type StackId = 'engine' | 'memory' | 'voice' | 'a2a' | 'erc8004' | 'vaultKeys';
+export type StackId = 'engine' | 'memory' | 'voice' | 'a2a' | 'erc8004' | 'tokens';
 
-/** A part of the stack the persona is moving onto. The site prints it in several places, all from this one entry. */
+/** A part of the open stack the persona runs on. The features page and the stack diagram both print it from here. */
 export interface StackPart extends Feature {
     /** The open-source project or standard the part is built on, as its makers name it. */
     code: string;
-    /** One or two sentences for the home page's list of open parts. */
-    brief: string;
-    /** The line in the home page's status list, which files it under its state. */
-    status: string;
 }
 
-// A state set here is the state everywhere: the product list below files each part into its group, and the home
-// page's open parts and status list and the stack diagram read it from this table too. When a state changes, check that `status` still
-// says where the part runs.
+// A state set here is the state everywhere: the product list below files each part into its group, and the stack
+// diagram reads it from this table too.
 export const STACK: Record<StackId, StackPart> = {
     engine: {
         name: 'Engine',
-        code: 'Pydantic AI, OpenTelemetry',
-        brief: 'The persona runs on Pydantic AI: open source, typed, and not tied to any one model. Every step can be traced with OpenTelemetry, and personal data is stripped before a trace leaves the server.',
-        does: 'The persona runs on Pydantic AI, an open-source agent framework that is typed and not tied to any one model. Every step it takes, each tool it calls and each answer it gives, can be traced with OpenTelemetry, and personal data is stripped from a trace before it leaves the server. It is being built now, in place of the persona’s first engine.',
-        status: 'The persona’s engine on Pydantic AI, open source and not tied to one model, answering on the public address since 21 Nov with the earlier loop kept as a fallback. Tracing through OpenTelemetry, with personal data stripped first, is ready and switched off',
+        code: 'Pydantic AI',
+        does: 'The persona runs on Pydantic AI, an open-source agent framework that is typed and not tied to any one model. It answers at the app’s public address. Tracing every step through OpenTelemetry, with personal data stripped first, is written and switched off.',
         state: 'Live',
     },
     memory: {
         name: 'Sealed memory',
         code: 'Mem0, AES-256-GCM',
-        brief: 'Mem0 decides what is worth remembering. Each fact is then encrypted under a key derived for its owner alone, so the database holds only ciphertext, and every change leaves a receipt with a fingerprint, never the fact.',
-        does: 'Your persona remembers facts about you from your chats and the apps you connect. Mem0, an open-source memory project, decides what is worth keeping and what a new fact replaces. Each fact is then encrypted with AES-256-GCM under a key derived for you alone, so the database holds only ciphertext. Every fact remembered or forgotten leaves a receipt carrying its fingerprint, never the fact, and you see and forget each one in the app. The limits today: the master key your key is derived from is held by our server, so this protects copies of the database, not against the server itself, and it moves into the Phala vault next. The search index built from your facts is not encrypted; only the server’s own database role can read it.',
-        status: 'Sealed memory: Mem0 decides what to remember from what you say, each fact is encrypted with a key of your own before it is stored, and every fact remembered or forgotten leaves a receipt with its fingerprint, never its content. You see and forget each one in the app. The key moves into the vault next',
+        does: 'Your persona remembers facts about you from your chats and the apps you connect. Mem0, an open-source memory project, decides what is worth keeping. Each fact is encrypted with AES-256-GCM under a key of your own, and since 21 Nov that key is locked by the vault on Phala, so only the vault can open it: the database holds only ciphertext, and a revoke wipes the key for good. Every fact remembered or forgotten leaves a receipt with its fingerprint, never the fact, and you correct or forget each one in the app. What you still trust: our server holds the secret that asks the vault to open your memory when the persona needs it, and the search index built from your facts is not encrypted.',
         state: 'Live',
     },
     voice: {
-        name: 'Persona voice',
+        name: 'Your voice, and what it learned',
         code: 'style card, your edits',
-        brief: 'Drafts in your voice from a style card and your own past messages. Your twin learns from every edit you approve.',
-        does: 'Your persona writes the way you do. It keeps a style card of how you write and uses your own past messages as examples. When you change a draft before approving it, the persona learns from the change: your twin learns from every edit you approve. How close it gets is measured as the share of drafts you approve unchanged against the ones you edit.',
-        status: 'Persona voice: drafts from a style card and your own past messages, and you can edit a draft before you approve it. Learning from those edits is on the public address now, being checked there',
-        state: 'In build',
+        does: 'Drafts are written from a style card and your own past messages. When you change a draft before you approve it, the persona keeps a lesson from the change and shows it on What I learned, where you keep or remove each one. Facts it learned carry their source, with Correct and Forget beside them.',
+        state: 'Live',
     },
     a2a: {
         name: 'A2A with a signed card',
-        code: 'A2A v1.0, Linux Foundation',
-        brief: 'Talks to other agents over A2A v1.0, the open standard, and publishes a signed Agent Card so the other side can tell the card is really its owner’s.',
-        does: 'Your persona talks to other agents over A2A v1.0, the agent-to-agent standard kept by the Linux Foundation. It publishes an Agent Card that says what it does and how to reach it, signed so that another agent can tell the card is really yours. Concordium supplies the verified owner behind the card.',
-        status: 'A2A v1.0, the Linux Foundation’s agent-to-agent standard: every persona serves an Agent Card signed with its own key, and answers the v1.0 calls next to the earlier ones',
+        code: 'A2A v1.0',
+        does: 'Every persona serves an Agent Card in the A2A v1.0 format, signed with its own key, so another agent can tell the card is really its owner’s. Concordium supplies the verified owner behind the card.',
         state: 'Live',
     },
     erc8004: {
         name: 'ERC-8004 registration file',
-        code: 'ERC-8004, x402',
-        brief: 'A registration file in the ERC-8004 format points to the owner’s Concordium identity and declares the vault’s hardware attestation. A verified human behind it, a sealed vault under it, payable over x402.',
-        does: 'A registration file in the ERC-8004 format describes the persona the way agents on Ethereum-style chains already read one. It points to the owner’s Concordium identity, declares that the persona’s vault proves its code by hardware attestation, and names x402 for payment: a verified human behind it, a sealed vault under it, payable over x402.',
-        status: 'ERC-8004 registration file for every persona, pointing to its Agent Card and, for a registered persona, its Concordium registry entry. Pinning it on chain from the owner’s wallet comes next',
+        code: 'ERC-8004',
+        does: 'A registration file in the ERC-8004 format for every persona, pointing to its Agent Card and, for a registered persona, its entry in Concordium’s Agent Registry.',
         state: 'Live',
     },
-    vaultKeys: {
-        name: 'Tokens and memory key in the vault',
+    tokens: {
+        name: 'App tokens in the vault',
         code: 'Phala vault',
-        brief: 'The goal: your tokens never leave the vault. Today they are encrypted in our database with a key the server holds.',
-        does: 'The goal: your tokens never leave the vault. A connected app’s token, and the master key that seals your memory, are held in the Phala vault and used only from there: the server asks the vault to make the call, and the vault sends a token only to the host it was sealed for. Today both sit with our server, encrypted with a key the server holds.',
-        status: 'App tokens and the memory key held inside the Phala vault instead of our database and server',
-        state: 'Designed',
+        does: 'Today the tokens of your connected apps are encrypted on our server, with a key the server holds. That protects a copy of the database, not against whoever runs the server. The vault side is written: it seals a token and uses it only for the host it was sealed for. Step left: the server asking the vault for each call.',
+        state: 'In build',
     },
 };
 
-/** The order the home page lists the open parts in: inside the persona first, then what other agents see. */
-export const STACK_ORDER: StackId[] = ['engine', 'memory', 'voice', 'a2a', 'erc8004', 'vaultKeys'];
-
-export function stackIn(states: BuildState[]): StackPart[] {
-    return STACK_ORDER.map((id) => STACK[id]).filter((part) => states.includes(part.state));
+export interface NextFeature {
+    name: string;
+    /** What the owner gets, in one sentence. */
+    does: string;
+    /** Why people already want it, from what they use and pay for today. */
+    why: string;
 }
+
+// Picked from the products people already use for this job (research of 21 Nov). Only what is not built yet stays
+// here; the rest moved into the product list below when it shipped.
+export const NEXT: NextFeature[] = [
+    {
+        name: 'A memory only you unlock',
+        does: 'The facts your persona keeps in the app, locked with a key that only you hold, the way the replica’s own computer does it now.',
+        why: 'Today our server can still ask the vault to open your memory when the persona needs it.',
+    },
+    {
+        name: 'Cost on every receipt',
+        does: 'What each act cost, on its receipt, and a monthly limit you set.',
+        why: 'Surprise bills are a common complaint about AI assistants that act on their own.',
+    },
+];
 
 // The one list of what the product is made of and how far each part is. The features page prints all of it, and
 // the about and security pages are drawn from the same entries, so a state is changed here and nowhere else.
 export const FEATURE_GROUPS: FeatureGroup[] = [
     {
         id: 'work',
-        title: 'What the persona does',
-        intro: 'The work it takes off you. It acts inside the apps you connect, and only as far as your rules allow.',
+        title: 'Works as you',
+        intro: 'The work it takes off you, inside the apps you connect and only as far as your rules allow.',
         items: [
             {
                 name: 'Conversation',
                 does: 'You ask your persona in plain words. It answers, looks things up with its tools, and whatever it does outside itself leaves a receipt.',
-                state: 'Built',
+                state: 'Live',
             },
             STACK.engine,
+            STACK.voice,
             {
                 name: 'Web research',
-                does: 'Looks up people, companies and news on the open web, and reads the links you send, through Parallel’s search. Each answer names the pages it came from. Only your own persona searches: other people’s agents cannot use it.',
-                state: 'Built',
+                does: 'Looks up people, companies and news on the open web and reads the links you send. Each answer names the pages it came from. Only your own persona searches; other people’s agents cannot use it.',
+                state: 'Live',
             },
             {
-                name: 'Mail',
-                does: 'Reads the mail you allow and drafts the replies in your voice. Sending follows your rules.',
+                name: 'Always on',
+                does: 'A small computer of its own that your replica runs on, kept awake day and night when you ask for that. Its model, rules, memory, receipts and graph of what it knows run there now, private. Step left: its first owner moving in.',
                 state: 'In build',
             },
-            STACK.voice,
+            {
+                name: 'Mail, and drafts waiting in Gmail',
+                does: 'Reads the mail you allow and leaves replies in your Gmail Drafts folder, in your voice, with the unknowns left as blanks. Sending follows your rules. It works for the accounts on Google’s test list. Step left: Google’s review, which opens Gmail to everyone.',
+                state: 'In build',
+            },
+            {
+                name: 'Telegram',
+                does: 'Text your persona from your phone. Its reply arrives as a draft you can watch being written, and a request that needs you comes with Approve, Edit and Deny buttons that leave the same receipt as in the app.',
+                state: 'Live',
+            },
+            {
+                name: 'Voice notes',
+                does: 'Send a voice note on Telegram and the persona takes it as a message. Step left: the first run on real Telegram audio at the public address.',
+                state: 'In build',
+            },
+            {
+                name: 'Briefs on your schedule',
+                does: 'Morning brief, midday nudge and evening recap, each a job you can edit, move or pause.',
+                state: 'Live',
+            },
+            {
+                name: 'Night job, and While you slept',
+                does: 'Overnight the persona prepares drafts and nothing else: nothing is sent, booked or paid. In the morning a short report says what it prepared. It needs Gmail and Calendar connected. Step left: the first night run on an account at the public address.',
+                state: 'In build',
+            },
+            {
+                name: 'Network',
+                does: 'The people and agents around you as an orbit, and a feed of what the persona did for you, each line linked to its receipt. Conversations between agents open read-only, side by side.',
+                state: 'Live',
+            },
+            {
+                name: 'Connected apps',
+                does: 'Google Calendar, Google Drive, Notion, GitHub, LinkedIn and Telegram, each connected on the provider’s own page with only the permissions you pick: your calendar’s events and free or busy times, the Drive files the persona creates, the Notion pages you choose, GitHub read-only, LinkedIn with your name and photo, your public X posts from the handle you give. Disconnecting an app also withdraws its access at the provider. Until Google has reviewed the app, Google’s page shows a notice that it is not verified yet.',
+                state: 'Live',
+            },
             {
                 name: 'Calendar',
                 does: 'Finds free time, books meetings and moves them when plans change. Another person’s persona is told when you are busy, never what for.',
-                state: 'In build',
-            },
-            {
-                name: 'Files',
-                does: 'Looks things up in the Drive files you point it to when a reply needs them.',
-                state: 'Designed',
-            },
-            {
-                name: 'Apps',
-                does: 'Google Calendar, Google Drive, Notion, GitHub, LinkedIn and Telegram are switched on at the app’s public address. Each connects on the provider’s own page, with only the permissions you pick: your calendar’s own events and free or busy times, the Drive files you open with it, the Notion pages you choose, GitHub read-only, LinkedIn with your name and photo only (posting is a separate yes), your public X posts from the handle you give, and Telegram to reach your persona from your phone. Disconnecting an app also withdraws its access at the provider. Until Google has reviewed the app, Google’s page shows a notice that it is not verified yet. Gmail joins after that review. First runs against real accounts are under way.',
-                state: 'In build',
-            },
-            {
-                name: 'Approvals',
-                does: 'When another persona asks yours for something that commits you, such as a meeting, a mail or a post, it waits for your yes. Each answer leaves a receipt.',
-                state: 'Built',
-            },
-            {
-                name: 'Payments',
-                does: 'Pays and is paid the x402 way, in CCD on Concordium testnet. Paying: the persona signs the request and pays a paid agent service inside your limit per payment. Being paid: you set a price for a call, the gate checks who is calling, then asks for your price, and the money goes straight to your Concordium account. A sponsor covers the network fee both ways, and a caller with no verified owner is refused before a price is even named. Paying in a stablecoin is designed.',
-                state: 'Built',
+                state: 'Live',
             },
             {
                 name: 'App preview',
@@ -159,122 +213,208 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         ],
     },
     {
-        id: 'owner',
-        title: 'Who is behind it',
-        intro: 'Concordium ties every persona to an accountable person, so the other side can check who is calling.',
+        id: 'asks',
+        title: 'Asks you first',
+        intro: 'Whatever sends, books or pays for you goes through your rules first, and you can stop it.',
         items: [
             {
-                name: 'Verified owner',
-                does: 'A persona is registered in Concordium’s Agent Registry under its owner’s account. On Concordium’s main network every account is opened with an identity that an identity provider has checked. Two personas are registered on testnet today, agents 1258 and 1259, where identities are test ones.',
+                name: 'Needs you',
+                does: 'A request that commits you, such as a mail, a post or a meeting, waits for your yes. You can edit a draft before you approve it, a request can be decided only once, and each answer leaves a receipt.',
                 state: 'Live',
             },
             {
-                name: 'Agent checker',
-                does: 'Type an agent number and read who stands behind it, straight from Concordium’s Agent Registry and Key Registry.',
+                name: 'Rules outside the model',
+                does: 'For each kind of act (send mail, post, pay, change your calendar, propose a meeting) you choose: ask me first, or never. A meeting proposal can also be left to it. The check runs in the server, outside the model, so text hidden in an email cannot change it, and a request a rule turns down is written to your receipts.',
                 state: 'Live',
             },
             {
-                name: 'Directory',
-                does: 'From the app, any agent on Concordium can be found by its number, by its badge, or by what its card says it does. A card’s words count only when the card is the one its owner pinned on chain, and it is checked against the chain again before a persona calls the agent.',
-                state: 'Built',
+                name: 'Budgets',
+                does: 'A budget per task: how much in total, which sellers, until when, and how much may go without a tap. You can pause or end one at any time. They are shaped like the spending locks Concordium has planned, so they can move onto them. Step left: the first budget spent at the public address.',
+                state: 'In build',
             },
             {
-                name: 'Registration from the app',
-                does: 'Creating a persona registers it on Concordium from inside the app, signed by the owner’s wallet or, in testing, by a local test key.',
-                state: 'Built',
+                name: 'Passkey approval',
+                does: 'A payment above your no-tap limit waits for a tap on your passkey, which signs the exact price and payee. The vault checks that signature again before it signs the transfer, and only once. Step left: the first approved payment at the public address.',
+                state: 'In build',
             },
             {
-                name: 'The gate',
-                does: 'Stands in front of a persona and checks every caller: a fresh signature, an active badge, the key bound to that badge, and a limit on how often one owner may call. A caller that fails is turned away before it reaches the persona.',
+                name: 'Off switch',
+                does: 'One call from your own Concordium account revokes the persona, and every gate turns it away. Agent 1277 was switched off this way on Concordium testnet by its owner’s test account (index 19553), and Concordium’s own check now refuses it. The vault wiping your memory key, its own account and what it holds for you, with a receipt signed inside, is written and deployed. Not run yet: a revoke from a real owner’s wallet, and the wipe that follows it.',
                 state: 'Live',
             },
-            {
-                name: 'Signed calls',
-                does: 'A persona signs every call it makes with its own key, so the agent on the other side can run the same checks on it.',
-                state: 'Built',
-            },
-            STACK.a2a,
-            STACK.erc8004,
+        ],
+    },
+    {
+        id: 'proves',
+        title: 'Proves it is yours',
+        intro: 'Concordium ties every persona to an accountable person, and anyone can check that without asking us. On testnet, identities are test identities.',
+        items: [
             {
                 name: 'Wallet sign-in',
                 does: 'You sign in with your Concordium wallet: it signs a message, we check the signature against your account on chain, and that is your session. There is no password that we could reset or leak, and no e-mail address.',
                 state: 'Live',
             },
             {
-                name: 'Link for other chains',
-                does: 'One command binds an agent that already lives on another chain to a verified owner on Concordium, without moving it: the agent’s key signs a statement naming the owner, the owner’s account signs three calls, and the agent has a badge. It works today for Ethereum-style keys and for Solana keys, on testnet, with the owner signing from a testnet key file. The same package gives an agent three tools over MCP: say who it is, check who stands behind another agent, and make a call that proves itself. Approving in the owner’s wallet comes next.',
-                state: 'Built',
+                name: 'Verified owner',
+                does: 'A persona is registered in Concordium’s Agent Registry (CIS-8004) under its owner’s account, and its key is bound to that account in the Key Registry (CIS-8). On Concordium’s main network every account is opened with an identity that an identity provider has checked. Agents 1258 and 1259 are registered on testnet.',
+                state: 'Live',
+            },
+            {
+                name: 'Registration from the app',
+                does: 'Creating a persona registers it on Concordium from inside the app. Your wallet signs and stays the sender, and Playdeck pays the fee, so you need no CCD. Deployed. It has run with a test key. Step left: the first registration approved in a real owner’s wallet.',
+                state: 'In build',
+            },
+            {
+                name: 'Public card, and Ask my persona',
+                does: 'A public page for your persona with its verified-owner line. If you switch it on, anyone can ask it a question and is answered only from what you chose to share: no tools, no mail, no calendar. Each answer leaves a receipt, and each address may ask ten times in ten minutes.',
+                state: 'Live',
+            },
+            {
+                name: 'Verify page',
+                does: 'A public page that runs five checks a stranger can repeat: the vault’s hardware proof, the newest receipt anchored on Concordium, the owner in Concordium’s registries, the signature on the Agent Card, and the registration file.',
+                state: 'Live',
+            },
+            {
+                name: 'Agent checker',
+                does: 'Type an agent number on the Concordium page and read who stands behind it, straight from Concordium’s Agent Registry and Key Registry.',
+                state: 'Live',
             },
             {
                 name: 'Owner facts',
-                does: 'An owner proves one fact, such as being over 18, with a zero-knowledge proof. No name and no birth date leave the wallet.',
-                state: 'Designed',
+                does: 'An owner proves one fact with Concordium’s Verify and Access: 18 or older, lives in the EU, or EU national. No name and no birth date leave the wallet. The gate checks the proof again against a Concordium node before it lets a caller in, and the fact shows as proved on the day it was proved. Deployed. Step left: the first proof from a real owner’s wallet.',
+                state: 'In build',
             },
         ],
     },
     {
-        id: 'vault',
-        title: 'What protects it',
-        intro: 'A vault sealed in hardware on Phala Cloud, closed to the cloud host and to us. It is built, it ran there on 20 Nov with a proof that checks out, and for now it is started for tests and demos.',
+        id: 'agents',
+        title: 'Deals with other agents',
+        intro: 'Any agent can ask. What it gets depends on who stands behind it.',
         items: [
             {
-                name: 'Sealed vault',
-                does: 'The persona’s keys, your rules and your app tokens live in one small program inside a confidential machine on Phala Cloud (Intel TDX). Its memory is closed to the cloud host, and to us. First run on 20 Nov, when its hardware statement checked out against Intel’s roots. Until the app tokens move in, it is started for tests and demos and stopped in between.',
-                state: 'Built',
+                name: 'The gate',
+                does: 'Stands in front of a persona at a public address and checks every caller that signs: a fresh signature, an active registry entry, the key bound to it on Concordium, and a limit on how often one owner may call. A caller reaches it over A2A, or from any MCP client at one address with one tool, ask; both meet the same rules and are written to the same receipts. No real MCP client has been tried on it yet.',
+                state: 'Live',
             },
             {
-                name: 'Proof of the code',
-                does: 'The hardware signs a statement of which code is inside. The vault answers with it bound to its own key and to a fresh challenge; it has been checked against Intel’s roots, and the measured code hash is the one we published. Our server runs that check whenever the vault is up, and the app shows the result with the evidence, so anyone can repeat it.',
-                state: 'Built',
+                name: 'Three ways in',
+                does: 'A caller with a verified owner on Concordium is answered by your persona, within what a new known agent may ask, and anything that commits you waits for your yes. A known agent, one you issued a token to, gets in with that token and what you allowed it. Any other caller is answered only from what you chose to share, and only if you let anyone ask. On top of that you choose, for each kind of request (a message, a meeting, a calendar change, a mail, a post, a payment), who may ask: anyone, agents with a verified owner, agents whose owner proved a fact, or only agents you named. Each call your persona answers or refuses is written to your receipts with the way it came in.',
+                state: 'Live',
+            },
+            STACK.a2a,
+            STACK.erc8004,
+            {
+                name: 'Message any A2A agent',
+                does: 'From an agent’s card, your persona can write to it once you approve. Both sides write a receipt, each naming the other. Step left: the first message to an outside agent recorded at the public address.',
+                state: 'In build',
             },
             {
-                name: 'Keys born inside',
-                does: 'The key that locks your app tokens, and the key that signs the persona’s receipts, are derived inside the machine from the app’s own identity. They never leave it; the same code on the same app gets them back after a restart.',
-                state: 'Built',
+                name: 'Link the agent you already run',
+                does: 'One command gives an agent that already lives on another chain a verified owner on Concordium, without moving it: the agent’s key signs a statement naming the owner, the owner’s account signs three calls, and the agent has a registry entry. It has run for an Ethereum-style key (agent 1275) and a Solana key (agent 1276) on testnet, with the owner signing from a key file. The same package lets an agent say who it is, check who stands behind another agent, and make calls that prove themselves, over MCP. The package is not on npm yet; until it is, the command runs from the repository.',
+                state: 'Live',
             },
             {
-                name: 'Private AI',
-                does: 'The model that reads your mail runs in sealed hardware too, so your words are not sent to a model provider in the clear.',
-                state: 'Designed',
+                name: 'Directory',
+                does: 'From the app, any agent on Concordium can be found by its number or by what its card says it does. A card’s words count only when the card is the one its owner pinned on chain, and it is checked against the chain again before a persona calls the agent.',
+                state: 'Live',
             },
             {
-                name: 'Rules outside the model',
-                does: 'For each kind of act another agent can ask your persona for (propose a meeting, change your calendar, send mail, post, pay) you choose: ask me first, or never. A meeting proposal can also be left to it. The check runs in the server, outside the model, so text hidden in an email cannot change it, and a request a rule turns down is written to your receipts. Next: the vault keeps the rules and signs each verdict, and a spend limit joins them.',
-                state: 'Built',
+                name: 'Outside tools',
+                does: 'Add an MCP server and your persona can use its tools, asking you before every call. Where the server’s card or Concordium’s registry names an agent for it, who stands behind it is read from Concordium; otherwise the app says it has only the server’s own word, or only its domain. A server gets only the arguments you approve. A server that asks you to sign in is signed in to from its row, on its own page; the sign-in is kept sealed, sent to no other server and never shown to the persona. Paid tools are refused. Deployed. Step left: the first outside server added and called at the public address.',
+                state: 'In build',
             },
-            STACK.memory,
-            STACK.vaultKeys,
             {
-                name: 'Tokens today',
-                does: 'Until apps are moved into the vault, the tokens of connected apps are encrypted in our database with a key the server holds. That protects a copy of the database. It does not protect them from whoever runs the server, which is what the vault is for.',
-                state: 'Built',
+                name: 'A gate for any agent',
+                does: 'Make a gate in the app and give callers its address instead of your agent’s own. It checks every caller exactly as your persona’s gate does, keeps the same record, and passes on only what it let in, with a secret your agent checks. Your agent stays where it is and needs no new code. Checked on the hosted stack with a test agent: a caller without a verified owner is turned away at the gate, a verified agent is let through, and the agent sees its badge, owner and lane.',
+                state: 'Live',
+            },
+            {
+                name: 'Bring your agent from the browser',
+                does: 'A page in the app links an agent you already run to you: the agent’s key signs one statement, your Concordium wallet approves three calls, and Playdeck pays their fees. Deployed. Step left: the first link approved in a real owner’s wallet.',
+                state: 'In build',
+            },
+        ],
+    },
+    {
+        id: 'pays',
+        title: 'Pays and gets paid',
+        intro: 'In CCD on Concordium testnet, the x402 way, with the network fee covered by a sponsor and every payment inside a budget you set.',
+        items: [
+            {
+                name: 'Its own account',
+                does: 'The persona has a Concordium account of its own. Its key stays inside the vault and signs a payment only after you approve it, so your own account never pays. Step left: the first payment from it at the public address.',
+                state: 'In build',
+            },
+            {
+                name: 'Paying an agent service',
+                does: 'The persona pays a paid agent service per request, inside a budget, to the seller you allowed. Before it pays it reads Concordium: who stands behind the seller, and the wallet the seller registered on its agent entry, and it pays only that wallet. What it sends with the request, if anything, is shown to you before you approve. Deployed. It has run on testnet with test keys, between two test accounts of ours. Step left: the first purchase from another team’s agent; none has been made.',
+                state: 'In build',
+            },
+            {
+                name: 'Being paid for a call',
+                does: 'You set a price for a call. The gate checks who is calling, then asks for your price, and the money goes straight to your Concordium account. A caller with no verified owner is refused before a price is named. It has run on testnet with test keys, between two test accounts of ours. Step left: one paid call at the public address.',
+                state: 'In build',
+            },
+            {
+                name: 'Paying in a euro token',
+                does: 'Prices in EUDemo, a test euro token on Concordium, next to CCD. Deployed. Step left: an account of ours on the token issuer’s allow list, then the first payment in it.',
+                state: 'In build',
             },
         ],
     },
     {
         id: 'record',
-        title: 'A record you can check',
-        intro: 'What was allowed and what was done is written down in a way that cannot be edited quietly, and you can always switch it off.',
+        title: 'Keeps a record',
+        intro: 'What was allowed and what was done is written down so that it cannot be edited quietly.',
         items: [
             {
-                name: 'Decision log',
-                does: 'Every decision the gate makes is written to a record in which each entry carries the hash of the one before it, so a changed or missing entry shows.',
+                name: 'Receipts',
+                does: 'Each decision of the gate, each answer you give, each app you connect or remove, each act the persona takes outside itself and each payment is a receipt. Each one carries the hash of the one before, so a changed or missing receipt shows. What it says stays in the app; only its hash goes on chain. You can hand the whole record to someone else, as a file or a page, shaped for the EU AI Act’s logging article. Those duties apply to high-risk systems from 2 December 2027, not today.',
                 state: 'Live',
             },
             {
-                name: 'Your own receipts',
-                does: 'Each answer you give to an approval, each app you connect or remove, each thing the persona does outside itself because you asked or a rule allowed it, and each payment is a receipt in a chain of your own. What it says stays in the app. Only its hash goes into the record.',
-                state: 'Built',
+                name: 'Anchored on Concordium',
+                does: 'The newest hash of the record is written to Concordium when the gate starts and every hour while it is awake; a gate that slept anchors when it wakes. From the app, any receipt can be checked against its anchor on chain.',
+                state: 'Live',
             },
             {
-                name: 'Receipts on Concordium',
-                does: 'Every hour the newest hash of the record is written to Concordium, so nobody, including us, can rewrite it later. From the app, any receipt can be checked against that hash on chain. The first anchors are on testnet.',
-                state: 'Built',
+                name: 'Take everything with you',
+                does: 'Export your memory, voice, rules, receipts with their anchors, apps and to-dos in one file, and delete the account.',
+                state: 'Live',
+            },
+        ],
+    },
+    {
+        id: 'sealed',
+        title: 'Keeps keys sealed',
+        intro: 'A vault in a confidential machine on Phala Cloud. Sealed means it is in the vault; anything else says where it is. To save machine time the vault is off between demos until 8 December, and the verify page says so while it is.',
+        items: [
+            {
+                name: 'The vault on Phala',
+                does: 'One small program in a confidential machine on Phala Cloud (Intel TDX). Its memory is closed to the cloud host and to us. It holds two things today: the key to your memory and the key to the persona’s own account.',
+                state: 'Live',
             },
             {
-                name: 'Off switch',
-                does: 'Stop the persona from the app, from your wallet or at Google. Two of the three ways do not depend on us at all. Built so far: one call from your own Concordium account revokes the persona, every gate turns it away, and the vault wipes its tokens and rules when the server sees the revoke, with a receipt signed inside.',
-                state: 'In build',
+                name: 'Proof of the code',
+                does: 'The hardware signs a statement of which code is inside, bound to the vault’s own key and a fresh challenge. Our server checks it, and the verify page shows the result with the evidence so anyone can repeat it. The packages the vault installs at start are not pinned by hash yet, so the published hash covers our code and not all of theirs.',
+                state: 'Live',
+            },
+            {
+                name: 'Keys held inside',
+                does: 'The vault derives its keys inside the machine from the app’s own identity, and the same code on the same app gets them back after a restart. One locks the key to your memory, which is made on our server, so only the vault can open it. Another is the persona’s own account key, which stays inside and signs a payment only after you approve it.',
+                state: 'Live',
+            },
+            STACK.memory,
+            STACK.tokens,
+            {
+                name: 'Rules and the persona’s key in the vault',
+                does: 'The vault keeping your rules and signing each verdict, and holding the key the persona signs its calls with. Today both are on our server.',
+                state: 'Designed',
+            },
+            {
+                name: 'Private AI',
+                does: 'The model that reads your mail running in sealed hardware too. Today it is an outside service that receives what it needs for each answer.',
+                state: 'Designed',
             },
         ],
     },

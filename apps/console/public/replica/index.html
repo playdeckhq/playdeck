@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Playdeck replica, with a made-up person</title>
+  <link rel="icon" href="/replica/app/mark.svg">
+  <link rel="stylesheet" href="/replica/app/style.css">
+  <link rel="stylesheet" href="/replica/app/hooks.css">
+  <link rel="stylesheet" href="/replica/app/demo.css">
+  <link rel="stylesheet" href="/replica/app/tour.css">
+  <link rel="stylesheet" href="/replica/embed.css">
+  <script src="/replica/app/theme.js"></script>
+</head>
+<!-- The replica's own demo page (services/sprite/public/demo.html), shown inside the home page's preview. The files
+     under app/ are copied from the replica by scripts/sync-replica.mjs. embed.js comes first: it answers for the
+     model, which this site does not have. -->
+<body class="demo">
+  <p class="demo-note">Alex is made up and nothing is posted. The answers here were recorded from the live demo. <a class="linky" id="live" target="_blank" rel="noopener">Open the live demo</a> <button type="button" id="tour-start" class="linky">Take the tour</button> <button type="button" id="again" class="linky">Start over</button></p>
+  <div id="gate" class="gate" hidden></div>
+  <div id="app" class="app" hidden>
+    <aside class="side">
+      <a class="brand" id="brand" href="/replica/"></a>
+      <nav id="nav" aria-label="Pages"></nav>
+      <footer class="side-foot" id="who"></footer>
+    </aside>
+    <div class="body">
+      <header class="top" id="top"></header>
+      <main id="page" class="page" tabindex="-1"></main>
+    </div>
+    <aside id="rail" class="rail" aria-label="Your replica now"></aside>
+  </div>
+  <p id="toast" class="toast" role="status" hidden></p>
+  <script type="module" src="/replica/embed.js"></script>
+  <script type="module" src="/replica/app/demo.js"></script>
+  <script type="module" src="/replica/app/owner.js"></script>
+  <script type="module" src="/replica/app/tour.js"></script>
+</body>
+</html>

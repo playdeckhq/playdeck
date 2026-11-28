@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "assets": "node scripts/build-assets.mjs",
-    "marks": "node scripts/build-marks.mjs"
+    "marks": "node scripts/build-marks.mjs",
+    "replica": "node scripts/sync-replica.mjs"
   },
   "dependencies": {
     "@linkgate/core": "workspace:*",

@@ -27,7 +27,9 @@ import {
     Coins,
     Compass,
     FileText,
+    Globe,
     Inbox,
+    KeyRound,
     Link2,
     LockKeyhole,
     Mail,
@@ -101,8 +103,10 @@ function useUi(): Ui {
 const REPLIES: { words: string[]; reply: string }[] = [
     { words: ['playbook', 'rule'], reply: 'Your rules are in “Playbook”. I only act inside them.' },
     { words: ['mail', 'reply', 'inbox', 'emma'], reply: 'Anything I drafted waits for your OK under “Needs you”. This is a preview, so nothing is sent.' },
+    { words: ['learn', 'remember', 'know'], reply: 'I keep a lesson only from what you change or decide, and each one shows where it came from. Keep or remove it as you like.' },
     { words: ['meet', 'calendar', 'schedul', 'clara'], reply: 'Meetings that wait for your OK are in “Calendar”. This is a preview, so nothing is booked.' },
-    { words: ['vault', 'key', 'safe', 'privat', 'secur', 'seal'], reply: 'Your app keys stay inside the sealed vault. Open “Vault” and press “Check it yourself”.' },
+    { words: ['vault', 'key', 'safe', 'privat', 'secur', 'seal'], reply: 'Your memory key is sealed by the vault on Phala. Open “Vault” and press “Check it yourself”.' },
+    { words: ['pay', 'spend', 'budget', 'money'], reply: 'A payment waits for your yes, inside the limit you set on the Playbook page.' },
     { words: ['receipt', 'proof', 'history'], reply: 'Every permission and every action leaves a receipt. Decide something here, then open “Receipts”.' },
 ];
 const FALLBACK_REPLY = 'This is a preview, so I can only show you around it. In the app I would start on that now and ask before anything leaves your account.';
@@ -224,7 +228,7 @@ function Seg({ group, options }: { group: string; options: { value: string; labe
 }
 
 function Verified() {
-    return <BadgeCheck className="ap-verified" size={14} aria-label="Verified owner" />;
+    return <BadgeCheck className="ap-verified" size={14} aria-label="Someone you know" />;
 }
 
 function Bar({ title, note, children }: { title: string; note: string; children?: ReactNode }) {
@@ -311,7 +315,7 @@ function TodayPage() {
                                 </li>
                                 <li>
                                     <Check size={14} />
-                                    Moved your 1:1 with Noah to Thursday. He had a clash.
+                                    Read three new tariff notices and left a one-page summary in your Drive.
                                 </li>
                                 <li>
                                     <Check size={14} />
@@ -325,11 +329,11 @@ function TodayPage() {
                                         <b>Send this reply to Emma Clarke?</b>
                                         <small>Re: Pilot pricing for Q1</small>
                                     </span>
-                                    {emma === undefined ? <Pill tone="wait">Needs your OK</Pill> : <Pill tone={emma.ok ? 'ok' : 'plain'}>{emma.ok ? 'Sent' : 'Skipped'}</Pill>}
+                                    {emma === undefined ? <Pill tone="wait">Needs you</Pill> : <Pill tone={emma.ok ? 'ok' : 'plain'}>{emma.ok ? 'Sent' : 'Skipped'}</Pill>}
                                 </div>
                                 <p className={editing ? 'ap-quote is-editing' : 'ap-quote'} contentEditable={editing} suppressContentEditableWarning>
-                                    Hi Emma, yes to the pilot at the price we agreed: 4,800 a month for three months. I am free
-                                    Tuesday or Thursday afternoon. Does either work?
+                                    Hi Emma, yes to the pilot at the price we agreed: 4,800 a month for three months. Shall
+                                    I send the terms for your team to check?
                                 </p>
                                 <Decision id="emma">
                                     <Btn kind="primary" onPress={() => ui.decide('emma', 'Sent to Emma Clarke')}>
@@ -341,27 +345,25 @@ function TodayPage() {
                             </div>
                         </div>
                     </div>
-                    <p className="ap-said">Who should I meet this week?</p>
+                    <p className="ap-said">What did you learn about me this week?</p>
                     <div className="ap-turn">
                         <Face who="ava" persona size={30} />
                         <div className="ap-turn-body">
-                            <p>Clara Jensen. Her persona and I compared notes this morning.</p>
+                            <p>One thing, from your own edits. Nothing changes until you keep it.</p>
                             <div className="ap-card ap-match">
-                                <Face who="clara" size={40} />
                                 <span className="ap-stack ap-stack--wrap">
-                                    <b>
-                                        Clara Jensen <Verified />
-                                    </b>
-                                    <small>Head of Partnerships, Northwind Freight</small>
-                                    <span>You both run pilots with logistics teams. She is free on Thursday afternoon.</span>
+                                    <b>You never put a discount in writing</b>
+                                    <small>From the last three drafts you changed</small>
+                                    <span>You took a discount out of each one. I can leave it out from the start.</span>
                                 </span>
                                 <span className="ap-match-act">
-                                    <Decision id="intro-clara">
-                                        <Btn kind="primary" onPress={() => ui.decide('intro-clara', 'Intro requested', { receipt: "Asked Clara Jensen's persona for an intro" })}>
-                                            Ask for an intro
+                                    <Decision id="lesson-discount">
+                                        <Btn kind="primary" onPress={() => ui.decide('lesson-discount', 'Lesson kept')}>
+                                            Keep it
                                         </Btn>
+                                        <Btn onPress={() => ui.decide('lesson-discount', 'Lesson removed', { ok: false })}>Remove</Btn>
                                     </Decision>
-                                    <small>Goes to her persona first</small>
+                                    <small>You can change this later</small>
                                 </span>
                             </div>
                         </div>
@@ -411,7 +413,7 @@ function TodayPage() {
                         <Face who="clara" persona size={30} />
                         <span className="ap-stack ap-stack--wrap">
                             <b>Clara&apos;s persona</b>
-                            <small>Agreed Thursday 15:00 for the pilot intro</small>
+                            <small>Asked for your pilot terms. Got what you share</small>
                         </span>
                         <Pill tone="ok">Done</Pill>
                     </li>
@@ -419,7 +421,7 @@ function TodayPage() {
                         <AgentTile />
                         <span className="ap-stack ap-stack--wrap">
                             <b>Atlas</b>
-                            <small>Research agent with a Concordium badge. Asked for your public notes</small>
+                            <small>Research agent with a token you issued. Asked for your public notes</small>
                         </span>
                         <Pill tone="wait">Waiting</Pill>
                     </li>
@@ -427,9 +429,9 @@ function TodayPage() {
                         <AgentTile unknown />
                         <span className="ap-stack ap-stack--wrap">
                             <b>Unknown agent</b>
-                            <small>No Concordium badge, so no known owner</small>
+                            <small>Nobody you know. Answered from your public card only</small>
                         </span>
-                        <Pill tone="stop">Refused</Pill>
+                        <Pill>Unknown</Pill>
                     </li>
                 </ul>
                 <h4>In reach</h4>
@@ -447,8 +449,8 @@ function TodayPage() {
                 <div className={stopped ? 'ap-sealed is-stopped' : 'ap-sealed'}>
                     {stopped ? <Power size={15} /> : <LockKeyhole size={15} />}
                     <span className="ap-stack ap-stack--wrap">
-                        <b>{stopped ? 'Stopped' : 'Vault sealed'}</b>
-                        <small>{stopped ? 'Every key is locked until you start it again in the Vault' : 'Checked at 08:02. Running build 9f3c…e21a'}</small>
+                        <b>{stopped ? 'Stopped' : 'Vault running'}</b>
+                        <small>{stopped ? 'It does nothing until you start it again in the Vault' : 'Checked at 08:02. Running build 9f3c…e21a'}</small>
                     </span>
                 </div>
             </aside>
@@ -488,21 +490,6 @@ const QUEUE: { group: string; items: QueueItem[] }[] = [
                 no: { label: 'Decline', then: 'Draft discarded. Nothing was sent' },
             },
             {
-                id: 'clara',
-                mark: { app: 'calendar' },
-                title: 'Book Thursday 15:00 with Clara Jensen',
-                note: 'Agreed with her persona',
-                when: '07:48',
-                card: { title: 'Logistics pilot intro', note: 'Thursday 19 November, 15:00 to 15:30. Video call' },
-                facts: [
-                    'Logistics pilot intro, 30 minutes, video call',
-                    'Your calendar is free from 14:00 to 16:30 that day',
-                    'Her persona carries a Verified by Concordium badge',
-                ],
-                yes: { label: 'Approve', then: 'Booked with Clara, Thursday 15:00' },
-                no: { label: 'Decline', then: 'Meeting with Clara declined' },
-            },
-            {
                 id: 'drive',
                 mark: { app: 'drive' },
                 title: 'Share the Q3 freight deck with Noah',
@@ -517,6 +504,21 @@ const QUEUE: { group: string; items: QueueItem[] }[] = [
                 yes: { label: 'Share', then: 'Q3 freight deck shared with Noah' },
                 no: { label: 'Decline', then: 'Deck not shared' },
             },
+            {
+                id: 'clara',
+                mark: { app: 'calendar' },
+                title: 'Book Thursday 15:00 with Clara Jensen',
+                note: 'Agreed with her persona',
+                when: '07:48',
+                card: { title: 'Logistics pilot intro', note: 'Thursday 19 November, 15:00 to 15:30. Video call' },
+                facts: [
+                    'Logistics pilot intro, 30 minutes, video call',
+                    'Your calendar is free from 14:00 to 16:30 that day',
+                    'Clara is in your contacts',
+                ],
+                yes: { label: 'Approve', then: 'Booked with Clara, Thursday 15:00' },
+                no: { label: 'Decline', then: 'Meeting with Clara declined' },
+            },
         ],
     },
     {
@@ -526,13 +528,12 @@ const QUEUE: { group: string; items: QueueItem[] }[] = [
                 id: 'tomas',
                 mark: { who: 'tomas' },
                 title: 'Tomás Ruiz wants to connect',
-                note: 'Founder, Portside. Verified by Concordium',
+                note: 'Founder, Portside. Met you on Monday',
                 when: 'Mon',
-                card: { title: 'Tomás Ruiz', note: 'Founder, Portside. His persona carries a Verified by Concordium badge' },
+                card: { title: 'Tomás Ruiz', note: 'Founder, Portside. Met you on Monday' },
                 facts: [
                     'His persona asks to open a conversation with yours',
                     'You met at the Portside sync on Monday',
-                    'A verified owner stands behind his persona',
                 ],
                 yes: { label: 'Connect', then: 'Connected with Tomás Ruiz' },
                 no: { label: 'Not now', then: 'Request from Tomás declined' },
@@ -598,10 +599,10 @@ function EmmaDetail() {
             <div className={editing ? 'ap-paper is-editing' : 'ap-paper'} contentEditable={editing} suppressContentEditableWarning>
                 <p>Hi Emma,</p>
                 <p>
-                    Yes to the pilot at the price we agreed: 4,800 a month for three months, starting 1 December. I would rather
-                    settle the rest on a call than by email.
+                    Yes to the pilot at the price we agreed: 4,800 a month for three months, starting 1 December. The rest
+                    of the terms are as in our last note.
                 </p>
-                <p>I am free Tuesday or Thursday afternoon. Does either work for you?</p>
+                <p>Shall I send the terms for your team to check?</p>
                 <p>Ava</p>
             </div>
             <h4>Why this draft</h4>
@@ -615,8 +616,8 @@ function EmmaDetail() {
                     Your playbook says “pilot price is 4,800 a month, never discount in writing”
                 </li>
                 <li>
-                    <AppLogo app="calendar" />
-                    You are free Tuesday and Thursday after 14:00
+                    <AppLogo app="notion" />
+                    Your page “Pilot terms” says the same price
                 </li>
             </ul>
         </>
@@ -683,7 +684,7 @@ function NeedsYouPage() {
                               );
                           })}
                     {tab !== 'waiting' && shown.length === 0 ? (
-                        <p className="ap-empty">{tab === 'open' ? 'Nothing is waiting on you.' : 'Nothing decided yet.'}</p>
+                        <p className="ap-empty">{tab === 'open' ? 'Nothing needs you.' : 'Nothing decided yet.'}</p>
                     ) : null}
                 </div>
                 {selected === undefined ? (
@@ -699,7 +700,7 @@ function NeedsYouPage() {
                                 <b className="ap-h">{selected.title}</b>
                                 <small>{selected.note}</small>
                             </span>
-                            {outcome === undefined ? <Pill tone="wait">Needs your OK</Pill> : <Pill tone={outcome.ok ? 'ok' : 'plain'}>{outcome.ok ? 'Done' : 'Declined'}</Pill>}
+                            {outcome === undefined ? <Pill tone="wait">Needs you</Pill> : <Pill tone={outcome.ok ? 'ok' : 'plain'}>{outcome.ok ? 'Done' : 'Declined'}</Pill>}
                         </header>
                         {selected.id === 'emma' ? (
                             <EmmaDetail />
@@ -748,7 +749,7 @@ type ThreadMark = { who: PersonId } | { agent: true };
 const THREADS: { mark: ThreadMark; name: string; role: string; last: string; when: string; tag: string }[] = [
     { mark: { who: 'clara' }, name: 'Clara Jensen', role: 'Head of Partnerships, Northwind Freight', last: 'Thursday 15:00 to 15:30 works.', when: '07:48', tag: 'Persona handling' },
     { mark: { who: 'noah' }, name: 'Noah Becker', role: 'Operations, Fjordline Logistics', last: 'Thanks, Thursday is better for me.', when: 'Mon', tag: '' },
-    { mark: { agent: true }, name: 'Atlas', role: 'Research agent with a Concordium badge', last: 'Asked for your public notes on freight pilots', when: 'Mon', tag: 'Agent' },
+    { mark: { agent: true }, name: 'Atlas', role: 'Research agent with a token you issued', last: 'Asked for your public notes on freight pilots', when: 'Mon', tag: 'Agent' },
     { mark: { who: 'tomas' }, name: 'Tomás Ruiz', role: 'Founder, Portside', last: 'Wants to connect', when: 'Mon', tag: 'New' },
     { mark: { who: 'emma' }, name: 'Emma Clarke', role: 'Procurement, Northwind Freight', last: 'Could you send the pilot pricing?', when: 'Mon', tag: '' },
     { mark: { who: 'lena' }, name: 'Lena Fischer', role: 'Design Guild', last: 'See you at the guild meetup.', when: 'Fri', tag: '' },
@@ -770,7 +771,7 @@ function ClaraThread() {
                         <p className="ap-day">Monday, 16:10</p>
                         <p className="ap-note">
                             <ShieldCheck size={13} />
-                            Badge checked on Concordium. A verified owner stands behind Clara&apos;s persona.
+                            Clara is someone you know, so her persona may ask about the pilot.
                         </p>
                         <div className="ap-msg is-mine">
                             <div>
@@ -946,7 +947,7 @@ const EVENTS: CalendarEvent[] = [
     { proposal: null, day: 2, start: 15, hours: 1, title: 'Investor update', note: 'Booked by your persona', kind: 'persona' },
     { proposal: null, day: 3, start: 9, hours: 2, title: 'Focus time', note: 'Kept clear by your persona', kind: 'focus' },
     { proposal: null, day: 3, start: 11, hours: 0.5, title: '1:1 with Noah', note: '', kind: 'persona' },
-    { proposal: 'clara', day: 3, start: 15, hours: 0.75, title: 'Pilot intro, Clara', note: 'Needs your OK', kind: 'pending' },
+    { proposal: 'clara', day: 3, start: 15, hours: 0.75, title: 'Pilot intro, Clara', note: 'Needs you', kind: 'pending' },
     { proposal: null, day: 4, start: 10, hours: 1, title: 'Pricing call, Emma', note: 'Booked by your persona', kind: 'persona' },
     { proposal: null, day: 4, start: 13, hours: 4, title: 'No meetings', note: 'Friday afternoons are yours', kind: 'focus' },
 ];
@@ -999,7 +1000,7 @@ function CalendarPage() {
                 </div>
                 <aside className="ap-props">
                     <h4>
-                        Waiting on you<span>{waiting}</span>
+                        Needs you<span>{waiting}</span>
                     </h4>
                     <div className="ap-card ap-prop">
                         <div className="ap-prop-top">
@@ -1048,123 +1049,108 @@ function CalendarPage() {
     );
 }
 
-type Circle = 'founders' | 'investors' | 'operators' | 'researchers';
+type Level = 'verified' | 'known' | 'open';
 
-const NETWORK: { who: PersonId; name: string; role: string; why: string; verified: boolean; circle: Circle }[] = [
-    { who: 'clara', name: 'Clara Jensen', role: 'Head of Partnerships, Northwind Freight', why: 'Runs logistics pilots like yours. Free on Thursday afternoon.', verified: true, circle: 'operators' },
-    { who: 'oliver', name: 'Oliver Grant', role: 'Partner, Harbourline Capital', why: 'Invests at seed in freight software. Read your Q3 update.', verified: true, circle: 'investors' },
-    { who: 'lucas', name: 'Lucas Meyer', role: 'Founder and CTO, Kestrel Routing', why: 'Builds the routing service your pilot depends on.', verified: true, circle: 'founders' },
-    { who: 'sofia', name: 'Sofia Marin', role: 'Design Lead, Tidewater', why: 'You both spoke at Nordic Product Week last year.', verified: true, circle: 'operators' },
-    { who: 'jonas', name: 'Jonas Weber', role: 'COO, Baltic Lines', why: 'Asked Noah about your pilot last week.', verified: true, circle: 'operators' },
-    { who: 'mia', name: 'Mia Hoffmann', role: 'Researcher, port congestion models', why: 'Her paper is cited in your playbook. She has no persona yet.', verified: false, circle: 'researchers' },
+// The three ways in at the gate, as the app's Network page draws them: inner ring people you know, then known agents,
+// then anyone. A face's angle only spreads the faces out.
+const LEVELS: Record<Level, { label: string; tone: Tone | 'known' }> = {
+    verified: { label: 'Someone you know', tone: 'ok' },
+    known: { label: 'Known agent', tone: 'known' },
+    open: { label: 'Anyone', tone: 'plain' },
+};
+
+const ORBIT: { id: string; name: string; what: string; level: Level; angle: number; who?: PersonId }[] = [
+    { id: 'clara', who: 'clara', name: 'Clara Jensen', what: 'Booked Thursday 15:00 with you', level: 'verified', angle: 20 },
+    { id: 'oliver', who: 'oliver', name: 'Oliver Grant', what: 'Asked for your Q3 update', level: 'verified', angle: 200 },
+    { id: 'atlas', name: 'Atlas', what: 'Research agent with a token you issued', level: 'known', angle: 110 },
+    { id: 'lucas', who: 'lucas', name: 'Lucas Meyer', what: 'His agent, with a token you issued', level: 'known', angle: 290 },
+    { id: 'visitor', name: 'A visitor', what: 'Asked your public card about your pilot', level: 'open', angle: 150 },
 ];
 
-const CIRCLES: { value: string; label: string }[] = [
-    { value: 'all', label: 'For you' },
-    { value: 'founders', label: 'Founders' },
-    { value: 'investors', label: 'Investors' },
-    { value: 'operators', label: 'Operators' },
-    { value: 'researchers', label: 'Researchers' },
+const RING_RADIUS: Record<Level, number> = { verified: 58, known: 98, open: 136 };
+
+const DONE: { id: string; text: string; receipt: string }[] = [
+    { id: 'night', text: 'Prepared while you slept: 3 reply drafts. Nothing was sent, booked or paid.', receipt: 'Night job, drafts only' },
+    { id: 'atlas-brief', text: 'Atlas sent the market brief you asked for.', receipt: 'Message from a known agent' },
+    { id: 'visitor', text: 'A visitor asked your public card about the pilot. Answered from what you share.', receipt: 'Public question, answered' },
 ];
 
 function NetworkPage() {
     const ui = useUi();
-    const circle = ui.picks.circle ?? 'all';
+    const stopped = ui.done['next-intro'] !== undefined;
+    // The sidebar's search lands here with what was typed.
     const query = (ui.picks['net-q'] ?? '').toLowerCase();
-    const people = NETWORK.filter(
-        (person) =>
-            (circle === 'all' || person.circle === circle) &&
-            (query === '' || `${person.name} ${person.role} ${person.why}`.toLowerCase().includes(query))
-    );
+    const listed = ORBIT.filter((item) => query === '' || `${item.name} ${item.what}`.toLowerCase().includes(query));
     return (
         <div className="ap-col">
-            <Bar title="Network" note="People your persona thinks you should know">
-                <label className="ap-field">
-                    <Search size={14} />
-                    <input
-                        value={ui.picks['net-q'] ?? ''}
-                        onChange={(event) => ui.pick('net-q', event.target.value)}
-                        placeholder="Search roles, topics, companies or names"
-                        aria-label="Search your network"
-                        maxLength={60}
-                    />
-                </label>
-            </Bar>
-            <div className="ap-filters">
-                {CIRCLES.map((entry) => (
-                    <button
-                        key={entry.value}
-                        type="button"
-                        className={entry.value === circle ? 'ap-filter is-on' : 'ap-filter'}
-                        aria-pressed={entry.value === circle}
-                        onClick={() => ui.pick('circle', entry.value)}
-                    >
-                        {entry.label}
-                    </button>
-                ))}
-                <span className="ap-push" />
-                <span className="ap-bar-note">Sorted by fit</span>
-            </div>
+            <Bar title="Network" note="Who your persona deals with, and what it did" />
             <div className="ap-net">
-                <div className="ap-col">
+                <div className="ap-col ap-orbit-col">
+                    <div className="ap-orbit" aria-label="People and agents around you, by the way they come in">
+                        <span className="ap-orbit-ring ap-orbit-ring--open" />
+                        <span className="ap-orbit-ring ap-orbit-ring--known" />
+                        <span className="ap-orbit-ring ap-orbit-ring--verified" />
+                        <span className="ap-orbit-me">
+                            <Face who="ava" size={44} persona />
+                        </span>
+                        {ORBIT.map((item) => {
+                            const radians = (item.angle * Math.PI) / 180;
+                            const radius = RING_RADIUS[item.level];
+                            const style: CSSProperties = {
+                                left: `calc(50% + ${Math.round(Math.cos(radians) * radius)}px)`,
+                                top: `calc(50% + ${Math.round(Math.sin(radians) * radius)}px)`,
+                            };
+                            return (
+                                <span key={item.id} className="ap-orbit-face" style={style} title={`${item.name}: ${LEVELS[item.level].label}`}>
+                                    {item.who === undefined ? <AgentTile unknown={item.level === 'open'} size={32} /> : <Face who={item.who} size={32} />}
+                                </span>
+                            );
+                        })}
+                    </div>
                     <ul className="ap-people">
-                        {people.map((person) => (
-                            <li key={person.who} className="ap-person">
+                        {listed.map((item) => (
+                            <li key={item.id} className="ap-person">
                                 <span className="ap-person-id">
-                                    <Face who={person.who} size={38} />
+                                    {item.who === undefined ? <AgentTile unknown={item.level === 'open'} size={32} /> : <Face who={item.who} size={32} />}
                                     <span className="ap-stack">
-                                        <b>
-                                            {person.name} {person.verified ? <Verified /> : null}
-                                        </b>
-                                        <small>{person.role}</small>
+                                        <b>{item.name}</b>
+                                        <small>{item.what}</small>
                                     </span>
                                 </span>
-                                <span className="ap-person-why">{person.why}</span>
-                                <Decision id={`intro-${person.who}`}>
-                                    {person.verified ? (
-                                        <Btn onPress={() => ui.decide(`intro-${person.who}`, 'Intro requested', { receipt: `Asked ${person.name}'s persona for an intro` })}>
-                                            Ask for an intro
-                                        </Btn>
-                                    ) : (
-                                        <Btn onPress={() => ui.decide(`intro-${person.who}`, 'Invite sent', { receipt: `Invited ${person.name} to Playdeck` })}>
-                                            Invite
-                                        </Btn>
-                                    )}
-                                </Decision>
+                                <span className="ap-person-why">
+                                    <span className={`ap-pill ap-pill--${LEVELS[item.level].tone}`}>{LEVELS[item.level].label}</span>
+                                </span>
+                                <span />
                             </li>
                         ))}
                     </ul>
-                    {people.length === 0 ? <p className="ap-empty">Nobody here matches that search.</p> : null}
-                    <p className="ap-footnote">
-                        <ShieldCheck size={14} />A blue tick is a Verified by Concordium badge. An intro goes to the other persona first.
-                    </p>
+                    {listed.length === 0 ? <p className="ap-empty">Nobody here matches that search.</p> : null}
                 </div>
                 <aside className="ap-yours">
-                    <h4>Your public card</h4>
-                    <div className="ap-card ap-mycard">
-                        <Face who="ava" size={56} />
-                        <b className="ap-h">
-                            Ava Lindqvist <Verified />
-                        </b>
-                        <small>Founder, Fjordline Logistics</small>
-                        <div className="ap-tags">
-                            <Pill>Logistics pilots</Pill>
-                            <Pill>Seed round</Pill>
-                            <Pill>Nordic freight</Pill>
-                        </div>
-                        <p>Open to intros from freight operators and seed investors.</p>
+                    <h4>Working now</h4>
+                    <p className="ap-feed-line">Reading Clara’s note to draft a reply</p>
+                    <h4>Next</h4>
+                    <div className="ap-feed-line">
+                        <span>Ask Oliver’s persona for an intro to Harbourline</span>
+                        <Decision id="next-intro">
+                            <Btn kind="danger" onPress={() => ui.decide('next-intro', 'Stopped', { ok: false, receipt: 'Stopped a planned intro request' })}>
+                                Stop
+                            </Btn>
+                        </Decision>
                     </div>
-                    <p className="ap-link">
-                        <Link2 size={13} />
-                        <code>playdeck.co/ava</code>
-                    </p>
-                    <div className="ap-sealed">
-                        <BadgeCheck size={15} />
-                        <span className="ap-stack ap-stack--wrap">
-                            <b>Verified by Concordium</b>
-                            <small>Anyone can check a real person stands behind your persona, without learning who.</small>
-                        </span>
-                    </div>
+                    <h4>Done</h4>
+                    <ul className="ap-feed">
+                        {DONE.map((item) => (
+                            <li key={item.id}>
+                                <span>{item.text}</span>
+                                <small>
+                                    <ReceiptText size={12} />
+                                    {item.receipt}
+                                </small>
+                            </li>
+                        ))}
+                    </ul>
+                    {stopped ? <p className="ap-footnote">Stopped before it ran. Nothing was sent.</p> : null}
                 </aside>
             </div>
         </div>
@@ -1460,11 +1446,11 @@ type RuleMode = keyof typeof RULE_MODES;
 
 // The same five kinds of act, and the same choices for each, as the app's Rules page.
 const ABILITIES: { id: string; icon: LucideIcon; name: string; does: string; modes: RuleMode[]; startsOn: RuleMode }[] = [
-    { id: 'meetings', icon: CalendarClock, name: 'Propose a meeting', does: 'Offer someone a time in your name. They still have to accept.', modes: ['ask', 'alone', 'never'], startsOn: 'alone' },
-    { id: 'calendar', icon: CalendarPlus, name: 'Change your calendar', does: 'Add an event to your calendar, or remove one.', modes: ['ask', 'never'], startsOn: 'ask' },
     { id: 'mail', icon: Mail, name: 'Send mail', does: 'Send an email from your address.', modes: ['ask', 'never'], startsOn: 'ask' },
-    { id: 'posts', icon: Megaphone, name: 'Post or message on social apps', does: 'Post, or send a direct message, on X or LinkedIn.', modes: ['ask', 'never'], startsOn: 'never' },
     { id: 'payments', icon: Coins, name: 'Pay another agent', does: 'Pay for something another agent sells, inside your limit.', modes: ['ask', 'never'], startsOn: 'ask' },
+    { id: 'posts', icon: Megaphone, name: 'Post or message on social apps', does: 'Post, or send a direct message, on X or LinkedIn.', modes: ['ask', 'never'], startsOn: 'never' },
+    { id: 'calendar', icon: CalendarPlus, name: 'Change your calendar', does: 'Add an event to your calendar, or remove one.', modes: ['ask', 'never'], startsOn: 'ask' },
+    { id: 'meetings', icon: CalendarClock, name: 'Propose a meeting', does: 'Offer someone a time in your name. They still have to accept.', modes: ['ask', 'alone', 'never'], startsOn: 'alone' },
 ];
 
 /** The second half of the playbook: what the persona does when another agent asks it to act. */
@@ -1586,7 +1572,7 @@ function PlaybookPage() {
                         <LockKeyhole size={15} />
                         <span className="ap-stack ap-stack--wrap">
                             <b>Only your persona reads this</b>
-                            <small>It is opened inside the vault and nowhere else.</small>
+                            <small>Its key can only be opened by the vault on Phala.</small>
                         </span>
                     </div>
                 </aside>
@@ -1628,11 +1614,11 @@ function VaultPage() {
             <div className={stopped ? 'ap-sealbar is-stopped' : 'ap-sealbar'}>
                 <span className="ap-sealbar-ico">{stopped ? <Power size={17} /> : <LockKeyhole size={17} />}</span>
                 <span className="ap-stack ap-stack--wrap">
-                    <b>{stopped ? 'Stopped' : 'Sealed'}</b>
+                    <b>{stopped ? 'Stopped' : 'Memory sealed by the vault'}</b>
                     <small>
                         {stopped
-                            ? 'Your persona does nothing and every key is locked until you start it again.'
-                            : 'Your app keys are held inside a sealed machine on Phala Cloud. Nobody at Playdeck can read them.'}
+                            ? 'Your persona does nothing until you start it again.'
+                            : 'Your memory key is sealed by the vault on Phala, and your persona’s own account key stays inside it. App tokens are encrypted on our server until they move in.'}
                     </small>
                 </span>
                 {stopped ? (
@@ -1659,7 +1645,7 @@ function VaultPage() {
                                     <>
                                         <span className={paused ? 'ap-sealed-tag is-paused' : 'ap-sealed-tag'}>
                                             <LockKeyhole size={12} />
-                                            {paused ? 'Paused' : 'Key sealed'}
+                                            {paused ? 'Paused' : 'Encrypted'}
                                         </span>
                                         <time>{item.sealed ? item.used : 'Just now'}</time>
                                         <Switch id={`pause-${item.app}`} label={`${item.name} connection`} />
@@ -1668,7 +1654,7 @@ function VaultPage() {
                                     <>
                                         <span className="ap-conn-off">Not connected</span>
                                         <time />
-                                        <Btn onPress={() => ui.decide(`connect-${item.app}`, `${item.name} connected. Key sealed`)}>Connect</Btn>
+                                        <Btn onPress={() => ui.decide(`connect-${item.app}`, `${item.name} connected`)}>Connect</Btn>
                                     </>
                                 )}
                             </li>
@@ -1694,37 +1680,14 @@ function VaultPage() {
                                 </dd>
                             </div>
                             <div>
-                                <dt>Keys go to</dt>
-                                <dd>That code and nothing else</dd>
-                            </div>
-                        </dl>
-                    </div>
-                    <div className="ap-card ap-proof-card">
-                        <h4>On Concordium</h4>
-                        <dl className="ap-kv">
-                            <div>
-                                <dt>Owner</dt>
-                                <dd>
-                                    <code>3kBx…9fQa</code>
-                                    <small className="ap-good">
-                                        <Check size={12} />
-                                        Identity verified
-                                    </small>
-                                </dd>
-                            </div>
-                            <div>
-                                <dt>Persona</dt>
-                                <dd>Registered in the Agent Registry</dd>
-                            </div>
-                            <div>
-                                <dt>Vault key</dt>
-                                <dd>Bound to you in the Key Registry</dd>
+                                <dt>Holds</dt>
+                                <dd>Your memory key and its own account</dd>
                             </div>
                         </dl>
                     </div>
                     <div className="ap-card ap-proof-card">
                         <h4>Off switch</h4>
-                        <p>Revokes your persona on Concordium and locks every key, from your wallet, even if our site is down.</p>
+                        <p>Stops your persona and has the vault wipe your memory key. It answers no one until you start it again.</p>
                         <Btn kind={stopped ? 'plain' : 'danger'} onPress={() => ui.flip('stopped')}>
                             <Power size={14} />
                             {stopped ? 'Start again' : 'Seal and stop'}
@@ -1752,11 +1715,14 @@ const LEDGER: { day: string; rows: Receipt[] }[] = [
     {
         day: 'Monday 16 November',
         rows: [
-            { time: '16:20', mark: { icon: Coins, tone: 'plain' }, what: 'Paid Atlas 0.02 USDC for a market summary', why: 'Rule: research under 1 USDC', tone: 'plain', hash: '3be7…6ca4' },
+            { time: '16:20', mark: { app: 'github' }, what: 'Answered an issue on the Tide repository', why: 'Rule: routine replies', tone: 'plain', hash: '3be7…6ca4' },
             { time: '14:30', mark: { app: 'gmail' }, what: 'Sent Tomás Ruiz the notes from the Portside sync', why: 'You asked in chat', tone: 'ok', hash: 'd3a9…70f1' },
-            { time: '13:55', mark: { icon: ShieldX, tone: 'stop' }, what: 'Refused an unknown agent', why: 'No verified owner', tone: 'stop', hash: 'c94d…1e88' },
-            { time: '13:42', mark: { icon: FileText, tone: 'plain' }, what: 'Shared your public notes with Atlas', why: 'Rule: public notes are open', tone: 'plain', hash: '0a6f…b5e2' },
-            { time: '11:02', mark: { icon: ShieldCheck, tone: 'plain' }, what: 'Turned down a cold sales call', why: 'Rule: no sales calls', tone: 'plain', hash: 'e2b8…04d1' },
+            { time: '14:05', mark: { icon: ShieldCheck, tone: 'plain' }, what: 'Let Clara’s persona ask about the pilot', why: 'Rule: people you know', tone: 'plain', hash: '5e19…a7d3' },
+            { time: '13:55', mark: { icon: ShieldX, tone: 'stop' }, what: 'Refused an unknown agent', why: 'Rule: public facts only for strangers', tone: 'stop', hash: 'c94d…1e88' },
+            { time: '13:42', mark: { icon: KeyRound, tone: 'plain' }, what: 'Let a known agent reach your persona', why: 'Rule: a token you issued', tone: 'plain', hash: '0a6f…b5e2' },
+            { time: '12:18', mark: { icon: Globe, tone: 'plain' }, what: 'Answered a visitor on your public card', why: 'Rule: public facts only', tone: 'plain', hash: '8c02…f61b' },
+            { time: '11:02', mark: { icon: ShieldX, tone: 'stop' }, what: 'Turned down a cold sales call', why: 'Rule: no sales calls', tone: 'stop', hash: 'e2b8…04d1' },
+            { time: '10:26', mark: { app: 'slack' }, what: 'Posted the stand-up notes to the pilot channel', why: 'Rule: routine updates', tone: 'plain', hash: 'b7a4…2e90' },
             { time: '09:41', mark: { app: 'calendar' }, what: 'Booked Friday pricing call with Emma Clarke', why: 'You approved', tone: 'ok', hash: '51d0…3f7c' },
             { time: '08:14', mark: { app: 'gmail' }, what: 'Sent the pilot terms to Emma Clarke', why: 'You approved', tone: 'ok', hash: '7c1e…a90b' },
         ],
@@ -1777,11 +1743,6 @@ const LEDGER: { day: string; rows: Receipt[] }[] = [
         ],
     },
 ];
-
-// Made-up block heights for the preview: the newest stored receipt sits at this block and each older one a fixed
-// step below it.
-const NEWEST_RECEIPT_BLOCK = 31_204_118;
-const BLOCKS_BETWEEN_RECEIPTS = 1_800;
 
 /**
  * A short stand-in for a receipt hash, the same every time for the same decision. Not a real hash.
@@ -1834,7 +1795,7 @@ function ReceiptsPage() {
 
     return (
         <div className="ap-col">
-            <Bar title="Receipts" note="Every permission and every action, anchored on Concordium" />
+            <Bar title="Receipts" note="Every permission and every action, each tied to the one before" />
             <div className="ap-filters">
                 <label className="ap-field">
                     <Search size={14} />
@@ -1920,24 +1881,11 @@ function ReceiptsPage() {
                                     )}
                                 </dd>
                             </div>
-                            <div>
-                                <dt>Anchored</dt>
-                                <dd>
-                                    {selected.time === 'now' ? (
-                                        'With the next hourly anchor'
-                                    ) : (
-                                        <>
-                                            Concordium testnet
-                                            <small>Block {(NEWEST_RECEIPT_BLOCK - (position - fresh.length) * BLOCKS_BETWEEN_RECEIPTS).toLocaleString('en-US')}</small>
-                                        </>
-                                    )}
-                                </dd>
-                            </div>
                         </dl>
                         {selected.time === 'now' ? null : (
                             <Decision id={`check-${selected.hash}`}>
-                                <Btn kind="primary" onPress={() => ui.check(`check-${selected.hash}`, 'The hash on chain matches')}>
-                                    Check on chain
+                                <Btn kind="primary" onPress={() => ui.check(`check-${selected.hash}`, 'It fits the receipt before it')}>
+                                    Check the hash
                                 </Btn>
                             </Decision>
                         )}
@@ -2218,10 +2166,7 @@ export function AppPreview() {
                                     <Face who="ava" size={30} />
                                     <span className="ap-stack">
                                         <b>Ava Lindqvist</b>
-                                        <small>
-                                            <BadgeCheck size={12} />
-                                            Verified by Concordium
-                                        </small>
+                                        <small>Signed in with a passkey</small>
                                     </span>
                                 </div>
                             </nav>
