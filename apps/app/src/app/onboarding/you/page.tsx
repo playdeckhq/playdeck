@@ -2,12 +2,13 @@
 
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import PersonaCardForm from "@/components/settings/PersonaCardForm";
+import PersonaCardForm, { type PersonaDraft } from "@/components/settings/PersonaCardForm";
 import { FaceMaker } from "@/components/ui";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { apiFailure, authFetch } from "@/lib/api";
 import { stepToPath } from "@/lib/onboarding";
 import { getSupabase } from "@/lib/supabase";
+import "./you.css";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -18,8 +19,11 @@ const POLL_MAX_ATTEMPTS = 10;
 
 const REAL_DATA_KEYS = ["headline", "experience", "education", "skills", "summary"] as const;
 
-// An example of what to write, shown in the empty bio box.
-const BIO_EXAMPLE = "e.g. Runs partnerships at a small logistics company. Closing three pilots before January.";
+// An example of what to write, shown in the empty bio box and, muted, in the preview until the person writes
+// their own. The sample interests go with it.
+const BIO_SAMPLE = "Runs partnerships at a small logistics company. Closing three pilots before January.";
+const BIO_EXAMPLE = `e.g. ${BIO_SAMPLE}`;
+const TAG_SAMPLES = ["Partnerships", "Logistics"];
 
 function hasRealLinkedinData(rawProfile: Record<string, unknown>): boolean {
   return REAL_DATA_KEYS.some((k) => Boolean(rawProfile[k]));
@@ -85,9 +89,9 @@ export default function YouStep() {
   const { user, refreshOnboarding } = useDashboard();
 
   const oauthName = useMemo(() => {
-    // Someone who signed in with a Concordium wallet came with an account, not a name. What their user is
-    // called until they say otherwise is a shortened address, which is nobody's name, so the field starts empty.
-    if (user?.app_metadata?.concordium_account) return "";
+    // Someone who came with a wallet or a passkey came with no name. What their user is called until they say
+    // otherwise is a shortened address or a made-up one, which is nobody's name, so the field starts empty.
+    if (user?.app_metadata?.concordium_account || user?.app_metadata?.signed_up_with === "passkey") return "";
     const meta = user?.user_metadata as Record<string, string> | null;
     return meta?.full_name || meta?.name || user?.email?.split("@")[0] || "";
   }, [user]);
@@ -102,6 +106,12 @@ export default function YouStep() {
   }));
   // The picture the face maker shows: the person's photo if they chose it, otherwise the face they built.
   const [face, setFace] = useState("");
+  // What the form holds right now, for the preview beside it.
+  const [draft, setDraft] = useState<PersonaDraft>(() => ({
+    name: prefill.name,
+    bio: prefill.bio,
+    tags: prefill.tags,
+  }));
 
   // Filling the card from LinkedIn is offered only where this server can read a public profile.
   const [canReadLinkedIn, setCanReadLinkedIn] = useState(false);
@@ -215,21 +225,21 @@ export default function YouStep() {
   let linkedInLine: ReactNode = null;
   if (canReadLinkedIn && linkedIn === "closed") {
     linkedInLine = (
-      <button type="button" className="s-persona-fill" onClick={() => setLinkedIn("open")}>
+      <button type="button" className="obyou-li-link" onClick={() => setLinkedIn("open")}>
         Fill this in from my LinkedIn
       </button>
     );
   } else if (linkedIn === "open" || linkedIn === "reading") {
     linkedInLine = (
       <form
-        className="s-persona-li"
+        className="obyou-li"
         onSubmit={(e) => {
           e.preventDefault();
           void fillFromLinkedIn();
         }}
       >
         <input
-          className="ob-input"
+          className="obyou-li-input"
           aria-label="Your LinkedIn profile link"
           placeholder="https://www.linkedin.com/in/your-name"
           value={linkedInUrl}
@@ -240,47 +250,88 @@ export default function YouStep() {
           disabled={linkedIn === "reading"}
           autoFocus
         />
-        <button type="submit" className="ob-btn" disabled={linkedIn === "reading"}>
+        <button type="submit" className="obyou-li-btn" disabled={linkedIn === "reading"}>
           {linkedIn === "reading" ? "Reading…" : "Fill in"}
         </button>
       </form>
     );
   } else if (linkedIn === "filled") {
-    linkedInLine = <p className="s-persona-li-note">Filled in from your LinkedIn. Change anything I got wrong.</p>;
+    linkedInLine = <p className="obyou-li-note">Filled in from your LinkedIn. Change anything I got wrong.</p>;
   } else if (linkedIn === "failed") {
     linkedInLine = (
-      <p className="s-persona-li-note">LinkedIn did not answer in time. Type it in, or try again later in Settings.</p>
+      <p className="obyou-li-note">LinkedIn did not answer in time. Type it in, or try again later in Settings.</p>
     );
   }
 
+  const previewName = draft.name.trim();
+  const previewBio = draft.bio.trim();
+  const hasTags = draft.tags.length > 0;
+
   return (
-    <section className="s-persona">
-      <div className="s-persona-words">
-        <h1>
-          <span className="s-persona-serif">Make your face,</span>
-          <span>then say who you are.</span>
-        </h1>
-        <p className="s-persona-lede">It is what I say when someone else’s assistant asks who I work for.</p>
+    <section className="obyou">
+      <div className="obyou-head">
+        <h1 className="obyou-title">Make your face, then say who you are.</h1>
+        <p className="obyou-lede">It is what I say when someone else’s agent asks who I work for.</p>
         {linkedInLine}
-        {linkedInError && <p className="ob-error">{linkedInError}</p>}
+        {linkedInError && <p className="obyou-error">{linkedInError}</p>}
       </div>
 
-      <FaceMaker key={prefill.avatar ?? "drawn"} photo={prefill.avatar} onChange={setFace} />
+      <div className="obyou-card">
+        <div className="obyou-main">
+          <FaceMaker key={prefill.avatar ?? "drawn"} photo={prefill.avatar} onChange={setFace} />
+          <PersonaCardForm
+            avatar={null}
+            initialName={prefill.name}
+            initialBio={prefill.bio}
+            initialTags={prefill.tags}
+            initialSocials={{ linkedin: prefill.linkedinUrl }}
+            bioPlaceholder={BIO_EXAMPLE}
+            italicPlaceholder={false}
+            showSocials
+            compact
+            onSave={handleSave}
+            onDraftChange={setDraft}
+            saveLabel="This is me"
+          />
+        </div>
 
-      <div className="s-persona-card">
-        <PersonaCardForm
-          avatar={null}
-          initialName={prefill.name}
-          initialBio={prefill.bio}
-          initialTags={prefill.tags}
-          initialSocials={{ linkedin: prefill.linkedinUrl }}
-          bioPlaceholder={BIO_EXAMPLE}
-          italicPlaceholder={false}
-          showSocials
-          compact
-          onSave={handleSave}
-          saveLabel="This is me"
-        />
+        <aside className="obyou-preview" aria-labelledby="obyou-preview-title">
+          <div className="obyou-preview-body">
+            <h2 id="obyou-preview-title" className="obyou-preview-title">
+              How I’ll introduce you
+            </h2>
+            <div className="obyou-preview-who">
+              {face ? (
+                <img className="obyou-preview-face" src={face} alt="" width={40} height={40} />
+              ) : (
+                <span className="obyou-preview-face" aria-hidden="true" />
+              )}
+              <span className={previewName ? "obyou-preview-name" : "obyou-preview-name is-empty"}>
+                {previewName || "Your name"}
+              </span>
+            </div>
+            <p className="obyou-preview-say">
+              {previewName ? (
+                `I work for ${previewName}.`
+              ) : (
+                <span className="obyou-preview-sample">I work for you.</span>
+              )}{" "}
+              {previewBio || (
+                <span className="obyou-preview-sample" aria-hidden="true">
+                  {BIO_SAMPLE}
+                </span>
+              )}
+            </p>
+            <ul
+              className={hasTags ? "obyou-preview-tags" : "obyou-preview-tags is-sample"}
+              aria-hidden={hasTags ? undefined : true}
+            >
+              {(hasTags ? draft.tags : TAG_SAMPLES).map((tag) => (
+                <li key={tag}>{tag}</li>
+              ))}
+            </ul>
+          </div>
+        </aside>
       </div>
     </section>
   );

@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { createAvatar } from "@dicebear/core";
-import { notionists } from "@dicebear/collection";
+import { drawnFaceUri } from "@/components/ui/Face";
 import { apiGet } from "./api";
 
 interface PersonaStatus {
@@ -41,10 +40,41 @@ export function usePersonaFace(userId: string | null | undefined): PersonaFace {
 
   return useMemo(() => {
     const own = status?.profile?.avatar_url || status?.profile?.picture || null;
-    const drawn =
-      !own && status?.agent_id
-        ? createAvatar(notionists, { seed: status.agent_id, backgroundColor: ["dfe6ff"] }).toDataUri()
-        : null;
+    // The same drawing and tint the Face component gives this persona, so the sidebar and the network agree.
+    const drawn = !own && status?.agent_id ? drawnFaceUri(status.agent_id, { tinted: true }) : null;
     return { name: status?.name ?? null, src: own ?? drawn };
   }, [status]);
+}
+
+// A face changes only when its owner makes a new one, so one read of a public card serves for a while.
+const PUBLIC_FACE_FRESH_MS = 5 * 60_000;
+
+/**
+ * The picture another persona shows on its public card, for places that know it only by agent id, such as a search
+ * hit: the face its owner made or set, else their sign-in picture. Undefined while the card loads, null when it has
+ * none or did not load. Read through the shared GET cache, so a persona shown twice costs one request.
+ */
+export function usePublicFace(agentId: string | null | undefined): string | null | undefined {
+  const [face, setFace] = useState<{ agentId: string; src: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!agentId) return;
+    let cancelled = false;
+    apiGet<{ avatar_url?: string | null }>(`/api/persona/${encodeURIComponent(agentId)}/public`, {
+      freshMs: PUBLIC_FACE_FRESH_MS,
+    })
+      .then((card) => {
+        if (!cancelled) setFace({ agentId, src: card.avatar_url || null });
+      })
+      .catch((err: unknown) => {
+        console.warn("a persona's public face did not load", err);
+        if (!cancelled) setFace({ agentId, src: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [agentId]);
+
+  if (!agentId) return null;
+  return face?.agentId === agentId ? face.src : undefined;
 }

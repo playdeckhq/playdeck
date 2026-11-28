@@ -5,13 +5,23 @@ import Link from "next/link";
 import { CalendarClock, CalendarPlus, Coins, Mail, Megaphone, type LucideIcon } from "lucide-react";
 
 import { apiGet, apiPut } from "@/lib/api";
+import { CHAIN_UI } from "@/lib/chainUi";
+import { WaitLine } from "@/components/ui/DotGrid";
 
 type Mode = "ask" | "alone" | "never";
+
+type OwnSends = "show" | "send";
 
 interface RulesAnswer {
   rules: Record<string, string>;
   abilities: { key: string; modes: string[] }[];
+  own_sends: OwnSends;
 }
+
+const OWN_SENDS_LABEL: Record<OwnSends, string> = {
+  show: "Show me first",
+  send: "Send at once",
+};
 
 interface AbilityWords {
   icon: LucideIcon;
@@ -100,11 +110,32 @@ export default function RulesPanel({ compact = false }: { compact?: boolean } = 
     [answer],
   );
 
+  const chooseOwnSends = useCallback(
+    async (mode: OwnSends) => {
+      if (!answer || answer.own_sends === mode) return;
+      const before = answer;
+      setAnswer({ ...answer, own_sends: mode });
+      setSavingKey("own_sends");
+      setNote(null);
+      try {
+        setAnswer(await apiPut<RulesAnswer>("/api/rules/", { own_sends: mode }));
+        setNote({ text: "Saved. The change is on your receipts.", failed: false });
+      } catch (err) {
+        console.error("Saving the rule for your own sends failed", err);
+        setAnswer(before);
+        setNote({ text: "That did not save, so the rule is as it was. Try again.", failed: true });
+      } finally {
+        setSavingKey(null);
+      }
+    },
+    [answer],
+  );
+
   if (loadFailed) {
     return (
       <div className="rules">
         <p className="pd-empty" role="alert">
-          Your rules did not load. Until they do, your persona asks you first about everything on this page.
+          Your rules did not load. Until they do, your replica asks you first about everything on this page.
         </p>
       </div>
     );
@@ -113,18 +144,21 @@ export default function RulesPanel({ compact = false }: { compact?: boolean } = 
   if (!answer) {
     return (
       <div className="rules">
-        <p className="pd-empty">Loading your rules…</p>
+        <WaitLine className="pd-empty" label="Loading your rules" />
       </div>
     );
   }
 
-  const rows = answer.abilities.filter((ability) => WORDS[ability.key] !== undefined);
+  // Paying other agents runs on the chain screens, which are switched off until 30 Nov 2026 (see lib/chainUi.ts).
+  const rows = answer.abilities.filter(
+    (ability) => WORDS[ability.key] !== undefined && (CHAIN_UI || ability.key !== "payments"),
+  );
 
   return (
     <div className={compact ? "rules rules--compact" : "rules"}>
       {!compact && (
         <p className="rules-intro">
-          What your persona does when someone else&rsquo;s persona or agent asks it to act for you. These are not
+          What your replica does when someone else&rsquo;s replica or agent asks it to act for you. These are not
           instructions it reads: they are checked outside the model, so nothing written in an email or a message can
           change them.
         </p>
@@ -164,6 +198,38 @@ export default function RulesPanel({ compact = false }: { compact?: boolean } = 
         })}
       </ul>
 
+      {!compact && (
+        <ul className="rules-list">
+          <li className="rule">
+            <span className="rule-ico" aria-hidden="true">
+              <Mail size={16} />
+            </span>
+            <div className="rule-words">
+              <b>Mail and posts you ask for</b>
+              <span>
+                When you ask your replica to send a mail, post or message, it shows you the text first, here and on
+                Telegram, so you can approve it, edit it or stop it. Your edits teach it how you write.
+              </span>
+            </div>
+            <div className="pd-seg rule-modes" role="radiogroup" aria-label="Mail and posts you ask for">
+              {(["show", "send"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={answer.own_sends === mode}
+                  className={answer.own_sends === mode ? "is-on" : undefined}
+                  disabled={savingKey !== null}
+                  onClick={() => void chooseOwnSends(mode)}
+                >
+                  {OWN_SENDS_LABEL[mode]}
+                </button>
+              ))}
+            </div>
+          </li>
+        </ul>
+      )}
+
       <p className={note?.failed ? "rules-note is-failed" : "rules-note"} role="status">
         {note?.text}
       </p>
@@ -171,8 +237,9 @@ export default function RulesPanel({ compact = false }: { compact?: boolean } = 
       {!compact && (
         <div className="rules-foot">
           <p>
-            <b>When you ask for something yourself</b> in Today, your persona does it. These rules are for requests
-            that come from others.
+            <b>When you ask for something yourself</b> in Today, your replica does it, except mail, posts and messages,
+            which it shows you first unless you choose otherwise above. The other rules are for requests that come
+            from others.
           </p>
           <p>
             <b>Why most things cannot be left to it.</b> A meeting proposal is an offer the other side still has to

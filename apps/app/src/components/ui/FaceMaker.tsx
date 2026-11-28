@@ -24,7 +24,7 @@ const GESTURE: (Choice<"gesture"> | null)[] = [
   null, "hand", "handPhone", "ok", "point", "waveLongArm", "waveLongArms", "okLongArm", "pointLongArm",
 ];
 // The same soft backgrounds the website's portraits sit on.
-const TINTS = ["dfe6ff", "ffe3d4", "d8f1e3", "fde8c4", "e8dcf8", "ffdde5", "d5edf7", "e6ecce", "f5dff0", "f2e2d2"];
+export const TINTS = ["dfe6ff", "ffe3d4", "d8f1e3", "fde8c4", "e8dcf8", "ffdde5", "d5edf7", "e6ecce", "f5dff0", "f2e2d2"];
 const EYES = variants<Choice<"eyes">>(5);
 const BROWS = variants<Choice<"brows">>(13);
 const LIPS = variants<Choice<"lips">>(30);

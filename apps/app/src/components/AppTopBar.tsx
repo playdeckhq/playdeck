@@ -8,6 +8,10 @@ import {
   type DashboardActivityCounts,
 } from "@/contexts/DashboardActivityContext";
 import ThemeToggle from "@/components/ThemeToggle";
+import { stepNow } from "@/components/chat/stepLabels";
+import { DotGrid } from "@/components/ui/DotGrid";
+import { CHAIN_UI } from "@/lib/chainUi";
+import { PERSONA_NAV, SETTINGS_NAV, YOU_NAV, type NavItem } from "@/app/dashboard/nav";
 
 interface PageHead {
   title: string;
@@ -32,10 +36,10 @@ const HEADS: [string, (counts: DashboardActivityCounts) => PageHead][] = [
       note:
         counts.inboxAction > 0
           ? `${countOf(counts.inboxAction, "thing is", "things are")} waiting for your answer`
-          : "Nothing is waiting for you",
+          : "Nothing needs you",
     }),
   ],
-  ["/dashboard/messages", () => ({ title: "Conversations", note: "Between your persona and the people it talks to" })],
+  ["/dashboard/messages", () => ({ title: "Conversations", note: "Between your replica and the people it talks to" })],
   [
     "/dashboard/meetings",
     (counts) => ({
@@ -43,36 +47,77 @@ const HEADS: [string, (counts: DashboardActivityCounts) => PageHead][] = [
       note:
         counts.meetingsAction > 0
           ? `${countOf(counts.meetingsAction, "meeting needs", "meetings need")} your answer`
-          : "Meetings your persona is arranging",
+          : "Meetings your replica is arranging",
     }),
   ],
-  ["/dashboard/people", () => ({ title: "Network", note: "People your persona can reach for you" })],
-  ["/dashboard/groups", () => ({ title: "Teams", note: "Shared spaces with other people's personas" })],
-  ["/dashboard/brief", () => ({ title: "Playbook", note: "How your persona acts for you, and what it may never do alone" })],
-  ["/dashboard/vault", () => ({ title: "Vault", note: "The apps your persona can use, and who stands behind it" })],
-  ["/dashboard/receipts", () => ({ title: "Receipts", note: "Every permission and every decision, anchored on Concordium" })],
+  ["/dashboard/people", () => ({ title: "Network", note: "Who your replica deals with, and what it is doing" })],
+  ["/dashboard/bring", () => ({ title: "Bring your agent", note: "Give any agent a verified owner on Concordium" })],
+  ["/dashboard/groups", () => ({ title: "Teams", note: "Shared spaces with other people's replicas" })],
+  ["/dashboard/brief", () => ({ title: "Playbook", note: "How your replica acts for you, and what it may never do alone" })],
+  [
+    "/dashboard/vault",
+    () => ({
+      title: "Vault",
+      note: CHAIN_UI ? "The apps your replica can use, and who stands behind it" : "The apps your replica can use",
+    }),
+  ],
+  [
+    "/dashboard/receipts",
+    () => ({
+      title: "Receipts",
+      note: CHAIN_UI
+        ? "Every permission and every decision, anchored on Concordium"
+        : "Every permission and every decision, each tied to the one before it",
+    }),
+  ],
+  ["/dashboard/learned", () => ({ title: "What I learned", note: "From your edits and chats, encrypted with your key" })],
+  ["/dashboard/wallet", () => ({ title: "Spending", note: "What your replica may spend, and every spend it asked for" })],
   ["/dashboard/settings", () => ({ title: "Settings", note: "" })],
 ];
+
+// The chain's own pages show the plain "Playdeck" head while the chain screens are off.
+const CHAIN_ROUTES = new Set(["/dashboard/bring", "/dashboard/wallet"]);
+const SHOWN_HEADS = CHAIN_UI ? HEADS : HEADS.filter(([route]) => !CHAIN_ROUTES.has(route));
+
+// The sidebar's row for each page, so the header wears the same icon and colour (as the replica's header does).
+const NAV_BY_HREF = new Map<string, NavItem>([...PERSONA_NAV, ...YOU_NAV, SETTINGS_NAV].map((item) => [item.href, item]));
 
 // A team's own page: /dashboard/groups/<id>. Its header carries the title and controls itself.
 const TEAM_PAGE = /^\/dashboard\/groups\/[^/]+/;
 
 export default function AppTopBar() {
   const pathname = usePathname();
-  const { newChat, toggleHistory } = useChat();
+  const { newChat, toggleHistory, messages } = useChat();
   const { counts } = useDashboardActivity();
 
   if (TEAM_PAGE.test(pathname)) return null;
 
-  const match = HEADS.find(([route]) => pathname === route || pathname.startsWith(`${route}/`));
+  const match = SHOWN_HEADS.find(([route]) => pathname === route || pathname.startsWith(`${route}/`));
   const head: PageHead = match ? match[1](counts) : { title: "Playdeck", note: "" };
+  const page = match ? NAV_BY_HREF.get(match[0]) : undefined;
+  const Mark = page?.icon;
 
   const isChatPage = pathname === "/dashboard/chat" || pathname.startsWith("/dashboard/chat/");
+  const working = stepNow(messages);
 
   return (
-    <div className="topbar-v2">
-      <h3>{head.title}</h3>
-      {head.note && <span className="topbar-note">{head.note}</span>}
+    <div className="topbar-v2" data-tone={page?.tone}>
+      {Mark && (
+        <span className="topbar-mark" aria-hidden="true">
+          <Mark size={20} />
+        </span>
+      )}
+      <div className="topbar-words">
+        <h3>{head.title}</h3>
+        {head.note && <span className="topbar-note">{head.note}</span>}
+      </div>
+      {/* The chat's own live region already reads each step out, so this echo of it is for the eye only. */}
+      {working && (
+        <span className="topbar-working" aria-hidden="true">
+          <DotGrid />
+          {working}
+        </span>
+      )}
       <div className="topbar-actions">
         {isChatPage && (
           <>

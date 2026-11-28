@@ -18,9 +18,12 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import { DotGrid } from "@/components/ui/DotGrid";
 import DraftText from "@/components/DraftText";
+import LearnedToaster from "@/components/learned/LearnedToaster";
 import TodosPanel from "@/components/TodosPanel";
 import { Button } from "@/components/ui";
+import { Face } from "@/components/ui/Face";
 import { useDashboard } from "@/contexts/DashboardContext";
 import {
   type ConnectionRequest,
@@ -35,7 +38,9 @@ import {
   type GroupInvitation,
 } from "@/lib/group-invitations";
 import { changedFields, draftFieldsFor, draftValues, isSendable, type DraftValues } from "@/lib/drafts";
+import { watchForLessons } from "@/lib/learned";
 import { meetingStatusLabel } from "@/lib/meetingStatus";
+import { peerName, usePeers, type Peer } from "@/lib/network";
 
 function formatMeetingTime(start?: string, end?: string): string {
   if (!start) return "Time TBD";
@@ -85,6 +90,17 @@ function stringArg(args: Record<string, unknown> | undefined, key: string): stri
   return typeof value === "string" && value.trim() ? value : undefined;
 }
 
+/** The personas of the people the cards are about, joined, so their names and faces are read again when they change. */
+function peerIdsOf(requests: ConnectionRequest[], tickets: MeetingTicket[]): string {
+  const ids = [
+    ...requests.map((request) => request.initiator_id),
+    ...tickets.flatMap((ticket) => [ticket.initiator_agent_id, ticket.recipient_agent_id]),
+  ];
+  return Array.from(new Set(ids.filter((id): id is string => !!id)))
+    .sort()
+    .join(",");
+}
+
 export default function InboxPage() {
   const { user } = useDashboard();
   const { activity, counts, loading, error, refresh } = useDashboardActivity();
@@ -93,6 +109,9 @@ export default function InboxPage() {
   // The to-do list is the second view of this page. It lives in the address, so a link can open it.
   const showTodos = useSearchParams().get("view") === "todos";
   const waitingCount = counts.inboxAction - counts.todos;
+  const peers = usePeers(
+    peerIdsOf(activity.connectionRequests, [...activity.meetingsAwaitingMe, ...activity.meetingsAwaitingThem]),
+  );
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -135,7 +154,7 @@ export default function InboxPage() {
             className={showTodos ? undefined : "is-on"}
             onClick={() => router.replace("/dashboard/inbox")}
           >
-            Waiting on you {waitingCount > 0 && <i>{waitingCount}</i>}
+            Needs you {waitingCount > 0 && <i>{waitingCount}</i>}
           </button>
           <button
             type="button"
@@ -164,7 +183,7 @@ export default function InboxPage() {
               onClick={() => void handleRefresh()}
               disabled={refreshing}
             >
-              <RefreshCw className={refreshing ? "pd-spin" : undefined} size={14} aria-hidden="true" />
+              {refreshing ? <DotGrid /> : <RefreshCw size={14} aria-hidden="true" />}
               Refresh
             </button>
           </>
@@ -192,6 +211,7 @@ export default function InboxPage() {
                   <ConnectionRequestRow
                     key={request.id}
                     request={request}
+                    peers={peers}
                     onAction={(action) => handleConnectionAction(request, action)}
                   />
                 ))}
@@ -233,7 +253,7 @@ export default function InboxPage() {
                 count={activity.meetingsAwaitingMe.length}
               >
                 {activity.meetingsAwaitingMe.map((ticket) => (
-                  <MeetingRow key={ticket.id} ticket={ticket} awaitingMe />
+                  <MeetingRow key={ticket.id} ticket={ticket} awaitingMe peers={peers} />
                 ))}
               </Section>
             )}
@@ -259,7 +279,7 @@ export default function InboxPage() {
                 muted
               >
                 {activity.meetingsAwaitingThem.map((ticket) => (
-                  <MeetingRow key={ticket.id} ticket={ticket} awaitingMe={false} />
+                  <MeetingRow key={ticket.id} ticket={ticket} awaitingMe={false} peers={peers} />
                 ))}
               </Section>
             )}
@@ -278,7 +298,7 @@ export default function InboxPage() {
               <div>
                 <strong>Where to start</strong>
                 <p>
-                  Answer what is under Decisions needed first. Your persona is stopped on those until you
+                  Answer what is under Decisions needed first. Your replica is stopped on those until you
                   say yes or no.
                 </p>
               </div>
@@ -287,6 +307,7 @@ export default function InboxPage() {
         </div>
       )}
     </div>
+    <LearnedToaster />
     </>
   );
 }
@@ -354,9 +375,12 @@ function CardShell({
 
 function ConnectionRequestRow({
   request,
+  peers,
   onAction,
 }: {
   request: ConnectionRequest;
+  /** Null until the persona's peers have loaded. */
+  peers: Map<string, Peer> | null;
   onAction: (action: "accept" | "decline") => Promise<void>;
 }) {
   const [working, setWorking] = useState<"accept" | "decline" | null>(null);
@@ -376,9 +400,13 @@ function ConnectionRequestRow({
 
   return (
     <CardShell className="inbox-card-action">
-      <span className="inbox-card-icon tone-green" aria-hidden>
-        <UserPlus size={17} strokeWidth={1.8} />
-      </span>
+      {peers ? (
+        <Face seed={request.initiator_id} src={peers.get(request.initiator_id)?.face} size={32} />
+      ) : (
+        <span className="inbox-card-icon tone-green" aria-hidden>
+          <UserPlus size={17} strokeWidth={1.8} />
+        </span>
+      )}
       <div className="inbox-card-body">
         <div className="inbox-card-title-row">
           <h3>{fromName}</h3>
@@ -424,7 +452,7 @@ function approvalDetails(approval: PendingApproval) {
       label: "Meeting proposal",
       title,
       body: formatMeetingTime(start, end),
-      meta: location ? `Location: ${location}` : "Your persona will send this proposal if you approve.",
+      meta: location ? `Location: ${location}` : "Your replica will send this proposal if you approve.",
       icon: <CalendarCheck size={17} strokeWidth={1.8} />,
     };
   }
@@ -472,7 +500,7 @@ function approvalDetails(approval: PendingApproval) {
   return {
     label: humanizeToolName(approval.tool_name),
     title: approval.summary || `Approve ${humanizeToolName(approval.tool_name)}?`,
-    body: "This action needs your confirmation before your persona runs it.",
+    body: "This action needs your confirmation before your replica runs it.",
     meta: "",
     icon: <ShieldCheck size={17} strokeWidth={1.8} />,
   };
@@ -508,6 +536,7 @@ function ApprovalCard({
         `/api/approvals/${approval.id}/decide`,
         decision === "approve" && editedArgs ? { decision, edited_args: editedArgs } : { decision },
       );
+      if (decision === "approve" && editedArgs) void watchForLessons();
       await onResolved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -670,17 +699,46 @@ function GroupInviteCard({
   );
 }
 
-function MeetingRow({ ticket, awaitingMe }: { ticket: MeetingTicket; awaitingMe: boolean }) {
+/** Who a meeting is with, and who made the last move. */
+function meetingWith(
+  status: MeetingTicket["status"],
+  { awaitingMe, iProposed, name }: { awaitingMe: boolean; iProposed: boolean; name: string },
+): ReactNode {
+  const who = <strong>{name}</strong>;
+  if (status === "proposed") return iProposed ? <>You asked {who} to meet.</> : <>{who} asked to meet.</>;
+  if (status === "countered") {
+    return awaitingMe ? <>{who} suggested another time.</> : <>You suggested another time to {who}.</>;
+  }
+  return <>Meeting with {who}.</>;
+}
+
+function MeetingRow({
+  ticket,
+  awaitingMe,
+  peers,
+}: {
+  ticket: MeetingTicket;
+  awaitingMe: boolean;
+  /** Null until the persona's peers have loaded. */
+  peers: Map<string, Peer> | null;
+}) {
   const { user } = useDashboard();
   const { title, start_time, end_time, location } = ticket.payload;
   const href = ticket.thread_id
     ? `/dashboard/messages?thread=${ticket.thread_id}`
     : "/dashboard/meetings";
+  const iProposed = ticket.initiator_user_id === user?.id;
+  const otherAgentId = iProposed ? ticket.recipient_agent_id : ticket.initiator_agent_id;
+  const other = otherAgentId ? peers?.get(otherAgentId) : undefined;
   return (
     <CardShell href={href}>
-      <span className="inbox-card-icon tone-amber" aria-hidden>
-        <CalendarCheck size={17} strokeWidth={1.8} />
-      </span>
+      {other ? (
+        <Face seed={other.agent_id} src={other.face} size={32} />
+      ) : (
+        <span className="inbox-card-icon tone-amber" aria-hidden>
+          <CalendarCheck size={17} strokeWidth={1.8} />
+        </span>
+      )}
       <div className="inbox-card-body">
         <div className="inbox-card-title-row">
           <h3>{title || "Untitled meeting"}</h3>
@@ -690,10 +748,11 @@ function MeetingRow({ ticket, awaitingMe }: { ticket: MeetingTicket; awaitingMe:
               : meetingStatusLabel({
                   status: ticket.status,
                   awaitingMe: false,
-                  iProposed: ticket.initiator_user_id === user?.id,
+                  iProposed,
                 })}
           </Pill>
         </div>
+        {other && <p>{meetingWith(ticket.status, { awaitingMe, iProposed, name: peerName(other) })}</p>}
         <p>{formatMeetingTime(start_time, end_time)}</p>
         <div className="inbox-card-meta">
           {location && <span>{location}</span>}
@@ -764,9 +823,9 @@ function EmptyInbox({ userId }: { userId?: string }) {
       <span className="inbox-empty-icon" aria-hidden>
         <InboxIcon size={24} strokeWidth={1.8} />
       </span>
-      <h2>Nothing is waiting on you.</h2>
+      <h2>Nothing needs you.</h2>
       <p>
-        When your persona needs a yes or a no from you, or someone asks to meet or connect, it shows here.
+        When your replica needs a yes or a no from you, or someone asks to meet or connect, it shows here.
       </p>
       <div className="inbox-empty-actions">
         {userId && (

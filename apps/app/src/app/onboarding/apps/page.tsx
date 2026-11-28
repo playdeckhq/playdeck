@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check } from "lucide-react";
+import { Check, ExternalLink, MessageSquareText, Unplug } from "lucide-react";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { authFetch, getOAuthConnectCode, getTelegramLinkCode } from "@/lib/api";
 import { patchOnboardingMeta, stepToPath } from "@/lib/onboarding";
@@ -20,8 +20,7 @@ interface AppCard {
   provider: string;
 }
 
-// What each app lets it do, in the person's words. Gmail is shown so nobody wonders where mail is, and says why
-// it cannot be connected yet.
+// What each app lets it do, in the person's words.
 const APPS: AppCard[] = [
   { id: "calendar", name: "Calendar", does: "Offer real free times and book what you approve", provider: "google" },
   { id: "drive", name: "Drive", does: "Read the files you open with it, nothing else", provider: "google" },
@@ -29,7 +28,8 @@ const APPS: AppCard[] = [
   { id: "github", name: "GitHub", does: "Know what you are building, read-only", provider: "github" },
   { id: "linkedin", name: "LinkedIn", does: "Post for you, only after your yes", provider: "linkedin" },
   { id: "telegram", name: "Telegram", does: "Reach it from your phone", provider: "telegram" },
-  { id: "gmail", name: "Gmail", does: "Joins once Google has reviewed the app", provider: "gmail-review" },
+  // Google has not reviewed the app for mail yet, so its sign-in shows a warning first and lets 100 people in.
+  { id: "gmail", name: "Gmail", does: "Read your mail and draft replies that wait for your yes", provider: "google" },
 ];
 
 interface Connections {
@@ -46,6 +46,7 @@ async function readConnections(): Promise<Connections> {
   const connected = new Set<AppId>();
   if (google.includes("calendar")) connected.add("calendar");
   if (google.includes("drive.file")) connected.add("drive");
+  if (google.includes("gmail")) connected.add("gmail");
   if (c.notion?.connected) connected.add("notion");
   if (c.github?.connected) connected.add("github");
   if (c.linkedin?.connected) connected.add("linkedin");
@@ -77,7 +78,6 @@ export default function AppsStep() {
   }, [refresh]);
 
   const available = (app: AppCard): boolean => {
-    if (app.id === "gmail") return false;
     if (app.id === "telegram" && !TELEGRAM_BOT) return false;
     // An API that does not say which apps it has is taken to have them all, as on the Apps page.
     return state?.setUp[app.provider] !== false;
@@ -108,8 +108,8 @@ export default function AppsStep() {
       const code = encodeURIComponent(await getOAuthConnectCode());
       // Google's two are asked for by the name the API gives that set of permissions.
       const url =
-        app.id === "calendar" || app.id === "drive"
-          ? `${API_BASE}/api/oauth/google/authorize?features=${app.id === "drive" ? "docs" : "calendar"}&code=${code}`
+        app.id === "calendar" || app.id === "drive" || app.id === "gmail"
+          ? `${API_BASE}/api/oauth/google/authorize?features=${app.id === "drive" ? "docs" : app.id}&code=${code}`
           : `${API_BASE}/api/oauth/${app.id}/authorize?code=${code}`;
       // The provider sends the person back into the app, which brings them to this screen again.
       window.location.assign(url);
@@ -131,60 +131,72 @@ export default function AppsStep() {
   return (
     <section className="ob-stage ob-stage--apps">
       <div className="ob-words">
-        <h1>
-          <span className="ob-serif">What may it use?</span>
-          <span>Connect any, or none for now.</span>
-        </h1>
-        <p className="ob-lede">
-          Each opens on the app’s own page, with only the permissions listed. Disconnecting later also withdraws
-          the access at the app.
-        </p>
+        <h1>Choose the apps your Playdeck may use.</h1>
+        <p className="ob-lede">Connect any, or none for now. You can add more later from the Vault page.</p>
       </div>
 
-      <ul className="ob-apps">
-        {APPS.map((app) => {
-          const isOn = state?.connected.has(app.id) ?? false;
-          const can = available(app);
-          return (
-            <li key={app.id} className={isOn ? "is-on" : can ? undefined : "is-off"}>
-              <img src={`/apps/${app.id}.svg`} alt="" width={28} height={28} />
-              <span className="ob-apps-words">
-                <b>{app.name}</b>
-                <small>{app.does}</small>
-              </span>
-              {isOn ? (
-                <span className="ob-apps-done">
-                  <Check size={14} aria-hidden="true" />
-                  Connected
+      <div className="ob-split">
+        <ul className="ob-card ob-apps">
+          {APPS.map((app) => {
+            const isOn = state?.connected.has(app.id) ?? false;
+            const can = available(app);
+            return (
+              <li key={app.id} className={isOn ? "is-on" : can ? undefined : "is-off"}>
+                <img src={`/apps/${app.id}.svg`} alt="" width={26} height={26} />
+                <span className="ob-apps-words">
+                  <b>{app.name}</b>
+                  <small>{app.does}</small>
                 </span>
-              ) : can ? (
-                <button
-                  type="button"
-                  className="ob-apps-btn"
-                  onClick={() => void connect(app)}
-                  disabled={state === null || working !== null}
-                  aria-label={`Connect ${app.name}`}
-                >
-                  {working === app.id ? "Opening…" : "Connect"}
-                </button>
-              ) : (
-                <span className="ob-apps-soon">{app.id === "gmail" ? "Soon" : "Not set up"}</span>
-              )}
+                {isOn ? (
+                  <span className="ob-pill ob-pill--done">
+                    <Check size={13} aria-hidden="true" />
+                    Connected
+                  </span>
+                ) : can ? (
+                  <button
+                    type="button"
+                    className="ob-apps-btn"
+                    onClick={() => void connect(app)}
+                    disabled={state === null || working !== null}
+                    aria-label={`Connect ${app.name}`}
+                  >
+                    {working === app.id ? "Opening…" : "Connect"}
+                  </button>
+                ) : (
+                  <span className="ob-pill">Not set up</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="ob-aside">
+          <h2>Only what you allow</h2>
+          <ul>
+            <li>
+              <ExternalLink size={16} aria-hidden="true" />
+              <span>Each app opens on its own page and asks only for the permissions listed here.</span>
             </li>
-          );
-        })}
-      </ul>
-
-      {problem && (
-        <p className="ob-error" role="alert">
-          {problem}
-        </p>
-      )}
-
-      <div className="ob-actions ob-actions--center">
-        <button type="button" className="ob-btn" onClick={() => void next()} disabled={working !== null}>
-          {working === "next" ? "One sec…" : count > 0 ? "Continue" : "Skip for now"}
-        </button>
+            <li>
+              <MessageSquareText size={16} aria-hidden="true" />
+              <span>Mail, posts and messages it writes for you wait for your yes before they go out.</span>
+            </li>
+            <li>
+              <Unplug size={16} aria-hidden="true" />
+              <span>Disconnecting later also withdraws the access at the app.</span>
+            </li>
+          </ul>
+          <div className="ob-aside-foot">
+            {problem && (
+              <p className="ob-error" role="alert">
+                {problem}
+              </p>
+            )}
+            <button type="button" className="ob-btn" onClick={() => void next()} disabled={working !== null}>
+              {working === "next" ? "One sec…" : count > 0 ? "Continue" : "Skip for now"}
+            </button>
+          </div>
+        </div>
       </div>
     </section>
   );

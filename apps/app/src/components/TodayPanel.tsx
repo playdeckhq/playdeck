@@ -12,8 +12,8 @@ import { getVaultStatus, type VaultStatus } from "@/lib/vault";
 
 const PILL: Record<ReceiptGroup, { tone: string; text: string }> = {
   you: { tone: "plain", text: "You" },
-  rule: { tone: "ok", text: "Rule" },
-  refused: { tone: "stop", text: "Refused" },
+  rule: { tone: "plain", text: "Rule" },
+  refused: { tone: "stop", text: "Turned away" },
 };
 
 const clock = (iso: string | null) =>
@@ -63,7 +63,7 @@ export default function TodayPanel() {
       {waiting.length === 0 ? (
         <p className="tp-quiet">
           <Check size={14} aria-hidden="true" />
-          Nothing waits for you.
+          Nothing needs you.
         </p>
       ) : (
         <ul className="tp-rows">
@@ -71,7 +71,7 @@ export default function TodayPanel() {
             <li key={w.id}>
               <Link href="/dashboard/inbox">
                 <span className="tp-row-text">{w.text}</span>
-                <span className="tp-pill tp-pill--wait">Needs your OK</span>
+                <span className="tp-pill tp-pill--wait">Needs you</span>
               </Link>
             </li>
           ))}
@@ -101,20 +101,20 @@ export default function TodayPanel() {
       {receipts !== null && receipts.length > 0 && (
         <>
           <h4>
-            On your record
+            Latest receipts
             <Link className="tp-more" href="/dashboard/receipts">
               All
             </Link>
           </h4>
           <ul className="tp-rows">
             {receipts.map((r) => {
-              const words = wordsFor(r);
+              const words = wordsFor(r, { brief: true });
               const pill = PILL[words.group];
               return (
                 <li key={r.hash}>
                   <span className="tp-row-text">
                     {words.what}
-                    <small>{words.why}</small>
+                    <small title={words.why}>{words.why}</small>
                   </span>
                   <span className={`tp-pill tp-pill--${pill.tone}`}>{pill.text}</span>
                 </li>
@@ -124,15 +124,19 @@ export default function TodayPanel() {
         </>
       )}
 
-      {vault?.configured && (
+      {/* A stopped vault is its normal state between demos; a warning beside every page told new people something
+          was broken. The Vault page still says it, for anyone who looks. */}
+      {vault?.configured && vault.reachable && (
         <Link href="/dashboard/vault" className={`tp-vault ${vault.trusted ? "" : "is-stopped"}`}>
           <Lock size={15} aria-hidden="true" />
           <span>
-            <b>{vault.trusted ? "Vault sealed" : "Vault not running"}</b>
+            <b>{vault.trusted ? "Vault running" : vault.reachable ? "Vault check failed" : "Vault not running"}</b>
             <small>
               {vault.trusted
                 ? `Checked at ${clock(vault.checked_at) ?? "start"}. The code is the published one.`
-                : "It is started for tests and demos. Your app keys are not in it yet."}
+                : vault.reachable
+                  ? "It is running but did not pass its check just now, so nothing is claimed for it."
+                  : "It is not running right now. Your app keys are not in it yet."}
             </small>
           </span>
         </Link>

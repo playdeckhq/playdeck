@@ -20,6 +20,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { DotGrid, PageWait, WaitLine } from "@/components/ui/DotGrid";
 import { Avatar, AvatarPicker } from "@/components/ui";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { apiDelete, apiGet, apiPatch, apiPost, invalidate } from "@/lib/api";
@@ -338,9 +339,13 @@ export default function GroupSettingsPage() {
   if (loading || !group) {
     return (
       <div className="team-settings">
-        <p className="team-loading" role={error ? "alert" : "status"}>
-          {error ?? "Loading…"}
-        </p>
+        {error ? (
+          <p className="team-loading" role="alert">
+            {error}
+          </p>
+        ) : (
+          <PageWait label="Loading the team" />
+        )}
       </div>
     );
   }
@@ -539,7 +544,7 @@ export default function GroupSettingsPage() {
               onClick={() => void handleRotateInvite()}
               disabled={rotating}
             >
-              <RefreshCw className={rotating ? "pd-spin" : undefined} size={14} aria-hidden="true" />
+              {rotating ? <DotGrid /> : <RefreshCw size={14} aria-hidden="true" />}
               {rotating ? "Making a new link" : "New link"}
             </button>
           </div>
@@ -688,21 +693,21 @@ const PERM_TOGGLES: Array<{
     label: "Hear details from members' playbooks",
     icon: UserIcon,
     help:
-      "When this person mentions someone, that persona may share details from its owner's playbook. When off, answers stay general.",
+      "When this person mentions someone, that replica may share details from its owner's playbook. When off, answers stay general.",
   },
   {
     key: "can_see_group_brief",
     label: "Use the team brief",
     icon: FileText,
     help:
-      "This person can read the team brief, and personas they mention can use it when they answer.",
+      "This person can read the team brief, and replicas they mention can use it when they answer.",
   },
   {
     key: "can_query_calendar",
     label: "Check calendars of people they mention",
     icon: Calendar,
     help:
-      "Personas this person mentions may say when their owner is free or busy.",
+      "Replicas this person mentions may say when their owner is free or busy.",
   },
   {
     key: "can_post",
@@ -837,12 +842,12 @@ function ActivityPanel({
         )}
       </div>
       {loading ? (
-        <p className="team-wait">Loading…</p>
+        <WaitLine className="team-wait" label="Loading" />
       ) : error ? (
         <p className="team-alert" role="alert">{error}</p>
       ) : events.length === 0 ? (
         <p className="team-wait">
-          Nothing yet. It shows here when a persona shares from a playbook or checks a calendar.
+          Nothing yet. It shows here when a replica shares from a playbook or checks a calendar.
         </p>
       ) : (
         <ul className="team-rows team-acts">

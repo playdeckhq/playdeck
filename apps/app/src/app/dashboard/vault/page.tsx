@@ -13,6 +13,8 @@ import { getConcordiumState, type ConcordiumState } from "@/lib/concordium";
 import { takeConnectStart } from "@/lib/connect-start";
 import { shortOf } from "@/lib/receipts";
 import { getVaultStatus, type VaultStatus } from "@/lib/vault";
+import { CHAIN_UI } from "@/lib/chainUi";
+import { WaitLine } from "@/components/ui/DotGrid";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 // The username of the Telegram bot this server runs. Empty until one is set up, and then the page offers no
@@ -22,6 +24,9 @@ const TELEGRAM_BOT = (process.env.NEXT_PUBLIC_TELEGRAM_BOT ?? "").trim().replace
 
 // What a card says in place of its button when this server has nothing to connect that app with.
 const NOT_SET_UP = "Not set up on this server yet";
+// Reading mail is a restricted Google permission, verified only after a paid security assessment. Until then no new
+// connection asks for it, so nobody, Google's reviewer included, meets a permission the app was not reviewed for.
+// Connections made before keep working and can still be disconnected.
 
 // A provider as the API names it when it sends a person back here, and as people know it.
 const PROVIDER_NAMES: Record<string, string> = {
@@ -467,7 +472,7 @@ export default function VaultPage() {
             void pollLinkedinUntilReady(undefined);
           } else {
             setLinkedinNotice(
-              "Connected. Paste your LinkedIn profile link below so your persona can read your profile. The LinkedIn sign-in alone does not say which profile is yours.",
+              "Connected. Paste your LinkedIn profile link below so your replica can read your profile. The LinkedIn sign-in alone does not say which profile is yours.",
             );
           }
         })();
@@ -672,7 +677,7 @@ export default function VaultPage() {
       if (!conn.linkedin.read) {
         // Signed in, profile not read yet. Reading is driven by the profile link, so point at the paste field
         // instead of starting a read that would skip.
-        setLinkedinNotice("Paste your LinkedIn profile link below so your persona can read your profile.");
+        setLinkedinNotice("Paste your LinkedIn profile link below so your replica can read your profile.");
         document.getElementById("linkedin-profile-url-input")?.focus();
         return;
       }
@@ -752,8 +757,8 @@ export default function VaultPage() {
           confirming={confirming === "linkedin"}
           description={
             conn.linkedin.write
-              ? "Your persona knows your LinkedIn and may post for you. It asks you before each post."
-              : "Connecting shares your name and photo, nothing else. Your persona never posts unless you press Allow posting."
+              ? "Your replica knows your LinkedIn and may post for you. It asks you before each post."
+              : "Connecting shares your name and photo, nothing else. Your replica never posts unless you press Allow posting."
           }
           meta={
             linkedinScraping
@@ -768,7 +773,7 @@ export default function VaultPage() {
           extra={
             conn.linkedin.read ? (
               <div className="what-we-read">
-                <div><strong>What your persona read:</strong> {conn.linkedin.headline || "(no headline set)"}</div>
+                <div><strong>What your replica read:</strong> {conn.linkedin.headline || "(no headline set)"}</div>
                 {(conn.linkedin.currentTitle || conn.linkedin.currentCompany) && (
                   <div>
                     Current: {conn.linkedin.currentTitle || "not set"}
@@ -793,8 +798,8 @@ export default function VaultPage() {
           permission={conn.linkedin.write ? "Can post" : undefined}
           confirmNote={
             conn.linkedin.write
-              ? "This signs your persona out of LinkedIn, removes what it read and the right to post."
-              : "This signs your persona out of LinkedIn and removes what it read."
+              ? "This signs your replica out of LinkedIn, removes what it read and the right to post."
+              : "This signs your replica out of LinkedIn and removes what it read."
           }
           onConnect={() => handleConnect("linkedin")}
           onAskDisconnect={() => setConfirming("linkedin")}
@@ -820,7 +825,7 @@ export default function VaultPage() {
               <p className="field-hint">
                 {conn.linkedin.read
                   ? "Wrong profile above? Paste your exact profile link to fix it."
-                  : "Paste your profile link and press \u201cUse this link\u201d. That is how your persona finds your profile: the LinkedIn sign-in alone does not say which one is yours."}
+                  : "Paste your profile link and press \u201cUse this link\u201d. That is how your replica finds your profile: the LinkedIn sign-in alone does not say which one is yours."}
               </p>
               <div className="linkedin-url-row">
                 <Input
@@ -864,9 +869,9 @@ export default function VaultPage() {
           loading={loading}
           working={working === "calendar"}
           confirming={confirming === "calendar"}
-          description="Your persona reads your calendar, titles and times included, and can add or remove events. When someone else's persona asks for a change, your rules decide: by default it waits for your yes."
+          description="Your replica reads your calendar, titles and times included, and can add or remove events. When someone else's replica asks for a change, your rules decide: by default it waits for your yes."
           meta={conn.calendar.connected ? "Reading your primary calendar" : undefined}
-          connectLabel="Let my persona use my calendar"
+          connectLabel="Let my replica use my calendar"
           permission={conn.calendar.connected ? "Can edit" : undefined}
           confirmNote={googleSiblingsNote(conn, "calendar")}
           onConnect={() => handleConnect("calendar")}
@@ -889,9 +894,9 @@ export default function VaultPage() {
           loading={loading}
           working={working === "email"}
           confirming={confirming === "email"}
-          description="Your persona can search your inbox and send mail for you when you ask it to in chat."
+          description="Your replica can search your inbox and send mail for you when you ask it to in chat."
           meta={conn.email.connected ? "Read + send via Gmail" : undefined}
-          connectLabel="Let my persona send mail for me"
+          connectLabel="Let my replica send mail for me"
           permission={conn.email.connected ? "Can send" : undefined}
           confirmNote={googleSiblingsNote(conn, "email")}
           onConnect={() => handleConnect("email")}
@@ -914,9 +919,9 @@ export default function VaultPage() {
           loading={loading}
           working={working === "drive"}
           confirming={confirming === "drive"}
-          description="Your persona makes documents, spreadsheets and folders in your Google Drive, and can open the ones it made. The rest of your Drive stays out of its reach."
+          description="Your replica makes documents, spreadsheets and folders in your Google Drive, and can open the ones it made. The rest of your Drive stays out of its reach."
           meta={conn.drive.connected ? "Only the files it makes" : undefined}
-          connectLabel="Let my persona make files in Drive"
+          connectLabel="Let my replica make files in Drive"
           permission={conn.drive.connected ? "Can create" : undefined}
           confirmNote={googleSiblingsNote(conn, "drive")}
           onConnect={() => handleConnect("drive")}
@@ -938,10 +943,10 @@ export default function VaultPage() {
           loading={loading}
           working={working === "telegram"}
           confirming={confirming === "telegram"}
-          description="Your persona can text with you on Telegram. Message it from your phone, and its replies show here too."
-          connectLabel="Let my persona text me on Telegram"
+          description="Your replica can text with you on Telegram. Message it from your phone, and its replies show here too."
+          connectLabel="Let my replica text me on Telegram"
           unavailable={TELEGRAM_BOT ? notSetUp("telegram") : NOT_SET_UP}
-          confirmNote="Your persona will stop replying on Telegram."
+          confirmNote="Your replica will stop replying on Telegram."
           onConnect={() => handleConnect("telegram")}
           onAskDisconnect={() => setConfirming("telegram")}
           onCancelConfirm={() => setConfirming(null)}
@@ -964,7 +969,7 @@ export default function VaultPage() {
           loading={loading}
           working={working === "twitter"}
           confirming={confirming === "twitter"}
-          description="Your persona reads your public X posts to learn what you care about. It reads the public profile only, and posts nothing."
+          description="Your replica reads your public X posts to learn what you care about. It reads the public profile only, and posts nothing."
           meta={
             conn.twitter.read
               ? `Read ${conn.twitter.tweetsCount ?? 0} tweet${conn.twitter.tweetsCount === 1 ? "" : "s"} · Last read ${timeAgo(conn.twitter.lastReadIso) || "recently"}`
@@ -975,7 +980,7 @@ export default function VaultPage() {
           extra={
             conn.twitter.read ? (
               <div className="what-we-read">
-                <div><strong>What your persona read:</strong> your latest {conn.twitter.tweetsCount ?? 0} posts</div>
+                <div><strong>What your replica read:</strong> your latest {conn.twitter.tweetsCount ?? 0} posts</div>
                 {conn.twitter.interests && conn.twitter.interests.length > 0 && (
                   <div>
                     Currently into: {conn.twitter.interests.slice(0, 6).join(", ")}
@@ -1009,7 +1014,7 @@ export default function VaultPage() {
               <p className="field-hint">
                 {conn.twitter.username
                   ? "Wrong handle above? Paste your exact handle to fix it."
-                  : "Know your handle? Paste it, and your persona reads your public X profile from there."}
+                  : "Know your handle? Paste it, and your replica reads your public X profile from there."}
               </p>
               <div className="linkedin-url-row">
                 <Input
@@ -1048,7 +1053,7 @@ export default function VaultPage() {
           loading={loading}
           working={working === "github"}
           confirming={confirming === "github"}
-          description="Your persona reads your GitHub profile to learn what you build. It reads only, and never changes your repositories."
+          description="Your replica reads your GitHub profile to learn what you build. It reads only, and never changes your repositories."
           meta={
             conn.github.connected
               ? conn.github.username
@@ -1057,7 +1062,7 @@ export default function VaultPage() {
               : undefined
           }
           connectLabel="Connect my GitHub"
-          confirmNote="Your persona will lose access to your GitHub profile."
+          confirmNote="Your replica will lose access to your GitHub profile."
           onConnect={() => handleConnect("github")}
           onAskDisconnect={() => setConfirming("github")}
           onCancelConfirm={() => setConfirming(null)}
@@ -1078,10 +1083,10 @@ export default function VaultPage() {
           loading={loading}
           working={working === "notion"}
           confirming={confirming === "notion"}
-          description="Your persona reads and writes the Notion pages you pick when you connect. Pages you do not pick stay out of its reach."
+          description="Your replica reads and writes the Notion pages you pick when you connect. Pages you do not pick stay out of its reach."
           connectLabel="Connect my Notion"
           permission={conn.notion.connected ? "Can edit" : undefined}
-          confirmNote="Your persona will lose access to your Notion pages."
+          confirmNote="Your replica will lose access to your Notion pages."
           onConnect={() => handleConnect("notion")}
           onAskDisconnect={() => setConfirming("notion")}
           onCancelConfirm={() => setConfirming(null)}
@@ -1102,19 +1107,20 @@ export default function VaultPage() {
           </Banner>
         )}
 
-        {/* Said plainly: whether the sealed vault runs, and that the keys to the apps are not in it yet. */}
+        {/* Said plainly: whether the sealed vault runs, what it holds today, and that the keys to the apps are not in it yet. */}
         {vault?.trusted ? (
           <div className="vault-seal vault-seal--on">
             <span className="vault-seal-ico" aria-hidden="true">
               <LockKeyhole size={17} />
             </span>
             <div>
-              <b>The vault is running. Your keys are not in it yet.</b>
+              <b>The vault is running. It opens your memory and signs for your wallet. Your app keys are not in it yet.</b>
               <small>
                 A sealed machine on Phala Cloud is up, and its proof checks out: the hardware signed for the code it
-                runs, and that code is the one we published.{" "}
+                runs, and that code is the one we published. Your memory is locked with a key that only the vault can open,
+                and the key of your replica{"\u2019"}s own wallet stays inside it and signs a payment only after you approve it.{" "}
                 {tokensEncrypted === true
-                  ? "The keys to your apps still sit in this server\u2019s database, encrypted with a key the server holds."
+                  ? "The keys to your apps are still encrypted on our server, with a key the server holds."
                   : "The keys to your apps still sit in this server\u2019s database."}{" "}
                 Moving them into the vault is the next step.
               </small>
@@ -1132,7 +1138,7 @@ export default function VaultPage() {
               <b>Not sealed yet</b>
               <small>
                 {tokensEncrypted === true
-                  ? "Today the keys to your apps are kept in this server\u2019s database, encrypted with a key the server holds. That protects a copy of the database. It does not protect them from whoever runs the server."
+                  ? "Today the keys to your apps are encrypted on our server, with a key the server holds. That protects a copy of the database. It does not protect them from whoever runs the server."
                   : "Today the keys to your apps are kept in this server\u2019s database, where whoever runs the server can read them."}{" "}
                 {vault === undefined
                   ? "Checking the sealed vault\u2026"
@@ -1155,7 +1161,7 @@ export default function VaultPage() {
             split into a Connected section and a Not connected section. */}
         {connectedCards.length === 0 ? (
           <section className="connections-section">
-            <h2>Apps your persona can use</h2>
+            <h2>Apps your replica can use</h2>
             <div className="connectors-grid">{connectorCards.map((c) => c.card)}</div>
           </section>
         ) : (
@@ -1193,7 +1199,7 @@ function VaultProof({
   const [state, setState] = useState<ConcordiumState | null | undefined>(undefined);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || !CHAIN_UI) return;
     let cancelled = false;
     getConcordiumState(userId)
       .then((loaded) => {
@@ -1211,10 +1217,11 @@ function VaultProof({
 
   return (
     <aside className="vault-proof" aria-label="Proof">
+      {CHAIN_UI && (
       <div className="vault-proof-card">
         <h2>On Concordium</h2>
         {state === undefined ? (
-          <p>Loading…</p>
+          <WaitLine label="Loading" />
         ) : verified && state ? (
           <dl className="pd-kv">
             <div>
@@ -1223,26 +1230,27 @@ function VaultProof({
                 <code title={state.owner_account ?? undefined}>{shortOf(state.owner_account ?? "", 6)}</code>
                 <small className="vault-good">
                   <BadgeCheck size={12} aria-hidden="true" />
-                  Stands behind this persona
+                  Stands behind this replica
                 </small>
               </dd>
             </div>
             <div>
-              <dt>Persona</dt>
+              <dt>Replica</dt>
               <dd>Agent {state.token_id} in the Agent Registry</dd>
             </div>
             <div>
-              <dt>Persona key</dt>
+              <dt>Replica key</dt>
               <dd>Bound to the owner in the Key Registry</dd>
             </div>
           </dl>
         ) : (
-          <p>No verified owner stands behind this persona yet, so other personas&rsquo; gates turn its calls away.</p>
+          <p>No verified owner stands behind this replica yet, so other replicas&rsquo; gates turn its calls away.</p>
         )}
         <Link className="pd-btn" href="/dashboard/settings/identity">
-          {verified ? "See the proof" : "Verify your persona"}
+          {verified ? "See the proof" : "Verify your replica"}
         </Link>
       </div>
+      )}
 
       <div className="vault-proof-card">
         <h2>Sealed vault</h2>
@@ -1282,7 +1290,7 @@ function VaultProof({
                 <dt>Your keys</dt>
                 <dd>
                   {tokensEncrypted
-                    ? "Not in the vault yet. In this server\u2019s database, encrypted with a key the server holds"
+                    ? "Not in the vault yet. Encrypted on our server"
                     : "Not in the vault yet. In this server\u2019s database"}
                 </dd>
               </div>
@@ -1296,7 +1304,11 @@ function VaultProof({
 
       <div className="vault-proof-card">
         <h2>Receipts</h2>
-        <p>Every call to your persona is written down and anchored on Concordium.</p>
+        <p>
+          {CHAIN_UI
+            ? "Every call to your replica is written down and anchored on Concordium."
+            : "Every call to your replica is written down, each receipt tied to the one before it."}
+        </p>
         <Link className="pd-btn" href="/dashboard/receipts">
           Open receipts
         </Link>
@@ -1329,14 +1341,14 @@ function SealedMemoryCard({ userId }: { userId: string | undefined }) {
 
   return (
     <div className="vault-proof-card">
-      <h2>Sealed memory</h2>
+      <h2>Memory</h2>
       {count === undefined ? (
-        <p>Loading…</p>
+        <WaitLine label="Loading" />
       ) : count === null ? (
         <p>Not switched on for this server.</p>
       ) : (
         <p>
-          <b className="sm-vault-count">{count}</b> {count === 1 ? "fact" : "facts"} your persona remembers about
+          <b className="sm-vault-count">{count}</b> {count === 1 ? "fact" : "facts"} your replica remembers about
           you, each encrypted with your key before it is stored.
         </p>
       )}

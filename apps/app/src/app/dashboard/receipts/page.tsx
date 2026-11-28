@@ -2,11 +2,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { Check, Coins, ExternalLink, Link2, RefreshCw, Search, ShieldCheck, ShieldX, X } from "lucide-react";
+import { Check, Coins, Download, ExternalLink, Fingerprint, Globe, KeyRound, Link2, ReceiptText, RefreshCw, Search, ShieldCheck, ShieldQuestion, ShieldX, X } from "lucide-react";
+import { DotGrid, PageWait } from "@/components/ui/DotGrid";
 
 import { useDashboard } from "@/contexts/DashboardContext";
+import { agentIdCaller } from "@/lib/agent-id";
 import { messageOf } from "@/lib/concordium";
+import { explorerRegisteredData, explorerTransaction } from "@/lib/explorer";
+import { downloadRecord, type RecordForm } from "@/lib/record-export";
+import { CHAIN_UI } from "@/lib/chainUi";
 import {
+  callDoor,
   checkReceipt,
   FIRST_RECEIPT,
   getReceipts,
@@ -14,6 +20,7 @@ import {
   shortOf,
   verdictOf,
   wordsFor,
+  type CallDoor,
   type Receipt,
   type ReceiptCheck,
   type ReceiptGroup,
@@ -29,8 +36,6 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "refused", label: "Turned away" },
 ];
 
-// Where anyone can look a transaction up. Only the network the app runs on is listed.
-const EXPLORER = "https://testnet.ccdscan.io";
 
 const TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
 const DAY = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
@@ -49,6 +54,8 @@ interface Row {
   receipt: Receipt;
   what: string;
   why: string;
+  /** `why` as the row's pill says it, without the accounts and digests a rule names. The pane shows them. */
+  chip: string;
   group: ReceiptGroup;
   when: Date;
   haystack: string;
@@ -57,15 +64,37 @@ interface Row {
 function toRow(receipt: Receipt): Row {
   const words = wordsFor(receipt);
   const agent = receipt.kind === "call" ? receipt.agent : null;
-  const haystack = [words.what, words.why, receipt.hash, agent?.badge, agent?.owner_account]
+  const person = receipt.kind === "call" ? receipt.person : null;
+  const written = receipt.kind === "call" ? null : receipt.what;
+  const haystack = [
+    words.what,
+    written,
+    words.why,
+    receipt.hash,
+    agent?.badge,
+    agent?.owner_account,
+    person?.owner,
+    person?.key,
+  ]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
-  return { receipt, ...words, when: new Date(receipt.at), haystack };
+  return { receipt, ...words, chip: wordsFor(receipt, { brief: true }).why, when: new Date(receipt.at), haystack };
 }
 
 // The apps a receipt can name, which are the ones with a logo in /public/apps.
 const APP_LOGOS = new Set(["calendar", "drive", "github", "gmail", "linkedin", "notion", "telegram", "x"]);
+
+// The shield is for a caller Concordium vouches for, and for nobody else. Every other door has a mark of its own,
+// so a row never borrows that standing by its picture.
+const DOOR_ICON: Record<CallDoor, typeof ShieldCheck> = {
+  verified: ShieldCheck,
+  "agent-id": Fingerprint,
+  peer: KeyRound,
+  public: Globe,
+  unchecked: ShieldQuestion,
+  unknown: ShieldQuestion,
+};
 
 /** The small tile that starts a row: the app's logo when the receipt is about an app, else a mark for what was decided. */
 function Mark({ row }: { row: Row }) {
@@ -92,9 +121,10 @@ function Mark({ row }: { row: Row }) {
     );
   }
   if (receipt.kind === "call") {
+    const DoorIcon = DOOR_ICON[callDoor(receipt)];
     return (
       <span className="pd-rec-ico">
-        <ShieldCheck size={14} />
+        <DoorIcon size={14} />
       </span>
     );
   }
@@ -111,6 +141,7 @@ function Mark({ row }: { row: Row }) {
 /** The colour of the pill that says who decided: green for the owner's yes, red for a refusal, grey otherwise. */
 function pillClass(row: Row): string {
   if (row.group === "refused") return "pd-pill pd-pill--stop";
+  if (row.receipt.kind === "call" && row.receipt.person && agentIdCaller(row.receipt.person).known) return "pd-pill pd-pill--agentid";
   if (row.group === "you" && row.receipt.kind !== "call" && row.receipt.outcome === "done") return "pd-pill pd-pill--ok";
   return "pd-pill";
 }
@@ -170,13 +201,14 @@ function ChainCheck({ userId, hash }: { userId: string; hash: string }) {
 
 function Detail({ row, userId }: { row: Row; userId: string }) {
   const { receipt } = row;
+  const holder = receipt.kind === "call" && receipt.person ? { ...agentIdCaller(receipt.person), owner: receipt.person.owner } : null;
   return (
     // Keyed by the receipt, so picking another one fades its details in.
     <aside className="pd-recside" key={receipt.hash} aria-label="The selected receipt">
       <p className="pd-recside-top">
         Receipt<code title={receipt.hash}>{shortOf(receipt.hash)}</code>
       </p>
-      <h2 className="pd-h">{row.what}</h2>
+      <h2 className="pd-h">{receipt.kind !== "call" && receipt.what.trim() ? receipt.what : row.what}</h2>
       <dl className="pd-kv">
         <div>
           <dt>Decided by</dt>
@@ -186,7 +218,7 @@ function Detail({ row, userId }: { row: Row; userId: string }) {
           <dt>When</dt>
           <dd>{MOMENT.format(row.when)}</dd>
         </div>
-        {receipt.kind === "call" && receipt.agent && (
+        {CHAIN_UI && receipt.kind === "call" && receipt.agent && (
           <div>
             <dt>Agent</dt>
             <dd>
@@ -197,11 +229,51 @@ function Detail({ row, userId }: { row: Row; userId: string }) {
             </dd>
           </div>
         )}
-        {receipt.kind !== "call" && receipt.payment && (
+        {receipt.kind === "call" && receipt.peer && (
+          <div>
+            <dt>Known agent</dt>
+            <dd>
+              <code title={receipt.peer}>{shortOf(receipt.peer)}</code>
+              <small>
+                {CHAIN_UI
+                  ? "It showed a token you issued. Playdeck checked the token; nothing about it is read from a chain."
+                  : "It showed a token you issued. Playdeck checked the token."}
+              </small>
+            </dd>
+          </div>
+        )}
+        {CHAIN_UI && holder && (
+          <div>
+            <dt>{holder.known ? <span className="pd-pill pd-pill--agentid">{holder.label}</span> : holder.label}</dt>
+            <dd>
+              <code title={holder.owner}>{holder.holder}</code>
+              <small>
+                On {holder.chainName}. The gate read this from that chain. This agent has no verified owner on Concordium.
+              </small>
+              {holder.ledgerUrl && (
+                <a href={holder.ledgerUrl} target="_blank" rel="noreferrer">
+                  The ledger on {holder.explorerName}
+                </a>
+              )}
+            </dd>
+          </div>
+        )}
+        {CHAIN_UI && receipt.kind !== "call" && receipt.transaction && (
+          <div>
+            <dt>Signed in</dt>
+            <dd>
+              <a href={explorerTransaction(receipt.transaction)} target="_blank" rel="noreferrer">
+                <code title={receipt.transaction}>{shortOf(receipt.transaction)}</code>
+              </a>
+              <small>A call you signed on Concordium testnet</small>
+            </dd>
+          </div>
+        )}
+        {CHAIN_UI && receipt.kind !== "call" && receipt.payment && (
           <div>
             <dt>Paid in</dt>
             <dd>
-              <a href={`${EXPLORER}/?dcount=1&dentity=transaction&dhash=${receipt.payment}`} target="_blank" rel="noreferrer">
+              <a href={explorerTransaction(receipt.payment)} target="_blank" rel="noreferrer">
                 <code title={receipt.payment}>{shortOf(receipt.payment)}</code>
               </a>
               <small>A transfer on Concordium testnet, fee paid by a sponsor</small>
@@ -221,26 +293,29 @@ function Detail({ row, userId }: { row: Row; userId: string }) {
             )}
           </dd>
         </div>
-        <div>
-          <dt>Anchored</dt>
-          <dd>
-            {receipt.anchor ? (
-              <>
-                Concordium testnet
-                <small title={receipt.anchor}>Transaction {shortOf(receipt.anchor)}</small>
-              </>
-            ) : (
-              "With the next hourly anchor"
-            )}
-          </dd>
-        </div>
+        {CHAIN_UI && (
+          <div>
+            <dt>Anchored</dt>
+            <dd>
+              {receipt.anchor ? (
+                <>
+                  Concordium testnet
+                  <small title={receipt.anchor}>Transaction {shortOf(receipt.anchor)}</small>
+                </>
+              ) : (
+                "With the next hourly anchor"
+              )}
+            </dd>
+          </div>
+        )}
       </dl>
+      {CHAIN_UI && (
       <div className="pd-recside-actions">
         <ChainCheck userId={userId} hash={receipt.hash} />
         {receipt.anchor && (
           <a
             className="pd-btn"
-            href={`${EXPLORER}/?dcount=1&dentity=transaction&dhash=${receipt.anchor}`}
+            href={explorerRegisteredData(receipt.anchor)}
             target="_blank"
             rel="noreferrer"
           >
@@ -248,6 +323,7 @@ function Detail({ row, userId }: { row: Row; userId: string }) {
           </a>
         )}
       </div>
+      )}
       <p className="pd-recside-note">
         Each receipt carries the hash of the one before it. Change one and every later hash breaks.
       </p>
@@ -267,7 +343,14 @@ export default function ReceiptsPage() {
   const [settledTurn, setSettledTurn] = useState(-1);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportRecord = (form: RecordForm): void => {
+    setExportError(null);
+    downloadRecord(form).catch((cause: unknown) => setExportError(messageOf(cause)));
+  };
+  const [picked, setPicked] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("receipt"),
+  );
 
   useEffect(() => {
     if (!userId) return;
@@ -319,7 +402,14 @@ export default function ReceiptsPage() {
           aria-label="Load the receipts again"
           title="Load again"
         >
-          <RefreshCw size={14} className={loading ? "pd-spin" : undefined} aria-hidden="true" />
+          {loading ? <DotGrid /> : <RefreshCw size={14} aria-hidden="true" />}
+        </button>
+        <button type="button" className="pd-btn" onClick={() => exportRecord("html")} title="Your whole record as a page you can read and print">
+          <Download size={14} aria-hidden="true" />
+          Export record
+        </button>
+        <button type="button" className="pd-btn" onClick={() => exportRecord("json")} title="Your whole record as JSON">
+          JSON
         </button>
         <div className="pd-seg" role="group" aria-label="Which receipts to show">
           {FILTERS.map((item) => (
@@ -337,25 +427,38 @@ export default function ReceiptsPage() {
         </div>
       </div>
 
-      <div className="pd-ledger">
+      {exportError && (
+        <p className="pd-empty" role="alert">
+          The record could not be exported: {exportError}
+        </p>
+      )}
+
+      <div className={`pd-ledger${selected && userId ? "" : " is-single"}`}>
         <div className="pd-rows">
           {error && (
             <p className="pd-empty" role="alert">
               The receipts could not be loaded: {error}
             </p>
           )}
-          {!error && record === null && <p className="pd-empty">Loading…</p>}
+          {!error && record === null && <PageWait label="Loading your receipts" />}
           {!error && record && !record.available && (
             <p className="pd-empty">
-              This server runs with no gate in front of your persona. Calls from other agents are not recorded, and the
-              receipts below are not anchored on Concordium.
+              {CHAIN_UI
+                ? "This server runs with no gate in front of your replica. Calls from outside agents are not recorded, and the receipts below are not anchored on Concordium."
+                : "This server runs with no gate in front of your replica. Calls from outside agents are not recorded."}
             </p>
           )}
           {!error && record && rows.length === 0 && (
-            <p className="pd-empty">
-              No receipts yet. When you answer your persona, connect an app, or an agent calls your persona, what was
-              decided shows up here.
-            </p>
+            <section className="receipts-empty">
+              <span aria-hidden>
+                <ReceiptText size={24} strokeWidth={1.8} />
+              </span>
+              <h2>No receipts yet.</h2>
+              <p>
+                When you answer your replica, connect an app, or an agent calls your replica, what was decided shows
+                up here.
+              </p>
+            </section>
           )}
           {rows.length > 0 && visible.length === 0 && <p className="pd-empty">No receipt matches that.</p>}
 
@@ -373,7 +476,9 @@ export default function ReceiptsPage() {
                   <time dateTime={row.receipt.at}>{TIME.format(row.when)}</time>
                   <Mark row={row} />
                   <b>{row.what}</b>
-                  <span className={pillClass(row)}>{row.why}</span>
+                  <span className={pillClass(row)} title={row.why}>
+                    <span>{row.chip}</span>
+                  </span>
                   <code>{shortOf(row.receipt.hash)}</code>
                 </button>
               ))}

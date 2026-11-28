@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { useChat, type ChatSession } from "@/contexts/ChatContext";
+import { DotGrid } from "@/components/ui/DotGrid";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -86,7 +87,7 @@ export default function ChatHistorySidebar() {
         </div>
 
         {loading ? (
-          <div className="chat-history-empty">Loading…</div>
+          <div className="chat-history-empty wait-line"><DotGrid />Loading</div>
         ) : sessions.length === 0 ? (
           <div className="chat-history-empty">No past sessions yet.</div>
         ) : (

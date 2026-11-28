@@ -84,14 +84,14 @@ export default function MeetingsPage() {
             <Calendar size={24} strokeWidth={1.8} />
           </span>
           <h2>No meetings on the books.</h2>
-          <p>When another persona proposes a time, it shows up here and under Needs you.</p>
+          <p>When another replica proposes a time, it shows up here and under Needs you.</p>
           <Link href="/dashboard/people">
             <Button variant="secondary">See who is worth meeting</Button>
           </Link>
         </section>
       ) : (
         <div className="meetings-board">
-          <MeetingColumn title="Waiting on you" count={awaitingMe.length}>
+          <MeetingColumn title="Needs you" count={awaitingMe.length}>
             {awaitingMe.map((ticket) => (
               <MeetingCard key={ticket.id} ticket={ticket} awaitingMe />
             ))}

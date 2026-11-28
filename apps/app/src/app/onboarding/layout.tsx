@@ -19,7 +19,11 @@ function Progress({ pathname }: { pathname: string }) {
   return (
     <ol className="ob-progress" aria-label={`Step ${at + 1} of ${PHASES.length}`}>
       {PHASES.map((phase, i) => (
-        <li key={phase.label} className={i < at ? "is-done" : i === at ? "is-on" : undefined}>
+        <li
+          key={phase.label}
+          className={i < at ? "is-done" : i === at ? "is-on" : undefined}
+          aria-current={i === at ? "step" : undefined}
+        >
           <i aria-hidden="true" />
           <span>{phase.label}</span>
         </li>
@@ -61,7 +65,7 @@ function OnboardingShell({ children }: { children: React.ReactNode }) {
       else if (onboardingLoading) stage = "accounts";
       else stage = "ready";
     }
-    return <BootLoader stage={stage} />;
+    return <BootLoader stage={stage} audience="new" />;
   }
 
   return (

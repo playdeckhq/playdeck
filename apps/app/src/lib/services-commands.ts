@@ -202,12 +202,12 @@ export async function runServiceCall(
 
 export const HELP_TEXT = `**Slash commands**
 
-- \`/agents <query>\` — search the entire Playdeck Network: personas, services, and standalone agents (e.g. \`/agents influencer discovery\`). Each result has a **Call** button (fill in the agent's inputs and run it) and a **Let my persona handle it** button.
+- \`/agents <query>\` — search the entire Playdeck Network: replicas, services, and standalone agents (e.g. \`/agents influencer discovery\`). Each result has a **Call** button (fill in the agent's inputs and run it) and a **Let my replica handle it** button.
 - \`/services <query>\` — narrow search to capability-style services only (e.g. \`/services translate text\`).
 - \`/card <service name or id>\` — fetch a service's live card (description, inputs, status).
 - \`/help\` — show this help.
 
-For natural-language requests like *"find a competitor research agent and run it"* your persona will search, read the card, and call it automatically — slash commands are a faster, deterministic path.`;
+For natural-language requests like *"find a competitor research agent and run it"* your replica will search, read the card, and call it automatically — slash commands are a faster, deterministic path.`;
 
 /**
  * Definitions used to power the slash-command autocomplete popover in chat
@@ -232,7 +232,7 @@ export const SLASH_COMMANDS: SlashCommandDef[] = [
   {
     name: "agents",
     args: "<query>",
-    description: "Find any agent, service, or persona on the network — then call it.",
+    description: "Find any agent, service, or replica on the network — then call it.",
     example: "/agents competitor monitoring",
     insertText: "/agents ",
   },

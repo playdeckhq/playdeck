@@ -9,6 +9,7 @@ import { useDashboard } from "@/contexts/DashboardContext";
 import { patchOnboardingMeta, readOnboardingMeta } from "@/lib/onboarding";
 import { getDashboardTourSteps, START_TOUR_EVENT, type TourIcon } from "@/lib/tour";
 import { pageZoom } from "@/lib/design-scale";
+import { CHAIN_UI } from "@/lib/chainUi";
 
 /** Below this width the sidebar is a drawer that slides in, so there is nothing fixed to point at. */
 const MIN_TOUR_WIDTH = 900;
@@ -204,7 +205,7 @@ export default function GuidedTour({ sidebarCollapsed, onExpandSidebar }: Guided
 
   const Icon = step.icon ? ICONS[step.icon] : null;
   const stops = steps.length - 1;
-  const ownerStopOpen = isLast && ownerVerified !== true;
+  const ownerStopOpen = CHAIN_UI && isLast && ownerVerified !== true;
 
   return (
     <div className="tour-root" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-body">

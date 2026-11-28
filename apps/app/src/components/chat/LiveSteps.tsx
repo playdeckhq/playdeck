@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Check, X } from "lucide-react";
+import { DotGrid } from "../ui/DotGrid";
+import { restLabel } from "./stepLabels";
 import type { ToolCallState } from "./types";
 
 type Step = { key: string; label: string; detail: string | null; state: "running" | "done" | "error" };
@@ -62,7 +64,7 @@ function useSeconds(): number {
 
 /**
  * Live view of what the persona is doing while no answer text has arrived yet: one row per real step, from the
- * stream's tool-call events, with a running spinner that turns into a check or a cross.
+ * stream's tool-call events, with the dot grid while it runs and then a check or a cross.
  */
 export default function LiveSteps({
   toolCalls,
@@ -82,8 +84,7 @@ export default function LiveSteps({
   }));
   const anyRunning = steps.some((step) => step.state === "running");
   if (!anyRunning) {
-    const label = steps.length ? "Writing the answer" : thinking ? "Thinking it through" : "Reading your message";
-    steps.push({ key: "now", label, detail: null, state: "running" });
+    steps.push({ key: "now", label: restLabel(steps.length > 0, thinking), detail: null, state: "running" });
   }
   const lastRunning = steps.map((step) => step.state).lastIndexOf("running");
 
@@ -93,7 +94,7 @@ export default function LiveSteps({
         <li key={step.key} className={`live-step is-${step.state}`}>
           <span className="live-step-mark" aria-hidden="true">
             {step.state === "running" ? (
-              <span className="live-step-spin" />
+              <DotGrid />
             ) : step.state === "done" ? (
               <Check size={10} strokeWidth={3} />
             ) : (

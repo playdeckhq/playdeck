@@ -28,6 +28,7 @@ import { QUICK_PROMPTS } from "./quickPrompts";
 import { getSupabase } from "@/lib/supabase";
 import { apiFailure, apiGet, reach } from "@/lib/api";
 import { suggestSlashCommands, type SlashCommandDef } from "@/lib/services-commands";
+import { DotGrid } from "@/components/ui/DotGrid";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -87,7 +88,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
     streaming = false,
     disabled = false,
     pills,
-    placeholder = "Ask your persona anything",
+    placeholder = "Ask your replica anything",
     variant = "v2",
     onPublishHtml,
   }: ChatInputProps,
@@ -493,7 +494,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
             // still type their next prompt while the current one streams,
             // and Esc only works if the field is focusable.
             disabled={disabled && !streaming}
-            aria-label="Chat with your persona"
+            aria-label="Chat with your replica"
           />
           {streaming && onStop ? (
             <button
@@ -580,7 +581,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
           <ul className="slash-picker" role="listbox" aria-label="Your to-dos" aria-multiselectable="true">
             {todoPickerLoading ? (
               <li className="slash-picker-row" style={{ cursor: "default" }}>
-                <span className="slash-picker-desc">Loading your to-dos…</span>
+                <span className="slash-picker-desc wait-line"><DotGrid />Loading your to-dos</span>
               </li>
             ) : todoSuggestions.length === 0 ? (
               <li className="slash-picker-row" style={{ cursor: "default" }}>
@@ -707,7 +708,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                 }}
                 placeholder={placeholder}
                 disabled={disabled}
-                aria-label="Chat with your persona"
+                aria-label="Chat with your replica"
               />
               <button
                 type="button"
@@ -812,7 +813,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                   {toolsOpen && (
                     <div className="tool-popover-menu wide" role="menu">
                       <div className="tool-popover-head">
-                        <span>Apps your persona can use</span>
+                        <span>Apps your replica can use</span>
                         <Link
                           href="/dashboard/vault"
                           className="tool-popover-manage"

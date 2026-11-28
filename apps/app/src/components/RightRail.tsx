@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { useDashboard } from "@/contexts/DashboardContext";
+import { usePeerNames } from "@/lib/network";
 
 interface AgentCall {
   id: string;
@@ -16,8 +17,10 @@ interface AgentCall {
   origin_ref: { tool?: string; entity_id?: string } | null;
 }
 
-const callPeerLabel = (c: AgentCall) => {
-  // Never show raw agent/service IDs to end users.
+const callPeerLabel = (c: AgentCall, names: Map<string, string>) => {
+  // Never show raw agent/service IDs to end users: the peer's name when the network knows it, else what kind of call it was.
+  const known = names.get(c.peer_agent_id);
+  if (known) return known;
   const origin = c.origin_ref;
   if (origin?.entity_id?.startsWith("zns:svc:")) return "Service call";
   if (origin?.entity_id?.startsWith("zns:")) return "Agent call";
@@ -74,6 +77,8 @@ export default function RightRail() {
   const { user } = useDashboard();
   const [calls, setCalls] = useState<AgentCall[]>([]);
   const [selected, setSelected] = useState<AgentCall | null>(null);
+  const peerIds = Array.from(new Set(calls.map((c) => c.peer_agent_id))).sort().join(" ");
+  const peerNames = usePeerNames(peerIds);
 
   // Agent/service calls our persona made. The row lands "pending" the moment
   // we dispatch and flips to "received" (with an answer) when the peer's push
@@ -164,7 +169,7 @@ export default function RightRail() {
               onClick={() => setSelected(c)}
             >
               <div className="rail-call-body">
-                <div className="rail-card-title">{callPeerLabel(c)}</div>
+                <div className="rail-card-title">{callPeerLabel(c, peerNames)}</div>
                 <div className="rail-card-sub">
                   {friendlyPreview(c.answer_text)}
                 </div>
@@ -184,7 +189,7 @@ export default function RightRail() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="agent-call-modal-header">
-              <div className="agent-call-modal-title">{callPeerLabel(selected)}</div>
+              <div className="agent-call-modal-title">{callPeerLabel(selected, peerNames)}</div>
               <span className={`rail-call-status ${callStatusLabel(selected).tone}`}>
                 {callStatusLabel(selected).text}
               </span>

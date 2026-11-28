@@ -4,11 +4,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { LockKeyhole, Search, X } from "lucide-react";
 
+import CorrectFact from "@/components/learned/CorrectFact";
+import FactSource from "@/components/learned/FactSource";
 import { EmptyState } from "@/components/ui";
 import YourVoice from "@/components/YourVoice";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { ApiError, apiDelete, apiGet, apiPost, invalidate } from "@/lib/api";
 import { messageOf } from "@/lib/concordium";
+import { CHAIN_UI } from "@/lib/chainUi";
 
 /** One remembered fact. The text is opened for the owner only; the database holds it as ciphertext. */
 interface Fact {
@@ -20,6 +23,13 @@ interface Fact {
   /** How close the fact is to a search, 0 to 1. Null outside a search. */
   score: number | null;
   source: "chat" | "you" | string;
+  /** The part of the owner's message the fact came from. */
+  source_excerpt: string | null;
+  conversation_id: string | null;
+  message_id: string | null;
+  corrects: string | null;
+  /** Which key sealed the fact: the owner's vault-held key, or the server's while it moves into the vault. */
+  sealed_by: "vault" | "server";
 }
 
 interface MemoryList {
@@ -40,11 +50,6 @@ const MAX_FACT = 280;
 const SEARCH_DELAY_MS = 300;
 const SKELETON_ROWS = 4;
 
-const SOURCE_WORDS: Record<string, string> = {
-  chat: "From a chat",
-  you: "You added this",
-};
-
 const FULL_DATE = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
   month: "long",
@@ -52,10 +57,6 @@ const FULL_DATE = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",
   minute: "2-digit",
 });
-
-function sourceWords(source: string): string {
-  return SOURCE_WORDS[source] ?? `From ${source}`;
-}
 
 function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
@@ -95,6 +96,7 @@ export default function MemoryPage() {
   // Facts forgotten on this visit, hidden at once while the API is asked and shown again if it says no.
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const [notice, setNotice] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
 
   useEffect(() => {
     if (!userId) return;
@@ -175,6 +177,13 @@ export default function MemoryPage() {
     }
   }
 
+  function corrected(old: Fact, fact: Fact) {
+    setEditing(null);
+    const swap = (facts: Fact[]) => facts.map((item) => (item.id === old.id ? fact : item));
+    setMemory((current) => (current ? { ...current, facts: swap(current.facts) } : current));
+    setFound((current) => (current ? { ...current, facts: swap(current.facts) } : current));
+  }
+
   async function forget(fact: Fact) {
     setNotice(null);
     setGone((current) => new Set(current).add(fact.id));
@@ -192,12 +201,18 @@ export default function MemoryPage() {
     }
   }
 
+  // "Sealed" is said only of facts the vault holds the key for. The rest are encrypted under a key the server holds.
+  const inVault = memory?.available ? memory.facts.filter((fact) => fact.sealed_by === "vault").length : 0;
+  const sealedWords =
+    inVault === 0 ? "Encrypted on our server" : inVault === memory?.facts.length ? "Sealed by the vault" : "Moving into the vault";
+
   return (
     <div className="settings-main sm-page">
       <div className="settings-header">
         <h1 className="display-s">Memory</h1>
         <p className="body secondary">
-          Your persona remembers facts about you from your chats. You can forget any of them in one click.
+          Your replica remembers facts about you from your chats, each with the words it came from. You can correct
+          or forget any of them in one click.
         </p>
       </div>
 
@@ -206,10 +221,11 @@ export default function MemoryPage() {
           <LockKeyhole size={16} />
         </span>
         <div>
-          <b>Sealed with a key that is yours alone</b>
+          <b>{sealedWords}</b>
           <small>
             Each fact is encrypted with your key before it is stored, so the database holds only ciphertext. Every
-            time your persona remembers or forgets something, a receipt goes on your record, anchored on Concordium.
+            time your replica remembers or forgets something, a receipt goes on your record
+            {CHAIN_UI ? ", anchored on Concordium." : "."}
           </small>
         </div>
         <Link className="pd-btn" href="/dashboard/receipts">
@@ -229,7 +245,7 @@ export default function MemoryPage() {
       ) : !memory.available ? (
         <EmptyState
           title="Memory is not switched on for this server"
-          body="When it is, the facts your persona learns about you in chat are kept here, sealed with your key, and you can add or forget them yourself."
+          body="When it is, the facts your replica learns about you in chat are kept here, encrypted with your key, and you can add or forget them yourself."
         />
       ) : (
         <>
@@ -300,12 +316,20 @@ export default function MemoryPage() {
           ) : shown.length === 0 && term === "" ? (
             <EmptyState
               title="Nothing remembered yet"
-              body="Tell your persona about yourself in chat, such as what you are working on or how you like to be reached, and it keeps what matters here. You can also add a fact above."
+              body="Tell your replica about yourself in chat, such as what you are working on or how you like to be reached, and it keeps what matters here. You can also add a fact above."
             />
           ) : (
             <ul className={`sm-list${searching ? " is-busy" : ""}`} aria-busy={searching}>
               {shown.map((fact) => (
-                <FactRow key={fact.id} fact={fact} onForget={() => void forget(fact)} />
+                <FactRow
+                  key={fact.id}
+                  fact={fact}
+                  editing={editing === fact.id}
+                  onEdit={() => setEditing(fact.id)}
+                  onCancel={() => setEditing(null)}
+                  onCorrected={(next) => corrected(fact, next)}
+                  onForget={() => void forget(fact)}
+                />
               ))}
             </ul>
           )}
@@ -317,15 +341,43 @@ export default function MemoryPage() {
   );
 }
 
-function FactRow({ fact, onForget }: { fact: Fact; onForget: () => void }) {
+function FactRow({
+  fact,
+  editing,
+  onEdit,
+  onCancel,
+  onCorrected,
+  onForget,
+}: {
+  fact: Fact;
+  editing: boolean;
+  onEdit: () => void;
+  onCancel: () => void;
+  onCorrected: (fact: Fact) => void;
+  onForget: () => void;
+}) {
   const at = fact.created_at ?? fact.updated_at;
   const when = at ? timeAgo(at) : "";
+  if (editing) {
+    return (
+      <li className="sm-row">
+        <div className="sm-main">
+          <CorrectFact
+            id={fact.id}
+            fact={fact.fact}
+            onCorrected={(next) => onCorrected({ ...next, score: null })}
+            onCancel={onCancel}
+          />
+        </div>
+      </li>
+    );
+  }
   return (
     <li className="sm-row">
       <div className="sm-main">
         <p className="sm-fact">{fact.fact}</p>
+        <FactSource source={fact.source} excerpt={fact.source_excerpt} at={null} />
         <div className="sm-meta">
-          <span>{sourceWords(fact.source)}</span>
           {at && when && (
             <time dateTime={at} title={FULL_DATE.format(new Date(at))}>
               {when}
@@ -337,11 +389,19 @@ function FactRow({ fact, onForget }: { fact: Fact; onForget: () => void }) {
           >
             Fingerprint <code>{fact.sha256.slice(0, 10)}</code>
           </span>
+          <span className={fact.sealed_by === "vault" ? "lrn-sealed is-vault" : "lrn-sealed"}>
+            {fact.sealed_by === "vault" ? "Sealed by the vault" : "Encrypted on our server"}
+          </span>
         </div>
       </div>
-      <button type="button" className="pd-btn sm-forget" onClick={onForget} aria-label={`Forget: ${fact.fact}`}>
-        Forget
-      </button>
+      <div className="lrn-actions">
+        <button type="button" className="pd-btn" onClick={onEdit} aria-label={`Correct: ${fact.fact}`}>
+          Correct
+        </button>
+        <button type="button" className="pd-btn sm-forget" onClick={onForget} aria-label={`Forget: ${fact.fact}`}>
+          Forget
+        </button>
+      </div>
     </li>
   );
 }

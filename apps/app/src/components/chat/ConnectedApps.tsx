@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 
 import { apiGet } from "@/lib/api";
+import { WaitLine } from "@/components/ui/DotGrid";
 
 interface ConnectionsAnswer {
   connections?: Record<string, { connected?: boolean } | undefined>;
@@ -39,11 +40,11 @@ export default function ConnectedApps() {
   }, []);
 
   if (failed) return <p className="tool-popover-note">The list did not load. Open the Vault to see your apps.</p>;
-  if (apps === null) return <p className="tool-popover-note">Loading…</p>;
+  if (apps === null) return <WaitLine className="tool-popover-note" label="Loading" />;
   if (apps.length === 0) {
     return (
       <p className="tool-popover-note">
-        No app is connected yet. Until one is, your persona works from your playbook and what you tell it.
+        No app is connected yet. Until one is, your replica works from your playbook and what you tell it.
       </p>
     );
   }

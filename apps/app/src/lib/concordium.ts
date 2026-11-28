@@ -130,7 +130,10 @@ export const MAX_PRICE_MICRO_CCD = BigInt(1_000) * MICRO_CCD_PER_CCD;
 // One CCD is a million micro CCD, so a seventh place would be less than the smallest amount there is.
 const CCD_AMOUNT = /^(\d{1,4})(?:\.(\d{1,6}))?$/;
 
-/** What was typed, in micro CCD. Null when it is not an amount between one micro CCD and the largest price. */
+/**
+ * What was typed, in micro CCD (or millionths of EUDemo, which has the same six decimals). Null when it is not an
+ * amount between one millionth and the largest price.
+ */
 export function microCcdOf(typed: string): bigint | null {
   const match = CCD_AMOUNT.exec(typed.trim());
   if (!match) return null;
@@ -147,19 +150,43 @@ export function ccdOf(microCcd: bigint): string {
   return fraction ? `${whole}.${fraction}` : whole.toString();
 }
 
+/**
+ * What a call costs. A call may be paid in CCD, in EUDemo (a test euro token on testnet, also six decimals), or in
+ * either; each amount is digits of millionths of its unit. Null: that unit is not taken. Both null: calls are free.
+ */
 export interface CallPrice {
   micro_ccd: string | null;
-  /** The Concordium account that is paid: the persona's owner. */
+  eudemo: string | null;
+  /** The Concordium account that is paid: the persona's agentWallet on chain. */
   pay_to: string | null;
 }
 
-/** Sets what other agents pay for a call to this persona. Null makes calls free again. */
-export const setCallPrice = (userId: string, microCcd: bigint | null) =>
-  apiPut<CallPrice>(`/api/concordium/${userId}/price`, { micro_ccd: microCcd === null ? null : microCcd.toString() });
+export const getCallPrice = (userId: string) => apiGet<CallPrice>(`/api/concordium/${userId}/price`, { noCache: true });
+
+/** Sets what other agents pay for a call to this persona, in each unit. Null stops taking that unit. */
+export const setCallPrice = (userId: string, price: { microCcd: bigint | null; eudemo: bigint | null }) =>
+  apiPut<CallPrice>(`/api/concordium/${userId}/price`, {
+    micro_ccd: price.microCcd === null ? null : price.microCcd.toString(),
+    eudemo: price.eudemo === null ? null : price.eudemo.toString(),
+  });
 
 /** The call that switches the persona off for good, built for the owner's account to sign. Nothing is sent. */
 export const buildSwitchOff = (userId: string, ownerAccount: string) =>
   apiPost<{ transaction: BuiltCall; state: ConcordiumState }>(`/api/concordium/${userId}/switch-off`, { owner_account: ownerAccount });
+
+/**
+ * Where buyers pay this persona, as the Agent Registry names it. "ready" carries the owner's setAgentWallet call,
+ * already signed by the persona's own account; "unavailable" says why payments stay with the owner's account.
+ */
+export interface AgentWalletMove {
+  status: "ready" | "done" | "unavailable";
+  reason: string | null;
+  wallet: string | null;
+  transaction: BuiltCall | null;
+}
+
+export const buildAgentWalletMove = (userId: string, ownerAccount: string) =>
+  apiPost<AgentWalletMove>(`/api/concordium/${userId}/agent-wallet`, { owner_account: ownerAccount });
 
 /** Local development only: switches the persona off with the server's test key. */
 export const switchOffWithTestKey = (userId: string) =>
@@ -194,10 +221,46 @@ export class WalletError extends Error {}
 /** The owner closed the wallet's request without approving it. A choice, not a failure. */
 export class WalletRejected extends WalletError {}
 
+/** One step the owner sent: the transaction, and the account that paid its fee when it was not the owner. */
+export interface SentStep {
+  hash: string;
+  /** Playdeck's fee payer, when it co-signed. Null when the owner paid the fee. */
+  sponsor: string | null;
+  /** Why Playdeck did not pay the fee this time. Null when it did. */
+  unsponsoredReason: string | null;
+}
+
+/** The step names the API records a sent transaction under. */
+export type SentStepName = StepId | "switch_off" | "set_wallet";
+
+type SponsorAnswer = { sponsored: true; sponsor: string; transaction: string; expiry: string } | { sponsored: false; reason: string };
+
+/** Ask Playdeck's fee payer to co-sign one call. Never throws: when it cannot, the owner pays the fee. */
+async function askSponsor(userId: string, account: string, call: BuiltCall): Promise<SponsorAnswer> {
+  try {
+    return await apiPost<SponsorAnswer>(`/api/concordium/${userId}/sponsor`, { owner_account: account, transaction: call });
+  } catch (cause) {
+    return { sponsored: false, reason: messageOf(cause) };
+  }
+}
+
+/** Record who signed a sent step and who paid its fee, so the Receipts page can show it with the explorer link. */
+export const recordSentStep = (userId: string, step: SentStepName, sent: SentStep, account: string) =>
+  apiPost<{ recorded: boolean; receipt_hash: string | null }>(`/api/concordium/${userId}/sent`, {
+    step,
+    transaction_hash: sent.hash,
+    owner_account: account,
+    sponsor: sent.sponsor,
+  });
+
 export interface Wallet {
   account: string;
-  /** Ask the wallet to sign and send one step. Resolves with the transaction hash once the owner approves. */
-  sign(call: BuiltCall): Promise<string>;
+  /**
+   * Ask the wallet to sign and send one step. Playdeck's fee payer co-signs first when it will, so the wallet shows
+   * a free transaction; otherwise the owner signs the same call alone and pays the fee. Resolves once the owner
+   * approves.
+   */
+  sign(call: BuiltCall, userId: string): Promise<SentStep>;
   /** Wait until the chain has made that transaction final. Rejects if the chain refused it. */
   waitUntilFinal(hash: string): Promise<void>;
 }
@@ -278,10 +341,47 @@ export async function connectWallet(onFound?: () => void): Promise<Wallet> {
     return schema;
   }
 
-  async function sign(call: BuiltCall): Promise<string> {
+  /**
+   * The co-signed call, if it is exactly the call that was asked for. The wallet shows the owner what they sign, and
+   * this checks the same before it is shown: sender, contract, entrypoint, parameter and no CCD moved.
+   */
+  function sponsoredCall(text: string, call: BuiltCall) {
+    const signable = sdk.Transaction.fromJSONString(text, sdk.Transaction.signableFromJSON);
+    const payload = signable.payload;
+    if (payload.type !== sdk.AccountTransactionType.Update) return null;
+    const same =
+      signable.header.sender.address === account &&
+      payload.address.index === BigInt(call.contract_address.index) &&
+      payload.address.subindex === BigInt(call.contract_address.subindex) &&
+      payload.receiveName.value === call.receive_name &&
+      sdk.Parameter.toHexString(payload.message) === call.parameter_hex &&
+      payload.amount.microCcdAmount === BigInt(0);
+    return same ? { ...signable, payload } : null;
+  }
+
+  async function sign(call: BuiltCall, userId: string): Promise<SentStep> {
     const schema = await schemaOf(call);
+    const offer = await askSponsor(userId, account, call);
+    const sponsored = offer.sponsored ? sponsoredCall(offer.transaction, call) : null;
+    let walletSaid: string | null = null;
+    if (offer.sponsored && sponsored !== null) {
+      try {
+        const hash = await provider.sendSponsoredTransaction(account, sponsored, {
+          type: "ModuleSchema",
+          // The wallet API types the schema as a Node Buffer; Next.js provides Buffer in the browser bundle.
+          value: Buffer.from(schema.value, "base64"),
+          ...(schema.version === undefined ? {} : { version: schema.version }),
+        });
+        return { hash, sponsor: offer.sponsor, unsponsoredReason: null };
+      } catch (cause) {
+        if (isRejection(cause)) throw new WalletRejected("You did not approve the step, so nothing was sent.", { cause });
+        // A wallet without sponsored transactions, or a sponsor's signature it does not take: the owner sends it alone.
+        walletSaid = cause instanceof Error ? cause.message : String(cause);
+      }
+    }
+    const reason = !offer.sponsored ? offer.reason : sponsored === null ? "Playdeck's co-signed call did not match the step." : `The wallet did not take the free transaction (${walletSaid}).`;
     try {
-      return await provider.sendTransaction(
+      const hash = await provider.sendTransaction(
         account,
         sdk.AccountTransactionType.Update,
         {
@@ -296,6 +396,7 @@ export async function connectWallet(onFound?: () => void): Promise<Wallet> {
         { type: "module", value: schema.value },
         schema.version,
       );
+      return { hash, sponsor: null, unsponsoredReason: reason };
     } catch (cause) {
       if (isRejection(cause)) throw new WalletRejected("You did not approve the step, so nothing was sent.", { cause });
       const detail = cause instanceof Error ? cause.message : String(cause);

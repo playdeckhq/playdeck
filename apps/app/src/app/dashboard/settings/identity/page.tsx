@@ -3,11 +3,18 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, ExternalLink, ReceiptText, ShieldCheck, X } from "lucide-react";
+import { PageWait } from "@/components/ui/DotGrid";
 
+import DoorPanel from "@/components/DoorPanel";
 import { Banner, Button, Card, EmptyState, StatusPill } from "@/components/ui";
 import { useDashboard } from "@/contexts/DashboardContext";
+import { CHAIN_UI } from "@/lib/chainUi";
+import { TEST_IDENTITY_NOTE, isTestNetwork, verifiedOwnerLabel } from "@/lib/owner-words";
+import { AgentWallet } from "./AgentWallet";
 import { CallPrice } from "./CallPrice";
 import { OffSwitch } from "./OffSwitch";
+import { OwnerFacts } from "./OwnerFacts";
+import { SentFee } from "./SentFee";
 import {
   checkBadge,
   connectWallet,
@@ -15,22 +22,24 @@ import {
   getConcordiumState,
   messageOf,
   nextConcordiumStep,
+  recordSentStep,
   refreshConcordiumState,
   registerWithTestKey,
   WalletRejected,
   type BadgeCheck,
   type ConcordiumConfig,
   type ConcordiumState,
+  type SentStep,
   type StepId,
 } from "@/lib/concordium";
 
 const STEP_COPY: Record<StepId, { title: string; body: string }> = {
   bind_key: {
-    title: "Bind your persona's key to your account",
-    body: "Key Registry (CIS-8). The persona's key signs a statement naming your account, so nobody can bind a key they do not hold.",
+    title: "Bind your replica's key to your account",
+    body: "Key Registry (CIS-8). The replica's key signs a statement naming your account, so nobody can bind a key they do not hold.",
   },
   register: {
-    title: "Register your persona as an agent",
+    title: "Register your replica as an agent",
     body: "Agent Registry (CIS-8004). The agent's token address becomes its badge.",
   },
   pin_card: {
@@ -78,8 +87,27 @@ function progressText(phase: Phase, steps: StepId[]): string | null {
   return null;
 }
 
-/** /dashboard/settings/identity: who stands behind this persona, on Concordium. */
-export default function IdentitySettings() {
+/** /dashboard/settings/identity. While the chain screens are off, a short notice stands in for the owner steps. */
+export default function IdentitySettingsPage() {
+  if (!CHAIN_UI) {
+    return (
+      <div className="settings-main">
+        <EmptyState
+          title="This part of Playdeck is switched off for now."
+          action={
+            <Link className="pd-btn" href="/dashboard/settings">
+              Back to settings
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+  return <IdentitySettings />;
+}
+
+/** Who stands behind this persona, on Concordium. */
+function IdentitySettings() {
   const { user, refreshOwnerVerified } = useDashboard();
   const userId = user?.id;
 
@@ -89,6 +117,7 @@ export default function IdentitySettings() {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [lastSent, setLastSent] = useState<SentStep | null>(null);
   const [missingPersona, setMissingPersona] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -146,10 +175,14 @@ export default function IdentitySettings() {
         setState(next.state);
         if (next.step === null || next.transaction === null) return;
         setPhase({ kind: "approving", step: next.step });
-        const hash = await wallet.sign(next.transaction);
+        const sent = await wallet.sign(next.transaction, userId);
+        setLastSent(sent);
         setPhase({ kind: "finalizing", step: next.step });
         // The next pass reads the chain again, so the step must be final before it starts.
-        await wallet.waitUntilFinal(hash);
+        await wallet.waitUntilFinal(sent.hash);
+        await recordSentStep(userId, next.step, sent, wallet.account).catch((cause: unknown) =>
+          setNotice(`The step went through, but its receipt was not written: ${messageOf(cause)}`),
+        );
       }
       // Every step was signed, yet the chain still shows one missing. Read it once more.
       setState(await refreshConcordiumState(userId));
@@ -175,7 +208,7 @@ export default function IdentitySettings() {
   if (loading) {
     return (
       <div className="settings-main">
-        <p className="body-s">Loading…</p>
+        <PageWait label="Loading" />
       </div>
     );
   }
@@ -184,14 +217,15 @@ export default function IdentitySettings() {
     return (
       <div className="settings-main">
         <EmptyState
-          title="Create your persona first"
-          body="Once your persona exists you can put a verified owner behind it here."
+          title="Create your replica first"
+          body="Once your replica exists you can put a verified owner behind it here."
         />
       </div>
     );
   }
 
   const verified = state?.status === "pinned";
+  const switchedOff = state?.status === "revoked";
   const nextStep = state?.steps.find((step) => !step.done)?.id ?? null;
   const progress = config ? progressText(phase, config.steps) : null;
   const network = state?.network ?? config?.network ?? "testnet";
@@ -201,9 +235,9 @@ export default function IdentitySettings() {
       <div className="settings-header">
         <h1 className="display-s">Verified owner</h1>
         <p className="body secondary">
-          Your persona acts for you, so anyone it talks to should be able to check that an accountable
-          person stands behind it. Concordium records that: your account owns the persona, and its badge
-          lets anyone check it without learning who you are.
+          Your replica acts for you, so anyone it talks to should be able to check that an accountable
+          person stands behind it. Concordium records that: your account owns the replica, and its badge
+          lets anyone check it without learning who you are.{isTestNetwork(network) && ` ${TEST_IDENTITY_NOTE}`}
         </p>
       </div>
 
@@ -212,7 +246,7 @@ export default function IdentitySettings() {
 
       {state?.status === "revoked" && (
         <Banner tone="warning">
-          This persona was revoked on Concordium from its owner&rsquo;s account. Other agents no longer
+          This replica was switched off on Concordium from its owner&rsquo;s account. Outside agents no longer
           accept its badge.
         </Banner>
       )}
@@ -220,8 +254,11 @@ export default function IdentitySettings() {
       {state && (
         <Card className="identity-card">
           <div className="identity-status">
-            <StatusPill pulsing={false} className={verified ? "identity-pill is-verified" : "identity-pill"}>
-              {verified ? `Verified on Concordium ${network}` : "Not verified yet"}
+            <StatusPill
+              pulsing={false}
+              className={verified ? "identity-pill is-verified" : switchedOff ? "identity-pill is-off" : "identity-pill"}
+            >
+              {verified ? verifiedOwnerLabel(network) : switchedOff ? "Switched off" : "Not verified yet"}
             </StatusPill>
             {verified && state.token_id && <span className="body-s">Agent {state.token_id} in the Agent Registry</span>}
           </div>
@@ -241,7 +278,7 @@ export default function IdentitySettings() {
             )}
             {state.key && (
               <>
-                <dt>Persona key</dt>
+                <dt>Replica key</dt>
                 <dd>
                   {state.key.address}
                   <small>{KEY_CHAINS[state.key.namespace] ?? state.key.namespace}</small>
@@ -307,6 +344,7 @@ export default function IdentitySettings() {
           {progress}
         </p>
       )}
+      {lastSent && <SentFee sent={lastSent} />}
 
       {verified && (
         <section className="identity-section">
@@ -351,6 +389,12 @@ export default function IdentitySettings() {
         />
       )}
 
+      {verified && userId && state?.owner_account && <AgentWallet userId={userId} ownerAccount={state.owner_account} />}
+
+      {verified && userId && state?.owner_account && <OwnerFacts userId={userId} ownerAccount={state.owner_account} />}
+
+      {verified && userId && <DoorPanel userId={userId} />}
+
       {verified && userId && (
         <OffSwitch
           userId={userId}
@@ -365,9 +409,9 @@ export default function IdentitySettings() {
 
       {state && (
         <section className="identity-section">
-          <h2>Who called your persona</h2>
+          <h2>Who called your replica</h2>
           <p className="identity-lede">
-            Every agent that calls your persona is checked on Concordium first: its request must be signed with a key
+            Every agent that calls your replica is checked on Concordium first: its request must be signed with a key
             that an accountable owner has bound to their account. Each decision is written down as a receipt.
           </p>
           <Link className="identity-link" href="/dashboard/receipts">

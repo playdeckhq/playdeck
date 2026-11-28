@@ -1,0 +1,252 @@
+/* ── Sign-in (SignIn.tsx) ──────────────────────────────────────────
+   One card on the app's paper grey. Its own si- prefix, because "Who may ask" in globals.css also uses door-
+   and its later .door rule turned this page's column into a grid. */
+.si-page {
+  --si-ink: #0f172a;
+  --si-ink-2: #475569;
+  --si-ink-3: #8390a3;
+  --si-line: rgba(15, 23, 42, 0.08);
+  --si-line-strong: rgba(15, 23, 42, 0.14);
+  --si-accent: #2563eb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  min-height: var(--app-vh, 100dvh);
+  padding: 24px 16px;
+  background: #f7f8fa;
+  color: var(--si-ink);
+  font-family: var(--font-geist), system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.si-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 400px;
+  padding: 32px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -16px rgba(15, 23, 42, 0.12);
+}
+
+.si-brand {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 9px;
+  border-radius: 8px;
+  color: var(--si-ink);
+}
+/* The wordmark is the logo, drawn as on the website; the serif is only here. */
+.si-wordmark {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.si-wordmark b { font-weight: 300; }
+
+.si-title {
+  margin-top: 24px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.si-lede {
+  margin-top: 8px;
+  color: var(--si-ink-2);
+}
+
+.si-ways {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 24px;
+}
+/* With no passkey here and no other way switched on, the column has no buttons and takes no room. */
+.si-ways:empty { display: none; }
+.si-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: #eff1f5;
+  color: var(--si-ink);
+  font: inherit;
+  font-weight: 600;
+}
+.si-btn:hover:not(:disabled) { background: #e4e8ef; }
+.si-btn:disabled { cursor: progress; opacity: 0.6; }
+.si-btn--main {
+  border-color: transparent;
+  background: var(--si-accent);
+  color: #fff;
+}
+.si-btn--main:hover:not(:disabled) { background: #1d4fd8; }
+
+/* Google draws its own button here. The slot holds that button's height before it arrives, so nothing jumps. */
+.si-google {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}
+.si-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--si-ink-3);
+  font-size: 12.5px;
+}
+.si-or::before,
+.si-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--si-line);
+}
+.si-alt {
+  color: var(--si-ink-2);
+  font-size: 13px;
+  text-align: center;
+}
+.si-alt button {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--si-accent);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.si-alt button:hover:not(:disabled) { text-decoration: underline; }
+.si-alt button:disabled { cursor: progress; opacity: 0.6; }
+.si-hint {
+  margin-top: -4px;
+  color: var(--si-ink-3);
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.si-status,
+.si-error {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.si-status { color: var(--si-ink-2); }
+.si-error { color: #b91c1c; }
+.si-status + .si-error { margin-top: 6px; }
+
+.si-example {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: #f7f8fa;
+}
+.si-example-face {
+  display: block;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.si-example-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.si-example-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.si-example-tag {
+  margin-left: 6px;
+  color: var(--si-ink-3);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.si-example-line {
+  color: var(--si-ink-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.si-example-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 1px 9px 1px 7px;
+  border-radius: 999px;
+  background: #e8f6ee;
+  color: #15803d;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.si-help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid transparent;
+  color: var(--si-ink-2);
+  font-size: 13px;
+}
+.si-help button {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--si-accent);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.si-help button:hover:not(:disabled) { text-decoration: underline; }
+.si-help button:disabled { cursor: progress; opacity: 0.6; }
+
+.si-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  color: var(--si-ink-3);
+  font-size: 12.5px;
+}
+.si-foot a {
+  border-radius: 4px;
+  color: inherit;
+}
+.si-foot a:hover { color: var(--si-ink-2); }
+
+.si-page a:focus-visible,
+.si-page button:focus-visible {
+  outline: 2px solid var(--si-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .si-card {
+    max-width: none;
+    padding: 24px 20px;
+  }
+}

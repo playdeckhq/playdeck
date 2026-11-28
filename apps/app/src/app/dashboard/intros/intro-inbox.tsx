@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { authFetch } from "@/lib/api";
 import "./intros.css";
+import { WaitLine } from "@/components/ui/DotGrid";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 interface Intro {
@@ -54,7 +55,7 @@ export function IntroInbox() {
       if (value === "remove") await request(`/rules/mine/${uid}`, "DELETE");
       else await request("/rules/mine", "PUT", { requester_uid: uid, rule: value });
       await load();
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not update preferences"); }
+    } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not update your rules"); }
   }
   return <main className="persona-intros" style={{ maxWidth: 900, padding: 24, margin: "auto" }}>
     <h1>Introductions</h1>
@@ -62,7 +63,7 @@ export function IntroInbox() {
     <button onClick={() => { setRows(null); setOutgoing(!outgoing); }}>{outgoing ? "Received requests" : "Sent requests"}</button>{" "}
     <button onClick={() => void load().catch(failure => setError(failure.message))}>Refresh</button>
     <p role="alert">{error}</p>
-    {!rows ? <p>Loading requests…</p> : rows.length === 0 ? <p>No intro requests yet.</p> : rows.map(row =>
+    {!rows ? <WaitLine label="Loading requests" /> : rows.length === 0 ? <p>No intro requests yet.</p> : rows.map(row =>
       <IntroItem key={row.id} row={row} outgoing={outgoing} respond={respond} rule={rule} />)}
     {rows && rows.length > 0 && rows.length % 100 === 0 && <button onClick={() => void older()}>Load older requests</button>}
     <details><summary>Who can request an intro?</summary>

@@ -5,6 +5,7 @@
  * This file also holds the words a receipt is shown with, so the page and anything else that
  * lists receipts say the same thing about the same decision.
  */
+import { agentIdCaller, type AgentIdPerson } from "./agent-id";
 import { apiGet } from "./api";
 
 interface ReceiptBase {
@@ -25,6 +26,19 @@ export interface CallReceipt extends ReceiptBase {
   reason: string | null;
   /** Known only for a caller that named a badge. The owner's account is set once the checks passed. */
   agent: { badge: string; owner_account: string | null } | null;
+  /**
+   * The door the caller came to, as the gate recorded it: "verified" with a badge on Concordium, "peer" with a
+   * token the owner issued, "public" with no proof, "agent-id" with an Agent ID holder behind its key. Null:
+   * the gate named no door. Absent on an API from before the app was told, and then the app does not guess.
+   */
+  lane?: string | null;
+  /** The id of the peer whose token held, on the peer lane. */
+  peer?: string | null;
+  /**
+   * Set only for a caller on the Agent ID lane: who stood behind its key, as the gate read it from BNB Chain.
+   * Such a caller has no badge and no verified owner on Concordium. Absent on an API from before the lane.
+   */
+  person?: AgentIdPerson | null;
 }
 
 /**
@@ -47,6 +61,8 @@ export interface OwnReceipt extends ReceiptBase {
   app: string | null;
   /** For a payment: the transfer on Concordium. Null for everything else. */
   payment: string | null;
+  /** For a registry call the owner signed: that transaction on Concordium. Null for everything else. */
+  transaction?: string | null;
 }
 
 export type Receipt = CallReceipt | OwnReceipt;
@@ -115,9 +131,9 @@ const REFUSALS: Record<string, [what: string, why: string]> = {
   replay: ["Refused a repeated request", "Sent twice"],
   badge_header_missing: ["Refused a request that named no agent", "No badge"],
   badge_header_invalid: ["Refused a request with a malformed badge", "Not a badge"],
-  unknown_badge: ["Refused an unknown agent", "No verified owner"],
+  unknown_badge: ["Refused an unverified agent", "No verified owner"],
   untrusted_registry: ["Refused an agent from another registry", "Registry not accepted"],
-  revoked: ["Refused a revoked agent", "Revoked by its owner"],
+  revoked: ["Refused a switched-off agent", "Switched off by its owner"],
   key_mismatch: ["Refused a request signed with the wrong key", "Not this agent's key"],
   card_hash_mismatch: ["Refused an agent whose card was changed", "Card does not match the chain"],
   owner_fact_missing: ["Refused an agent whose owner has not proven enough", "Owner fact missing"],
@@ -125,6 +141,8 @@ const REFUSALS: Record<string, [what: string, why: string]> = {
   rate_limited: ["Refused an agent that called too often", "Too many requests"],
   registry_unavailable: ["Refused a call while Concordium was unreachable", "Could not check"],
   verification_unavailable: ["Refused a call that could not be checked", "Could not check"],
+  bad_peer_token: ["Refused a caller with a token nobody holds", "Token not issued, or taken back"],
+  agent_id_not_bound: ["Refused a signed request with no badge", "No Agent ID holder stands behind its key"],
 };
 
 /** The two ends of a long identifier. Enough to tell two apart; the whole of it goes in a tooltip. */
@@ -132,9 +150,52 @@ export function shortOf(text: string, ends = 4): string {
   return text.length <= ends * 2 + 1 ? text : `${text.slice(0, ends)}…${text.slice(-ends)}`;
 }
 
+// Matches a hex run of 32 characters or more: a fingerprint or hash written into a receipt's detail.
+const LONG_HEX = /[0-9a-f]{32,}/gi;
+
+/** A receipt detail as a person reads it: fingerprints cut to their two ends, so a line never runs wider than its row. */
+function readable(detail: string): string {
+  return detail.replace(LONG_HEX, (hex) => shortOf(hex));
+}
+
+// Matches a run of 20 or more characters from the hex, base58 and base64 alphabets: a badge, an account, a key or a
+// digest written into a receipt. No word a person writes runs that long.
+const LONG_ID = /[A-Za-z0-9+/=]{20,}/;
+const LONG_IDS = new RegExp(LONG_ID.source, "g");
+
+// Matches the API's name for an A2A caller with a badge, "the agent with badge <badge>"
+// (services/api/agent/a2a_open.py), and captures the badge.
+const BADGE_CALLER = /\bthe agent with badge ([A-Za-z0-9]+)/g;
+
+// What one of the owner's receipts is called when it was written with no title of its own.
+const UNTITLED: Record<OwnReceipt["kind"], string> = {
+  decision: "Answered an approval",
+  permission: "Changed an app's access",
+  action: "Acted for you",
+};
+
+/**
+ * One of the owner's receipts as a title a row can hold. A caller with a badge is "agent JyP9…RXqT", as it is for its
+ * call, and any other identifier is cut to its two ends. The receipts page shows the title as written.
+ */
+function titleOf(receipt: OwnReceipt): string {
+  const what = receipt.what.trim();
+  if (!what) return UNTITLED[receipt.kind];
+  return what
+    .replace(BADGE_CALLER, (_whole, badge: string) => `agent ${shortOf(badge)}`)
+    .replace(LONG_IDS, (id) => shortOf(id));
+}
+
+/** A receipt detail with every part that holds an identifier left out, for a card with no room for one. */
+function withoutIds(detail: string): string | null {
+  const kept = detail.split(" · ").filter((part) => !LONG_ID.test(part));
+  return kept.length > 0 ? kept.join(" · ") : null;
+}
+
 /** Who or what decided one of the owner's own receipts, in a few words. */
-function decidedBy(receipt: OwnReceipt): string {
-  if (receipt.decided_by === "rule") return receipt.detail ? `Rule: ${receipt.detail}` : "By rule";
+function decidedBy(receipt: OwnReceipt, brief: boolean): string {
+  const said = receipt.detail === null ? null : brief ? withoutIds(receipt.detail) : readable(receipt.detail);
+  if (receipt.decided_by === "rule") return said ? `Rule: ${said}` : "By rule";
   if (receipt.kind === "permission") {
     if (receipt.detail === "removed") return "You removed access";
     // A permission written with any other detail is not about an app's access, so it is not called one.
@@ -143,7 +204,7 @@ function decidedBy(receipt: OwnReceipt): string {
   // Nothing waited for an approval here. The receipt's detail says how the owner decided it, in words that
   // follow "You": "asked in chat", "did this in the app", "proposed it, and Jordan Reed accepted".
   if (receipt.kind === "action") {
-    const how = `You ${receipt.detail ?? "asked for it"}`;
+    const how = `You ${said ?? "asked for it"}`;
     return receipt.outcome === "failed" ? `${how}, and it failed` : how;
   }
   if (receipt.outcome === "declined") return "You declined";
@@ -152,10 +213,19 @@ function decidedBy(receipt: OwnReceipt): string {
   return "You approved";
 }
 
-export function wordsFor(receipt: Receipt): ReceiptWords {
+/**
+ * The words a receipt is listed with. `brief` leaves the accounts, keys and digests a rule names out of `why`, for a
+ * card too narrow to show them; the receipts page keeps them.
+ */
+export function wordsFor(receipt: Receipt, { brief = false }: { brief?: boolean } = {}): ReceiptWords {
   if (receipt.kind !== "call") {
     const group: ReceiptGroup = receipt.outcome === "refused" ? "refused" : receipt.decided_by;
-    return { what: receipt.what, why: decidedBy(receipt), group };
+    return { what: titleOf(receipt), why: decidedBy(receipt, brief), group };
+  }
+  const holder = receipt.person ? agentIdCaller(receipt.person) : null;
+  // An Agent ID caller is never asked to pay: a persona with a price turns it away, and the line says that.
+  if (holder && !receipt.allowed && receipt.reason === PAYMENT_REQUIRED) {
+    return { what: `Turned away an agent of ${holder.whose}`, why: "Paid calls need a badge on Concordium", group: "refused" };
   }
   // Not a refusal: the caller showed who it is, and was asked for the owner's price before its call went on.
   if (!receipt.allowed && receipt.reason === PAYMENT_REQUIRED) {
@@ -166,13 +236,41 @@ export function wordsFor(receipt: Receipt): ReceiptWords {
     const [what, why] = REFUSALS[receipt.reason ?? ""] ?? ["Refused a call", receipt.reason ?? "No reason recorded"];
     return { what, why, group: "refused" };
   }
-  // The gate can be set to stay open while Concordium is unreachable. Such a call went through unchecked.
-  if (!receipt.agent) {
-    return { what: "Let a call through unchecked", why: "Concordium was unreachable", group: "rule" };
+  if (holder) {
+    return { what: `Let an agent of ${holder.whose} reach your replica`, why: `Rule: ${holder.rule}`, group: "rule" };
   }
-  return {
-    what: `Let agent ${shortOf(receipt.agent.badge)} reach your persona`,
-    why: "Rule: verified owner",
-    group: "rule",
-  };
+  if (receipt.agent) {
+    return {
+      what: `Let agent ${shortOf(receipt.agent.badge)} reach your replica`,
+      why: "Rule: verified owner on Concordium",
+      group: "rule",
+    };
+  }
+  switch (callDoor(receipt)) {
+    case "peer":
+      return { what: "Let a known agent reach your replica", why: "Rule: a token you issued", group: "rule" };
+    case "public":
+      return { what: "Answered a caller that showed no proof", why: "Rule: your door asks for none", group: "rule" };
+    case "unchecked":
+      // The gate can be set to stay open while Concordium is unreachable. Such a call went through unchecked.
+      return { what: "Let a call through unchecked", why: "Concordium was unreachable", group: "rule" };
+    default:
+      // Saying less is right here: a door this build has no words for is not one of the doors it knows.
+      return { what: "Let a call through", why: "The record does not say by which door", group: "rule" };
+  }
+}
+
+/** How a call that was let in is shown: by the door it came through. */
+export type CallDoor = "verified" | "agent-id" | "peer" | "public" | "unchecked" | "unknown";
+
+/**
+ * The door a call came through, from what the gate recorded and nothing else. "unchecked" only when the gate let
+ * the call in and named no door at all, which it does only while it is set to stay open with Concordium
+ * unreachable. A receipt from an API that does not pass the door on is "unknown", never a guess.
+ */
+export function callDoor(receipt: CallReceipt): CallDoor {
+  if (receipt.agent) return "verified";
+  if (receipt.person) return "agent-id";
+  if (receipt.lane === "peer" || receipt.lane === "public") return receipt.lane;
+  return receipt.lane === null ? "unchecked" : "unknown";
 }

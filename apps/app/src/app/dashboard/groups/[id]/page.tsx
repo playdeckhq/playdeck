@@ -27,6 +27,7 @@ import {
   Share2,
   ListChecks,
 } from "lucide-react";
+import { DotGrid, PageWait, WaitLine } from "@/components/ui/DotGrid";
 import type { LucideIcon } from "lucide-react";
 import { Avatar } from "@/components/ui";
 import { defaultGroupStyle, generateAvatarDataUri } from "@/lib/dicebear";
@@ -375,7 +376,7 @@ export default function GroupChatPage() {
       const caret = el.selectionStart ?? draft.length;
       const before = draft.slice(0, mentionStart);
       const after = draft.slice(caret);
-      const name = member.display_name || "Persona";
+      const name = member.display_name || "Replica";
       const next = `${before}@${name} ${after}`;
       setDraft(next);
       setMentionQuery(null);
@@ -818,9 +819,13 @@ export default function GroupChatPage() {
   if (loading || !group) {
     return (
       <div className="team-room">
-        <p className="team-loading" role={error ? "alert" : "status"}>
-          {error ?? "Loading…"}
-        </p>
+        {error ? (
+          <p className="team-loading" role="alert">
+            {error}
+          </p>
+        ) : (
+          <PageWait label="Loading the team" />
+        )}
       </div>
     );
   }
@@ -902,14 +907,12 @@ export default function GroupChatPage() {
         <main className="team-main">
           <div className="team-scroll">
             {messagesLoading ? (
-              <div className="team-quiet" aria-busy="true">
-                <b>Loading messages…</b>
-              </div>
+              <PageWait label="Loading messages" />
             ) : messages.length === 0 ? (
               <div className="team-quiet">
                 <b>No messages yet</b>
                 <p>
-                  Say hello. When others join, mention someone with @ to ask their persona a question.
+                  Say hello. When others join, mention someone with @ to ask their replica a question.
                 </p>
               </div>
             ) : (
@@ -954,7 +957,7 @@ export default function GroupChatPage() {
                       Date.parse(m.created_at) - Date.parse(prev.created_at) > 5 * 60 * 1000
                     );
                   const sender = members.find((mm) => mm.user_id === m.sender_user_id);
-                  const senderName = m.sender_name || sender?.display_name || (m.channel === "agent" ? "Persona" : "Someone");
+                  const senderName = m.sender_name || sender?.display_name || (m.channel === "agent" ? "Replica" : "Someone");
                   const myAvatar =
                     (user?.user_metadata?.avatar_url as string | undefined) ||
                     (user?.user_metadata?.picture as string | undefined);
@@ -983,9 +986,9 @@ export default function GroupChatPage() {
                           <div className="team-msg-who">
                             {senderName}
                             {m.channel === "agent" && (
-                              <span className="pd-pill team-pill" title={`Persona speaking for ${senderName}`}>
+                              <span className="pd-pill team-pill" title={`Replica speaking for ${senderName}`}>
                                 <Sparkles size={11} aria-hidden="true" />
-                                Persona
+                                Replica
                               </span>
                             )}
                           </div>
@@ -1072,7 +1075,7 @@ export default function GroupChatPage() {
                 <ul className="team-pick" role="listbox" aria-label="Your to-dos" aria-multiselectable="true">
                   {todoPickerLoading ? (
                     <li className="team-pick-row is-note" role="presentation">
-                      <small>Loading your to-dos…</small>
+                      <small className="wait-line"><DotGrid />Loading your to-dos</small>
                     </li>
                   ) : todoSuggestions.length === 0 ? (
                     <li className="team-pick-row is-note" role="presentation">
@@ -1646,13 +1649,13 @@ function GroupRightRail({
               </p>
             )}
             {briefLoading && !brief ? (
-              <p className="team-wait">Loading…</p>
+              <WaitLine className="team-wait" label="Loading" />
             ) : !brief ? null : !brief.exists ? (
               <div className="team-none">
                 <b>No team brief yet</b>
                 <p>
                   The owner can start one. It is a Google Doc only members can see, and every
-                  persona here reads it to understand the team.
+                  replica here reads it to understand the team.
                 </p>
                 {isOwner ? (
                   <button
@@ -1697,7 +1700,7 @@ function GroupRightRail({
                 <div className="team-brief">
                   {brief.content?.trim() || (
                     <span className="team-brief-empty">
-                      The brief is empty. {isManager && "Edit it to tell personas about the team."}
+                      The brief is empty. {isManager && "Edit it to tell replicas about the team."}
                     </span>
                   )}
                 </div>
@@ -2212,7 +2215,7 @@ function GroupMemoryPane({
   return (
     <div className="team-pane">
       <p className="team-pane-intro">
-        What every member&rsquo;s persona keeps in mind when it answers in this team. One line each.
+        What every member&rsquo;s replica keeps in mind when it answers in this team. One line each.
       </p>
 
       {error && (
@@ -2222,7 +2225,7 @@ function GroupMemoryPane({
       )}
 
       {loading ? (
-        <p className="team-wait">Loading…</p>
+        <WaitLine className="team-wait" label="Loading" />
       ) : !items || items.length === 0 ? (
         <p className="team-wait">
           Nothing here yet. {canEdit ? "Add the first line below." : "Ask the owner to add the team's rules."}
@@ -2347,7 +2350,7 @@ function GroupTasksPane({ groupId }: { groupId: string }) {
       )}
 
       {todos === null ? (
-        !error && <p className="team-wait">Loading…</p>
+        !error && <WaitLine className="team-wait" label="Loading" />
       ) : todos.length === 0 ? (
         <p className="team-wait">No to-dos here yet.</p>
       ) : (
@@ -2382,7 +2385,7 @@ function GroupShareButton({ userId }: { userId?: string }) {
     if (!url) return;
     try {
       if (navigator.share) {
-        await navigator.share({ url, title: "My Playdeck persona" });
+        await navigator.share({ url, title: "My Playdeck replica" });
         return;
       }
       await navigator.clipboard.writeText(url);
@@ -2394,7 +2397,7 @@ function GroupShareButton({ userId }: { userId?: string }) {
       console.error("Sharing the persona link failed", err);
     }
   }, [url]);
-  const label = copied ? "Link copied" : "Share my persona";
+  const label = copied ? "Link copied" : "Share my replica";
   return (
     <button type="button" onClick={handle} className="team-icon-btn" disabled={!url} aria-label={label} title={label}>
       {copied ? <Check size={16} aria-hidden="true" /> : <Share2 size={16} aria-hidden="true" />}
@@ -2414,7 +2417,7 @@ function PendingRepliesBar({
     <ul className="team-msgs team-answering" role="status" aria-live="polite">
       {pending.map((p) => {
         const m = members.find((mm) => mm.user_id === p.userId);
-        const name = m?.display_name || "A persona";
+        const name = m?.display_name || "A replica";
         return (
           <li key={p.userId} className="team-msg team-msg--agent">
             <span className="team-msg-face" aria-hidden="true">
@@ -2423,9 +2426,9 @@ function PendingRepliesBar({
             <div className="team-msg-body">
               <div className="team-msg-who">
                 {name}
-                <span className="pd-pill team-pill" title={`Persona speaking for ${name}`}>
+                <span className="pd-pill team-pill" title={`Replica speaking for ${name}`}>
                   <Sparkles size={11} aria-hidden="true" />
-                  Persona
+                  Replica
                 </span>
               </div>
               <div className="team-bubble">

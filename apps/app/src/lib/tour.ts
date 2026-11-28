@@ -5,6 +5,7 @@
  * each pointing at the part of the sidebar where that thing happens, and a last stop that says what to do
  * next. A stop names its targets by their `data-tour` attribute; several targets are lit as one block.
  */
+import { CHAIN_UI } from "./chainUi";
 
 export type TourTone = "sun" | "coral" | "sky" | "mint";
 
@@ -27,7 +28,7 @@ export interface TourStep {
 export const TOUR_WELCOME: TourStep = {
   key: "welcome",
   targets: [],
-  title: "Meet your persona.",
+  title: "Meet your replica.",
   subtitle: "Here is a quick look around.",
   body: "Five stops, under a minute. You can leave at any point.",
 };
@@ -37,7 +38,7 @@ const STOPS: TourStep[] = [
     key: "today",
     targets: ["tour-nav-chat"],
     title: "Start here.",
-    body: "Tell your persona what you want. It finds people worth meeting, reaches out for you and books the times.",
+    body: "Tell your replica what you want. It finds people worth meeting, reaches out for you and books the times.",
     icon: "today",
     tone: "sun",
   },
@@ -71,7 +72,7 @@ const OWNER_OPEN: TourStep = {
   key: "owner",
   targets: ["tour-user-card"],
   title: "Stand behind it.",
-  body: "Other people’s personas let yours in only when a verified owner stands behind it. It takes three steps.",
+  body: "Other people’s replicas let yours in only when a verified owner stands behind it. It takes three steps.",
   icon: "owner",
   tone: "sun",
 };
@@ -80,13 +81,23 @@ const OWNER_DONE: TourStep = {
   key: "owner",
   targets: ["tour-user-card"],
   title: "That is you.",
-  body: "Your profile, your public card and sign-out live here. A verified owner already stands behind your persona.",
+  body: "Your profile, your public card and sign-out live here. A verified owner already stands behind your replica.",
+  icon: "owner",
+  tone: "sun",
+};
+
+const OWNER_PLAIN: TourStep = {
+  key: "owner",
+  targets: ["tour-user-card"],
+  title: "That is you.",
+  body: "Your profile, your public card and sign-out live here.",
   icon: "owner",
   tone: "sun",
 };
 
 /** The opening card and the stops after it. The last stop depends on whether the owner is verified yet. */
 export function getDashboardTourSteps(ownerVerified: boolean): TourStep[] {
+  if (!CHAIN_UI) return [TOUR_WELCOME, ...STOPS, OWNER_PLAIN];
   return [TOUR_WELCOME, ...STOPS, ownerVerified ? OWNER_DONE : OWNER_OPEN];
 }
 

@@ -24,6 +24,9 @@ export interface PublicPersona {
   };
 }
 
+/** Whether a card takes questions. "unknown" is a reading that failed, which says nothing about the owner's choice. */
+export type AskState = "open" | "closed" | "unknown";
+
 export function normalizeAvatar(url: string | null | undefined): string | null {
   if (!url) return null;
   return url

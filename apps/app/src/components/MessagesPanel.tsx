@@ -18,9 +18,26 @@ import {
 import type { User } from "@supabase/supabase-js";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import AddToCalendar from "@/components/AddToCalendar";
+import { useNow } from "@/components/network/hooks";
+import { drawnFaceUri } from "@/components/ui/Face";
+import { useDashboardActivity } from "@/contexts/DashboardActivityContext";
 import { getSupabase } from "@/lib/supabase";
-import { meetingStatusLabel, meetingTimeline } from "@/lib/meetingStatus";
+import {
+  bookedWords,
+  bookingFailedWords,
+  meetingContext,
+  meetingStatusLabel,
+  meetingStatusTone,
+  meetingTimeline,
+  statusMeeting,
+  type MeetingSide,
+  type MeetingStatusContext,
+  type MeetingTone,
+} from "@/lib/meetingStatus";
+import { usePeers } from "@/lib/network";
 import { authFetch, apiFailure } from "@/lib/api";
+import { DotGrid, WaitLine } from "@/components/ui/DotGrid";
 
 /** A persona as the search for someone to talk to returns it. */
 interface FoundPersona {
@@ -61,18 +78,32 @@ interface Thread {
 // Where the two personas are with each other, said from the owner's side, with the pill it is shown in.
 const LIFECYCLE_LABEL: Record<NonNullable<Thread["lifecycle"]>, { text: string; pill: string }> = {
   pending: { text: "Waiting for them", pill: "pd-pill pd-pill--wait" },
-  active: { text: "Personas talking", pill: "pd-pill pd-pill--ok" },
+  active: { text: "Replicas talking", pill: "pd-pill pd-pill--ok" },
   needs_human: { text: "Needs you", pill: "pd-pill pd-pill--wait" },
   human_handling: { text: "You are handling this", pill: "pd-pill pd-pill--ok" },
 };
 
-/** Where a conversation stands, as the one quiet line under it in the list. */
-function rowStatus(thread: Thread): { text: string; tone?: "wait" | "stop" } {
+// The pill a meeting's status is shown in, by its colour. A meeting that is over gets the plain one.
+const MEETING_PILL: Record<MeetingTone, string> = {
+  wait: "pd-pill pd-pill--wait",
+  ok: "pd-pill pd-pill--ok",
+  stop: "pd-pill pd-pill--stop",
+};
+const meetingPill = (tone: MeetingTone | null): string => (tone ? MEETING_PILL[tone] : "pd-pill");
+
+/**
+ * Where a conversation stands, as the one quiet line under it in the list. `meeting` is the meeting its status speaks
+ * of (see statusMeeting), which says more about where the two people are than how far their personas have got.
+ */
+function rowStatus(thread: Thread, meeting: MeetingStatusContext | null): { text: string; tone?: MeetingTone } {
   if (thread.status === "blocked") return { text: "Blocked", tone: "stop" };
   if (thread.status === "declined") return { text: "Declined", tone: "stop" };
   if (thread.status === "revoked") return { text: "Ended", tone: "stop" };
   // Only a request the owner sent stays in the list while it is pending.
   if (thread.status === "pending") return { text: "Waiting for them to accept", tone: "wait" };
+  if (meeting) {
+    return { text: meetingStatusLabel(meeting), tone: meetingStatusTone(meeting.status) ?? undefined };
+  }
   const phase = thread.lifecycle || "pending";
   const label = LIFECYCLE_LABEL[phase] || LIFECYCLE_LABEL.pending;
   return { text: label.text, tone: phase === "needs_human" ? "wait" : undefined };
@@ -113,6 +144,25 @@ interface ConnectionPermissions {
 
 type MeetingStatus = "proposed" | "countered" | "accepted" | "scheduled" | "declined" | "cancelled" | "book_failed";
 
+// The meetings a conversation shows as cards: the ones still going, and the confirmed ones. A declined or cancelled
+// meeting is over.
+const MEETING_CARD_STATUSES: readonly MeetingStatus[] = [
+  "proposed",
+  "countered",
+  "accepted",
+  "scheduled",
+  "book_failed",
+];
+
+// The cards a thread keeps after a reload: open meetings, a failed booking (so it can be tried again), and a
+// confirmed meeting until it ends (it carries the owner's Add to calendar link).
+function isShownOnThread(m: MeetingTask): boolean {
+  if (!MEETING_CARD_STATUSES.includes(m.status)) return false;
+  if (m.status !== "scheduled") return true;
+  const end = Date.parse(m.payload?.end_time ?? "");
+  return Number.isNaN(end) || end > Date.now();
+}
+
 interface MeetingTask {
   id: string;
   thread_id: string;
@@ -129,8 +179,18 @@ interface MeetingTask {
     location?: string;
     description?: string;
   };
-  // What changed at each step: the times and title offered, and for a booking that failed, why.
-  history: { at: string; actor_user_id: string; action: string; payload?: MeetingTask["payload"]; reason?: string }[];
+  // What changed at each step: the times and title offered, for a booking that failed why, and for a booking the
+  // sides that had no calendar to hold it.
+  history: {
+    at: string;
+    actor_user_id: string;
+    action: string;
+    payload?: MeetingTask["payload"];
+    reason?: string;
+    without_calendar?: MeetingSide[];
+  }[];
+  // One event id per side whose calendar holds the meeting.
+  calendar_event_ids?: { initiator?: string; recipient?: string } | null;
   created_at: string;
   updated_at: string;
 }
@@ -163,12 +223,12 @@ const PERMISSION_LABELS: { key: keyof ConnectionPermissions; label: string; help
   {
     key: "can_request_meetings",
     label: "Ask for meetings",
-    help: "Let this connection's persona send you meeting proposals.",
+    help: "Let this connection's replica send you meeting proposals.",
   },
   {
     key: "can_query_availability",
     label: "Ask when I am free",
-    help: "Let this connection's persona ask yours when you are free. It is told when you are busy, never what for.",
+    help: "Let this connection's replica ask yours when you are free. It is told when you are busy, never what for.",
   },
   {
     key: "can_view_full_profile",
@@ -178,7 +238,7 @@ const PERMISSION_LABELS: { key: keyof ConnectionPermissions; label: string; help
   {
     key: "can_post_on_my_behalf",
     label: "Post for me",
-    help: "Let this connection's persona ask yours to publish on your connected accounts, a post on X for one. Off unless you turn it on.",
+    help: "Let this connection's replica ask yours to publish on your connected accounts, a post on X for one. Off unless you turn it on.",
   },
 ];
 
@@ -198,6 +258,9 @@ type ChatChannel = "human" | "agent";
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const INBOX_PAGE_SIZE = 50;
 const MESSAGE_PAGE_SIZE = 50;
+// A confirmed meeting stops making its conversation "Confirmed" once it ends. The clock the status is read against
+// moves once a minute, so the status catches up within a minute even when nothing else redraws the page.
+const STATUS_CLOCK_MS = 60_000;
 
 function mergeMessages(existing: Message[], incoming: Message[]): Message[] {
   const next = [...existing];
@@ -233,9 +296,15 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
+  // The conversation whose first page of messages is in, so a side with none says so only once that is known.
+  const [loadedThreadId, setLoadedThreadId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const activeThreadIdRef = useRef<string | null>(null);
+  // Set once the owner picks a side of the open conversation, so its messages arriving never move them off it.
+  const channelPickedRef = useRef(false);
+  const { activity } = useDashboardActivity();
+  const now = useNow(STATUS_CLOCK_MS);
 
   const markThreadRead = useCallback(async (threadId: string) => {
     setThreads((prev) =>
@@ -375,9 +444,11 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
 
   useEffect(() => {
     if (!activeThreadId) return;
-    // Each thread switch lands on the Conversation tab by default; users
-    // explicitly switch to Agent Activity if they want to inspect.
+    // A conversation opens on what the two people wrote. Once its messages are in, one where only the personas
+    // have talked moves to their side, so it never opens on an empty pane.
     setActiveChannel("human");
+    channelPickedRef.current = false;
+    setLoadedThreadId(null);
     setMessages([]);
     setHasMoreMessages(false);
     setMessagesError(null);
@@ -419,8 +490,17 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
         if (!res.ok) throw await apiFailure(res);
         const data = (await res.json()) as { messages?: Message[]; has_more?: boolean };
         if (cancelled) return;
-        setMessages((prev) => mergeMessages(prev, data.messages || []));
+        const loaded = data.messages || [];
+        setMessages((prev) => mergeMessages(prev, loaded));
         setHasMoreMessages(data.has_more === true);
+        setLoadedThreadId(activeThreadId);
+        // Unless the owner picked a side while the messages loaded, or older pages are left: one of them may hold
+        // what the two people wrote.
+        const peopleWrote = loaded.some((m) => (m.channel || "human") === "human");
+        const olderPagesLeft = data.has_more === true;
+        if (!channelPickedRef.current && !olderPagesLeft && !peopleWrote && loaded.some((m) => m.channel === "agent")) {
+          setActiveChannel("agent");
+        }
         setThreads((prev) =>
           prev.map((thread) =>
             thread.id === activeThreadId ? { ...thread, unread_count: 0 } : thread,
@@ -448,19 +528,22 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
 
   const loadOlderMessages = async () => {
     if (!activeThreadId || !hasMoreMessages || loadingOlderMessages || messages.length === 0) return;
+    const threadId = activeThreadId;
     setLoadingOlderMessages(true);
     try {
       const before = encodeURIComponent(messages[0].created_at);
       const res = await authFetch(
-        `${API}/api/persona/threads/${encodeURIComponent(activeThreadId)}/messages?limit=${MESSAGE_PAGE_SIZE}&before=${before}`,
+        `${API}/api/persona/threads/${encodeURIComponent(threadId)}/messages?limit=${MESSAGE_PAGE_SIZE}&before=${before}`,
       );
       if (!res.ok) throw await apiFailure(res);
       const data = (await res.json()) as { messages?: Message[]; has_more?: boolean };
+      // The page belongs to the conversation it was asked for; the owner may have opened another one meanwhile.
+      if (activeThreadIdRef.current !== threadId) return;
       setMessages((prev) => mergeMessages(prev, data.messages || []));
       setHasMoreMessages(data.has_more === true);
     } catch (e) {
       console.error("Loading older messages failed", e);
-      setMessagesError("Older messages did not load. Try again.");
+      if (activeThreadIdRef.current === threadId) setMessagesError("Older messages did not load. Try again.");
     } finally {
       setLoadingOlderMessages(false);
     }
@@ -693,6 +776,19 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threads]);
 
+  // The faces people made or set live on their personas, which /api/persona/avatars does not read.
+  const peers = usePeers(Array.from(new Set(threads.map((t) => getPartnerId(t)))).sort().join(","));
+
+  /**
+   * A partner's face: the one they made or set, else their sign-in picture, else the drawn face the Network page
+   * gives them. A face is drawn only once both reads are in, so a drawn face never gives way to their own picture.
+   */
+  const faceOf = (partnerId: string): string | null => {
+    const own = peers?.get(partnerId)?.face || partnerAvatars[partnerId] || null;
+    if (own || peers === null || !(partnerId in partnerAvatars)) return own;
+    return drawnFaceUri(partnerId, { tinted: true });
+  };
+
   const [agentDraft, setAgentDraft] = useState("");
   const [agentSending, setAgentSending] = useState(false);
 
@@ -741,6 +837,11 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
   const [historyModal, setHistoryModal] = useState<MeetingTask | null>(null);
 
   useEffect(() => {
+    // A meeting's history sheet and a counter being written belong to the conversation they were opened in.
+    setHistoryModal(null);
+    setCounterEditing(null);
+    setCounterStart("");
+    setCounterEnd("");
     if (!activeThreadId) {
       setMeetings([]);
       return;
@@ -748,11 +849,11 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
     let cancelled = false;
 
     // Initial fetch via REST so we pick up the row even if realtime is behind.
-    authFetch(`${API}/api/meetings/thread/${activeThreadId}`)
+    authFetch(`${API}/api/meetings/thread/${activeThreadId}?include_resolved=true`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data) return;
-        setMeetings(data.tasks || []);
+        setMeetings(((data.tasks || []) as MeetingTask[]).filter(isShownOnThread));
       })
       .catch((e) => console.error("Failed to load meetings:", e));
 
@@ -950,14 +1051,45 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
 
   if (!sessionUser)
     return (
-      <div className="convo-loading" role="status">
+      <div className="convo-loading wait-line" role="status">
+        <DotGrid />
         Loading your conversations
       </div>
     );
 
   const activePartnerName = activeThread ? getPartnerName(activeThread) : "";
-  const activePartnerAvatar = activeThread ? partnerAvatars[getPartnerId(activeThread)] : null;
+  const activePartnerAvatar = activeThread ? faceOf(getPartnerId(activeThread)) : null;
   const requestAwaitsMe = !!activeThread && requests.some((t) => t.id === activeThread.id);
+
+  // Opening another conversation keeps the last one's meetings until its own load, so they are matched by thread.
+  const threadMeetings = meetings.filter((m) => m.thread_id === activeThreadId);
+  const pendingMeetings = [...activity.meetingsAwaitingMe, ...activity.meetingsAwaitingThem];
+  /**
+   * Where the meeting a conversation's status speaks of stands for the owner, or null when there is none. The open
+   * conversation has its meetings loaded and kept live, confirmed ones included. For the others only the meetings
+   * waiting on an answer are known, so only the open conversation can say it is confirmed.
+   */
+  const meetingStatusOf = (threadId: string): MeetingStatusContext | null => {
+    const live = threadId === activeThreadId ? threadMeetings : [];
+    const waiting = pendingMeetings.filter((m) => m.thread_id === threadId && !live.some((l) => l.id === m.id));
+    const meeting = statusMeeting([...live, ...waiting], now);
+    return meeting ? meetingContext(meeting, myUserId) : null;
+  };
+  const activeMeeting = activeThread ? meetingStatusOf(activeThread.id) : null;
+  const sideOf = (m: MeetingTask): MeetingSide | null =>
+    m.initiator_user_id === myUserId ? "initiator" : m.recipient_user_id === myUserId ? "recipient" : null;
+  // A message sent in another conversation can come back after the owner opened this one, so messages are matched
+  // by thread like the meetings above.
+  const channelMessages = messages.filter(
+    (m) => m.thread_id === activeThreadId && (m.channel || "human") === activeChannel,
+  );
+  // Said only where the side would otherwise be a blank pane: no messages on it, no older page left that may hold
+  // some, and no meeting card above.
+  const sideIsEmpty =
+    loadedThreadId === activeThreadId &&
+    !hasMoreMessages &&
+    channelMessages.length === 0 &&
+    !threadMeetings.some((m) => MEETING_CARD_STATUSES.includes(m.status));
 
   return (
     <div className={`convo ${activeThread ? "is-open" : ""}`}>
@@ -983,8 +1115,8 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
               ) : (
                 searchResults.map((p) => (
                   <button key={p.agent_id} type="button" onClick={() => startNewChat(p)}>
-                    <b>{p.name || "Unnamed persona"}</b>
-                    <span>{p.description || "A persona on Playdeck"}</span>
+                    <b>{p.name || "Unnamed replica"}</b>
+                    <span>{p.description || "A replica on Playdeck"}</span>
                   </button>
                 ))
               )}
@@ -1007,9 +1139,9 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                       <Link
                         href={`/p/${partnerId}`}
                         className="convo-avatar"
-                        aria-label={`See the public card of ${partnerName || "this persona"}`}
+                        aria-label={`See the public card of ${partnerName || "this replica"}`}
                       >
-                        <PersonaAvatar url={partnerAvatars[partnerId]} name={partnerName} />
+                        <PersonaAvatar url={faceOf(partnerId)} name={partnerName} />
                       </Link>
                       <button
                         type="button"
@@ -1030,7 +1162,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                           onClick={() => updateThreadStatus("accepted", t)}
                           className="pd-btn pd-btn--icon"
                           title="Accept"
-                          aria-label={`Accept the request from ${partnerName || "this persona"}`}
+                          aria-label={`Accept the request from ${partnerName || "this replica"}`}
                         >
                           <Check size={14} />
                         </button>
@@ -1039,7 +1171,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                           onClick={() => transitionConnection("decline", t)}
                           className="pd-btn pd-btn--icon"
                           title="Decline"
-                          aria-label={`Decline the request from ${partnerName || "this persona"}`}
+                          aria-label={`Decline the request from ${partnerName || "this replica"}`}
                         >
                           <X size={14} />
                         </button>
@@ -1063,16 +1195,16 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                   const partnerName = getPartnerName(t);
                   const partnerId = getPartnerId(t);
                   const unread = t.unread_count ?? 0;
-                  const status = rowStatus(t);
+                  const status = rowStatus(t, meetingStatusOf(t.id));
                   const when = formatRowTime(t.last_message_at || t.last_activity_at);
                   return (
                     <li key={t.id} className={`convo-row ${activeThread?.id === t.id ? "is-open" : ""}`}>
                       <Link
                         href={`/p/${partnerId}`}
                         className="convo-avatar"
-                        aria-label={`See the public card of ${partnerName || "this persona"}`}
+                        aria-label={`See the public card of ${partnerName || "this replica"}`}
                       >
-                        <PersonaAvatar url={partnerAvatars[partnerId]} name={partnerName} />
+                        <PersonaAvatar url={faceOf(partnerId)} name={partnerName} />
                       </Link>
                       <button
                         type="button"
@@ -1136,6 +1268,14 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                   if (activeThread.status === "revoked") {
                     return <span className="pd-pill pd-pill--stop">Ended</span>;
                   }
+                  // The same words as the card below of the meeting the status speaks of, so the two never disagree.
+                  if (activeMeeting) {
+                    return (
+                      <span className={meetingPill(meetingStatusTone(activeMeeting.status))}>
+                        {meetingStatusLabel(activeMeeting)}
+                      </span>
+                    );
+                  }
                   const phase = activeThread.lifecycle || "pending";
                   const label = LIFECYCLE_LABEL[phase] || LIFECYCLE_LABEL.pending;
                   return <span className={label.pill}>{label.text}</span>;
@@ -1150,15 +1290,15 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                   onClick={toggleThreadMode}
                   title={
                     myMode === "agent"
-                      ? "Your persona answers their persona for you. Turn this off to answer yourself."
-                      : "You answer their persona yourself. Turn this on to let your persona answer."
+                      ? "Your replica answers their replica for you. Turn this off to answer yourself."
+                      : "You answer their replica yourself. Turn this on to let your replica answer."
                   }
                   className="convo-switch"
                 >
                   <span className={`convo-switch-track ${myMode === "agent" ? "is-on" : ""}`}>
                     <span />
                   </span>
-                  Persona replies
+                  Replica replies
                 </button>
 
                 <button
@@ -1177,7 +1317,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
               <div className="pd-seg" role="group" aria-label="Which side of this conversation to show">
                 {([
                   { key: "human", label: "Between you two", help: "Messages you and the other person write yourselves." },
-                  { key: "agent", label: "Between the personas", help: "What your persona and theirs have said to each other. You can step in and reply yourself." },
+                  { key: "agent", label: "Between the replicas", help: "What your replica and theirs have said to each other. You can step in and reply yourself." },
                 ] as { key: ChatChannel; label: string; help: string }[]).map((tab) => {
                   const isActive = activeChannel === tab.key;
                   return (
@@ -1186,7 +1326,10 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                       type="button"
                       className={isActive ? "is-on" : undefined}
                       aria-pressed={isActive}
-                      onClick={() => setActiveChannel(tab.key)}
+                      onClick={() => {
+                        channelPickedRef.current = true;
+                        setActiveChannel(tab.key);
+                      }}
                       title={tab.help}
                     >
                       {tab.label}
@@ -1203,25 +1346,13 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                 </p>
               )}
 
-              {meetings
-                .filter((m) =>
-                  ["proposed", "countered", "accepted", "scheduled", "book_failed"].includes(m.status)
-                )
+              {threadMeetings
+                .filter((m) => MEETING_CARD_STATUSES.includes(m.status))
                 .map((m) => {
-                  const lastActor = m.history[m.history.length - 1]?.actor_user_id;
-                  const awaitingMe =
-                    !!myUserId &&
-                    (m.status === "proposed" || m.status === "countered") &&
-                    lastActor !== myUserId;
-                  const iProposed = m.initiator_user_id === myUserId;
-                  const statusPill =
-                    m.status === "proposed" || m.status === "countered"
-                      ? "pd-pill pd-pill--wait"
-                      : m.status === "scheduled" || m.status === "accepted"
-                        ? "pd-pill pd-pill--ok"
-                        : m.status === "book_failed"
-                          ? "pd-pill pd-pill--stop"
-                          : "pd-pill";
+                  const where = meetingContext(m, myUserId);
+                  const { awaitingMe, iProposed } = where;
+                  const statusPill = meetingPill(meetingStatusTone(m.status));
+                  const failure = [...m.history].reverse().find((h) => h.action === "book_failed")?.reason;
                   return (
                     <article key={m.id} className={`convo-meeting ${awaitingMe ? "is-waiting" : ""}`}>
                       <div className="convo-meeting-top">
@@ -1240,9 +1371,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                           {m.payload?.description && <small>{m.payload.description}</small>}
                         </div>
                         <div className="convo-meeting-state">
-                          <span className={statusPill}>
-                            {meetingStatusLabel({ status: m.status, awaitingMe, iProposed })}
-                          </span>
+                          <span className={statusPill}>{meetingStatusLabel(where)}</span>
                           <button
                             type="button"
                             onClick={() => setHistoryModal(m)}
@@ -1330,14 +1459,29 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                         </div>
                       ) : m.status === "scheduled" ? (
                         <div className="convo-meeting-foot">
-                          <p className="convo-meeting-ok">
-                            <Check size={13} aria-hidden="true" />
-                            On both calendars
-                          </p>
+                          {(() => {
+                            const mySide = sideOf(m);
+                            return mySide && m.calendar_event_ids?.[mySide] ? (
+                              <p className="convo-meeting-ok">
+                                <Check size={13} aria-hidden="true" />
+                                On your calendar
+                              </p>
+                            ) : (
+                              <AddToCalendar
+                                className="pd-btn convo-meeting-add"
+                                taskId={m.id}
+                                title={m.payload?.title || "Meeting"}
+                                start={m.payload?.start_time ?? ""}
+                                end={m.payload?.end_time ?? ""}
+                                otherName={activePartnerName || undefined}
+                                location={m.payload?.location}
+                              />
+                            );
+                          })()}
                           <button
                             type="button"
                             onClick={() => {
-                              if (confirm("Cancel this meeting? It will be removed from both calendars.")) {
+                              if (confirm("Cancel this meeting? It comes off the calendars Playdeck added it to.")) {
                                 respondToMeeting(m.id, "cancel");
                               }
                             }}
@@ -1350,8 +1494,12 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                       ) : m.status === "book_failed" ? (
                         <div className="convo-meeting-edit">
                           <p className="convo-meeting-failed">
-                            {[...m.history].reverse().find((h) => h.action === "book_failed")?.reason ||
-                              "This meeting could not be added to the calendars."}
+                            {failure
+                              ? bookingFailedWords(failure, {
+                                  viewerSide: sideOf(m),
+                                  otherName: activePartnerName || null,
+                                })
+                              : "This meeting could not be added to the calendars."}
                           </p>
                           <div className="convo-actions">
                             <button
@@ -1375,7 +1523,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                       ) : (
                         <div className="convo-meeting-foot">
                           <ol className="convo-steps">
-                            {meetingTimeline({ status: m.status, awaitingMe, iProposed }).map((step) => (
+                            {meetingTimeline(where).map((step) => (
                               <li key={step.label} className={`is-${step.state}`}>
                                 {step.state === "done" && <Check size={12} aria-hidden="true" />}
                                 {step.label}
@@ -1402,14 +1550,14 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
               {activeChannel === "agent" &&
                 myMode === "agent" &&
                 activeThread.status !== "blocked" && (
-                  <p className="convo-system">Your persona is replying here for you.</p>
+                  <p className="convo-system">Your replica is replying here for you.</p>
                 )}
 
               {requestAwaitsMe && (
                 <div className="convo-request">
                   <p>
-                    {activePartnerName || "This persona"} wants to connect. If you accept, the two of you can
-                    write to each other and your personas can talk.
+                    {activePartnerName || "This replica"} wants to connect. If you accept, the two of you can
+                    write to each other and your replicas can talk.
                   </p>
                   <div className="convo-actions">
                     <button
@@ -1444,45 +1592,51 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                 </button>
               )}
 
-              {messages
-                .filter((m) => (m.channel || "human") === activeChannel)
-                .map((m) => {
-                  const sentAt = new Date(m.created_at).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  });
-                  if (m.sender_type === "system") {
-                    return (
-                      <p key={m.id} className="convo-system">
-                        {m.content} <time>{sentAt}</time>
-                      </p>
-                    );
-                  }
+              {sideIsEmpty && (
+                <p className="convo-system">
+                  {activeChannel === "human"
+                    ? "No messages between you two yet."
+                    : "No messages between the replicas yet."}
+                </p>
+              )}
 
-                  const isMe =
-                    m.sender_id === sessionUser.id ||
-                    m.sender_id === sessionAgentId;
+              {channelMessages.map((m) => {
+                const sentAt = new Date(m.created_at).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                });
+                if (m.sender_type === "system") {
                   return (
-                    <div key={m.id} className={`convo-msg ${isMe ? "is-mine" : ""}`}>
-                      {!isMe && (
-                        <span className="convo-avatar">
-                          <PersonaAvatar url={activePartnerAvatar} name={activePartnerName} />
-                        </span>
-                      )}
-                      <div className="convo-msg-body">
-                        <div className="convo-bubble">
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                            {m.content}
-                          </ReactMarkdown>
-                        </div>
-                        <p className="convo-msg-meta">
-                          {m.sender_type === "agent" && <span>Sent by a persona</span>}
-                          <time>{sentAt}</time>
-                        </p>
-                      </div>
-                    </div>
+                    <p key={m.id} className="convo-system">
+                      {m.content} <time>{sentAt}</time>
+                    </p>
                   );
-                })}
+                }
+
+                const isMe =
+                  m.sender_id === sessionUser.id ||
+                  m.sender_id === sessionAgentId;
+                return (
+                  <div key={m.id} className={`convo-msg ${isMe ? "is-mine" : ""}`}>
+                    {!isMe && (
+                      <span className="convo-avatar">
+                        <PersonaAvatar url={activePartnerAvatar} name={activePartnerName} />
+                      </span>
+                    )}
+                    <div className="convo-msg-body">
+                      <div className="convo-bubble">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {m.content}
+                        </ReactMarkdown>
+                      </div>
+                      <p className="convo-msg-meta">
+                        {m.sender_type === "agent" && <span>Sent by a replica</span>}
+                        <time>{sentAt}</time>
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
               <div ref={scrollRef} />
             </div>
 
@@ -1531,7 +1685,10 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                                     : action === "cancelled"
                                       ? `${who} cancelled`
                                       : action === "booked"
-                                        ? "Added to both calendars"
+                                        ? bookedWords(h.without_calendar, {
+                                            viewerSide: sideOf(historyModal),
+                                            otherName: activePartnerName || null,
+                                          })
                                         : action === "book_failed"
                                           ? "Adding it to the calendars failed"
                                           : `${who} ${action}`;
@@ -1552,7 +1709,14 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                                     .join(", ")}
                                 </span>
                               )}
-                              {h.reason && <span className="convo-history-reason">{h.reason}</span>}
+                              {h.reason && (
+                                <span className="convo-history-reason">
+                                  {bookingFailedWords(h.reason, {
+                                    viewerSide: sideOf(historyModal),
+                                    otherName: activePartnerName || null,
+                                  })}
+                                </span>
+                              )}
                               <time>{when}</time>
                             </li>
                           );
@@ -1591,14 +1755,12 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                   <div className="convo-sheet-body">
                     <h4 className="convo-h">What this connection can do</h4>
                     <p className="convo-sheet-lead">
-                      Choose what their persona may ask yours for, in this conversation only. Turn on only
+                      Choose what their replica may ask yours for, in this conversation only. Turn on only
                       what you trust this connection with.
                     </p>
 
                     {permissions === null ? (
-                      <p className="convo-none" role="status">
-                        Loading
-                      </p>
+                      <WaitLine className="convo-none" label="Loading" />
                     ) : (
                       <>
                         {!canEditPermissions && (
@@ -1640,7 +1802,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                       <div className="convo-manage">
                         <p>
                           End this connection. The messages so far stay here for you, no new ones go either
-                          way, and anything the personas were working on stops.
+                          way, and anything the replicas were working on stops.
                         </p>
                         <button
                           type="button"
@@ -1727,7 +1889,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
               <div className="convo-composer">
                 <div className="convo-compose-field">
                   <input
-                    aria-label="Message to their persona"
+                    aria-label="Message to their replica"
                     value={agentDraft}
                     onChange={(e) => setAgentDraft(e.target.value)}
                     onKeyDown={(e) => {
@@ -1735,8 +1897,8 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                     }}
                     placeholder={
                       agentManualReply
-                        ? "Write one reply, then your persona carries on"
-                        : "Write to their persona"
+                        ? "Write one reply, then your replica carries on"
+                        : "Write to their replica"
                     }
                     disabled={agentSending}
                   />
@@ -1754,10 +1916,10 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                   <button
                     type="button"
                     onClick={toggleThreadMode}
-                    title="Let your persona answer again"
+                    title="Let your replica answer again"
                     className="pd-btn"
                   >
-                    Hand back to persona
+                    Hand back to replica
                   </button>
                 )}
                 {agentManualReply && (
@@ -1772,7 +1934,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
               </div>
             ) : (
               <div className="convo-handled">
-                <p>Your persona is handling this conversation.</p>
+                <p>Your replica is handling this conversation.</p>
                 <button
                   type="button"
                   onClick={() => {

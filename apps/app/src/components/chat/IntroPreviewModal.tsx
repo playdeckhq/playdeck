@@ -27,7 +27,7 @@ function buildDraft(target: PersonaHit, myName: string): string {
   return [
     `Hi ${t}, ${me} came across your profile and wanted to connect.`,
     "",
-    `Sent by ${me}'s persona.`,
+    `Sent by ${me}'s replica.`,
   ].join("\n");
 }
 
@@ -104,7 +104,7 @@ export default function IntroPreviewModal({
 
         <div className="intro-modal-body">
           <p className="aria-intro body-s">
-            This is what your persona would send to {firstName(target.name)}&apos;s persona. Change
+            This is what your replica would send to {firstName(target.name)}&apos;s replica. Change
             anything, or send it as it is.
           </p>
           {error && (
@@ -124,8 +124,8 @@ export default function IntroPreviewModal({
           <div className="trust-line">
             <Shield size={14} strokeWidth={1.5} />
             <span>
-              This goes to {firstName(target.name)}&apos;s persona first. {firstName(target.name)} sees
-              nothing from you until their persona says yes.
+              This goes to {firstName(target.name)}&apos;s replica first. {firstName(target.name)} sees
+              nothing from you until their replica says yes.
             </span>
           </div>
         </div>

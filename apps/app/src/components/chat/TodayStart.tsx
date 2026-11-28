@@ -109,7 +109,7 @@ export default function TodayStart({
         day.handled > 0 ? `Since yesterday I settled ${plural(day.handled, "thing", "things")} under your rules.` : null,
         waiting > 0
           ? `${plural(waiting, "thing waits", "things wait")} for your OK.`
-          : "Nothing waits for your OK.",
+          : "Nothing needs you.",
       ]
         .filter(Boolean)
         .join(" ")
@@ -127,10 +127,10 @@ export default function TodayStart({
   return (
     <div className="msg aria today-start">
       <span className="msg-persona-face">
-        <Avatar size="sm" src={faceSrc} name="Your persona" />
+        <Avatar size="sm" src={faceSrc} name="Your replica" />
       </span>
       <div className="bubble">
-        <p className="msg-who">Your persona</p>
+        <p className="msg-who">Your replica</p>
         <p className="ts-line">
           {hello}
           {firstName ? `, ${firstName}` : ""}.{summary && ` ${summary}`}

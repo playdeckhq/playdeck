@@ -85,12 +85,30 @@ export function useDashboard() {
 }
 
 
-async function fetchHasPersona(userId: string): Promise<boolean> {
+/**
+ * Whether the person has a replica, or null when the API could not say. A failed request used to count as "no
+ * replica", which sent people who had finished onboarding back into it (and off the page they were on) whenever
+ * one request failed. So a failure is asked again twice, and then reported as unknown.
+ */
+async function fetchHasPersona(userId: string): Promise<boolean | null> {
+  for (const wait of [0, 600, 1800]) {
+    if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+    try {
+      const res = await authFetch(`${API_BASE}/api/persona/${userId}/status`);
+      // 4xx is an answer about this person; only a server failure is worth asking again.
+      if (res.ok) return (await res.json()).deployed === true;
+      if (res.status < 500) return false;
+    } catch (cause) {
+      console.warn("[dashboard] replica status did not arrive", cause);
+    }
+  }
+  return null;
+}
+
+/** What this browser last knew: whether this person had finished onboarding. */
+function readOnboardedCache(userId: string): boolean {
   try {
-    const res = await authFetch(`${API_BASE}/api/persona/${userId}/status`);
-    if (!res.ok) return false;
-    const data = await res.json();
-    return data.deployed === true;
+    return window.localStorage.getItem(onboardedKey(userId)) === "1";
   } catch {
     return false;
   }
@@ -131,7 +149,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       const { data: { session } } = await sb.auth.getSession();
       const jwt = session?.access_token;
 
-      const persona = await fetchHasPersona(currentUser.id);
+      // Unknown keeps what this browser last knew, so a failed request never moves anyone.
+      const persona = (await fetchHasPersona(currentUser.id)) ?? readOnboardedCache(currentUser.id);
 
       setHasPersona(persona);
       setPersonaLoading(false);

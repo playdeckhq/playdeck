@@ -75,18 +75,18 @@ const chakraPetch = Chakra_Petch({
 export const metadata: Metadata = {
   metadataBase: new URL("https://app.playdeck.co"),
   title: {
-    default: "Playdeck: an AI persona that works as you",
+    default: "Playdeck: a replica that works as you",
     template: "%s · Playdeck",
   },
   description:
-    "Your persona finds people worth meeting, reaches out on your behalf, and books the times. You just show up.",
+    "A replica of you that lives on a computer of its own. It answers for you, drafts your replies and asks before it acts.",
   keywords: [
     "AI agent",
     "networking",
     "personal AI",
     "meeting scheduling",
     "professional networking",
-    "AI persona",
+    "AI replica",
     "automated outreach",
   ],
   robots: {
@@ -96,17 +96,17 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: "Playdeck",
-    title: "Playdeck: an AI persona that works as you",
+    title: "Playdeck: a replica that works as you",
     description:
-      "Your persona finds people worth meeting, reaches out on your behalf, and books the times. You just show up.",
+      "A replica of you that lives on a computer of its own. It answers for you, drafts your replies and asks before it acts.",
     url: "https://app.playdeck.co",
     locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Playdeck: an AI persona that works as you",
+    title: "Playdeck: a replica that works as you",
     description:
-      "Your persona finds people worth meeting, reaches out on your behalf, and books the times. You just show up.",
+      "A replica of you that lives on a computer of its own. It answers for you, drafts your replies and asks before it acts.",
   },
   alternates: {
     canonical: "/",
@@ -135,7 +135,7 @@ export default function RootLayout({
               name: "Playdeck",
               url: "https://app.playdeck.co",
               description:
-                "Your persona finds people worth meeting, reaches out on your behalf, and books the times.",
+                "A replica of you that lives on a computer of its own. It answers for you, drafts your replies and asks before it acts.",
               potentialAction: {
                 "@type": "SearchAction",
                 target: {

@@ -185,13 +185,13 @@ export default function GroupInvitePage() {
             <div className="ppl-trust">
               <Users size={14} strokeWidth={1.7} />
               <span>
-                You&rsquo;ll appear to other members by your persona&rsquo;s name and avatar. Group
+                You&rsquo;ll appear to other members by your replica&rsquo;s name and avatar. Group
                 content is visible only to members.
               </span>
             </div>
 
             <Link href="/" className="ppl-attrib">
-              <strong>Playdeck</strong> <span>·</span> personal AI personas
+              <strong>Playdeck</strong> <span>·</span> personal AI replicas
             </Link>
           </div>
         )}

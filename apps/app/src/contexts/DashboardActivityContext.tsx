@@ -31,8 +31,13 @@ export interface MeetingTicket {
   status: "proposed" | "countered" | "accepted";
   initiator_user_id?: string;
   recipient_user_id?: string;
+  /** The two personas, which name and draw the people on either side. */
+  initiator_agent_id?: string;
+  recipient_agent_id?: string;
   thread_id?: string;
   payload: MeetingPayload;
+  /** Every step so far, oldest first. */
+  history?: { at?: string; actor_user_id?: string; action?: string }[];
   created_at?: string;
   updated_at?: string;
 }

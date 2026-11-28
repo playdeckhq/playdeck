@@ -19,8 +19,8 @@ import {
   Tag,
   PhoneCall,
   Sparkles,
-  Loader2,
 } from "lucide-react";
+import { DotGrid } from "../ui/DotGrid";
 import type { ServicesPanelPayload } from "./types";
 import GenUiResult from "./GenUiResult";
 import type {
@@ -263,7 +263,7 @@ function AgentResultRow({
   const isPersona = result.kind === "persona";
   const typeLabel = result.kind || result.entity_type || "agent";
   const typeTitle = isPersona
-    ? "A person's persona: needs a connection request"
+    ? "A person's replica: needs a connection request"
     : typeLabel === "service"
       ? "Standalone service: can be called directly"
       : "Standalone agent: can be called directly";
@@ -305,9 +305,9 @@ function AgentResultRow({
             type="button"
             className="service-result-ask"
             onClick={onAskPersona}
-            title="Let your persona call this on your behalf"
+            title="Let your replica call this on your behalf"
           >
-            Let my persona handle it
+            Let my replica handle it
             <Sparkles size={12} strokeWidth={1.8} />
           </button>
         )}
@@ -378,9 +378,9 @@ function ServiceResultRow({
             type="button"
             className="service-result-ask"
             onClick={onAskPersona}
-            title="Let your persona call this on your behalf"
+            title="Let your replica call this on your behalf"
           >
-            Let my persona handle it
+            Let my replica handle it
             <Sparkles size={12} strokeWidth={1.8} />
           </button>
         )}
@@ -476,7 +476,7 @@ function ServiceCardDetail({
           )}
           {onAskPersona && (
             <button type="button" className="service-result-ask" onClick={onAskPersona}>
-              Let my persona handle it
+              Let my replica handle it
               <Sparkles size={12} strokeWidth={1.8} />
             </button>
           )}
@@ -509,7 +509,7 @@ function CallPanel({
     return (
       <div className="services-panel services-call">
         <div className="services-panel-loading">
-          <Loader2 size={14} strokeWidth={1.6} className="services-spin" />
+          <DotGrid />
           <span>Loading {name}&rsquo;s inputs…</span>
         </div>
       </div>
@@ -559,7 +559,7 @@ function CallPanel({
           className="service-result-ask services-call-handoff"
           onClick={() => onAskPersona({ entityId, name })}
         >
-          Or let my persona handle it
+          Or let my replica handle it
           <Sparkles size={12} strokeWidth={1.8} />
         </button>
       )}
@@ -852,7 +852,7 @@ function CallForm({
       >
         {submitting ? (
           <>
-            <Loader2 size={13} strokeWidth={1.8} className="services-spin" />
+            <DotGrid />
             Calling…
           </>
         ) : (

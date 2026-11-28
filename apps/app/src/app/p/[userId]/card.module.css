@@ -1,0 +1,599 @@
+/* The public persona card (/p/<userId>): a stranger's first look at a persona.
+   Two panes on a grey canvas: the portrait panel, tinted from the persona's own face, and the question pane;
+   under them, who stands behind the persona. The page stays light in both themes, like the rest of the public
+   pages, so it carries its own colours instead of the theme's. The share sheet keeps the global card-* rules,
+   which take their colours from .card-page on the same element as .page. Both classes in the selector, so this
+   wins over .card-page's own layout whatever order the stylesheets load in. */
+:global(.card-page).page {
+  --pc-canvas: #f7f8fa;
+  --pc-surface: #ffffff;
+  --pc-raised: #f1f3f7;
+  --pc-ink: #0f172a;
+  --pc-ink-2: #475569;
+  /* 4.8:1 or better on white and the greys here; #64748b fell under 4.5:1 on the greys. */
+  --pc-ink-3: #5f6b7e;
+  --pc-line: rgba(15, 23, 42, 0.08);
+  --pc-line-2: rgba(15, 23, 42, 0.14);
+  --pc-accent: #6366f1;
+  /* White text on #6366f1 is 4.47:1, just under AA, so filled buttons and link text use the next indigo down. */
+  --pc-accent-strong: #4f46e5;
+  --pc-accent-press: #4338ca;
+  --pc-accent-soft: #eef2ff;
+  --pc-accent-ink: #3730a3;
+  --pc-ok-ink: #166534;
+  --pc-ok-soft: #e6f5eb;
+  --pc-warn-ink: #7a4500;
+  --pc-warn-soft: #fdf1cf;
+  --pc-danger: #b91c1c;
+  display: block;
+  padding: 0;
+  background: var(--pc-canvas);
+  color: var(--pc-ink);
+}
+/* The dark theme paints html and body dark, and that shows when the page is pulled past its edge. The light scheme
+   keeps the browser's own scrollbars and controls light as well. */
+:global(html):has(.page) {
+  background: #f7f8fa;
+  color-scheme: light;
+}
+:global(html) :global(body):has(.page) {
+  background: #f7f8fa;
+}
+
+.main {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 12px 16px 40px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+}
+/* Outranks the dark theme's white mark (globals.css): this page stays light. */
+.page .top :global(.monogram) {
+  color: var(--pc-ink);
+}
+.controls {
+  display: flex;
+  gap: 6px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 12px;
+}
+
+/* ── Portrait panel: the one place with colour, taken from the face ── */
+.portrait {
+  /* --tone is the face's own tint, set inline. Mixed into the canvas grey, it keeps the hue at low saturation;
+     every tint mixed this way stays light enough for the ink to pass AAA. */
+  --tone: #e7eaf0;
+  border-radius: 20px;
+  background: #eef0f4;
+  background: color-mix(in oklab, var(--tone) 50%, #eef0f4);
+}
+.portraitInner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 24px 20px 20px;
+}
+.face {
+  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.8);
+}
+.name {
+  margin-top: 24px;
+  overflow-wrap: anywhere;
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+}
+.role {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  color: var(--pc-ink);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.bio {
+  max-width: 60ch;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  color: #334155;
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-self: stretch;
+  margin-top: 24px;
+}
+.talk {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 0 20px;
+  border-radius: 12px;
+  background: var(--pc-accent-strong);
+  color: #fff;
+  font-size: 15.5px;
+  font-weight: 600;
+  text-align: center;
+  transition: background 120ms ease;
+}
+.talk:hover:not(:disabled) { background: var(--pc-accent-press); }
+.talk:disabled { cursor: progress; opacity: 0.6; }
+
+.rows {
+  border-radius: 14px;
+  background: var(--pc-surface);
+  box-shadow: none;
+}
+.rows li + li { border-top: 1px solid var(--pc-line); }
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  color: var(--pc-ink);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  transition: background 120ms ease;
+}
+.rows li:not(:last-child) .row { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.rows li:not(:first-child) .row { border-top-left-radius: 0; border-top-right-radius: 0; }
+.row:hover:not(:disabled) { background: var(--pc-canvas); }
+.row:disabled { cursor: progress; opacity: 0.6; }
+.rowIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--tone);
+  color: var(--pc-ink);
+}
+
+.closed {
+  align-self: stretch;
+  margin-top: 24px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #334155;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.error {
+  margin-top: 12px;
+  color: var(--pc-danger);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+/* ── Question pane ── */
+.ask {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 20px 16px 16px;
+  border-radius: 20px;
+  background: var(--pc-surface);
+  box-shadow: none;
+}
+.askHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.askTitle {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+.lede {
+  margin-top: 6px;
+  color: var(--pc-ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px 4px 8px;
+  /* Half the one-line height: a pill on one line, a rounded box when a long label wraps on a phone. */
+  border-radius: 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.pill svg { flex-shrink: 0; }
+.pillOk { background: var(--pc-ok-soft); color: var(--pc-ok-ink); }
+.pillWarn { background: var(--pc-warn-soft); color: var(--pc-warn-ink); }
+.pillQuiet { background: var(--pc-raised); color: var(--pc-ink-2); }
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.suggestion {
+  max-width: 100%;
+  padding: 7px 12px;
+  border-radius: 16px;
+  background: var(--pc-raised);
+  box-shadow: none;
+  color: var(--pc-ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  transition: background 120ms ease;
+}
+.suggestion:hover:not(:disabled) { background: #e4e8ef; }
+.suggestion:disabled { opacity: 0.6; }
+
+.thread {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 20px;
+}
+.waiting {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 96px;
+  margin-top: 20px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--pc-canvas);
+  color: var(--pc-ink-3);
+  font-size: 13.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+.waiting svg { flex-shrink: 0; }
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: turn-in 180ms ease-out;
+}
+@keyframes turn-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+.question {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 9px 13px;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--pc-ink);
+  color: #fff;
+  font-size: 14.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.answer {
+  max-width: 92%;
+  padding: 10px 13px;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--pc-raised);
+  color: var(--pc-ink);
+  font-size: 14.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 10px 3px 8px;
+  border-radius: 999px;
+  background: var(--pc-raised);
+  color: var(--pc-ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.source span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source svg { flex-shrink: 0; }
+.sourceMemory { background: var(--pc-accent-soft); color: var(--pc-accent-ink); }
+.sourceNote { background: var(--pc-warn-soft); color: var(--pc-warn-ink); }
+
+.form {
+  margin-top: auto;
+  padding-top: 20px;
+}
+.input {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  padding: 11px 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--pc-raised);
+  color: var(--pc-ink);
+  font: inherit;
+  /* 16px keeps a phone's browser from zooming into the box when it is tapped. */
+  font-size: 16px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.input::placeholder { color: var(--pc-ink-3); }
+.input:focus-visible {
+  border-color: var(--pc-accent-strong);
+  outline: 2px solid var(--pc-accent-strong);
+  outline-offset: 1px;
+  background: var(--pc-surface);
+}
+.input:read-only { opacity: 0.6; }
+.formFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+.count {
+  color: var(--pc-ink-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.send {
+  min-height: 42px;
+  padding: 0 22px;
+}
+.send:disabled { cursor: default; opacity: 0.45; }
+.ask .closed {
+  margin-top: 20px;
+  background: var(--pc-canvas);
+}
+
+/* The pane when the owner has not opened questions: one line, centred where the thread would be. */
+.askShut {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 160px;
+  margin-top: 20px;
+  padding: 24px 16px;
+  border-radius: 14px;
+  background: var(--pc-canvas);
+  color: var(--pc-ink-2);
+  font-size: 14.5px;
+  line-height: 1.5;
+  text-align: center;
+}
+.askShut svg { color: var(--pc-ink-3); }
+.askShut small {
+  max-width: 40ch;
+  color: var(--pc-ink-3);
+  font-size: 13.5px;
+}
+
+/* ── Who stands behind it ── */
+.trust {
+  margin-top: 16px;
+  padding: 20px 16px;
+  border-radius: 20px;
+  background: var(--pc-surface);
+  box-shadow: none;
+}
+.trustTitle {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 8px;
+}
+.part {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 0;
+}
+.part + .part { border-top: 1px solid var(--pc-line); }
+.partIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--pc-raised);
+  color: var(--pc-ink-2);
+}
+.partTitle {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.partText {
+  color: var(--pc-ink-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.partBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 6px;
+}
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+  color: var(--pc-ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.facts dd {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pc-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The cell clips what overflows it, so a focus ring drawn outside the link would be cut off; this one sits inside. */
+.facts .link:focus-visible { outline-offset: -2px; }
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 4px;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--pc-accent-strong);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(79, 70, 229, 0.3);
+  text-underline-offset: 3px;
+}
+.link:hover { text-decoration-color: currentColor; }
+.link svg { flex-shrink: 0; }
+
+/* ── The card's address ── */
+.address {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 560px;
+  margin-top: 16px;
+  padding: 6px 6px 6px 16px;
+  border-radius: 999px;
+  background: var(--pc-surface);
+  box-shadow: none;
+  color: var(--pc-ink-2);
+}
+.address > svg { flex-shrink: 0; }
+.addressText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* ── No card at this address ── */
+.lost {
+  max-width: 560px;
+  margin-top: 40px;
+  padding: 32px 24px;
+  border-radius: 20px;
+  background: var(--pc-surface);
+  box-shadow: none;
+}
+.lostTitle {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.lostText {
+  margin-top: 10px;
+  color: var(--pc-ink-2);
+  font-size: 16px;
+  line-height: 1.55;
+}
+.lost .talk { margin-top: 24px; }
+
+@media (min-width: 840px) {
+  .trust { padding: 22px 28px 24px; }
+  .parts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: 16px;
+  }
+  .part { padding: 0 24px; }
+  .part:first-child { padding-left: 0; }
+  .part:last-child { padding-right: 0; }
+  .part + .part {
+    border-top: 0;
+    border-left: 1px solid var(--pc-line);
+  }
+}
+
+@media (min-width: 960px) {
+  .main { padding: 20px 32px 56px; }
+  .grid {
+    grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+    gap: 20px;
+    margin-top: 16px;
+  }
+  /* A long thread makes the question pane taller than the portrait; the portrait stays in view beside it. */
+  .portraitInner {
+    position: sticky;
+    top: 20px;
+    padding: 36px 32px 32px;
+  }
+  .name {
+    margin-top: 28px;
+    font-size: 44px;
+  }
+  .ask { padding: 28px 28px 24px; }
+  .trust { margin-top: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn { animation: none; }
+  .talk,
+  .row,
+  .suggestion { transition: none; }
+  .page :global(.card-sheet) { animation: none; }
+}

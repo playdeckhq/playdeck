@@ -1,6 +1,8 @@
 "use client";
 
 import { Avatar, Button } from "@/components/ui";
+import { drawnFaceUri } from "@/components/ui/Face";
+import { usePublicFace } from "@/lib/persona-face";
 import type { PersonaHit } from "./types";
 
 interface MatchCardProps {
@@ -37,10 +39,17 @@ export default function MatchCard({
   const fallbackReason   = dotIdx > 0 ? desc.slice(dotIdx + 2).trim() : "";
   const finalHeadline = headline || fallbackHeadline;
   const finalReason   = reason   || fallbackReason;
+  // A search hit carries only a sign-in picture; the face the person made is on their public card. Until the card
+  // answers the letter stays, so a drawn face never gives way to the person's own.
+  const madeFace = usePublicFace(hit.agent_id);
+  const face =
+    madeFace === undefined
+      ? hit.avatar_url || undefined
+      : madeFace || hit.avatar_url || drawnFaceUri(hit.agent_id, { tinted: true });
 
   return (
     <div className="match-card">
-      <Avatar size="md" src={hit.avatar_url || undefined} name={hit.name || "?"} variant="accent" />
+      <Avatar size="md" src={face} name={hit.name || "?"} variant="accent" />
       <div className="match-info">
         <div className="match-name">{hit.name || "Someone"}</div>
         {finalHeadline && <div className="match-headline">{finalHeadline}</div>}
@@ -55,7 +64,7 @@ export default function MatchCard({
         <Button onClick={onSayHi} disabled={busy}>
           {busy ? "Opening…" : "Say hi"}
         </Button>
-        <span className="caption match-caption">sent to their assistant first</span>
+        <span className="caption match-caption">sent to their agent first</span>
       </div>
     </div>
   );

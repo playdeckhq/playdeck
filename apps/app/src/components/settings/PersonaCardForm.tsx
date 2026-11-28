@@ -4,6 +4,12 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Avatar, Button, Input, Textarea } from "@/components/ui";
 
+export interface PersonaDraft {
+  name: string;
+  bio: string;
+  tags: string[];
+}
+
 interface PersonaCardFormProps {
   /** Avatar src + display-name fallback. Pass `null` to skip the avatar entirely. */
   avatar?: { src?: string | null; name?: string | null } | null;
@@ -27,6 +33,8 @@ interface PersonaCardFormProps {
   /** One screen's worth: the avatar sits beside the name, the links fold away, the button is in the card. */
   compact?: boolean;
   initialSocials?: { linkedin?: string; instagram?: string; telegram?: string };
+  /** Called with the fields as they stand, untrimmed, whenever one changes (for a live preview beside the form). */
+  onDraftChange?: (draft: PersonaDraft) => void;
 }
 
 /**
@@ -47,6 +55,7 @@ export default function PersonaCardForm({
   showSocials = false,
   compact = false,
   initialSocials,
+  onDraftChange,
 }: PersonaCardFormProps) {
   const [name, setName] = useState(initialName);
   const [bio, setBio] = useState(initialBio);
@@ -64,10 +73,15 @@ export default function PersonaCardForm({
   useEffect(() => setBio(initialBio), [initialBio]);
   useEffect(() => setTags(initialTags), [initialTags]);
 
+  // Reported from an effect rather than the handlers because the fields are also re-seeded from the props above,
+  // and the preview has to show what the form holds either way.
+  useEffect(() => onDraftChange?.({ name, bio, tags }), [name, bio, tags, onDraftChange]);
+
   const commitTag = () => {
     const v = tagInput.trim();
     if (!v) return;
-    if (tags.includes(v)) {
+    // "Rust" and "rust" are one interest to the person and to search.
+    if (tags.some((t) => t.toLowerCase() === v.toLowerCase())) {
       setTagInput("");
       return;
     }

@@ -6,6 +6,7 @@ import { PenLine } from "lucide-react";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { apiGet } from "@/lib/api";
 import { messageOf } from "@/lib/concordium";
+import { WaitLine } from "@/components/ui/DotGrid";
 
 interface VoiceStats {
   drafts_approved_unchanged: number;
@@ -61,13 +62,13 @@ export default function YourVoice() {
         <div>
           <b id="vc-voice-title">Your voice</b>
           <small>
-            How your persona writes mail, posts and messages in your name. It learns from every edit you approve.
+            How your replica writes mail, posts and messages in your name. It learns from every edit you approve.
           </small>
         </div>
       </div>
 
       {loaded === null ? (
-        <p className="sm-none">Loading…</p>
+        <WaitLine className="sm-none" label="Loading" />
       ) : loaded.error !== null ? (
         <p className="sm-error" role="alert">
           Your voice did not load. {loaded.error}
@@ -104,7 +105,7 @@ export default function YourVoice() {
             </ul>
           ) : (
             <p className="sm-none">
-              Nothing learned yet. Chat with your persona, or approve a mail or post it drafted, editing it as you
+              Nothing learned yet. Chat with your replica, or approve a mail or post it drafted, editing it as you
               like, and what it learns about how you write shows up here.
             </p>
           )}

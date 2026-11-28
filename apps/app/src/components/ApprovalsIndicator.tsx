@@ -15,8 +15,8 @@ export default function ApprovalsIndicator() {
 
   const ariaLabel =
     count === 0
-      ? "No pending items"
-      : `${count} item${count === 1 ? "" : "s"} need your attention. Open inbox.`;
+      ? "Nothing needs you"
+      : `${count} ${count === 1 ? "thing needs" : "things need"} you. Open Needs you.`;
 
   return (
     <Link

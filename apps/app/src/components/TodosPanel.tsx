@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Check, Plus, RefreshCw, X } from "lucide-react";
+import { DotGrid, WaitLine } from "@/components/ui/DotGrid";
 
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
 
@@ -213,7 +214,7 @@ export default function TodosPanel({ onChanged }: { onChanged?: () => void }) {
           Add what my playbook says I should do
         </button>
         <button type="button" className="pd-btn" onClick={() => void readPlaybook()} disabled={reading}>
-          <RefreshCw className={reading ? "pd-spin" : undefined} size={14} aria-hidden="true" />
+          {reading ? <DotGrid /> : <RefreshCw size={14} aria-hidden="true" />}
           {reading ? "Reading" : "Read it now"}
         </button>
       </div>
@@ -224,7 +225,7 @@ export default function TodosPanel({ onChanged }: { onChanged?: () => void }) {
         </p>
       )}
 
-      {loading && <p className="pd-empty">Loading…</p>}
+      {loading && <WaitLine className="pd-empty" label="Loading" />}
       {error && (
         <p className="pd-empty" role="alert">
           {error}
@@ -235,7 +236,7 @@ export default function TodosPanel({ onChanged }: { onChanged?: () => void }) {
         <div className="todos-none">
           <b>Nothing to do yet</b>
           <p>
-            Add something above. Your persona also adds what it finds in your playbook, and what a team gives you.
+            Add something above. Your replica also adds what it finds in your playbook, and what a team gives you.
           </p>
         </div>
       )}

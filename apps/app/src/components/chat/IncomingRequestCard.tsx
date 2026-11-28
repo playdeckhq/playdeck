@@ -85,7 +85,7 @@ export default function IncomingRequestCard({
           );
         }
         console.warn("the other persona did not take the reply", reason);
-        throw new Error("Their persona did not take the reply. Try again later.");
+        throw new Error("Their replica did not take the reply. Try again later.");
       }
       onReplied();
     } catch (e) {

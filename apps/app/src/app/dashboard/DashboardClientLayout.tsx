@@ -6,27 +6,13 @@ import Link from "next/link";
 import {
   BadgeCheck,
   ShieldAlert,
-  BookOpen,
-  CalendarDays,
-  Compass,
-  Globe,
-  Inbox,
-  ListChecks,
-  LockKeyhole,
   LogOut,
   Menu,
-  MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
-  Plug,
-  ReceiptText,
   Search,
-  Settings,
   Share2,
-  Sun,
-  Users,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import { DashboardProvider, useDashboard } from "@/contexts/DashboardContext";
 import {
@@ -42,46 +28,11 @@ import TodayPanel from "@/components/TodayPanel";
 import { usePersonaFace } from "@/lib/persona-face";
 import { useDesignScale } from "@/lib/design-scale";
 import GuidedTour from "@/components/GuidedTour";
+import { ownerLabel } from "@/lib/owner-words";
+import { CHAIN_UI } from "@/lib/chainUi";
 import { getSearchShortcut } from "@/lib/tour";
+import { FOUND_BY_SEARCH, PERSONA_NAV, SETTINGS_NAV, YOU_NAV, onScreen, type NavItem } from "./nav";
 
-type NavItem = {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-  badge?: "inbox" | "meetings";
-  tourId?: string;
-};
-
-// The pages carry the names the product is shown with on playdeck.co. Their addresses keep the
-// names they were built under, so links people have saved still open.
-const PERSONA_NAV: NavItem[] = [
-  { href: "/dashboard/chat",     label: "Today",         icon: Sun,            tourId: "tour-nav-chat"     },
-  { href: "/dashboard/inbox",    label: "Needs you",     icon: Inbox,          badge: "inbox",    tourId: "tour-nav-inbox"    },
-  { href: "/dashboard/messages", label: "Conversations", icon: MessagesSquare, tourId: "tour-nav-messages" },
-  { href: "/dashboard/meetings", label: "Calendar",      icon: CalendarDays,   badge: "meetings", tourId: "tour-nav-meetings" },
-  { href: "/dashboard/people",   label: "Network",       icon: Compass,        tourId: "tour-nav-people"   },
-  { href: "/dashboard/groups",   label: "Teams",         icon: Users,          tourId: "tour-nav-groups"   },
-];
-
-const YOU_NAV: NavItem[] = [
-  { href: "/dashboard/brief",    label: "Playbook", icon: BookOpen,    tourId: "tour-nav-brief"    },
-  { href: "/dashboard/vault",    label: "Vault",    icon: LockKeyhole, tourId: "tour-nav-vault"    },
-  { href: "/dashboard/receipts", label: "Receipts", icon: ReceiptText, tourId: "tour-nav-receipts" },
-];
-
-// Not in the sidebar: each lives inside another page. Search still finds them by name.
-const FOUND_BY_SEARCH: NavItem[] = [
-  { href: "/dashboard/inbox?view=todos",  label: "To-dos",          icon: ListChecks },
-  { href: "/dashboard/settings/pages",    label: "Published pages", icon: Globe      },
-  { href: "/dashboard/settings/apps",     label: "Other AI apps",   icon: Plug       },
-];
-
-const SETTINGS_NAV: NavItem = {
-  href: "/dashboard/settings",
-  label: "Settings",
-  icon: Settings,
-  tourId: "tour-you-settings",
-};
 
 function DashboardShell({ children }: { children: React.ReactNode }) {
   const {
@@ -148,7 +99,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener("keydown", handler);
   }, [sidebarCollapsed, searchQuery]);
 
-  const ALL_NAV = useMemo(() => [...PERSONA_NAV, ...YOU_NAV, SETTINGS_NAV, ...FOUND_BY_SEARCH], []);
+  const ALL_NAV = useMemo(() => [...PERSONA_NAV, ...YOU_NAV, SETTINGS_NAV, ...FOUND_BY_SEARCH].filter(onScreen), []);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
@@ -178,7 +129,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       else if (onboardingLoading) stage = "accounts";
       else stage = "ready";
     }
-    return <BootLoader stage={stage} />;
+    return <BootLoader stage={stage} audience={knownOnboarded ? "returning" : "new"} />;
   }
 
   const displayName =
@@ -209,11 +160,12 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         className={`nav-item ${isActive ? "active" : ""}`}
         aria-current={isActive ? "page" : undefined}
         data-tour={item.tourId}
+        data-tone={item.tone}
       >
         <span className="nav-icon"><Icon /></span>
         <span className="nav-label">{item.label}</span>
         {badgeCount > 0 && (
-          <span className="nav-count" aria-label={`${badgeCount} pending`}>
+          <span className="nav-count" aria-label={badgeCount === 1 ? "1 needs you" : `${badgeCount} need you`}>
             {badgeCount > 99 ? "99+" : badgeCount}
           </span>
         )}
@@ -350,14 +302,14 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          <div className="nav-group-label">Persona</div>
-          <nav className="nav-group" aria-label="Persona">
-            {PERSONA_NAV.map(renderItem)}
+          <div className="nav-group-label">Replica</div>
+          <nav className="nav-group" aria-label="Replica">
+            {PERSONA_NAV.filter(onScreen).map(renderItem)}
           </nav>
 
           <div className="nav-group-label">You</div>
           <nav className="nav-group" aria-label="You">
-            {YOU_NAV.map(renderItem)}
+            {YOU_NAV.filter(onScreen).map(renderItem)}
           </nav>
 
         </div>
@@ -378,14 +330,21 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 {displayName}
               </Link>
               {/* Nothing is shown until the standing is known, so the line never flips from one claim to the other. */}
-              {ownerVerified !== null && (
+              {CHAIN_UI && ownerVerified !== null && (
                 <Link
                   href="/dashboard/settings/identity"
                   className={`standing ${ownerVerified ? "is-verified" : ""}`}
                 >
                   {ownerVerified ? <BadgeCheck size={12} /> : <ShieldAlert size={12} />}
-                  {ownerVerified ? "Verified by Concordium" : "Not verified yet"}
+                  {ownerVerified ? ownerLabel() : "Not verified yet"}
                 </Link>
+              )}
+              {/* The owner page is switched off with the chain screens, so the pill links nowhere and shows only an owner on record. */}
+              {!CHAIN_UI && ownerVerified === true && (
+                <span className="standing is-verified">
+                  <BadgeCheck size={12} />
+                  {ownerLabel()}
+                </span>
               )}
             </div>
             <div className="user-card-actions">

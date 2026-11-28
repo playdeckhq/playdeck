@@ -27,6 +27,7 @@ import { getSupabase } from "@/lib/supabase";
 import { useDashboard } from "@/contexts/DashboardContext";
 import type { ChatMessage } from "@/components/chat/types";
 import { authFetch } from "@/lib/api";
+import { splitActionSummary } from "@/lib/actionSummary";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -45,12 +46,17 @@ type HistoryRow = {
 };
 
 const rowsToMessages = (rows: HistoryRow[]): ChatMessage[] =>
-  rows.map((r) => ({
-    role: r.role === "user" ? "user" : "assistant",
-    posted: r.role === "system" || undefined,
-    content: r.content,
-    actions: r.actions || undefined,
-  }));
+  rows.map((r): ChatMessage => {
+    if (r.role === "user") return { role: "user", content: r.content, actions: r.actions || undefined };
+    const { text, summary } = splitActionSummary(r.content);
+    return {
+      role: "assistant",
+      posted: r.role === "system" || undefined,
+      content: text,
+      actions: r.actions || undefined,
+      actionSummary: summary.length ? summary : undefined,
+    };
+  });
 
 export interface ChatSession {
   conversation_id: string;

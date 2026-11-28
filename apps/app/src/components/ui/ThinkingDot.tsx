@@ -11,7 +11,7 @@ interface ThinkingDotProps extends HTMLAttributes<HTMLSpanElement> {
  */
 export function ThinkingDot({
   size = "md",
-  label = "Your persona is thinking",
+  label = "Your replica is thinking",
   className = "",
   ...rest
 }: ThinkingDotProps) {

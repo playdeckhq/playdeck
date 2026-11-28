@@ -2,14 +2,24 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { CHAIN_UI } from "@/lib/chainUi";
 
 const TABS = [
   { href: "/dashboard/settings/you",      label: "You" },
-  { href: "/dashboard/settings/identity", label: "Verified owner" },
+  { href: "/dashboard/settings/identity", label: "Verified owner", chainOnly: true },
   { href: "/dashboard/settings/memory",   label: "Memory" },
+  { href: "/dashboard/settings/sharing",  label: "Ask my replica" },
+  { href: "/dashboard/settings/agents",   label: "Other agents" },
+  { href: "/dashboard/settings/gates",    label: "Gates", chainOnly: true },
+  { href: "/dashboard/settings/outside-tools", label: "Outside tools" },
+  { href: "/dashboard/settings/briefs",   label: "Briefs" },
+  { href: "/dashboard/settings/data",     label: "Your data" },
   { href: "/dashboard/settings/pages",    label: "Published pages" },
   { href: "/dashboard/settings/apps",     label: "Other AI apps" },
 ];
+
+// Both chain tabs are Concordium through and through: the owner steps, and gates that check callers there.
+const SHOWN_TABS = CHAIN_UI ? TABS : TABS.filter((t) => !t.chainOnly);
 
 export default function SettingsLayout({
   children,
@@ -20,7 +30,7 @@ export default function SettingsLayout({
   return (
     <>
       <nav className="tabs" aria-label="Settings sections">
-        {TABS.map((t) => {
+        {SHOWN_TABS.map((t) => {
           const active = pathname === t.href || pathname.startsWith(t.href + "/");
           return (
             <Link

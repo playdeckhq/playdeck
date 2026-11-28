@@ -7,6 +7,7 @@ import { CalendarCheck, CalendarClock, CalendarX, Hourglass, MapPin, MessageSqua
 import { getSupabase } from "@/lib/supabase";
 import { meetingStatusLabel } from "@/lib/meetingStatus";
 import { authFetch, apiFailure } from "@/lib/api";
+import { WaitLine } from "@/components/ui/DotGrid";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -194,7 +195,7 @@ export default function TasksPanel() {
   if (loading) {
     return (
       <div className="tk">
-        <p className="tk-none">Loading…</p>
+        <WaitLine className="tk-none" label="Loading" />
       </div>
     );
   }
@@ -256,7 +257,7 @@ export default function TasksPanel() {
   };
 
   const groups: { mode: Mode; label: string; none: string; tasks: MeetingTask[] }[] = [
-    { mode: "awaiting_me", label: "Waiting for you", none: "Nothing needs your answer right now.", tasks: awaitingMe },
+    { mode: "awaiting_me", label: "Needs you", none: "Nothing needs your answer right now.", tasks: awaitingMe },
     { mode: "awaiting_them", label: "Waiting for them", none: "You are not waiting on anyone.", tasks: awaitingThem },
     { mode: "scheduled", label: "Booked", none: "No meetings are booked yet.", tasks: scheduled },
   ];
@@ -265,7 +266,7 @@ export default function TasksPanel() {
     <div className="tk">
       <header className="tk-head">
         <h1 className="pd-h">Tasks</h1>
-        <p>Meetings your persona is arranging, across all your conversations.</p>
+        <p>Meetings your replica is arranging, across all your conversations.</p>
       </header>
 
       {loadFailed && (

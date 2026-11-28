@@ -17,6 +17,7 @@ import {
   Share2,
   X,
 } from "lucide-react";
+import { DotGrid, PageWait } from "@/components/ui/DotGrid";
 import { AvatarPicker, Monogram } from "@/components/ui";
 import DeleteAccountModal from "@/components/settings/DeleteAccountModal";
 import { QrCode as QrCodeImage } from "@/components/QrCode";
@@ -26,6 +27,7 @@ import { clientOrigin } from "@/lib/origin";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { apiFailure, authFetch } from "@/lib/api";
 import { messageOf } from "@/lib/concordium";
+import { CHAIN_UI } from "@/lib/chainUi";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 // The service that matches people. It keeps its own copy of the links so a match can show them.
@@ -112,8 +114,8 @@ const SOCIAL_FIELDS: { key: SocialKey; label: string; placeholder: string }[] = 
 // value is kept, but it has no row: the card never shows an email or a phone number.
 const VISIBILITY_ROWS: { key: VisibilityKey; label: string }[] = [
   { key: "publicProfile", label: "See your title and bio" },
-  { key: "chat", label: "Start a conversation with your persona" },
-  { key: "calendar", label: "Ask your persona for a call" },
+  { key: "chat", label: "Start a conversation with your replica" },
+  { key: "calendar", label: "Ask your replica for a call" },
 ];
 
 const EMPTY_DRAFT: DraftProfile = {
@@ -238,7 +240,7 @@ async function readCard(userId: string): Promise<{ persona: Persona | null; link
       return null;
     }),
   ]);
-  if (!personaRes.ok) throw new Error(`persona status answered ${personaRes.status}`);
+  if (!personaRes.ok) throw new Error(`replica status answered ${personaRes.status}`);
   const status = (await personaRes.json()) as Persona;
   return { persona: status.deployed ? status : null, linkedin };
 }
@@ -389,7 +391,7 @@ export default function YouPage() {
     }
     setShareNote(null);
     try {
-      await navigator.share({ url: publicHref, title: `${draft.name || "My"} persona card` });
+      await navigator.share({ url: publicHref, title: `${draft.name || "My"} replica card` });
     } catch (err) {
       // Closing the device's share menu rejects with AbortError. That is a choice, not a failure.
       if (err instanceof DOMException && err.name === "AbortError") return;
@@ -582,7 +584,7 @@ export default function YouPage() {
   if (loading) {
     return (
       <div className="you-page">
-        <p className="pd-empty">Loading your card…</p>
+        <PageWait label="Loading your card" />
       </div>
     );
   }
@@ -605,7 +607,7 @@ export default function YouPage() {
     return (
       <div className="you-page">
         <div className="you-none">
-          <b>You do not have a persona yet.</b>
+          <b>You do not have a replica yet.</b>
           <p>Finish setting up, then come back here to edit the card people see.</p>
         </div>
       </div>
@@ -788,7 +790,7 @@ export default function YouPage() {
                     Tags <span className="you-count">{tagCount}</span>
                   </h2>
                   <p className="you-sub">
-                    What your persona says about you first. Your title, company and location become tags by
+                    What your replica says about you first. Your title, company and location become tags by
                     themselves. Add your own too.
                   </p>
                 </div>
@@ -798,7 +800,7 @@ export default function YouPage() {
                   onClick={() => void refreshFromLinkedin()}
                   disabled={refreshing}
                 >
-                  <RefreshCw size={14} className={refreshing ? "pd-spin" : undefined} aria-hidden />
+                  {refreshing ? <DotGrid /> : <RefreshCw size={14} aria-hidden />}
                   {refreshing ? "Refreshing…" : "Refresh from LinkedIn"}
                 </button>
               </div>
@@ -887,10 +889,11 @@ export default function YouPage() {
           <ul className="you-rows">
             <li className="you-row">
               <div className="you-row-words">
-                <b>What your persona did</b>
+                <b>What your replica did</b>
                 <span>
-                  Every call it took, every answer you gave, and each thing it sent, booked, posted or paid
-                  for is written down. Each entry is chained to the one before it and anchored on Concordium.
+                  {CHAIN_UI
+                    ? "Every call it took, every answer you gave, and each thing it sent, booked, posted or paid for is written down. Each entry is chained to the one before it and anchored on Concordium."
+                    : "Every call it took, every answer you gave, and each thing it sent, booked or posted is written down. Each entry is tied to the one before it."}
                 </span>
               </div>
               <Link className="pd-btn" href="/dashboard/receipts">
@@ -911,7 +914,7 @@ export default function YouPage() {
               <div className="you-row-words">
                 <b>Delete account</b>
                 <span>
-                  Deleting removes your persona, what it remembers, your conversations, the apps you connected
+                  Deleting removes your replica, what it remembers, your conversations, the apps you connected
                   and your receipts. It cannot be undone. <Link href="/data-deletion">What stays, and why</Link>
                 </span>
               </div>
@@ -1085,7 +1088,7 @@ function CardPreview({
           </div>
           {takesConversations ? (
             <div className="card-actions">
-              <span className="card-btn card-btn--main">Talk to {firstName}&rsquo;s persona</span>
+              <span className="card-btn card-btn--main">Talk to {firstName}&rsquo;s replica</span>
               <ul className="card-rows">
                 {showBooking && (
                   <li>

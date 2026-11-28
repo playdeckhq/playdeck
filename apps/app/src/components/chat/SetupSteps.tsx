@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 
 import { useDashboard } from "@/contexts/DashboardContext";
+import { CHAIN_UI } from "@/lib/chainUi";
 import { apiGet } from "@/lib/api";
 import { connectGoogleCalendarFrom } from "@/lib/connect-start";
 import { startGuidedTour } from "@/lib/tour";
@@ -71,14 +72,18 @@ export default function SetupSteps() {
   const anyAppConnected = apps ? Object.values(apps.connections ?? {}).some((c) => c?.connected === true) : null;
 
   const steps: Step[] = [
-    {
-      key: "owner",
-      title: "Show that you stand behind it",
-      detail: "Other people’s personas turn away an agent with no verified owner.",
-      done: ownerVerified,
-      href: "/dashboard/settings/identity",
-      action: "Verify",
-    },
+    ...(CHAIN_UI
+      ? [
+          {
+            key: "owner",
+            title: "Show that you stand behind it",
+            detail: "Other people’s replicas turn away an agent with no verified owner.",
+            done: ownerVerified,
+            href: "/dashboard/settings/identity",
+            action: "Verify",
+          },
+        ]
+      : []),
     anyAppOffered === false
       ? {
           key: "apps",
@@ -121,10 +126,10 @@ export default function SetupSteps() {
   if (open.length === 0) return null;
 
   return (
-    <section className="setup-steps" aria-label="Getting your persona ready">
+    <section className="setup-steps" aria-label="Getting your replica ready">
       <p className="setup-steps-head">
         <b>{steps.length - open.length} of {steps.length} done</b>
-        <span>to get your persona ready</span>
+        <span>to get your replica ready</span>
         <button type="button" className="setup-steps-tour" onClick={startGuidedTour}>
           Show me around
         </button>

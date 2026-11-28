@@ -53,7 +53,9 @@ function Entry({ entry }: { entry: DirectoryEntry }) {
           <h3>{card?.name || `Agent ${agent.number}`}</h3>
           <p>Agent {agent.number} in Concordium&rsquo;s Agent Registry</p>
         </div>
-        <span className={`pd-pill${agent.status === "Active" ? " pd-pill--ok" : " pd-pill--stop"}`}>{agent.status}</span>
+        <span className={`pd-pill${agent.status === "Active" ? " pd-pill--ok" : " pd-pill--stop"}`}>
+          {agent.status === "Revoked" ? "Switched off" : agent.status}
+        </span>
         <span className={`pd-pill${standing.tone === "plain" ? "" : ` pd-pill--${standing.tone}`}`}>
           {standing.tone === "ok" && <BadgeCheck size={12} aria-hidden="true" />}
           {standing.text}
@@ -95,7 +97,7 @@ function Entry({ entry }: { entry: DirectoryEntry }) {
       {entry.card_problem && <p className="directory-note">{entry.card_problem}</p>}
       {card && !card.verified && (
         <p className="directory-note">
-          What this card says is not what its owner pinned on chain, so your persona will not follow the address in it.
+          What this card says is not what its owner pinned on chain, so your replica will not follow the address in it.
         </p>
       )}
     </article>

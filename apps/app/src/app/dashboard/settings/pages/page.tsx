@@ -12,6 +12,7 @@ import {
   Plus,
   Pencil,
 } from "lucide-react";
+import { PageWait } from "@/components/ui/DotGrid";
 import { apiFailure } from "@/lib/api";
 import { getSupabase } from "@/lib/supabase";
 import PublishHtmlModal from "@/components/chat/PublishHtmlModal";
@@ -88,17 +89,17 @@ export default function DashboardPagesPage() {
   return (
     <div className="dashboard-pages">
       <div className="pd-filters">
-        <span className="pd-bar-note">Your persona writes these when you ask it to in Today.</span>
+        <span className="pd-bar-note">Your replica writes these when you ask it to in Today.</span>
         <Link href="/dashboard/chat" className="pd-btn pd-btn--primary pd-end">
           <Plus size={14} aria-hidden="true" />
-          Ask your persona
+          Ask your replica
         </Link>
       </div>
 
       {error && <div className="dashboard-pages-error">{error}</div>}
 
       {loading ? (
-        <div className="dashboard-pages-empty">Loading…</div>
+        <PageWait label="Loading your pages" />
       ) : pages.length === 0 ? (
         <div className="dashboard-pages-empty">
           <span className="dashboard-pages-empty-ico" aria-hidden="true">
@@ -106,7 +107,7 @@ export default function DashboardPagesPage() {
           </span>
           <h2>No pages yet</h2>
           <p>
-            Ask your persona to publish something, for example{" "}
+            Ask your replica to publish something, for example{" "}
             <em>&quot;Publish this as an HTML page&quot;</em>.
           </p>
         </div>

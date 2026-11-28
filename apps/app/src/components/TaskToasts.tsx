@@ -6,11 +6,12 @@
  * counters, accepts, and bookings even when they aren't currently looking
  * at the relevant thread. Click a toast to jump to the thread.
  *
- * Mounted once at the dashboard layout level. Auto-dismisses each toast
- * after a few seconds; the user can also click × to dismiss early.
+ * Mounted once at the dashboard layout level. The newest toast sits in
+ * front and the earlier ones tuck in behind it with a count; each gets its
+ * full few seconds in front before it goes, and × dismisses it early.
  */
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   Calendar,
@@ -41,6 +42,8 @@ interface AgentTask {
   initiator_user_id: string | null;
   recipient_user_id: string | null;
   payload?: { title?: string };
+  /** One entry per side whose calendar holds the event; a side with no calendar connected has none. */
+  calendar_event_ids?: { initiator?: string; recipient?: string } | null;
 }
 
 function describeChange(
@@ -73,9 +76,17 @@ function describeChange(
     };
   }
   if (status === "scheduled") {
+    const onMyCalendar = Boolean(task.calendar_event_ids?.[meIsInitiator ? "initiator" : "recipient"]);
+    if (onMyCalendar) {
+      return {
+        title: "On your calendar",
+        body: `"${title}" is confirmed and on your calendar.`,
+        tone: "success",
+      };
+    }
     return {
-      title: "On your calendar",
-      body: `"${title}" was added to both calendars.`,
+      title: "Meeting confirmed",
+      body: `"${title}" is confirmed. No calendar is connected, so add it from the thread.`,
       tone: "success",
     };
   }
@@ -96,18 +107,13 @@ const TONE_ICON: Record<Tone, typeof Calendar> = {
   danger:  AlertTriangle,
 };
 
-const TONE_COLOR: Record<Tone, string> = {
-  info:    "var(--info)",
-  warn:    "var(--warning)",
-  success: "var(--success)",
-  danger:  "var(--danger)",
-};
+// How many earlier toasts are drawn as edges behind the front one. The count beside it says how many there are.
+const EDGES_SHOWN = 2;
 
 export default function TaskToasts() {
   const router = useRouter();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
-  const dismissTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   useEffect(() => {
     getSupabase()
@@ -117,30 +123,25 @@ export default function TaskToasts() {
 
   const dismiss = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
-    const timer = dismissTimers.current[id];
-    if (timer) {
-      clearTimeout(timer);
-      delete dismissTimers.current[id];
-    }
   }, []);
 
-  const pushToast = useCallback(
-    (toast: Toast) => {
-      setToasts((prev) => {
-        // Replace any existing toast for the same task id so we don't pile
-        // up "proposed → countered → accepted" notifications.
-        const filtered = prev.filter((t) => t.taskId !== toast.taskId);
-        return [...filtered, toast];
-      });
-      const existing = dismissTimers.current[toast.id];
-      if (existing) clearTimeout(existing);
-      dismissTimers.current[toast.id] = setTimeout(
-        () => dismiss(toast.id),
-        TOAST_TTL_MS,
-      );
-    },
-    [dismiss],
-  );
+  const pushToast = useCallback((toast: Toast) => {
+    setToasts((prev) => {
+      // Replace any existing toast for the same task id so we don't pile
+      // up "proposed → countered → accepted" notifications.
+      const filtered = prev.filter((t) => t.taskId !== toast.taskId);
+      return [...filtered, toast];
+    });
+  }, []);
+
+  // Only the toast in front runs out. One tucked behind starts its time when it comes to the front, so none
+  // goes unread behind another.
+  const frontId = toasts.length > 0 ? toasts[toasts.length - 1].id : null;
+  useEffect(() => {
+    if (frontId === null) return;
+    const timer = setTimeout(() => dismiss(frontId), TOAST_TTL_MS);
+    return () => clearTimeout(timer);
+  }, [frontId, dismiss]);
 
   useEffect(() => {
     if (!userId) return;
@@ -235,52 +236,45 @@ export default function TaskToasts() {
 
     return () => {
       sb.removeChannel(channel);
-      Object.values(dismissTimers.current).forEach(clearTimeout);
-      dismissTimers.current = {};
     };
   }, [userId, pushToast]);
 
-  if (toasts.length === 0) return null;
+  const front = toasts[toasts.length - 1];
+  if (!front) return null;
+  const behind = toasts.length - 1;
+  const Icon = TONE_ICON[front.tone];
 
   return (
-    <div className="task-toast-stack">
-      {toasts.map((t) => {
-        const Icon = TONE_ICON[t.tone];
-        const accent = TONE_COLOR[t.tone];
-        return (
-          <div
-            key={t.id}
-            className="task-toast"
-            style={{ borderLeftColor: accent }}
-            role="status"
-            onClick={() => {
-              router.push(`/dashboard/messages?thread=${t.threadId}`);
-              dismiss(t.id);
-            }}
-          >
-            <Icon
-              size={16}
-              strokeWidth={1.5}
-              style={{ color: accent, flexShrink: 0, marginTop: 2 }}
-            />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <p className="task-toast-title">{t.title}</p>
-              <p className="task-toast-body">{t.body}</p>
-            </div>
-            <button
-              type="button"
-              className="task-toast-dismiss"
-              onClick={(e) => {
-                e.stopPropagation();
-                dismiss(t.id);
-              }}
-              aria-label="Dismiss"
-            >
-              <X size={14} strokeWidth={1.5} />
-            </button>
-          </div>
-        );
-      })}
+    <div className="task-toast-stack" data-edges={Math.min(behind, EDGES_SHOWN)}>
+      <div
+        key={front.id}
+        className={`task-toast is-${front.tone}`}
+        role="status"
+        onClick={() => {
+          router.push(`/dashboard/messages?thread=${front.threadId}`);
+          dismiss(front.id);
+        }}
+      >
+        <span className="task-toast-tile" aria-hidden="true">
+          <Icon size={14} strokeWidth={2.2} />
+        </span>
+        <div className="task-toast-words">
+          <p className="task-toast-title">{front.title}</p>
+          <p className="task-toast-body">{front.body}</p>
+        </div>
+        {behind > 0 && <span className="task-toast-count">{behind} more</span>}
+        <button
+          type="button"
+          className="task-toast-dismiss"
+          onClick={(e) => {
+            e.stopPropagation();
+            dismiss(front.id);
+          }}
+          aria-label="Dismiss"
+        >
+          <X size={14} strokeWidth={1.5} />
+        </button>
+      </div>
     </div>
   );
 }

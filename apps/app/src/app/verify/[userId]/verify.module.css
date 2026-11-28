@@ -1,0 +1,435 @@
+/* ── Verify a persona (/verify/<userId>) ─────────────────────────────
+   Opened by strangers from the public card. It stays light in both themes, so it carries its own colours instead of
+   the theme's. Two panes on a grey canvas: who is being checked beside the result, then the checks themselves.
+   The one moving part is the result bar, which fills as each check's result lands. */
+.page {
+  --canvas: #f7f8fa;
+  --surface: #ffffff;
+  --raised: #f2f4f7;
+  --ink: #0f172a;
+  --ink-2: #475569;
+  /* Muted text at 4.9:1 or better on white and the greys, so the small provenance lines stay readable. #64748b
+     fell under 4.5:1 on the raised grey behind the result. */
+  --ink-3: #5f6b7e;
+  --line: rgba(15, 23, 42, 0.09);
+  --accent: #6366f1;
+  /* The accent one step darker for text and the button, where #6366f1 falls under 4.5:1 on white. */
+  --accent-ink: #4f46e5;
+  --accent-soft: #eef2ff;
+  --pass: #16a34a;
+  --pass-ink: #067647;
+  --pass-soft: #ecfdf3;
+  --fail: #dc2626;
+  --fail-ink: #b42318;
+  --fail-soft: #fef3f2;
+  --idle: #e4e7ec;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  min-height: 100dvh;
+  padding: 16px 16px 56px;
+  background: var(--canvas);
+  color: var(--ink);
+  color-scheme: light;
+  font-family: var(--font-geist), system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+/* The dark theme paints html and body dark, and that shows when the page is pulled past its edge. The light scheme
+   keeps the browser's own scrollbars and controls light as well. */
+:global(html):has(.page) {
+  background: #f7f8fa;
+  color-scheme: light;
+}
+:global(body):has(.page) { background: #f7f8fa; }
+
+.frame {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.page a:focus-visible,
+.page button:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+/* ── Top bar ── */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+/* Outranks the dark theme's white mark: this page stays light. */
+.page .brand .mark { color: var(--ink); }
+.wordmark {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.wordmark b { font-weight: 300; }
+.back {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: background 140ms ease;
+}
+.back:hover { background: var(--raised); }
+
+/* ── Head pane: who is checked, and the result ── */
+.head {
+  display: grid;
+  margin-top: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 24px 20px;
+}
+.whoText { min-width: 0; }
+.name {
+  overflow-wrap: anywhere;
+  font-size: clamp(26px, 6.4vw, 36px);
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  line-height: 1.1;
+}
+.purpose {
+  max-width: 62ch;
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 15.5px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  padding: 22px 20px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--raised);
+}
+.summary {
+  overflow-wrap: anywhere;
+  font-size: clamp(22px, 5.6vw, 26px);
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+/* The bar: one segment per check. A segment's track says "not checked" (grey) or "checking" (a slow indigo pulse);
+   its fill grows across the track when the result lands, green for passed, red for failed, and grey stripes for
+   not available, which is not a failure and must not read as one. */
+.bar {
+  display: flex;
+  gap: 5px;
+  margin-top: 18px;
+}
+.seg {
+  position: relative;
+  flex: 1;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--idle);
+  transition: background 200ms ease;
+}
+.fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 160ms var(--ease);
+}
+.seg[data-state="checking"] {
+  background: #c7d2fe;
+  animation: seg-pulse 900ms ease-in-out infinite alternate;
+  animation-delay: calc(var(--i, 0) * 120ms);
+}
+.seg[data-state="pass"] .fill,
+.seg[data-state="fail"] .fill,
+.seg[data-state="unavailable"] .fill {
+  transform: scaleX(1);
+  transition: transform 520ms var(--ease) calc(var(--i, 0) * 90ms);
+}
+.seg[data-state="pass"] .fill { background: var(--pass); }
+.seg[data-state="fail"] .fill { background: var(--fail); }
+.seg[data-state="unavailable"] .fill {
+  background: repeating-linear-gradient(135deg, #94a3b8 0 3px, #cbd2dc 3px 6px);
+}
+@keyframes seg-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.45; }
+}
+
+.run {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 20px;
+  padding: 0 20px;
+  border-radius: 10px;
+  background: var(--accent-ink);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  transition: background 140ms ease, transform 90ms ease;
+}
+.run:hover:not(:disabled) { background: #4338ca; }
+.run:active:not(:disabled) { transform: translateY(1px); }
+.run:disabled { cursor: progress; opacity: 0.75; }
+
+.error {
+  margin-top: 12px;
+  color: var(--fail-ink);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.stamp {
+  margin-top: 12px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* ── The checks ── */
+.checks {
+  margin-top: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+/* On a phone the state sits under the name, so a long name is not squeezed into a few words a line. */
+.check {
+  display: grid;
+  grid-template-areas:
+    "tile title"
+    "tile pill"
+    ".    body"
+    ".    foot";
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 16px;
+}
+.check + .check { border-top: 1px solid var(--line); }
+/* Before a result there is only the name and its state, so the row stays short. */
+.check[data-state="idle"],
+.check[data-state="checking"] {
+  grid-template-areas:
+    "tile title"
+    "tile pill";
+  padding-block: 12px;
+}
+
+.tile {
+  grid-area: tile;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--ink-2);
+}
+.title {
+  grid-area: title;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.pill {
+  grid-area: pill;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pill[data-state="idle"] { padding-left: 10px; color: var(--ink-3); }
+.pill[data-state="checking"] { background: var(--accent-soft); color: #4338ca; }
+.pill[data-state="pass"] { background: var(--pass-soft); color: var(--pass-ink); }
+.pill[data-state="fail"] { background: var(--fail-soft); color: var(--fail-ink); }
+
+.body { grid-area: body; min-width: 0; }
+.detail {
+  max-width: 72ch;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.note {
+  max-width: 72ch;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--raised);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.foot {
+  grid-area: foot;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  min-width: 0;
+  margin-top: 6px;
+}
+.by {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+.by svg { flex-shrink: 0; }
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 4px;
+  color: var(--accent-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgba(79, 70, 229, 0.35);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.link:hover { text-decoration-color: currentColor; }
+.link svg { flex-shrink: 0; }
+
+/* ── No persona at this address ── */
+.lost {
+  margin-top: 16px;
+  padding: 32px 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.lostAction {
+  width: auto;
+  margin-top: 24px;
+}
+
+@media (min-width: 600px) {
+  .page { padding: 24px 32px 72px; }
+  .head,
+  .checks,
+  .lost { margin-top: 20px; }
+  .who {
+    gap: 20px;
+    padding: 32px;
+  }
+  .result { padding: 28px 32px; }
+  .check {
+    grid-template-areas:
+      "tile title pill"
+      ".    body  body"
+      ".    foot  foot";
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    column-gap: 16px;
+    padding: 20px 24px;
+  }
+  .check[data-state="idle"],
+  .check[data-state="checking"] {
+    grid-template-areas: "tile title pill";
+    padding-block: 14px;
+  }
+  .tile {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+  }
+  .lost { padding: 40px 32px; }
+}
+
+/* Wide screens: the result sits beside who is checked, and each check gives its state and provenance their own
+   column, so the evidence keeps a readable line length instead of running the full width of the pane. */
+@media (min-width: 960px) {
+  .head { grid-template-columns: minmax(0, 1fr) 400px; }
+  .result {
+    justify-content: center;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+  .check {
+    grid-template-areas:
+      "tile title pill"
+      "tile body  foot";
+    grid-template-columns: 40px minmax(0, 1fr) 260px;
+    /* The first row is as tall as the icon tile, so the name and the state line up with its middle. */
+    grid-template-rows: minmax(40px, auto);
+    column-gap: 20px;
+    row-gap: 4px;
+  }
+  .tile,
+  .body { align-self: start; }
+  .foot {
+    flex-direction: column;
+    align-items: flex-start;
+    align-self: start;
+    justify-content: flex-start;
+    gap: 6px;
+    margin-top: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seg,
+  .fill,
+  .seg[data-state="pass"] .fill,
+  .seg[data-state="fail"] .fill,
+  .seg[data-state="unavailable"] .fill {
+    transition: none;
+  }
+  .seg[data-state="checking"] { animation: none; }
+  .run { transition: none; }
+}

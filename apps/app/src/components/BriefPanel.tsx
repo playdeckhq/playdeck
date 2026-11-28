@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, CircleAlert, LoaderCircle } from "lucide-react";
+import { Check, CircleAlert } from "lucide-react";
+import { DotGrid, WaitLine } from "./ui/DotGrid";
 
 import { useDashboard } from "@/contexts/DashboardContext";
 import { apiGet, apiPatch } from "@/lib/api";
@@ -37,7 +38,7 @@ export default function BriefPanel() {
   if (loading) {
     return (
       <div className="pb">
-        <p className="pd-empty">Loading your playbook…</p>
+        <WaitLine className="pd-empty" label="Loading your playbook" />
       </div>
     );
   }
@@ -68,7 +69,7 @@ Who I would like to meet
 What I am avoiding right now
 Recruiters, fundraising calls, and so on.
 
-Anything else my persona should know
+Anything else my replica should know
 `;
 
 function BriefEditor({
@@ -258,7 +259,7 @@ function SaveStatus({
   return (
     <span className={`pb-state pd-end is-${tone}`} role="status" aria-live="polite">
       {tone === "error" && <CircleAlert size={14} aria-hidden="true" />}
-      {tone === "active" && <LoaderCircle className="pd-spin" size={14} aria-hidden="true" />}
+      {tone === "active" && <DotGrid />}
       {tone === "saved" && <Check size={14} aria-hidden="true" />}
       {label}
     </span>
