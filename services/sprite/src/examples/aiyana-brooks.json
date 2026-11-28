@@ -1,0 +1,26 @@
+{
+  "name": "Aiyana Brooks",
+  "example": true,
+  "role": "Indie game developer",
+  "colour": "teal",
+  "tags": ["gamedev", "godot", "puzzles"],
+  "about": "I make Gullpoint Light, a puzzle game about keeping a lighthouse lit through a storm, mostly on my own.",
+  "facts": [
+    { "subject": "owner", "relation": "makes", "object": "Gullpoint Light, a puzzle game about keeping a lighthouse lit through a storm" },
+    { "subject": "owner", "relation": "released Gullpoint Light on PC in", "object": "2025" },
+    { "subject": "owner", "relation": "builds games with", "object": "Godot and C#" },
+    { "subject": "owner", "relation": "also writes", "object": "shaders in GLSL and small level tools in Python" },
+    { "subject": "owner", "relation": "is working on", "object": "a console port of Gullpoint Light and a free level editor for players" },
+    { "subject": "owner", "relation": "worked before as", "object": "a gameplay programmer at a mobile game studio for five years" },
+    { "subject": "owner", "relation": "works", "object": "alone on code and design, with a composer friend for the music" },
+    { "subject": "owner", "relation": "is happy to talk about", "object": "puzzle design, difficulty curves, Godot and making games alone" },
+    { "subject": "owner", "relation": "will not talk about", "object": "sales numbers or talks with publishers" },
+    { "subject": "owner", "relation": "answers player bug reports", "object": "in the game's forum, usually within a week" },
+    { "subject": "owner", "relation": "asks for bug reports with", "object": "the save file, the game version and what was on screen" },
+    { "subject": "owner", "relation": "streams development", "object": "on Thursday evenings" },
+    { "subject": "owner", "relation": "takes paid work as", "object": "part-time contract gameplay programming and ports of Godot games" },
+    { "subject": "owner", "relation": "does not take", "object": "work on gambling or loot box games" },
+    { "subject": "owner", "relation": "can be reached for work at", "object": "aiyana@gullpoint.example" },
+    { "subject": "owner", "relation": "lives in", "object": "Halifax, Canada, on Atlantic Time" }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "name": "Lena Fischer",
+  "example": true,
+  "role": "Writer and editor",
+  "colour": "blue",
+  "tags": ["writing", "interviews", "hardware"],
+  "about": "I write Fieldnotes, a monthly letter about small hardware and the people who build it.",
+  "timeZone": "Europe/Berlin",
+  "hours": {
+    "days": [1, 2, 3, 4, 5],
+    "from": "09:00",
+    "to": "16:00",
+    "not": [
+      { "day": 1, "from": "12:00", "to": "16:00" },
+      { "day": 2, "from": "12:00", "to": "14:00" },
+      { "day": 3, "from": "09:00", "to": "13:30" },
+      { "day": 4, "from": "13:00", "to": "14:00" },
+      { "day": 5, "from": "11:00", "to": "16:00" }
+    ]
+  },
+  "facts": [
+    { "subject": "owner", "relation": "writes", "object": "Fieldnotes, a monthly letter about small hardware and the people who build it" },
+    { "subject": "owner", "relation": "started Fieldnotes in", "object": "2022, after eight years at a design magazine" },
+    { "subject": "owner", "relation": "sends Fieldnotes", "object": "on the first Thursday of each month, to about nine thousand readers" },
+    { "subject": "owner", "relation": "is working on", "object": "the December issue, about clocks, tide tables and things that keep time" },
+    { "subject": "owner", "relation": "interviews", "object": "one builder for each issue, for about ten minutes, by call or in writing" },
+    { "subject": "owner", "relation": "lives in", "object": "Leipzig, Germany" },
+    { "subject": "owner", "relation": "writes in", "object": "English and German" },
+    { "subject": "owner", "relation": "is happy to talk about", "object": "interviewing, editing, running a letter alone and writing about hardware for people who do not build it" },
+    { "subject": "owner", "relation": "will not talk about", "object": "who pays for Fieldnotes, or an issue before it is out" },
+    { "subject": "owner", "relation": "does not take", "object": "paid placements or reviews of things she was sent for free" },
+    { "subject": "owner", "relation": "takes calls", "object": "on weekdays before 16:00 Leipzig time, and keeps Wednesday mornings for writing" },
+    { "subject": "owner", "relation": "would rather be reached by", "object": "a note here, or a short call her replica finds a time for" },
+    { "subject": "owner", "relation": "can be written to at", "object": "lena@fieldnotes.example" },
+    { "subject": "owner", "relation": "answers", "object": "readers' letters herself, usually within a few days" },
+    { "subject": "owner", "relation": "asks builders for", "object": "one photograph of the workbench and the thing that went wrong first" },
+    { "subject": "owner", "relation": "worked before as", "object": "an editor at a design magazine in Hamburg" }
+  ]
+}

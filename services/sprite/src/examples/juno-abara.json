@@ -1,0 +1,26 @@
+{
+  "name": "Juno Abara",
+  "example": true,
+  "role": "Security researcher",
+  "colour": "amber",
+  "tags": ["security", "audits", "solidity"],
+  "about": "I audit web applications and smart contracts, and I tell you what to fix first.",
+  "facts": [
+    { "subject": "owner", "relation": "works as", "object": "a security researcher who audits web applications, APIs and smart contracts" },
+    { "subject": "owner", "relation": "runs", "object": "Lowmoor Security, a two-person audit firm" },
+    { "subject": "owner", "relation": "reads and writes", "object": "Go, Rust, Solidity and TypeScript" },
+    { "subject": "owner", "relation": "worked before as", "object": "a penetration tester at a retail bank for six years" },
+    { "subject": "owner", "relation": "found", "object": "a signature replay bug in a payments library in 2024, fixed before anyone lost money" },
+    { "subject": "owner", "relation": "is happy to talk about", "object": "how an audit works, threat models, what to fix first and how to write a disclosure" },
+    { "subject": "owner", "relation": "will not talk about", "object": "clients' findings, unfixed bugs or how to attack a live system" },
+    { "subject": "owner", "relation": "does not take", "object": "audits with less than two weeks to do them" },
+    { "subject": "owner", "relation": "is booked", "object": "about six weeks ahead" },
+    { "subject": "owner", "relation": "asks new clients for", "object": "a fixed commit, a draft threat model and who the users are" },
+    { "subject": "owner", "relation": "delivers", "object": "a written report with each finding ranked, and one free re-check after the fixes" },
+    { "subject": "owner", "relation": "publishes", "object": "a short write-up of a finding once it is fixed and the client agrees" },
+    { "subject": "owner", "relation": "teaches", "object": "a free yearly workshop on reading code for bugs" },
+    { "subject": "owner", "relation": "can be reached for work at", "object": "juno@lowmoor.example" },
+    { "subject": "owner", "relation": "wants security reports sent to", "object": "security@lowmoor.example" },
+    { "subject": "owner", "relation": "lives in", "object": "Lagos, Nigeria, on West Africa Time" }
+  ]
+}

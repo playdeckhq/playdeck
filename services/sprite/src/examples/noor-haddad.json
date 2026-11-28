@@ -1,0 +1,26 @@
+{
+  "name": "Noor Haddad",
+  "example": true,
+  "role": "Designer who codes",
+  "colour": "violet",
+  "tags": ["design", "css", "accessibility"],
+  "about": "I design interfaces and write the front-end code for them myself, so nothing gets lost in the hand-off.",
+  "facts": [
+    { "subject": "owner", "relation": "works as", "object": "an independent product designer who also writes the front-end code" },
+    { "subject": "owner", "relation": "designs and builds", "object": "Burdock, an open set of accessible form components for the web" },
+    { "subject": "owner", "relation": "writes", "object": "CSS, TypeScript and Svelte" },
+    { "subject": "owner", "relation": "designs in", "object": "Figma first, then straight in the browser" },
+    { "subject": "owner", "relation": "worked before as", "object": "design lead at a travel booking company for four years" },
+    { "subject": "owner", "relation": "cares most about", "object": "accessibility, keyboard use and error messages people understand" },
+    { "subject": "owner", "relation": "is happy to talk about", "object": "design systems, form design, colour contrast and handing designs to developers" },
+    { "subject": "owner", "relation": "will not talk about", "object": "logos or brand names" },
+    { "subject": "owner", "relation": "takes on", "object": "two client projects at a time" },
+    { "subject": "owner", "relation": "usually does for clients", "object": "a design audit, or a small design system built from scratch" },
+    { "subject": "owner", "relation": "is booked until", "object": "February 2027" },
+    { "subject": "owner", "relation": "does not do", "object": "unpaid test projects or design contests" },
+    { "subject": "owner", "relation": "runs", "object": "a free monthly design critique for junior designers" },
+    { "subject": "owner", "relation": "writes about", "object": "form design on a personal blog, about once a month" },
+    { "subject": "owner", "relation": "can be reached for work at", "object": "noor@burdock.example" },
+    { "subject": "owner", "relation": "lives in", "object": "Rotterdam, the Netherlands, on Central European Time" }
+  ]
+}

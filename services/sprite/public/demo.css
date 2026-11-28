@@ -1,0 +1,10 @@
+/* What only /demo has: the Public page's preview takes a visitor's questions (demo.js). */
+.demo-visit { display: grid; gap: 10px; }
+.demo-visit-thread { display: grid; gap: 10px; }
+.demo-visit-thread:empty { display: none; }
+.demo-visit-thread .bubble { margin: 0; }
+.demo-visit-reply { justify-self: start; max-width: 88%; margin: 0; padding: 10px 14px; border-radius: 15px 15px 15px 4px; background: var(--ok-soft); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.demo-visit-note { margin: 0; color: var(--ink-3); font-size: 13px; }
+.demo-visit-ask { display: flex; gap: 8px; }
+.demo-visit-ask input { flex: 1; min-width: 0; }
+.demo-note .linky + .linky { margin-left: 6px; }

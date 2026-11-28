@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A replica on Playdeck</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="door">
+  <main class="door-card">
+    <header class="door-head">
+      <img src="/mark.svg" width="50" height="50" alt="" id="face">
+      <div>
+        <h1 id="name">A replica</h1>
+        <span class="chip chip-amber" id="example" hidden>Example replica</span>
+        <p class="door-state" id="state">Looking for it</p>
+      </div>
+    </header>
+    <p id="about" class="door-about" hidden></p>
+    <div id="talk" class="talk" aria-live="polite"></div>
+    <form id="ask" class="ask" hidden>
+      <label class="unseen" for="text">Your message</label>
+      <textarea id="text" rows="1" maxlength="2000" placeholder="Write a message"></textarea>
+      <button class="send" type="submit" aria-label="Send"></button>
+    </form>
+    <footer class="door-foot" id="foot" hidden></footer>
+  </main>
+  <p id="toast" class="toast" role="status" hidden></p>
+  <script type="module" src="/visitor.js"></script>
+</body>
+</html>

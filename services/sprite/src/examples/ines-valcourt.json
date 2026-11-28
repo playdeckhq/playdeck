@@ -1,0 +1,28 @@
+{
+  "name": "Ines Valcourt",
+  "example": true,
+  "role": "Open-source maintainer",
+  "colour": "green",
+  "tags": ["http", "javascript", "library"],
+  "about": "I maintain wrenwire, a small HTTP client for JavaScript that you can read in an afternoon.",
+  "facts": [
+    { "subject": "owner", "relation": "maintains", "object": "wrenwire, a small HTTP client for JavaScript with no dependencies" },
+    { "subject": "owner", "relation": "started wrenwire in", "object": "2021, after writing the same retry code at three jobs" },
+    { "subject": "owner", "relation": "writes mostly in", "object": "TypeScript and plain JavaScript" },
+    { "subject": "owner", "relation": "also writes", "object": "a little Rust, for the header parser benchmarks" },
+    { "subject": "owner", "relation": "keeps wrenwire to", "object": "about 2,000 lines, with timeouts, retries and streaming built in" },
+    { "subject": "owner", "relation": "worked before as", "object": "a backend engineer at a freight software company for six years" },
+    { "subject": "owner", "relation": "reviews pull requests on", "object": "Tuesdays and Fridays" },
+    { "subject": "owner", "relation": "asks bug reporters for", "object": "a short reproduction, the wrenwire version and the runtime version" },
+    { "subject": "owner", "relation": "is happy to talk about", "object": "HTTP semantics, timeouts, retries, streaming and keeping a library small" },
+    { "subject": "owner", "relation": "will not talk about", "object": "adding a plugin system or a big config file to wrenwire" },
+    { "subject": "owner", "relation": "does not accept", "object": "changes that add a dependency to wrenwire" },
+    { "subject": "owner", "relation": "releases wrenwire", "object": "about once a month, with a changelog written by hand" },
+    { "subject": "owner", "relation": "is paid by", "object": "small monthly sponsorships from people who use wrenwire" },
+    { "subject": "owner", "relation": "takes paid work as", "object": "short consulting on API design and HTTP client speed, two weeks at most" },
+    { "subject": "owner", "relation": "is not looking for", "object": "a full-time job" },
+    { "subject": "owner", "relation": "can be reached for work at", "object": "ines@wrenwire.example" },
+    { "subject": "owner", "relation": "prefers to be contacted by", "object": "email, not direct messages" },
+    { "subject": "owner", "relation": "lives in", "object": "Lyon, France, on Central European Time" }
+  ]
+}

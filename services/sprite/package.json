@@ -1,0 +1,12 @@
+{
+  "name": "playdeck-sprite",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A personal agent that answers for its owner from a Fly.io Sprite and holds no keys.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  }
+}
