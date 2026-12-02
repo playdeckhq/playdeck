@@ -42,6 +42,7 @@ class _Table:
         self._filters: dict = {}
         self._change: dict | None = None
         self._limit: int | None = None
+        self._order: tuple[str, bool, bool] | None = None
 
     def select(self, _columns):
         return self
@@ -50,8 +51,9 @@ class _Table:
         self._filters[column] = value
         return self
 
-    def order(self, column, desc=False):
-        self._order = (column, desc)
+    def order(self, column, desc=False, nullsfirst=None):
+        # Postgres' own default when none is asked for: nulls first in a descending order, last in an ascending one.
+        self._order = (column, desc, desc if nullsfirst is None else nullsfirst)
         return self
 
     def limit(self, count):
@@ -75,7 +77,13 @@ class _Table:
         if self._change is not None:
             for row in rows:
                 row.update(self._change)
-        rows = sorted(rows, key=lambda row: row.get("proved_at") or row.get("created_at") or "", reverse=True)
+        if self._order is not None and self._order[0] == "proved_at":
+            _column, descending, nulls_first = self._order
+            dated = sorted((row for row in rows if row.get("proved_at") is not None), key=lambda row: row["proved_at"], reverse=descending)
+            undated = [row for row in rows if row.get("proved_at") is None]
+            rows = undated + dated if nulls_first else dated + undated
+        else:
+            rows = sorted(rows, key=lambda row: row.get("proved_at") or row.get("created_at") or "", reverse=True)
         return _Result(rows if self._limit is None else rows[: self._limit])
 
 
@@ -211,6 +219,16 @@ def test_the_public_record_is_the_newest_finished_proof_and_nothing_else(world):
         {"fact": "adult", "proved_on": "2026-11-21", "record_transaction": VAA, "pinned": False},
         {"fact": "eu-nationality", "proved_on": "2026-11-21", "record_transaction": VAA, "pinned": False},
     ]
+
+
+def test_an_undated_proved_row_does_not_hide_a_dated_one(world):
+    _proved(world)
+    undated_record = {**world["record"], "anchors": {"request": VRA, "record": "cd" * 32}}
+    world["database"].rows.append(
+        {"id": "proof-undated", "user_id": USER, "status": "proved", "proves": ["eu-residence"], "record": undated_record, "record_tx": "cd" * 32, "proved_at": None}
+    )
+    assert owner_proof.public_record(USER) == world["record"]
+    assert [fact["fact"] for fact in owner_proof.carried(USER)] == ["adult", "eu-nationality"]
 
 
 def test_the_pin_is_a_set_metadata_call_built_for_the_owner_to_sign(world):

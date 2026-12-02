@@ -57,6 +57,8 @@ const API_SETTINGS = [
     'PARALLEL_API_KEY',
     'SENTRY_DSN',
     'MEMORY_SEAL_KEY',
+    // Extra bearer keys the API takes from its own services (api/guards.py), so each can hold a key of its own.
+    'INTERNAL_SERVICE_KEYS',
 ] as const;
 
 export class PersonaApi extends Container<Env> {

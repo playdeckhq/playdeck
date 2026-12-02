@@ -224,7 +224,14 @@ def list_for(user_id: str) -> list[dict]:
 def _newest_proved(user_id: str, columns: str) -> dict | None:
     try:
         result = (
-            _table().select(columns).eq("user_id", user_id).eq("status", "proved").order("proved_at", desc=True).limit(1).execute()
+            _table()
+            .select(columns)
+            .eq("user_id", user_id)
+            .eq("status", "proved")
+            # Postgres puts nulls first in a descending order; an undated row must not stand in front of a dated one.
+            .order("proved_at", desc=True, nullsfirst=False)
+            .limit(1)
+            .execute()
         )
     except APIError as error:
         if _missing(error):
@@ -240,6 +247,35 @@ def public_record(user_id: str) -> dict | None:
     """
     row = _newest_proved(user_id, "record")
     return row["record"] if row and isinstance(row.get("record"), dict) else None
+
+
+def newest_checked_for(user_id: str, *, network: str, badge: str, owner_account: str, fact: str) -> dict | None:
+    """
+    The newest proof the gate checked (only a checked and anchored proof is ever "proved") that was made on this
+    network, for this badge, by this owner account, and proves `fact`, with when it was proved. A later proof of other
+    facts, or for another badge or account, does not hide it. None when there is none, or before the table exists.
+    """
+    try:
+        result = (
+            _table()
+            .select("network, badge, owner_account, proves, proved_at")
+            .eq("user_id", user_id)
+            .eq("status", "proved")
+            .eq("network", network)
+            .eq("badge", badge)
+            .eq("owner_account", owner_account)
+            .contains("proves", [fact])
+            # Postgres puts nulls first in a descending order. A row with no proved_at says nothing about its age, so
+            # it must not stand in front of one that does.
+            .order("proved_at", desc=True, nullsfirst=False)
+            .limit(1)
+            .execute()
+        )
+    except APIError as error:
+        if _missing(error):
+            return None
+        raise
+    return result.data[0] if result.data else None
 
 
 def carried(user_id: str) -> list[dict]:
