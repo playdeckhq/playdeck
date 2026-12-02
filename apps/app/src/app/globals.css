@@ -5621,9 +5621,8 @@ a.inbox-card:hover,
   /* The sidebar's width, and the top bar's height with its bottom line. Panes that fill the
      screen subtract the second. */
   --sidebar-w: 224px;
-  /* As tall as the replica's header (services/sprite/public/style.css .top), less a few pixels so every page that
-     was fitted to one window still fits. */
-  --topbar-h: 76px;
+  /* A slim header: at the app's natural size (lib/design-scale.ts) a taller one took height the pages need. */
+  --topbar-h: 64px;
 
   --paper:           var(--v2-paper);
   --surface:         var(--v2-surface);
@@ -6150,21 +6149,21 @@ a.inbox-card:hover,
   display: grid;
   place-items: center;
   flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--tone) 16%, var(--v2-surface));
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tone) 12%, var(--v2-surface));
   color: var(--tone);
 }
 .app-shell-v2 .topbar-v2 .topbar-words {
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: 3px;
+  gap: 1px;
 }
 .app-shell-v2 .topbar-v2 h3 {
   color: var(--v2-ink);
-  font-size: 24px;
+  font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.15;
@@ -6172,7 +6171,7 @@ a.inbox-card:hover,
 .app-shell-v2 .topbar-v2 .topbar-note {
   overflow: hidden;
   color: var(--v2-ink-secondary);
-  font-size: 14px;
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -7685,8 +7684,8 @@ a.inbox-card:hover,
   /* Topbar shrinks: mobile-header already shows the brand, so trim padding
    * + title weight. Avatar + approvals stay accessible. */
   .app-shell-v2 .app-main .topbar-v2 { padding: 0 16px; }
-  .app-shell-v2 { --topbar-h: 64px; }
-  .app-shell-v2 .topbar-v2 .topbar-mark { width: 38px; height: 38px; border-radius: 12px; }
+  .app-shell-v2 { --topbar-h: 58px; }
+  .app-shell-v2 .topbar-v2 .topbar-mark { width: 32px; height: 32px; border-radius: 9px; }
   .app-shell-v2 .topbar-v2 h3 { font-size: 20px; }
 
   /* Bubbles + thread: give content more room on narrow screens. */

@@ -104,7 +104,7 @@ export default function AppTopBar() {
     <div className="topbar-v2" data-tone={page?.tone}>
       {Mark && (
         <span className="topbar-mark" aria-hidden="true">
-          <Mark size={20} />
+          <Mark size={17} />
         </span>
       )}
       <div className="topbar-words">

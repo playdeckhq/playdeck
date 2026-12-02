@@ -200,7 +200,7 @@ function watchWork() {
 
 function drawTop() {
   $('top').replaceChildren(
-    h('span', { class: 'top-mark' }, icon(current.mark, 20)),
+    h('span', { class: 'top-mark' }, icon(current.mark, 17)),
     h('div', { class: 'top-words' }, h('h1', {}, current.label), h('p', {}, current.about())),
     pulse(),
     h('button', { class: 'square', type: 'button', title: 'Light or dark', 'aria-label': 'Light or dark', onclick: turnTheme }, icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 16)),

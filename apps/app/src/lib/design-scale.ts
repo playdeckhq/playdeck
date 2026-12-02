@@ -9,9 +9,10 @@ const DESIGN_WIDTH = 1220;
 // The preview's frame is 720 tall, but a browser window loses height to its toolbars, and the thread scrolls
 // anyway. Below this height the scale gives way, so the sidebar's items still fit without scrolling.
 const DESIGN_HEIGHT = 640;
-// Past these the type gets too small to read or too large to keep a useful amount on screen.
+// Below this the type gets too small to read. It is never drawn larger than the browser's own size: enlarged to fill
+// a laptop window it looked zoomed in next to the replica, which is drawn at its natural size.
 const MIN_SCALE = 0.8;
-const MAX_SCALE = 1.5;
+const MAX_SCALE = 1;
 // Below this the app switches to its phone layout, which is already drawn for small screens.
 const PHONE_WIDTH = 900;
 
