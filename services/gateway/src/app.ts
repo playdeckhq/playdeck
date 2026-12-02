@@ -1,16 +1,26 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { guard, type AgentIdLookup, type GateOptions, type GateReceipt, type KnownPeer, type OpenLanes, type ReceiptSink, type VerifiedAgent } from '@linkgate/gate/web';
+import {
+    OwnerLimiter,
+    guard,
+    type AgentIdLookup,
+    type GateOptions,
+    type GateReceipt,
+    type KnownPeer,
+    type OpenLanes,
+    type ReceiptSink,
+    type VerifiedAgent,
+} from '@linkgate/gate/web';
 import type { FacilitatorClient } from '@x402/core/server';
 import { Hono, type Context } from 'hono';
 
-import { checkAnchors, readAnchors, readReceipts, type AnchorChain } from './anchor';
+import { checkAnchors, readAnchors, readReceipts, type Anchor, type AnchorChain } from './anchor';
 import { CallPrices, Paywalls, callPriceFrom, paidIn, settlementOf, type CallPrice, type PriceAmount } from './pay';
 import { mountGateUrls } from './gateurl';
 import { mountMcpDoor, type PersonaCall } from './mcpdoor';
 import { plainPersonaId } from './personaid';
-import { chainHolds, isWitness, type Witness } from './receipts';
+import { chainHolds, isWitness, type ChainedLine, type Witness } from './receipts';
 import type { ownerProofHandlers } from './ownerproof';
 import { parseSponsorCall, type Sponsor } from './sponsor';
 import { ConcordiumTokens, type TokenReader } from './tokens';
@@ -47,8 +57,13 @@ export interface GatewayConfig {
         file: string;
         anchorsFile: string;
         log?: { witness(witness: Witness): Promise<string> };
-        /** Where anchors are read back from. With it set, the API can have one receipt checked against the chain. */
+        /**
+         * Where anchors are read back from. With it set, the API can have one receipt checked against the chain, and
+         * anyone holding a receipt's hash can ask whether an anchor on Concordium covers it.
+         */
         chain?: AnchorChain;
+        /** How often one address may ask that public question per minute. PUBLIC_CHECKS_PER_MINUTE when not set. */
+        publicChecksPerMinute?: number;
     };
     /**
      * With a facilitator set, a persona whose owner has put a price on calls is paid before a call is passed on.
@@ -88,6 +103,13 @@ export type CallerLane = 'verified' | 'peer' | 'public' | 'agent-id';
 const CALLS_SHOWN = 50;
 /** How many of an owner's newest witnessed receipts are handed out with them. */
 const WITNESSED_SHOWN = 200;
+
+/**
+ * How often one address may ask whether a receipt is anchored, per minute, unless set otherwise: the public lane's
+ * default (main.ts). Each question reads the whole record and asks a Concordium node once, and nothing is asked
+ * of the caller, so it is counted per address like that lane.
+ */
+const PUBLIC_CHECKS_PER_MINUTE = 10;
 
 /** Larger requests are refused before they are read. A message between agents is a few kilobytes. */
 const MAX_BODY_BYTES = 1_048_576;
@@ -191,6 +213,22 @@ function pick(from: Headers, names: string[]): Headers {
         if (value !== null) picked.set(name, value);
     }
     return picked;
+}
+
+type Cover = { anchored: false } | { anchored: true; anchor: Anchor; inRecord: boolean; onChain: boolean };
+
+/**
+ * Whether an anchor covers the line at `index` of the record, and if one does, whether the record still leads, line
+ * by line, to the hash that was anchored, and whether the anchoring transaction carries exactly that hash. The first
+ * anchor made after a line covers it. Throws when the chain cannot be asked.
+ */
+async function coverOf(lines: ChainedLine[], anchors: Anchor[], index: number, chain: AnchorChain): Promise<Cover> {
+    const anchor = anchors.find((entry) => entry.count >= index + 1);
+    if (anchor === undefined) return { anchored: false };
+    const upToAnchor = lines.slice(0, anchor.count);
+    const inRecord = chainHolds(upToAnchor) && upToAnchor.at(-1)?.hash === anchor.head;
+    const [onChain] = await checkAnchors(lines, [anchor], chain);
+    return { anchored: true, anchor, inRecord, onChain: onChain?.onChain === true };
 }
 
 export function createGateway(config: GatewayConfig): Hono {
@@ -586,14 +624,55 @@ export function createGateway(config: GatewayConfig): Hono {
             isWitness(line) ? line.subject === userId && line.digest === hash : line.hash === hash && line.path.split('/').includes(userId)
         );
         if (index === -1) return c.json({ found: false });
-        const anchor = anchors.find((entry) => entry.count >= index + 1);
-        if (anchor === undefined) return c.json({ found: true, anchored: false });
+        const cover = await coverOf(lines, anchors, index, chain);
+        if (!cover.anchored) return c.json({ found: true, anchored: false });
+        return c.json({ found: true, anchored: true, inRecord: cover.inRecord, onChain: cover.onChain, transaction: cover.anchor.transaction });
+    }
 
-        // Everything up to the anchor has to hold together and end in the hash that was anchored.
-        const upToAnchor = lines.slice(0, anchor.count);
-        const inRecord = chainHolds(upToAnchor) && upToAnchor.at(-1)?.hash === anchor.head;
-        const [onChain] = await checkAnchors(lines, [anchor], chain);
-        return c.json({ found: true, anchored: true, inRecord, onChain: onChain?.onChain === true, transaction: anchor.transaction });
+    const publicChecks = new OwnerLimiter({ requests: config.receipts?.publicChecksPerMinute ?? PUBLIC_CHECKS_PER_MINUTE, perSeconds: 60 });
+
+    /** A public answer: readable from any web page, and never kept by a cache, since "not yet" turns into "yes". */
+    function shared(body: object, status: 200 | 400 | 404 | 429 | 503 = 200, headers: Record<string, string> = {}): Response {
+        return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*', ...headers } });
+    }
+
+    /**
+     * Whether an anchor on Concordium covers one receipt, for anyone who holds its hash: the hash of a decision of
+     * the gate, of a witness line, or of one of an owner's own receipts the API had witnessed. It answers with the
+     * anchoring transaction and when the anchor was made, and checks the record and the chain as the API's check
+     * does. It writes nothing and asks for no key. It names no owner, user id, path or request: the hash is the
+     * only thing that ties the answer to anyone, and only someone who was given the receipt has it. Without a chain
+     * to read anchors back from it is not offered, so a "yes" here was always checked against Concordium.
+     */
+    async function anchoredPublicly(c: Context): Promise<Response> {
+        const chain = config.receipts?.chain;
+        if (config.receipts === undefined || chain === undefined) return shared({ error: 'not_found' }, 404);
+        // Hashes are written in lower case; a hash copied in upper case is the same hash.
+        const hash = (c.req.param('hash') ?? '').toLowerCase();
+        if (!SHA256_HEX.test(hash)) return shared({ error: 'bad_receipt_hash' }, 400);
+        const wait = publicChecks.take(callerAddress(c.req.raw), (config.gate.now ?? Date.now)());
+        if (wait > 0) return shared({ error: 'rate_limited' }, 429, { 'Retry-After': String(wait) });
+
+        let lines: ChainedLine[];
+        let anchors: Anchor[];
+        try {
+            [lines, anchors] = await Promise.all([readReceipts(config.receipts.file), readAnchors(config.receipts.anchorsFile)]);
+        } catch (cause) {
+            console.error('a public anchor check could not read the record:', cause instanceof Error ? cause.message : cause);
+            return shared({ error: 'record_unavailable' }, 503);
+        }
+        const index = lines.findIndex((line) => line.hash === hash || (isWitness(line) && line.digest === hash));
+        if (index === -1) return shared({ found: false });
+        let cover: Cover;
+        try {
+            cover = await coverOf(lines, anchors, index, chain);
+        } catch (cause) {
+            // The node could not be asked. Nothing is said to be on chain on a guess.
+            console.error('a public anchor check could not reach the chain:', cause instanceof Error ? cause.message : cause);
+            return shared({ error: 'chain_unavailable' }, 503);
+        }
+        if (!cover.anchored) return shared({ found: true, anchored: false });
+        return shared({ found: true, anchored: true, inRecord: cover.inRecord, onChain: cover.onChain, transaction: cover.anchor.transaction, at: cover.anchor.at });
     }
 
     /**
@@ -643,6 +722,7 @@ export function createGateway(config: GatewayConfig): Hono {
     app.get('/internal/calls/:userId', callsTo);
     app.post('/internal/witness', witness);
     app.get('/internal/check/:userId/:hash', check);
+    app.get('/receipts/:hash/anchor', anchoredPublicly);
     app.post('/internal/wallet-signature', walletSignature);
     app.post('/api/persona/:userId/a2a/v1', gated(TO_API, true, true));
     // A push brings back work the persona itself asked for. Nobody is charged for delivering it.

@@ -13,6 +13,16 @@ const GATEWAY_SETTINGS = [
     'GATEWAY_SPONSOR_EXPORT',
     'GATEWAY_ANCHOR_EXPORT',
     'GATEWAY_ANCHOR_EVERY_MINUTES',
+    // Each of these keeps the gateway's own default until a value is set (services/gateway/src/main.ts).
+    'GATEWAY_OPEN_LANES',
+    'GATEWAY_OWNER_PROOF_DOCS_URL',
+    'GATEWAY_VERIFIED_OWNER_DOCS_URL',
+    'GATEWAY_PUBLIC_REQUESTS_PER_MINUTE',
+    // The BNB Chain Agent ID lane (services/gateway/src/agentid.ts). It stays closed until a ledger is named.
+    'GATEWAY_AGENT_ID_LEDGER',
+    'GATEWAY_AGENT_ID_CHAIN',
+    'GATEWAY_AGENT_ID_CREDENTIAL',
+    'GATEWAY_AGENT_ID_RPC',
 ] as const;
 
 // Matches the gateway's routes for the API alone: /internal and anything under it.

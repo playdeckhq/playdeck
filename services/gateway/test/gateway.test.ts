@@ -463,3 +463,131 @@ describe("vouching for the API's own receipts", () => {
         expect(hashWitness(CHAIN_START, witness)).not.toBe(hashReceipt(CHAIN_START, asDecision));
     });
 });
+
+describe('asking in public whether a receipt is anchored', () => {
+    const DIGEST = 'ab'.repeat(32);
+    const LATER = 'ef'.repeat(32);
+    const ANCHOR_AT = '2026-11-19T11:00:00.000Z';
+
+    /**
+     * A record of three lines: a refused call to the persona, then a witnessed receipt of its owner, both covered
+     * by one anchor in tx-1, then a second witnessed receipt that no anchor covers yet.
+     */
+    async function anchoredRecord(options: { publicChecksPerMinute?: number; chainDown?: boolean } = {}) {
+        const folder = await mkdtemp(join(tmpdir(), 'gate-'));
+        const files = { file: join(folder, 'receipts.jsonl'), anchorsFile: join(folder, 'receipts-anchors.jsonl') };
+        const log = await FileReceipts.open(files.file);
+        const writing = gateway({ receipts: { ...files, log }, gate: { network: 'testnet', reader: new FakeRegistry(), now: NOW, receipts: log } });
+        await writing.app.request(A2A, { method: 'POST', body: RPC });
+        await log.witness({ kind: 'witness', at: '2026-11-19T10:00:00.000Z', subject: USER, digest: DIGEST });
+        const [decision, witnessed] = parseReceipts(await readFile(files.file, 'utf8'));
+        if (decision === undefined || witnessed === undefined) throw new Error('expected a decision and a witness line');
+        await writeFile(files.anchorsFile, `${JSON.stringify({ at: ANCHOR_AT, head: witnessed.hash, count: 2, transaction: 'tx-1' })}\n`);
+        await log.witness({ kind: 'witness', at: '2026-11-19T11:30:00.000Z', subject: USER, digest: LATER });
+
+        const onChain = new Map([['tx-1', new TextEncoder().encode(`playdeck-receipts-v1 2 ${witnessed.hash}`)]]);
+        const chain = {
+            register: async () => 'unused',
+            registered: async (transaction: string) => {
+                if (options.chainDown === true) throw new Error('no node');
+                return onChain.get(transaction) ?? null;
+            },
+        };
+        const { app, api } = gateway({
+            receipts: { ...files, chain, ...(options.publicChecksPerMinute === undefined ? {} : { publicChecksPerMinute: options.publicChecksPerMinute }) },
+            gate: { network: 'testnet', reader: new FakeRegistry(), now: NOW },
+        });
+        const ask = (hash: string, headers: Record<string, string> = {}) => app.request(`${ORIGIN}/receipts/${hash}/anchor`, { headers });
+        return { app, api, files, ask, decision, witnessed, onChain };
+    }
+
+    it('says which transaction anchors a receipt and when, for a witnessed receipt and for a decision of the gate, with no key', async () => {
+        const { ask, decision, witnessed } = await anchoredRecord({ publicChecksPerMinute: 100 });
+        const sound = { found: true, anchored: true, inRecord: true, onChain: true, transaction: 'tx-1', at: ANCHOR_AT };
+        for (const hash of [DIGEST, decision.hash, witnessed.hash]) {
+            const response = await ask(hash);
+            expect(response.status).toBe(200);
+            expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
+            expect(response.headers.get('Cache-Control')).toBe('no-store');
+            expect(await response.json()).toEqual(sound);
+        }
+        // A hash copied in upper case is the same hash.
+        expect(await (await ask(DIGEST.toUpperCase())).json()).toEqual(sound);
+    });
+
+    it('says a receipt the record holds is waiting for its anchor', async () => {
+        const { ask } = await anchoredRecord();
+        const response = await ask(LATER);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ found: true, anchored: false });
+    });
+
+    it('says a hash the record does not hold is unknown', async () => {
+        const { ask } = await anchoredRecord();
+        const response = await ask('00'.repeat(32));
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ found: false });
+    });
+
+    it.each([
+        ['too short', 'ab'.repeat(31)],
+        ['too long', 'ab'.repeat(33)],
+        ['not hex', 'zz'.repeat(32)],
+        ['a user id', USER],
+        ['encoded path tricks', '..%2F..%2Finternal%2Fcalls'],
+    ])('refuses a hash that is %s', async (_name, hash) => {
+        const { ask, onChain } = await anchoredRecord();
+        const response = await ask(hash);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toEqual({ error: 'bad_receipt_hash' });
+        expect(onChain.size).toBe(1);
+    });
+
+    it('names no owner, user id, path, badge or request, and writes nothing', async () => {
+        const { ask, files, decision, api } = await anchoredRecord({ publicChecksPerMinute: 100 });
+        const before = await Promise.all([readFile(files.file, 'utf8'), readFile(files.anchorsFile, 'utf8')]);
+        for (const hash of [DIGEST, decision.hash, LATER, '00'.repeat(32)]) {
+            const text = await (await ask(hash)).text();
+            expect(text).not.toContain(USER);
+            expect(text).not.toContain('/api/persona');
+            expect(text).not.toContain('subject');
+            expect(text).not.toContain('badge');
+            expect(text).not.toContain('owner');
+        }
+        expect(await Promise.all([readFile(files.file, 'utf8'), readFile(files.anchorsFile, 'utf8')])).toEqual(before);
+        // The API is never asked: the answer comes from the gate's own record and the chain.
+        expect(api.seen).toHaveLength(0);
+    });
+
+    it('says when the chain does not carry the anchored hash', async () => {
+        const { ask, onChain } = await anchoredRecord();
+        onChain.set('tx-1', new TextEncoder().encode(`playdeck-receipts-v1 2 ${'0'.repeat(64)}`));
+        expect(await (await ask(DIGEST)).json()).toMatchObject({ anchored: true, inRecord: true, onChain: false });
+    });
+
+    it('answers 503, not a guess, when the chain cannot be asked', async () => {
+        const { ask } = await anchoredRecord({ chainDown: true });
+        const response = await ask(DIGEST);
+        expect(response.status).toBe(503);
+        expect(await response.json()).toEqual({ error: 'chain_unavailable' });
+    });
+
+    it('counts each address, and tells one over its limit when to come back', async () => {
+        const { ask } = await anchoredRecord({ publicChecksPerMinute: 2 });
+        const from = (address: string) => ({ 'cf-connecting-ip': address });
+        expect((await ask(DIGEST, from('203.0.113.7'))).status).toBe(200);
+        expect((await ask(LATER, from('203.0.113.7'))).status).toBe(200);
+        const limited = await ask(DIGEST, from('203.0.113.7'));
+        expect(limited.status).toBe(429);
+        expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0);
+        expect(await limited.json()).toEqual({ error: 'rate_limited' });
+        expect((await ask(DIGEST, from('198.51.100.4'))).status).toBe(200);
+    });
+
+    it('is not offered by a gateway that keeps no record, or cannot read anchors back from the chain', async () => {
+        expect((await gateway().app.request(`${ORIGIN}/receipts/${DIGEST}/anchor`)).status).toBe(404);
+        const folder = await mkdtemp(join(tmpdir(), 'gate-'));
+        const noChain = gateway({ receipts: { file: join(folder, 'receipts.jsonl'), anchorsFile: join(folder, 'receipts-anchors.jsonl') } });
+        expect((await noChain.app.request(`${ORIGIN}/receipts/${DIGEST}/anchor`)).status).toBe(404);
+    });
+});

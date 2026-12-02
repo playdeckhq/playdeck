@@ -51,6 +51,8 @@ const ownerProofDocsUrl = optionalSetting('GATEWAY_OWNER_PROOF_DOCS_URL');
 const verifiedOwnerDocsUrl = optionalSetting('GATEWAY_VERIFIED_OWNER_DOCS_URL');
 // Off until a ledger address is set (GATEWAY_AGENT_ID_LEDGER): the lane reads BNB Chain, never Concordium.
 const agentId = agentIdLaneFromSettings();
+// Requests per address per minute from callers who bring nothing: the public lane, and the public anchor check.
+const publicPerMinute = wholeNumber('GATEWAY_PUBLIC_REQUESTS_PER_MINUTE', 10);
 const app = createGateway({
     upstream,
     gateKey,
@@ -59,7 +61,7 @@ const app = createGateway({
     ...(sponsor === undefined ? {} : { sponsor }),
     ...(ownerProofs === undefined ? {} : { ownerProofs }),
     // Reading anchors back needs no account, so receipts can be checked whether or not this gateway anchors.
-    receipts: { file: receiptsFile(), anchorsFile: anchorsFile(), log, chain: ConcordiumAnchors.reader() },
+    receipts: { file: receiptsFile(), anchorsFile: anchorsFile(), log, chain: ConcordiumAnchors.reader(), publicChecksPerMinute: publicPerMinute },
     // Reading an account's keys needs no account either, so a wallet signature can always be checked.
     accounts: new ConcordiumAccounts(),
     // A standard A2A client has no badge. It can still reach a persona: with a token the owner issued it, or with
@@ -67,7 +69,7 @@ const app = createGateway({
     // closes both doors again, leaving only the badge.
     ...(optionalSetting('GATEWAY_OPEN_LANES') === 'off'
         ? {}
-        : { open: { peers: true, publicPerMinute: wholeNumber('GATEWAY_PUBLIC_REQUESTS_PER_MINUTE', 10), ...(agentId === undefined ? {} : { agentId }) } }),
+        : { open: { peers: true, publicPerMinute, ...(agentId === undefined ? {} : { agentId }) } }),
     gate: {
         network: 'testnet',
         // Counted per owner account, not per key: making a thousand new keys does not help a spammer.

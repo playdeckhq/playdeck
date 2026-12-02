@@ -6,6 +6,8 @@ export { AGENT_ID_DOCS_URL, OWNER_PROOF_HEADER, proofRequirement, refusalRespons
 export type * from './types';
 export { AGENT_ID_RESTS_ON } from './types';
 export { DEFAULT_MAX_PROOF_AGE_DAYS, verifyRequest } from './verify';
+// The same bucket the public lane counts callers with, so a gateway's other public routes count them the same way.
+export { OwnerLimiter } from './limiter';
 
 /** A request the gate let through: by its badge, unverified during an outage, or by one of the open lanes. */
 export type Admitted =
