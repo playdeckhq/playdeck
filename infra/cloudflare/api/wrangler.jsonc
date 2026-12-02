@@ -35,6 +35,8 @@
         // The API's own calls to the gateway's internal routes; nobody else sees this address.
         "CONCORDIUM_GATEWAY_URL": "https://persona-gate.tech-ff1.workers.dev",
         "CONCORDIUM_MAX_PAYMENT_MICRO_CCD": "50000",
+        // Must match the web build's NEXT_PUBLIC_FEATURE_CHAIN_UI: the API hides the Concordium routes the app hides.
+        "FEATURE_CHAIN_UI": "true",
         "CONCORDIUM_CARD_INDEX_HOURS": "6",
         // No registry, deployer or card service stands beside this deployment: the API does without them.
         "PLAYDECK_REGISTRY_URL": "",
