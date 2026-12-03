@@ -7,6 +7,7 @@ import { matchRoute } from "./routes";
 
 export { AgentBody } from "./body";
 export { AgentComputer } from "./computer";
+export { AgentBrowser } from "./browser";
 // Reached only through ctx.exports, by the computer's outbound intercept; no route leads to it.
 export { Outbound } from "./outbound";
 // DirectoryBackup moves archives through this entrypoint; it must be a main-module export and must never be routed to

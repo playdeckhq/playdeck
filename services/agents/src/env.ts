@@ -1,4 +1,6 @@
+import type { BrowserWorker } from "@cloudflare/puppeteer";
 import type { AgentBody } from "./body";
+import type { AgentBrowser } from "./browser";
 import type { AgentComputer } from "./computer";
 
 /** Bindings of playdeck-agents (wrangler.jsonc). Secrets are optional here because a missing one must fail closed. */
@@ -20,4 +22,8 @@ export interface Env {
   readonly IDLE_LIMIT_MS?: string;
   /** The domain whose single-label hosts are agents' pages (`<name>.playdeck.co`). Unset: no host is a page. */
   readonly AGENT_DOMAIN?: string;
+  /** The remote browser (plan 4.7). Without it the browser routes answer 503 browser_not_configured. */
+  readonly BROWSER?: BrowserWorker;
+  /** One browser session keeper per agent, keyed by the agent's name. */
+  readonly AGENT_BROWSER?: DurableObjectNamespace<AgentBrowser>;
 }

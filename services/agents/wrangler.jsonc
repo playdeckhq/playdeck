@@ -15,12 +15,15 @@
     "bindings": [
       { "name": "AGENT_BODY", "class_name": "AgentBody" },
       // One computer per agent, keyed by the agent's name. Only AgentBody uses this binding.
-      { "name": "AGENT_COMPUTER", "class_name": "AgentComputer" }
+      { "name": "AGENT_COMPUTER", "class_name": "AgentComputer" },
+      // One browser session per agent, kept apart from the body so the body never holds a browser connection.
+      { "name": "AGENT_BROWSER", "class_name": "AgentBrowser" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["AgentBody"] },
-    { "tag": "v2", "new_sqlite_classes": ["AgentComputer"] }
+    { "tag": "v2", "new_sqlite_classes": ["AgentComputer"] },
+    { "tag": "v3", "new_sqlite_classes": ["AgentBrowser"] }
   ],
   // Plan 4.4. The durable_object policy: AgentComputer picks the image and the size (standard-1) when it calls
   // ctx.container.start(), so there is no instance_type or max_instances here (containers/configuration/scheduling-policy).
@@ -51,6 +54,8 @@
   // fetching another Worker of the same account on its workers.dev name gets Cloudflare error 1042, and the public
   // name adds a hop (measured 3 Dec 2026, services/agents-s0/RESULTS.md, last section).
   "services": [{ "binding": "API", "service": "persona-api" }],
+  // The remote browser the agent drives (plan 4.7).
+  "browser": { "binding": "BROWSER" },
   "vars": {
     // Until mainnet, test-network identities are free, so "verified" alone does not stop abuse (plan 2.2, D6).
     // Only the exact string "false" turns the list off; anything else keeps it on.

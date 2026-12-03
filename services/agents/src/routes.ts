@@ -20,6 +20,7 @@ import {
   stopAgent,
   type Handler,
 } from "./handlers";
+import { browserAct, browserClose, browserHandoff, browserOpen } from "./browser-handlers";
 import { publicPage } from "./page";
 import { createSchedule, deleteSchedule, listSchedules } from "./schedules-handlers";
 
@@ -66,6 +67,11 @@ export const ROUTES: readonly Route[] = [
   route("POST", "/internal/agents/:name/schedules", "internal", "create_schedule", createSchedule),
   route("GET", "/internal/agents/:name/schedules", "internal", "list_schedules", listSchedules),
   route("DELETE", "/internal/agents/:name/schedules/:id", "internal", "delete_schedule", deleteSchedule),
+  // The agent's remote browser (S8, plan 4.7). Every call but close passes its body's guard("browser") first.
+  route("POST", "/internal/agents/:name/browser/open", "internal", "browser_open", browserOpen),
+  route("POST", "/internal/agents/:name/browser/act", "internal", "browser_act", browserAct),
+  route("GET", "/internal/agents/:name/browser/handoff", "internal", "browser_handoff", browserHandoff),
+  route("POST", "/internal/agents/:name/browser/close", "internal", "browser_close", browserClose),
   route("POST", "/internal/invites", "internal", "add_invite", addInviteRoute),
   route("DELETE", "/internal/invites/:user_id", "internal", "remove_invite", removeInviteRoute),
   route("GET", "/a/:name", "public", "public_agent", publicAgent),

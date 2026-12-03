@@ -28,6 +28,12 @@ channel or domain yet. See "What comes next".
 - `src/outbound.ts`: `Outbound`, the handler every HTTP and HTTPS request from the container goes through. It asks the
   body for each request.
 - `src/output.ts`: reads a command's output up to its cap.
+- `src/browser.ts` (`AgentBrowser`, one browser session per agent, closed after 10 idle minutes or when the body's
+  guard no longer allows browsing), `src/browser-policy.ts` (which addresses and steps are refused),
+  `src/browser-puppeteer.ts` (the driver) and `src/browser-handlers.ts` (the four browser routes). Request filtering
+  covers the agent's tab; a popup's first requests, a WebSocket handshake and a service worker's own fetches are not
+  covered until session-wide egress control is wired. Host names are not looked up, so only private addresses written
+  as numbers are refused.
 - `src/schedules.ts`: what an owner's schedule may be, and `HttpScheduleEvents`, which posts a due schedule to the
   API's event route (contract below). `src/schedules-handlers.ts`: the three schedule routes.
 - `container/`: the computer's image (Dockerfile and entrypoint, copied from S0).
@@ -77,6 +83,10 @@ channel or domain yet. See "What comes next".
 | `POST /internal/agents/:name/schedules` | API | make one of the owner's schedules |
 | `GET /internal/agents/:name/schedules` | API | the owner's schedules, with when each fires next |
 | `DELETE /internal/agents/:name/schedules/:id` | API | remove one schedule |
+| `POST /internal/agents/:name/browser/open` | API | open a page in the agent's remote browser (`src/browser*.ts`); answers the page's title, address, text and elements inside `page{untrusted:true}`. Needs facts. After an owner hand-off, a page on another host answers 409 `needs_approval` until the owner says yes |
+| `POST /internal/agents/:name/browser/act` | API | one click, type, select or submit; `preview:true` shows the step without doing it. The step must match the page reading and element the owner approved, or 409 `page_changed` |
+| `GET /internal/agents/:name/browser/handoff` | API | a live-view link on `live.browser.run` for the owner, open within 5 minutes; 409 `handoff_unavailable` when none can be made |
+| `POST /internal/agents/:name/browser/close` | API | close the agent's browser; works while stopped or off |
 | `POST /internal/invites` | API | add an invite |
 | `DELETE /internal/invites/:user_id` | API | remove an invite (an agent already made stays) |
 
