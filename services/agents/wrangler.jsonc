@@ -11,9 +11,31 @@
   "workers_dev": true,
   "observability": { "enabled": true },
   "durable_objects": {
-    "bindings": [{ "name": "AGENT_BODY", "class_name": "AgentBody" }]
+    "bindings": [
+      { "name": "AGENT_BODY", "class_name": "AgentBody" },
+      // One computer per agent, keyed by the agent's name. Only AgentBody uses this binding.
+      { "name": "AGENT_COMPUTER", "class_name": "AgentComputer" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AgentBody"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["AgentBody"] },
+    { "tag": "v2", "new_sqlite_classes": ["AgentComputer"] }
+  ],
+  // Plan 4.4. The durable_object policy: AgentComputer picks the image and the size (standard-1) when it calls
+  // ctx.container.start(), so there is no instance_type or max_instances here (containers/configuration/scheduling-policy).
+  // `wrangler deploy` builds the image with Docker on the deploying machine.
+  "containers": [
+    {
+      "class_name": "AgentComputer",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./container/Dockerfile" } }
+    }
+  ],
+  // /workspace archives (DirectoryBackup). Only DirectoryBackupGateway touches it; the container never holds R2 keys.
+  "r2_buckets": [{ "binding": "WORKSPACES", "bucket_name": "playdeck-agents-workspaces" }],
+  // Local runs (the tests, and wrangler dev if anyone runs it) never build or start a real container: they need no
+  // Docker, and the tests put a fake container in its place. Deploys are not affected; this block is local only.
+  "dev": { "enable_containers": false },
   "d1_databases": [
     {
       "binding": "DIRECTORY",

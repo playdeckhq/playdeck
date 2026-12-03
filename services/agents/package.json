@@ -7,6 +7,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@cloudflare/sandbox": "1.0.3",
     "agents": "0.34.1"
   },
   "devDependencies": {

@@ -1,8 +1,10 @@
 import { getAgentByName } from "agents";
+import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect } from "vitest";
 import type { AgentBody } from "../src/body";
 import type { Env } from "../src/env";
+import type { LevelReading } from "../src/levels";
 import worker from "../src/index";
 import { TEST_BODY_KEY_CURRENT } from "./fixtures";
 
@@ -73,4 +75,20 @@ export async function readJson(response: Response): Promise<Record<string, unkno
   const body: unknown = await response.json();
   if (typeof body !== "object" || body === null || Array.isArray(body)) throw new Error("expected a JSON object");
   return Object.fromEntries(Object.entries(body));
+}
+
+/** Makes the body's re-check answer `reading` until the body is evicted, instead of asking test/fake-api.mjs. */
+export async function setLevelSource(name: string, reading: LevelReading): Promise<void> {
+  await runInDurableObject(await bodyStub(name), (body: AgentBody) => {
+    body.levelSource = { current: async () => reading };
+  });
+}
+
+/** Waits for something another request is doing, checking every few milliseconds, at most `ms`. */
+export async function until(condition: () => boolean, what: string, ms = 2_000): Promise<void> {
+  const deadline = Date.now() + ms;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
 }

@@ -1,4 +1,12 @@
 import {
+  computerExec,
+  computerMode,
+  computerSave,
+  computerSessions,
+  computerStatus,
+  computerStop,
+} from "./computer-handlers";
+import {
   addInviteRoute,
   addUsage,
   createAgent,
@@ -45,6 +53,13 @@ export const ROUTES: readonly Route[] = [
   route("POST", "/internal/agents/:name/stop", "internal", "stop_agent", stopAgent),
   route("POST", "/internal/agents/:name/resume", "internal", "resume_agent", resumeAgent),
   route("POST", "/internal/agents/:name/caps/:kind", "internal", "add_usage", addUsage),
+  // The agent's computer (S2). Reached only through its body, which guards every call; never from a public route.
+  route("POST", "/internal/agents/:name/computer/exec", "internal", "computer_exec", computerExec),
+  route("GET", "/internal/agents/:name/computer/status", "internal", "computer_status", computerStatus),
+  route("POST", "/internal/agents/:name/computer/save", "internal", "computer_save", computerSave),
+  route("POST", "/internal/agents/:name/computer/stop", "internal", "computer_stop", computerStop),
+  route("POST", "/internal/agents/:name/computer/mode", "internal", "computer_mode", computerMode),
+  route("GET", "/internal/agents/:name/computer/sessions", "internal", "computer_sessions", computerSessions),
   route("POST", "/internal/invites", "internal", "add_invite", addInviteRoute),
   route("DELETE", "/internal/invites/:user_id", "internal", "remove_invite", removeInviteRoute),
   route("GET", "/a/:name", "public", "public_agent", publicAgent),

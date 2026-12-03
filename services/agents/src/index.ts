@@ -5,6 +5,12 @@ import { logError, logWarning } from "./log";
 import { matchRoute } from "./routes";
 
 export { AgentBody } from "./body";
+export { AgentComputer } from "./computer";
+// Reached only through ctx.exports, by the computer's outbound intercept; no route leads to it.
+export { Outbound } from "./outbound";
+// DirectoryBackup moves archives through this entrypoint; it must be a main-module export and must never be routed to
+// from HTTP (sandbox/reference/directory-backups, Requirements). The route table below never names it.
+export { DirectoryBackupGateway } from "@cloudflare/sandbox";
 
 /**
  * The API's key check for `/internal/*`. Fails closed: with no usable key configured every internal route answers 503,

@@ -1,11 +1,12 @@
 # playdeck-agents: the body
 
-Stage S1 of `BUILD-PLAN-COMPUTER.md`. A Cloudflare Worker that holds one **body** per agent: a Durable Object
+Stages S1 and S2 of `BUILD-PLAN-COMPUTER.md`. A Cloudflare Worker that holds one **body** per agent: a Durable Object
 (`AgentBody`, Agents SDK `Agent` class, its own SQLite database) addressed by the agent's name. The API (FastAPI,
 `services/api`) stays the brain and decides every turn (decision D3, shape A). The body keeps the agent's state, its
 daily caps, "Stop now" and the last level the API gave it, and it refuses anything that state does not allow.
 
-S1 has no computer, mail, channels or domain yet. See "What comes next".
+S2 gives every agent its own Linux computer (`AgentComputer`, below), reached only through its body. There is no mail,
+channel or domain yet. See "What comes next".
 
 - `src/index.ts`: the Worker entry. Checks keys for `/internal/*`.
 - `src/routes.ts`: **the** route table. Every path is listed there. Anything else, including a listed path with
@@ -18,6 +19,15 @@ S1 has no computer, mail, channels or domain yet. See "What comes next".
   below).
 - `src/directory.ts` + `migrations/0001_directory.sql`: the D1 name directory (`agents`, `invites`). It holds no
   secrets.
+- `src/computer.ts`: `AgentComputer`, one Durable Object with one Container per agent, keyed by the agent's name.
+  Only `AgentBody` calls it. It runs commands, saves `/workspace` to R2 and stops when idle. It decides nothing about
+  levels, modes or caps.
+- `src/computer-handlers.ts`: the six computer routes. Each one goes to the body, never to the computer.
+- `src/network.ts`: the outbound policy (pure): what each network mode lets through, and what is refused in every mode.
+- `src/outbound.ts`: `Outbound`, the handler every HTTP and HTTPS request from the container goes through. It asks the
+  body for each request.
+- `src/output.ts`: reads a command's output up to its cap.
+- `container/`: the computer's image (Dockerfile and entrypoint, copied from S0).
 
 ## Rules it enforces
 
@@ -33,6 +43,11 @@ S1 has no computer, mail, channels or domain yet. See "What comes next".
 | Off is for good: nothing moves an agent out of off. An off for a half-made agent reaches its body too, and a body not set up yet is set up already off, so a create still running cannot bring it up | `setLevel`, `switchOffUnfinished`, `markOff` |
 | Daily caps per UTC day: computer_seconds 3600, outbound_requests 2000, mail_sent 20 (starting numbers) | `src/caps.ts` |
 | Re-check with the API before a wake, run or send. A failed check never raises a level (section 7) | `guard`, `decide` |
+| A re-check that answers `off` switches the body off, destroys its computer without a save, and marks the D1 row off. The D1 write is recorded as owed in the same transaction, so a failed write is retried by the next guard on that body | `#applyReading`, `#afterSelfSwitchOff`, `directory_off_pending` |
+| Computer: one per agent, reached only through its body. Every command re-checks the level first (`computer_run`, verified). Two commands at once at most, each under `timeout --kill-after=5`, 120 s by default and 300 s at most, output capped at 64 KiB per stream | `computerExec`, `src/computer.ts` |
+| Network mode: `packages` by default. `open` needs facts; a level below facts moves an open computer back to `packages` at once | `computerSetMode`, `#writeLevel` |
+| Refused in every mode: anything but http and https, IPv6 literals, private, loopback and reserved IPv4 ranges, our own zones (playdeck.co, workers.dev, localhost) and wallet hosts (binance.com, binance.org, walletconnect.com/.org/.io, reown.com, web3modal.com/.org, any `relay.walletconnect.*`) | `src/network.ts` |
+| Computer seconds and outbound requests count against the daily caps: a command reserves its time limit before it starts and is charged what it ran (at least 1 s); the time the computer is up with no command running (start and restore, saves, idle minutes, anything a command left in the background) is charged by its alarm every minute, and once the day's seconds are used up the computer saves and stops; each request the handler lets through counts 1 | `#reserveSeconds`, `chargeComputerAwakeTime`, `admitOutbound` |
 
 ## Route table
 
@@ -47,6 +62,12 @@ S1 has no computer, mail, channels or domain yet. See "What comes next".
 | `POST /internal/agents/:name/stop` | API | Stop now |
 | `POST /internal/agents/:name/resume` | API | undo Stop now |
 | `POST /internal/agents/:name/caps/:kind` | API | add usage; `kind` is `computer_seconds`, `outbound_requests` or `mail_sent` |
+| `POST /internal/agents/:name/computer/exec` | API | run one command on the agent's computer |
+| `GET /internal/agents/:name/computer/status` | API | what the computer is doing (never wakes it) |
+| `POST /internal/agents/:name/computer/save` | API | save `/workspace` now |
+| `POST /internal/agents/:name/computer/stop` | API | save, then stop the computer (the agent stays active) |
+| `POST /internal/agents/:name/computer/mode` | API | set the network mode |
+| `GET /internal/agents/:name/computer/sessions` | API | the last commands, without their text or output |
 | `POST /internal/invites` | API | add an invite |
 | `DELETE /internal/invites/:user_id` | API | remove an invite (an agent already made stays) |
 
@@ -78,9 +99,104 @@ Request bodies are JSON. Responses are JSON with `Cache-Control: no-store`.
 | `POST /internal/invites` | `{"user_id","note"?}` (note up to 200 characters) | `200 {"invited":true}` | 400 `user_id_invalid`, `note_invalid` |
 | `DELETE /internal/invites/:user_id` | none | `200 {"removed":true\|false}` | 400 `user_id_invalid` |
 
+### The computer routes
+
+Same keys and common answers as above. Answers use snake_case. A name whose directory row is still `creating` gets
+`409 not_ready`; an off agent still reaches its body, which answers `410 off`. The computer is never reached any other
+way: there is no public computer route.
+
+| Call | Body | Success | Refusals |
+|---|---|---|---|
+| `POST .../computer/exec` | `{"cmd": text, "timeout_sec"?: 1..300}`. `cmd` is non-blank, has no NUL, at most 64 KiB in UTF-8; the request body may be up to 96 KiB. `timeout_sec` defaults to 120 | `200 {"name","exit_code","time_limit_hit","deadline_exceeded","stdout","stderr","stdout_bytes","stderr_bytes","stdout_truncated","stderr_truncated","output_error","ms","timeout_sec","charged_seconds","cmd_sha256","session_started_at","mode"}`. `timeout_sec` is the limit the command really ran under: at most what is left of today's computer seconds | 400 `cmd_invalid`, `timeout_invalid`; 413 `body_too_large`; 403 `level`; 409 `not_ready`, `stopping` (a stop is in progress; ask again when status shows it stopped); 410 `off`; 423 `stopped`; 429 `busy` (two commands already run), `cap` with `kind:"computer_seconds", day, used, cap, remaining` and `Retry-After`; 503 `computer_unavailable` |
+| `GET .../computer/status` | | `200 {"name","state":"active"\|"stopped"\|"off","level","mode","computer":{"running","ready","stopping","off","running_commands","idle_limit_ms","last_activity","saved_at","has_unsaved_commands","backup","last_start":{"at","cold_start_ms","restore_ms","restore_bytes","ca","total_ms"}\|null,"last_save":{"at","ms","bytes","reason","backup_id"}\|null}}`. Answers at any level and when off | 409 `not_ready` |
+| `POST .../computer/save` | none | `200 {"name","saved":{"at","ms","bytes","reason":"manual","backup_id"}}`. Never wakes the computer | 403 `level`; 409 `not_ready`, `not_running`, `command_running`; 410 `off`; 423 `stopped`; 503 `computer_unavailable` |
+| `POST .../computer/stop` | none | `200 {"name","computer":"stopping"\|"not_running"}`. At any level, and while stopped. "stopping" finishes in the computer's alarm: save, then destroy; poll status | 409 `not_ready`; 410 `off` |
+| `POST .../computer/mode` | `{"mode":"off"\|"packages"\|"open"}` | `200 {"name","mode"}` | 400 `mode_invalid`; 403 `level` (open below facts, after a re-check); 409 `not_ready`; 410 `off`; 423 `stopped` (open only: a lower mode is always accepted) |
+| `GET .../computer/sessions?limit=` | | `200 {"name","commands":[{"started_at","ms","exit_code","cmd_sha256","bytes_out","charged_seconds","session_started_at","status":"running"\|"done"\|"refused"\|"failed"}]}`, newest first. `limit` is 1 to 100, default 20; the body keeps the last 200 | 400 `limit_invalid`; 409 `not_ready` |
+
+- **The API must wait long enough for exec.** A command answers when it ends: its time limit, plus 5 s for
+  `--kill-after`, plus a 30 s backstop for processes that left the group, plus a start and restore (up to about 7 s
+  for 500 MiB, S0 rows 13-21). Give the call at least 6 minutes before giving up.
+- **Charging.** The command's time limit is reserved before it starts, in the same transaction that checks the cap, so
+  two commands at once never pass the cap together. It is then settled: done is charged its duration rounded up to whole
+  seconds, at least 1; refused before it started (busy, stopping, a start that failed) is charged nothing. An exec that
+  throws keeps the whole reservation, since the command may have run (fail closed).
+- **Sessions keep no command text or output.** The body stores the SHA-256 of the command text, its timing, exit code
+  and output byte count. Text and output exist only in the exec response.
+- **Exit codes.** `time_limit_hit` is true for 124 and 137, what `timeout` exits with after its SIGTERM and after its
+  SIGKILL (S0 row 8). A command killed because off destroyed the container also exits 137; its `ms` is then below
+  `timeout_sec`. 143 is Stop now's SIGTERM.
+
 The API should push `level` every time `level_of` changes for a user with an agent, and push `off` when the owner
 revokes. The body switches itself off first, then updates D1. If the D1 write fails, the response is 500, the body is
 already off, and sending again is safe.
+
+## The computer
+
+Ported from `services/agents-s0`, where every part was measured on Cloudflare (`services/agents-s0/RESULTS.md`, run
+3 Dec 2026). The S0 Worker stays as the record; the S2 changes are listed at the top of `src/computer.ts`.
+
+**Life of a computer.**
+
+- Starts on the first command, never on status, save, stop or resume. The `durable_object` scheduling policy lets
+  `AgentComputer` start its own instance: `standard-1` (1/2 vCPU, 4 GiB, 8 GB disk), internet off at the container,
+  every request through `Outbound`. Order (as the docs require): HTTPS intercept with the CA, `start`, backup intercept,
+  HTTP intercept, then a readiness check for the entrypoint's CA trust. Then the last archive is restored.
+- While a start or restore is in flight (`booting`), nothing is saved over the good archive; a start that fails is
+  destroyed and its command charged nothing.
+- A check every minute: idle for 10 minutes (`IDLE_LIMIT_MS`, 1 minute to 6 hours) saves `/workspace` to R2, then
+  destroys the container. Saves a checkpoint every 15 minutes while in use. The container's own inactivity timeout (5
+  minutes past the last check) is a backstop if the checks stop.
+- Every check also charges the body for the time the container was up with no command running, so a command that
+  leaves a process in the background, or a command sent every few minutes to keep the computer awake, still pays for
+  every awake second. When the body says the day's computer seconds are used up and no command is in flight, the check
+  saves and destroys the container as a stop does. A span whose end the computer never saw (it stopped while the
+  object was gone) counts for at most the 5-minute inactivity timeout.
+- **Stop now** (`/stop` on the agent) refuses every new command at once, sends SIGTERM to running ones, and the
+  computer's alarm saves and destroys once they have ended (their time limit's SIGKILL follows 5 s later). A command
+  that was waiting for a save or being launched when the stop landed is refused before it starts, or signalled as soon
+  as it is. A stop that lands while the idle stop saves or destroys is finished, never left behind to refuse later
+  commands. A save that fails three times is given up and the container destroyed anyway. **Resume** does not start it;
+  the next command does.
+- **Off** (revoke, or a re-check that says off) destroys the container **without a save**, kills running commands with
+  it, and marks the computer off for good: nothing starts it again, from any path. **Decision:** the last archive is
+  kept in R2 and never restored while off (it is never restored at all, since off is final). Deleting it is left to a
+  later clean-up job.
+
+**Network modes per level.** The body holds the mode; `Outbound` asks the body for every request, so a change applies
+to the next request, even mid-command.
+
+| Level | Modes allowed | Notes |
+|---|---|---|
+| visitor | `off`, `packages` can be set; nothing runs | no command, no request (computer_run needs verified) |
+| verified | `off`, `packages` | `open` refused with 403 `level` |
+| facts | `off`, `packages`, `open` | `open` re-checks the level with the API first |
+| stopped or off | none run | every request refused |
+
+- `off`: every request refused.
+- `packages`: GET and HEAD to registry.npmjs.org, pypi.org, files.pythonhosted.org, deb.debian.org, github.com,
+  codeload.github.com and objects.githubusercontent.com. POST only for `git fetch` (`git-upload-pack` on a
+  github.com repo path, the git media type, no query). Git push is refused in every spelling.
+- `open`: any public host and method, except what is refused in every mode (rules table above).
+- A refused request gets `403 outbound refused: <reason>`; over the daily request cap, `429` with `Retry-After`.
+- **Secrets added outside the computer.** For an HTTPS request to a host in the body's `computer_keys` table, the
+  handler adds that key's header on the way out, so the key is never inside the container (S0 rows 38-40). Never over
+  plain HTTP, never on a redirect (the handler follows none). No keys are configured and no route sets them yet.
+
+**What S0 measured** (`services/agents-s0/RESULTS.md`; not re-run for S2, and the S2 tests use a fake container):
+
+| What | S0 result |
+|---|---|
+| Cold start to first command | about 1.0-1.1 s (rows 5, 13, 17, 21) |
+| Command round trip from the Worker (`true`) | 229 ms median (row 7) |
+| Time limit ends the command and its children | exit 124 after 3017 ms, none left (row 8) |
+| 64 KiB output cap, third concurrent command 429 | works (rows 9-10) |
+| Save to R2 / start with restore, 50 MiB | 3.7 s / 3.4 s (rows 11, 13) |
+| Same, 200 MiB | 4.7 s / 4.4 s (rows 15, 17) |
+| Same, 500 MiB | 6.8 s / 6.6 s (rows 19, 21); files identical after restore |
+| Outbound policy in packages, open and off | rows 23-37, 41-42, all as expected; all are unit cases in `test/network.test.ts` |
+| Secret header added outside, never inside, not over HTTP | rows 38-40 |
+| Idle stop | **not measured** in S0 (needs a short idle limit and a redeploy) |
 
 ## Internal contract: body to API
 
@@ -137,13 +253,20 @@ unset KEY
 KEY=$(openssl rand -hex 32)
 printf %s "$KEY" | npx wrangler secret put API_KEY   # and the same value into the API's AGENTS_BODY_API_KEYS, never INTERNAL_SERVICE_KEYS
 unset KEY
-npx wrangler deploy
+npx wrangler r2 bucket create playdeck-agents-workspaces
+npx wrangler deploy                                  # builds container/Dockerfile with Docker on this machine
 ```
 
 - `wrangler.jsonc` lists both secrets under `secrets.required`, so `wrangler deploy` fails while either is missing.
 - **Guess:** `wrangler secret put` offers to create the Worker when it does not exist yet. If it does not, deploy once
   with `--secrets-file`.
 - The service binding needs `persona-api` deployed on the same account first (it is).
+- `wrangler deploy` needs Docker running locally to build the computer's image. `"dev": {"enable_containers": false}`
+  in `wrangler.jsonc` only affects local runs.
+- Migration `v2` adds `AgentComputer` as a new SQLite-backed class. It runs once on the first deploy after S1.
+- Optional var `IDLE_LIMIT_MS` (milliseconds) changes the idle stop; unset means 10 minutes.
+- **Guess:** wrangler 4.170.0 accepts `migrations` together with a `durable_object` containers entry and no `exports`
+  block. Only the tests' reading of `wrangler.jsonc` checked this, not a deploy.
 - The API's hosted settings list already carries `AGENTS_BODY_URL`, `AGENTS_BODY_KEY` and `AGENTS_BODY_API_KEYS`
   (`infra/cloudflare/api/worker.ts`). The API side's values: `AGENTS_BODY_KEY` is one of `BODY_KEYS` above, and
   `AGENTS_BODY_API_KEYS` holds `API_KEY`.
@@ -161,12 +284,19 @@ npm test
 - The `API` binding leads to `test/fake-api.mjs`, a local Worker named `persona-api` that answers the level route as
   the API does, so no test reaches a network or an account.
 - The `Missing required secrets` warning comes from reading `wrangler.jsonc`. The tests bind their own values.
+- No test starts a real container. `test/fake-container.ts` stands in for the Containers runtime and DirectoryBackup:
+  it keeps `/workspace` as a map, understands a few test commands, and logs every runtime step. Tests put it into
+  `AgentComputer.machine`. Timings, the real time limit, the CA and R2 are what S0 measured, not these tests.
 
 ## What comes next
 
-- **S2: the computer.** Adds the `AgentComputer` Durable Object with its Container, the `WORKSPACES` R2 bucket, and
-  the `Outbound` handler. Each run calls `guard("computer_run")` and counts `computer_seconds` and
-  `outbound_requests`. The open web asks `guard("open_web")`.
+- **After S2: the computer.**
+  - The API calls the computer routes as the agent's tools (D3) and writes the receipts.
+  - A route to set keys in `computer_keys`, when the first host needs one.
+  - Measure on Cloudflare what the fake cannot show: idle stop, Stop now's SIGTERM reaching the command through
+    `timeout`, the extra round trip of asking the body for every outbound request, and the awake-time charge against a
+    real process left running in the background.
+  - A clean-up job for archives of agents that are off.
 - **S4: name, page and mail.**
   - Adds the agent domain and the wildcard route `<name>.<domain>`.
   - Publishes a CAA record on the agent domain naming the one certificate authority we use, so no other may issue

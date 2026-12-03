@@ -1,8 +1,13 @@
 import type { AgentBody } from "./body";
+import type { AgentComputer } from "./computer";
 
 /** Bindings of playdeck-agents (wrangler.jsonc). Secrets are optional here because a missing one must fail closed. */
 export interface Env {
   readonly AGENT_BODY: DurableObjectNamespace<AgentBody>;
+  /** One computer per agent, keyed by the agent's name. Only AgentBody uses this binding: the body owns the guard. */
+  readonly AGENT_COMPUTER: DurableObjectNamespace<AgentComputer>;
+  /** /workspace archives, written and read only through DirectoryBackupGateway; the container never holds R2 credentials. */
+  readonly WORKSPACES: R2Bucket;
   readonly DIRECTORY: D1Database;
   /** Service binding to persona-api, the API. The body reads levels through it and never over the public internet. */
   readonly API: Fetcher;
@@ -11,4 +16,6 @@ export interface Env {
   readonly BODY_KEYS?: string;
   /** The body's own key for the API's level route; the API takes it through AGENTS_BODY_API_KEYS and nowhere else. */
   readonly API_KEY?: string;
+  /** Idle minutes before a computer is saved and stopped, in ms. Unset: 10 minutes. Changed only by redeploying. */
+  readonly IDLE_LIMIT_MS?: string;
 }

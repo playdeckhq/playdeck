@@ -1,6 +1,6 @@
 import { getAgentByName } from "agents";
 import type { AgentBody, InitResult } from "./body";
-import { parseCapKind } from "./caps";
+import { parseCapKind, secondsUntilNextUtcDay } from "./caps";
 import {
   addInvite,
   claimName,
@@ -50,21 +50,15 @@ function iso(now: number): string {
   return new Date(now).toISOString();
 }
 
-async function bodyOf(env: Env, name: string): Promise<DurableObjectStub<AgentBody>> {
+export async function bodyOf(env: Env, name: string): Promise<DurableObjectStub<AgentBody>> {
   return getAgentByName<Env, AgentBody>(env.AGENT_BODY, name);
 }
 
 /** The directory row for the `:name` in the path, or null for a name that is malformed or unknown. */
-async function entryFor(context: RouteContext): Promise<DirectoryEntry | null> {
+export async function entryFor(context: RouteContext): Promise<DirectoryEntry | null> {
   const name = context.params["name"];
   if (name === undefined || !isWellFormedName(name)) return null;
   return findByName(context.env.DIRECTORY, name);
-}
-
-function secondsUntilNextUtcDay(now: number): number {
-  const next = new Date(now);
-  next.setUTCHours(24, 0, 0, 0);
-  return Math.max(1, Math.ceil((next.getTime() - now) / 1000));
 }
 
 export const health: Handler = async () => json(200, { ok: true });

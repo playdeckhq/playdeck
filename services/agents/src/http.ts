@@ -23,11 +23,12 @@ const MAX_BODY_BYTES = 16 * 1024;
 
 export type JsonObject = { readonly ok: true; readonly value: object } | { readonly ok: false; readonly response: Response };
 
-export async function readJsonObject(request: Request): Promise<JsonObject> {
+/** `maxBytes` is raised only by a route whose field is large by nature (a command for the computer). */
+export async function readJsonObject(request: Request, maxBytes: number = MAX_BODY_BYTES): Promise<JsonObject> {
   const declared = Number(request.headers.get("Content-Length") ?? "0");
-  if (declared > MAX_BODY_BYTES) return { ok: false, response: refuse(413, "body_too_large") };
+  if (declared > maxBytes) return { ok: false, response: refuse(413, "body_too_large") };
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) return { ok: false, response: refuse(413, "body_too_large") };
+  if (text.length > maxBytes) return { ok: false, response: refuse(413, "body_too_large") };
   let value: unknown;
   try {
     value = JSON.parse(text);
