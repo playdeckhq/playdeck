@@ -1,0 +1,5 @@
+# Local values for BODY_KEYS and API_KEY when running wrangler dev. They are keys: never committed.
+.dev.vars
+.dev.vars.*
+.wrangler/
+node_modules/

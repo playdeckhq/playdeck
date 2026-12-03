@@ -1,0 +1,39 @@
+import { bearerToken, matchesAnyKey, parseBodyKeys } from "./auth";
+import type { Env } from "./env";
+import { notFound, refuse } from "./http";
+import { logError, logWarning } from "./log";
+import { matchRoute } from "./routes";
+
+export { AgentBody } from "./body";
+
+/**
+ * The API's key check for `/internal/*`. Fails closed: with no usable key configured every internal route answers 503,
+ * never an open door.
+ */
+async function refuseUnlessApi(request: Request, env: Env): Promise<Response | null> {
+  const { keys, ignored } = parseBodyKeys(env.BODY_KEYS);
+  if (ignored > 0) logWarning("body_keys_ignored", { count: ignored });
+  if (keys.length === 0) return refuse(503, "not_configured");
+  const token = bearerToken(request.headers.get("Authorization"));
+  if (token === null || !(await matchesAnyKey(token, keys))) {
+    return refuse(401, "unauthorized", {}, { "WWW-Authenticate": "Bearer" });
+  }
+  return null;
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const match = matchRoute(request.method, new URL(request.url).pathname);
+    if (match === null) return notFound();
+    if (match.route.access === "internal") {
+      const refusal = await refuseUnlessApi(request, env);
+      if (refusal !== null) return refusal;
+    }
+    try {
+      return await match.route.handle({ request, env, params: match.params, now: Date.now() });
+    } catch (error) {
+      logError("route_failed", error, { route: match.route.name });
+      return refuse(500, "internal");
+    }
+  },
+} satisfies ExportedHandler<Env>;
