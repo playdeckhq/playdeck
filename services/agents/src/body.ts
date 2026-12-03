@@ -462,6 +462,7 @@ export class AgentBody extends Agent<Env> {
       return { ok: true, level };
     });
     if (result.ok && result.level === "off") await this.#disableComputer(true);
+    if (result.ok && result.level !== "facts") await this.#closeBrowser(result.level === "off" ? "off" : "level");
     return result;
   }
 
@@ -505,7 +506,10 @@ export class AgentBody extends Agent<Env> {
       if (current.stopped !== stopped) logInfo(stopped ? "agent_stopped" : "agent_resumed", { name: current.name });
       return { ok: true, stopped };
     });
-    if (result.ok && stopped) await this.#stopComputerAfterStopNow();
+    if (result.ok && stopped) {
+      await this.#stopComputerAfterStopNow();
+      await this.#closeBrowser("stopped");
+    }
     return result;
   }
 
@@ -941,6 +945,23 @@ export class AgentBody extends Agent<Env> {
       logInfo("computer_stop_requested", { name: state.name, state: report.state });
     } catch (error) {
       logError("computer_stop_failed", error, { name: state.name });
+    }
+  }
+
+  /**
+   * The browser needs facts and an agent that is not stopped. Its own alarm closes it within a minute anyway; this closes
+   * it now, since a session after a hand-off may hold the owner's sign-ins. A browser that does not answer is logged,
+   * not raised: the alarm's guard check still closes it.
+   */
+  async #closeBrowser(reason: "stopped" | "level" | "off"): Promise<void> {
+    const state = this.#readState();
+    const browsers = this.env.AGENT_BROWSER;
+    if (state === null || browsers === undefined) return;
+    try {
+      const outcome = await browsers.getByName(state.name).close({ agent: state.name });
+      if (outcome.closed) logInfo("browser_closed", { name: state.name, reason });
+    } catch (error) {
+      logError("browser_close_failed", error, { name: state.name, reason });
     }
   }
 

@@ -1,4 +1,4 @@
-import { evictDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { bodyStub, call, directoryState, invite, makeAgent, readJson, uniqueName, uniqueUser } from "./helpers";
@@ -315,5 +315,53 @@ describe("an agent whose create stopped half way", () => {
     }
     expect(await directoryState(name)).toBe("creating");
     expect(await (await bodyStub(name)).view()).toBeNull();
+  });
+});
+
+describe("the remote browser", () => {
+  // The key AgentBrowser keeps its session id under (src/browser.ts). A stored id is a session that may hold the
+  // owner's sign-ins after a hand-off, so each switch below must forget it at once, not at the next idle check.
+  const SESSION_KEY = "session_id";
+
+  async function withSession(name: string): Promise<DurableObjectStub> {
+    const browsers = env.AGENT_BROWSER;
+    if (browsers === undefined) throw new Error("wrangler.jsonc must bind AGENT_BROWSER for these tests");
+    const browser = browsers.getByName(name);
+    await runInDurableObject(browser, async (_object, state) => {
+      await state.storage.put(SESSION_KEY, "session-from-a-hand-off");
+    });
+    return browser;
+  }
+
+  async function sessionKept(browser: DurableObjectStub): Promise<boolean> {
+    return runInDurableObject(browser, async (_object, state) => (await state.storage.get(SESSION_KEY)) !== undefined);
+  }
+
+  it("is closed at once by Stop now", async () => {
+    const { name } = await makeAgent("facts");
+    const browser = await withSession(name);
+    expect((await call("POST", `/internal/agents/${name}/stop`)).status).toBe(200);
+    expect(await sessionKept(browser)).toBe(false);
+  });
+
+  it("is closed at once when the level drops below facts", async () => {
+    const { name } = await makeAgent("facts");
+    const browser = await withSession(name);
+    expect((await pushLevel(name, "verified")).status).toBe(200);
+    expect(await sessionKept(browser)).toBe(false);
+  });
+
+  it("is closed at once by off", async () => {
+    const { name } = await makeAgent("facts");
+    const browser = await withSession(name);
+    expect((await pushLevel(name, "off")).status).toBe(200);
+    expect(await sessionKept(browser)).toBe(false);
+  });
+
+  it("is left open when facts are pushed again", async () => {
+    const { name } = await makeAgent("facts");
+    const browser = await withSession(name);
+    expect((await pushLevel(name, "facts")).status).toBe(200);
+    expect(await sessionKept(browser)).toBe(true);
   });
 });
