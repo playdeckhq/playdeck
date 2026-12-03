@@ -4,6 +4,7 @@
  */
 import {
   BookOpen,
+  Bot,
   CalendarDays,
   Compass,
   Globe,
@@ -54,6 +55,7 @@ export const YOU_NAV: NavItem[] = [
   { href: "/dashboard/brief",    label: "Playbook", icon: BookOpen,    tone: "teal",   tourId: "tour-nav-brief"    },
   { href: "/dashboard/vault",    label: "Vault",    icon: LockKeyhole, tone: "blue",   tourId: "tour-nav-vault"    },
   { href: "/dashboard/wallet",   label: "Spending", icon: WalletCards, tone: "green",  tourId: "tour-nav-wallet", chainOnly: true },
+  { href: "/dashboard/agent",    label: "Your agent", icon: Bot,       tone: "pink",   chainOnly: true },
   { href: "/dashboard/receipts", label: "Receipts", icon: ReceiptText, tone: "violet", tourId: "tour-nav-receipts" },
   { href: "/dashboard/learned",  label: "What I learned", icon: Lightbulb, tone: "amber" },
 ];
