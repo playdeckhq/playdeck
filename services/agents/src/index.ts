@@ -2,6 +2,7 @@ import { bearerToken, matchesAnyKey, parseBodyKeys } from "./auth";
 import type { Env } from "./env";
 import { notFound, refuse } from "./http";
 import { logError, logWarning } from "./log";
+import { servePageForHost } from "./page";
 import { matchRoute } from "./routes";
 
 export { AgentBody } from "./body";
@@ -29,6 +30,9 @@ async function refuseUnlessApi(request: Request, env: Env): Promise<Response | n
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    // <name>.<AGENT_DOMAIN> is only ever an agent's page, never the route table; its promise never rejects.
+    const hostPage = servePageForHost(request, env);
+    if (hostPage !== null) return hostPage;
     const match = matchRoute(request.method, new URL(request.url).pathname);
     if (match === null) return notFound();
     if (match.route.access === "internal") {

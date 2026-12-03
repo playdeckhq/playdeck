@@ -3,3 +3,5 @@
 .dev.vars.*
 .wrangler/
 node_modules/
+# vitest's own results cache
+.vitest/

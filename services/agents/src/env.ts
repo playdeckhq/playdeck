@@ -18,4 +18,6 @@ export interface Env {
   readonly API_KEY?: string;
   /** Idle minutes before a computer is saved and stopped, in ms. Unset: 10 minutes. Changed only by redeploying. */
   readonly IDLE_LIMIT_MS?: string;
+  /** The domain whose single-label hosts are agents' pages (`<name>.playdeck.co`). Unset: no host is a page. */
+  readonly AGENT_DOMAIN?: string;
 }

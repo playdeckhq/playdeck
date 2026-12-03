@@ -20,6 +20,7 @@ import {
   stopAgent,
   type Handler,
 } from "./handlers";
+import { publicPage } from "./page";
 
 type Method = "GET" | "POST" | "DELETE";
 
@@ -63,6 +64,7 @@ export const ROUTES: readonly Route[] = [
   route("POST", "/internal/invites", "internal", "add_invite", addInviteRoute),
   route("DELETE", "/internal/invites/:user_id", "internal", "remove_invite", removeInviteRoute),
   route("GET", "/a/:name", "public", "public_agent", publicAgent),
+  route("GET", "/p/:name", "public", "public_page", publicPage),
 ];
 
 export interface RouteMatch {

@@ -55,6 +55,8 @@ channel or domain yet. See "What comes next".
 |---|---|---|
 | `GET /health` | anyone | `200 {"ok":true}` |
 | `GET /a/:name` | anyone | `200 {"name","state":"active"\|"stopped","level"}`, `Cache-Control: public, max-age=15`, never a cookie. Unknown, half-made, off or malformed names all get the same empty 404 |
+| `GET /p/:name` | anyone | the agent's public page, HTML (`src/page.ts`): badge, owner, proved facts, wallet, price and last anchor, each linked to where it can be checked on Concordium. `Cache-Control: public, max-age=60`, or `max-age=10` when a check could not be read. No cookie, script, font or image; the CSP carries the hash of its one style block. Unknown, half-made and malformed names get the same 404 page and the API is not asked. An off agent's page still renders and says it was switched off |
+| `GET /` on `<name>.<AGENT_DOMAIN>` | anyone | the same page. Any other path or method on an agent host gets that 404 page; hosts outside `AGENT_DOMAIN` (the workers.dev address, the apex) go to this table |
 | `POST /internal/agents` | API | create |
 | `GET /internal/agents/:name` | API | state, level, today's caps |
 | `GET /internal/agents/by-user/:user_id` | API | the same, for the owner's live agent (added for `services/api/agent/body_client.py`, which reads `name` from it) |
@@ -288,6 +290,30 @@ npm test
   it keeps `/workspace` as a map, understands a few test commands, and logs every runtime step. Tests put it into
   `AgentComputer.machine`. Timings, the real time limit, the CA and R2 are what S0 measured, not these tests.
 
+### The page's facts
+
+Served by `services/api/api/agent_public.py`, with the same binding, key and 15 s wait as the level route.
+
+```
+GET /internal/agents/public?user_id=<user id>      over the API service binding (env.API, persona-api)
+Authorization: Bearer <API_KEY>
+```
+
+- **200** with `Cache-Control: no-store`: `{"user_id","network","registered","badge","owner","facts","wallet",
+  "last_anchor","price","unread"}`.
+  - `badge.status` is `active`, `revoked`, `not_valid`, `key_not_bound` (the badge is valid but the agent's key is not
+    bound to its owner in Concordium's Key Registry) or `unread`.
+  - `wallet.whose` is `owner` (the owner's own account), `agent` (only when it equals the account the vault holds),
+    `other`, or `null` when neither can be told. The page says "its own account" only for `agent`.
+  - `last_anchor.verdict` is `matches`, `not_on_chain`, `record_differs`, `chain_broken` or `not_matched`.
+  - `price` is present only when a call really costs something, with amounts as digit strings.
+  - `unread` names each part that could not be read; the others still answer.
+- **Load.** Reads outside the API's database (registry service, gate, vault) happen once per agent per minute and
+  are shared by every view of that agent, on their own threads: at most 4 at once and 60 started a minute, past which
+  the answer names `checks` in `unread`. A view waits at most 6 s for that read; a slower read finishes for the next
+  view. The Verify page's cache is neither read nor written.
+- A user with nothing on Concordium gets `registered: false`, never an error. A malformed `user_id` gets 400.
+
 ## What comes next
 
 - **After S2: the computer.**
@@ -298,10 +324,11 @@ npm test
     real process left running in the background.
   - A clean-up job for archives of agents that are off.
 - **S4: name, page and mail.**
-  - Adds the agent domain and the wildcard route `<name>.<domain>`.
+  - Adds the wildcard route and DNS record for `<name>.playdeck.co` (`AGENT_DOMAIN` is set; the page code is in).
+    app, api, gate and www are custom domains of other Workers and keep their own hosts; their names are reserved.
   - Publishes a CAA record on the agent domain naming the one certificate authority we use, so no other may issue
     for it. The reserved names already keep the domain-validation mailboxes away from agents.
-  - Adds the real public page with live chain checks, replacing `GET /a/:name`.
+  - Decide whether `GET /a/:name` stays: `GET /p/:name` is the real page with live chain checks.
   - Mail in fills `mailbox` (held, known, done).
   - Mail out needs `guard("mail_out")`, the owner's yes, and counts `mail_sent`.
 - **S6 and S10: channels.** Add the Telegram, Discord and Slack webhook routes (each with its vendor's check) and fill
