@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // S0 measurement run. Plain Node 22, no dependencies.
 //
-//   S0_URL=https://playdeck-s0.<subdomain>.workers.dev S0_KEY=... node scripts/measure.mjs
+//   S0_URL=https://persona-s0.<subdomain>.workers.dev S0_KEY=... node scripts/measure.mjs
 //   S0_URL=... S0_KEY=... node scripts/measure.mjs --idle     (only after the short-idle redeploy)
 //
 // Optional: S0_AGENT=<agent id> to pick the agent, S0_KEEP=1 to keep its files and backup at the end.

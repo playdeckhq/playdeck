@@ -1,6 +1,6 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "playdeck-s0",
+	"name": "persona-s0",
 	"main": "src/index.ts",
 	"upload_source_maps": true,
 	// ctx.exports (the outbound handler and the backup gateway) needs 2025-11-17 or later.
@@ -41,7 +41,7 @@
 	"r2_buckets": [
 		{
 			"binding": "WORKSPACES",
-			"bucket_name": "playdeck-s0-workspaces"
+			"bucket_name": "persona-s0-workspaces"
 		}
 	]
 }

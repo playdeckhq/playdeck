@@ -31,17 +31,17 @@ Docker must be running (Wrangler builds `container/Dockerfile` for `linux/amd64`
 cd services/agents-s0
 npm ci
 npx tsc --noEmit
-npx wrangler r2 bucket create playdeck-s0-workspaces     # answer "no" if it offers to edit the config
+npx wrangler r2 bucket create persona-s0-workspaces     # answer "no" if it offers to edit the config
 npx wrangler deploy                                       # every request is refused until S0_KEY is set
-umask 077; openssl rand -hex 32 > ~/.playdeck-s0-key      # kept outside the repo, never printed
-npx wrangler secret put S0_KEY < ~/.playdeck-s0-key
+umask 077; openssl rand -hex 32 > ~/.persona-s0-key      # kept outside the repo, never printed
+npx wrangler secret put S0_KEY < ~/.persona-s0-key
 openssl rand -hex 16 | npx wrangler secret put S0_INJECT  # never stored or shown
 ```
 
 ## Measure
 
 ```sh
-S0_URL=https://playdeck-s0.<subdomain>.workers.dev S0_KEY="$(cat ~/.playdeck-s0-key)" node scripts/measure.mjs
+S0_URL=https://persona-s0.<subdomain>.workers.dev S0_KEY="$(cat ~/.persona-s0-key)" node scripts/measure.mjs
 ```
 
 It uses a fresh agent each run (`S0_AGENT` to choose one), writes `RESULTS.md`, and deletes the agent's archive at the
@@ -53,21 +53,24 @@ The idle limit can only be shortened by redeploying, never through a request:
 
 ```sh
 npx wrangler deploy --var IDLE_LIMIT_MS:120000
-S0_URL=... S0_KEY="$(cat ~/.playdeck-s0-key)" node scripts/measure.mjs --idle   # about 4 minutes, appends to RESULTS.md
+S0_URL=... S0_KEY="$(cat ~/.persona-s0-key)" node scripts/measure.mjs --idle   # about 4 minutes, appends to RESULTS.md
 npx wrangler deploy                                                                # back to 10 minutes
 ```
 
 ## Tear down
 
 ```sh
-npx wrangler delete playdeck-s0          # answer "yes" to deleting the Container application too
+npx wrangler delete persona-s0          # answer "yes" to deleting the Container application too
 npx wrangler containers list             # confirm nothing is left; otherwise: npx wrangler containers delete <id>
 npx wrangler containers images list      # optional: delete the image to free registry space
-npx wrangler r2 bucket delete playdeck-s0-workspaces
-rm ~/.playdeck-s0-key
+npx wrangler r2 bucket delete persona-s0-workspaces
+rm ~/.persona-s0-key
 ```
 
 If the bucket is not empty (an agent kept with `S0_KEEP=1`, or a save cut off mid-upload), call `POST /s0/<agentId>/forget`
 for each kept agent before deleting the Worker, or add a lifecycle rule
-(`npx wrangler r2 bucket lifecycle add playdeck-s0-workspaces purge --expire-days 1 --abort-multipart-days 1`) and delete
+(`npx wrangler r2 bucket lifecycle add persona-s0-workspaces purge --expire-days 1 --abort-multipart-days 1`) and delete
 the bucket a day later.
+
+The test Worker ran as `playdeck-s0` on 3 Dec 2026 (RESULTS.md) and was deleted the same morning with its container
+application and bucket. A new run deploys under `persona-s0`, the prefix the other hosted Workers in the account use.
