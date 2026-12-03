@@ -258,6 +258,11 @@ def test_a_retry_after_that_is_not_whole_seconds_is_not_used(body, retry_after):
         # A server error means "try again", never a refusal.
         httpx.Response(502, json={"error": "bad_gateway"}),
         httpx.Response(503, json={"error": "not_configured"}),
+        httpx.Response(503, json={"error": "computer_unavailable"}),
+        # Only the body's own 503 start_failed is a refusal, never one from something in between.
+        httpx.Response(503, text="start_failed"),
+        httpx.Response(503, json=["start_failed"]),
+        httpx.Response(502, json={"error": "start_failed"}),
     ],
 )
 def test_only_the_bodys_own_refusals_count_as_refusals(body, answer):
@@ -405,6 +410,7 @@ def test_a_computer_call_for_a_name_that_could_leave_its_segment_is_never_sent(b
         (403, "level", body_client.BodyRefused),
         (409, "stopping", body_client.BodyRefused),
         (400, "cmd_invalid", body_client.BodyRefused),
+        (503, "start_failed", body_client.BodyRefused),
     ],
 )
 def test_the_computers_refusals_map_like_every_other_route(body, status, code, error):
@@ -412,6 +418,18 @@ def test_the_computers_refusals_map_like_every_other_route(body, status, code, e
     with pytest.raises(body_client.BodyRefused) as raised:
         body_client.exec("ada", "true")
     assert raised.type is error and raised.value.code == code
+
+
+def test_a_computer_that_could_not_start_ran_nothing_while_one_that_failed_after_may_have(body):
+    route = "/internal/agents/ada/computer/exec"
+    body.answers[route] = httpx.Response(503, json={"error": "start_failed"})
+    with pytest.raises(body_client.BodyRefused) as raised:
+        body_client.exec("ada", "true")
+    assert (raised.value.status, raised.value.code) == (503, "start_failed")
+
+    body.answers[route] = httpx.Response(503, json={"error": "computer_unavailable"})
+    with pytest.raises(body_client.BodyUnavailable):
+        body_client.exec("ada", "true")
 
 
 def test_two_commands_already_running_is_a_refusal_not_a_spent_allowance(body):

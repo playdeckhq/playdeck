@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { AgentBody } from "../src/body";
 import { DAILY_CAPS } from "../src/caps";
 import { ROUTES } from "../src/routes";
-import { attachFake, computerStorage, computerStub, type FakeComputer } from "./fake-container";
-import { bodyStub, call, directoryState, invite, makeAgent, readJson, setLevelSource, uniqueName, uniqueUser } from "./helpers";
+import { attachFake, computerStorage, computerStub, releaseHeld, type FakeComputer } from "./fake-container";
+import { bodyStub, call, directoryState, invite, makeAgent, readJson, setLevelSource, uniqueName, uniqueUser, until } from "./helpers";
 
 /*
  * The computer's six internal routes (plan 4.4): keys, names, validation, and the body's guard in front of each. The
@@ -230,6 +230,26 @@ describe("the level each route needs", () => {
       allowed: false,
       status: 403,
     });
+  });
+
+  it("a re-check that fails in open mode moves the computer to packages before the command runs", async () => {
+    const { name, fake } = await withFake("facts");
+    await setLevelSource(name, { ok: true, level: "facts" });
+    expect((await setMode(name, "open")).status).toBe(200);
+    const body = await bodyStub(name);
+
+    // The API cannot be read: the stored level still runs the command, but cannot vouch for facts.
+    await setLevelSource(name, { ok: false, reason: "timeout" });
+    fake.launchGate.isHolding = true;
+    const running = exec(name, { cmd: "echo hi" });
+    await until(() => fake.launchGate.waiting === 1, "the held launch");
+    expect(await status(name)).toMatchObject({ level: "facts", mode: "packages" });
+    expect(await body.admitOutbound({ method: "GET", url: "https://example.com/", contentType: null })).toMatchObject({
+      allowed: false,
+      status: 403,
+    });
+    await releaseHeld(name, fake.launchGate);
+    expect(await readJson(await running)).toMatchObject({ exit_code: 0, mode: "packages" });
   });
 
   it("a level the API pushes below facts moves an open computer to packages at once", async () => {

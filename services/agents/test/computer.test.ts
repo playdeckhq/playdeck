@@ -275,6 +275,47 @@ describe("idle stop and checkpoints", () => {
     expect([...fake.archives.keys()]).toEqual(["archive-1"]);
     expect(await execJson(name, "cat good.txt")).toMatchObject({ stdout: "the only good copy" });
   });
+
+  it("adopts a running container after a restart: its intercepts and alarm come back, nothing starts again", async () => {
+    const { name, fake } = await ready();
+    const first = await execJson(name, "write notes.txt kept in the running container");
+    // The object restarts while the container keeps running. Its intercepts and alarm went with the old instance.
+    await evictDurableObject(computerStub(name));
+    await attachFake(name, fake);
+    await computerStorage(name, (storage) => storage.deleteAlarm());
+    const stepsBefore = fake.log.length;
+    const propsBefore = fake.outboundProps.length;
+
+    const second = await execJson(name, "cat notes.txt");
+    expect(second).toMatchObject({ stdout: "kept in the running container", session_started_at: first["session_started_at"] });
+    // The backup route before the HTTP catch-all, as at a start.
+    expect(fake.log.slice(stepsBefore)).toEqual(["backup-intercept", "intercept-https", "intercept-http"]);
+    expect(fake.outboundProps.slice(propsBefore)).toEqual([{ agent: name }, { agent: name }]);
+    expect(fake.starts).toHaveLength(1);
+    expect(fake.destroys).toEqual([]);
+    expect(await computerStorage(name, (storage) => storage.getAlarm())).not.toBeNull();
+  });
+
+  it("a command that arrives during the idle save keeps the container: the idle stop does not destroy it", async () => {
+    const { name, fake } = await ready();
+    await execJson(name, "write diary.txt unsaved");
+    await computerStorage(name, (storage) => storage.put("lastActivity", Date.now() - 11 * MINUTE));
+    fake.backupGate.isHolding = true;
+    const alarm = runAlarm(name);
+    await until(() => fake.backupGate.waiting === 1, "the idle save");
+    const late = exec(name, "echo arrived during the save");
+    await untilAnswered(async () => (await computerStatus(name))["running_commands"] === 1, "the command waiting for the save");
+
+    await releaseHeld(name, fake.backupGate);
+    expect(await alarm).toBe(true);
+    const response = await late;
+    expect(response.status).toBe(200);
+    expect(await readJson(response)).toMatchObject({ exit_code: 0, stdout: "arrived during the save\n" });
+    expect(fake.running).toBe(true);
+    expect(fake.destroys).toEqual([]);
+    expect(await computerStatus(name)).toMatchObject({ running: true, last_save: { reason: "idle" } });
+    expect(await computerStorage(name, (storage) => storage.getAlarm())).not.toBeNull();
+  });
 });
 
 describe("a stop that meets the idle stop", () => {
@@ -338,12 +379,12 @@ describe("a stop that meets the idle stop", () => {
 });
 
 describe("a start that fails", () => {
-  it("destroys the half-started container and charges the command nothing", async () => {
+  it("destroys the half-started container, charges the command nothing and says it never ran", async () => {
     const { name, fake } = await ready();
     fake.failReady = true;
     const response = await exec(name, "echo never");
     expect(response.status).toBe(503);
-    expect(await readJson(response)).toEqual({ error: "computer_unavailable" });
+    expect(await readJson(response)).toEqual({ error: "start_failed" });
     expect(fake.destroys).toEqual(["start-failed"]);
     expect(fake.commandExecs).toHaveLength(0);
     expect(await computerSecondsUsed(name)).toBe(0);
@@ -358,13 +399,32 @@ describe("a start that fails", () => {
     await call("POST", `/internal/agents/${name}/computer/stop`);
     await runAlarm(name);
     fake.failRestore = true;
-    expect((await exec(name, "echo x")).status).toBe(503);
+    const response = await exec(name, "echo x");
+    expect(response.status).toBe(503);
+    expect(await readJson(response)).toEqual({ error: "start_failed" });
     expect(fake.running).toBe(false);
     expect(fake.archives.size).toBe(1);
     expect(await computerStorage(name, (storage) => storage.get("booting"))).toBe(false);
 
     fake.failRestore = false;
     expect(await execJson(name, "cat keep.txt")).toMatchObject({ stdout: "precious" });
+  });
+
+  it("a launch that fails after the start answers computer_unavailable and keeps the whole reservation", async () => {
+    const { name, fake } = await ready();
+    await execJson(name, "echo warm");
+    fake.launchGate.isHolding = true;
+    const lost = exec(name, "echo lost", 30);
+    await until(() => fake.launchGate.waiting === 1, "the held launch");
+    // The container goes away under the launch, so nothing can say whether the command started.
+    fake.running = false;
+    await releaseHeld(name, fake.launchGate);
+    const response = await lost;
+    expect(response.status).toBe(503);
+    expect(await readJson(response)).toEqual({ error: "computer_unavailable" });
+    expect(await computerSecondsUsed(name)).toBe(1 + 30);
+    const sessions = await readJson(await call("GET", `/internal/agents/${name}/computer/sessions`));
+    expect(sessions["commands"]).toMatchObject([{ status: "failed", charged_seconds: 30 }, { status: "done" }]);
   });
 });
 

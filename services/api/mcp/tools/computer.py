@@ -84,6 +84,7 @@ _REFUSALS: dict[str, tuple[str, str]] = {
     "busy": ("busy", "Two commands are already running on the computer. Wait for one to end, then try again."),
     "stopping": ("stopping", "The computer is stopping, so nothing was run. Try again in a minute."),
     "level": ("level", _NEEDS_VERIFIED),
+    "start_failed": ("start_failed", "Your agent's computer could not start, so nothing was run. Try again in a minute."),
 }
 
 # What each tool's receipt says it did. A receipt is the owner's, so it names "your agent", never the persona.

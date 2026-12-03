@@ -268,6 +268,7 @@ def test_a_command_with_no_usable_answer_may_have_run_and_is_written_down_so(bod
         (409, "stopping", "stopping"),
         (400, "cmd_invalid", "cmd_invalid"),
         (404, "not_found", "no_agent"),
+        (503, "start_failed", "start_failed"),
     ],
 )
 def test_each_refusal_of_the_body_is_a_plain_tool_error_and_no_receipt(body, level, written, status, code, error):
@@ -280,6 +281,15 @@ def test_each_refusal_of_the_body_is_a_plain_tool_error_and_no_receipt(body, lev
     assert written == []
     # The orchestrator and the approval path read a tool's failure from what it returns.
     assert orchestrator.action_receipts.failed(result)
+
+
+def test_a_computer_that_could_not_start_tells_the_model_nothing_ran_and_writes_no_receipt(body, level, written):
+    body.exec_reply = httpx.Response(503, json={"error": "start_failed"})
+    result = computer.run_command("npm publish", user_id=OWNER)
+    assert result["status"] == "error" and result["error"] == "start_failed"
+    assert "could not start, so nothing was run" in result["error_message"]
+    assert "may or may not" not in result["error_message"]
+    assert written == []
 
 
 def test_a_body_that_cannot_say_which_agent_is_the_owners_sends_no_command(body, level, written, monkeypatch):

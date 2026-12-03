@@ -74,6 +74,10 @@ function computerRefusal(refusal: ComputerRefused): Response {
       return refuse(409, "not_running");
     case "command_running":
       return refuse(409, "command_running");
+    // Its own code, apart from computer_unavailable: the API writes no "may have run" receipt for a command that never
+    // started.
+    case "start_failed":
+      return refuse(503, "start_failed");
     case "unavailable":
       return refuse(503, "computer_unavailable");
   }
@@ -163,7 +167,8 @@ export const computerExec: Handler = async (context) => {
   try {
     outcome = await (await bodyOf(context.env, entry.name)).computerExec({ cmd, timeoutSec });
   } catch (error) {
-    // The error never carries the command: the body and the computer keep it out of their messages.
+    // The error never carries the command: the body and the computer keep it out of their messages. The command may
+    // have run, so this is never start_failed.
     logError("computer_exec_failed", error, { name: entry.name });
     return refuse(503, "computer_unavailable");
   }

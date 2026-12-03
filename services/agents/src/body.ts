@@ -193,7 +193,14 @@ export interface GuardOptions {
 }
 
 /** Why a computer call was refused: the guard's reasons, then the computer's own. */
-export type ComputerRefusalReason = Refusal | "stopping" | "busy" | "not_running" | "command_running" | "unavailable";
+export type ComputerRefusalReason =
+  | Refusal
+  | "stopping"
+  | "busy"
+  | "not_running"
+  | "command_running"
+  | "start_failed"
+  | "unavailable";
 export type ComputerRefused = { readonly ok: false; readonly reason: ComputerRefusalReason };
 
 export interface ExecInput {
@@ -282,8 +289,17 @@ const COMPUTER_REFUSALS: Readonly<Record<ComputerRefusalCode, ComputerRefusalRea
   busy: "busy",
   not_running: "not_running",
   command_running: "command_running",
-  start_failed: "unavailable",
+  start_failed: "start_failed",
   no_container: "unavailable",
+};
+
+/*
+ * An exec the computer refused never started, so no container to run it on is as definite as a start that failed: the
+ * API is told nothing ran. "May have run" is left for an exec that threw.
+ */
+const EXEC_REFUSALS: Readonly<Record<ComputerRefusalCode, ComputerRefusalReason>> = {
+  ...COMPUTER_REFUSALS,
+  no_container: "start_failed",
 };
 
 /**
@@ -445,14 +461,17 @@ export class AgentBody extends Agent<Env> {
 
   /**
    * Runs one command. Re-checks the level first (a wake and a run both need it, plan section 7), moves an open network
-   * back to packages when the level no longer has facts, and reserves computer seconds before the command starts: the
-   * time limit becomes at most what is left today, so two commands at once can never pass the daily cap together. The
-   * reservation is settled to the command's real duration afterwards.
+   * back to packages when that re-check does not confirm facts, and reserves computer seconds before the command
+   * starts: the time limit becomes at most what is left today, so two commands at once can never pass the daily cap
+   * together. The reservation is settled to the command's real duration afterwards.
    */
   async computerExec(input: ExecInput): Promise<ExecOutcome> {
     const check = await this.#check("computer_run", {});
     if (!check.result.allowed) return this.#refuseComputer(check.result.reason);
-    this.#lowerOpenModeBelowFacts("exec");
+    // The open web is judged with the same reading as the run. A re-check that failed confirms no facts (levels.ts
+    // drops facts powers on one), so an open computer goes back to packages before the command, as on a level drop.
+    const state = this.#readState();
+    if (state !== null && !decide(state, "open_web", check.reading).allowed) this.#lowerOpenMode(state.name, "exec");
     const cmdSha256 = await sha256Hex(input.cmd);
     const reservation = this.#reserveSeconds(input.timeoutSec, cmdSha256, Date.now());
     if (!reservation.ok) return reservation.reason === "cap" ? reservation : this.#refuseComputer(reservation.reason);
@@ -668,7 +687,7 @@ export class AgentBody extends Agent<Env> {
     if (!outcome.ok) {
       // Refused before it started: nothing ran, nothing is charged.
       this.#settleCommand(reservation, { status: "refused", chargedSeconds: 0 });
-      return this.#refuseComputer(COMPUTER_REFUSALS[outcome.error]);
+      return this.#refuseComputer(EXEC_REFUSALS[outcome.error]);
     }
     const result = outcome.value;
     const chargedSeconds = secondsCharged(result.durationMs);
@@ -741,9 +760,15 @@ export class AgentBody extends Agent<Env> {
   /** Synchronous with no await, so nothing lands between the read and the write; also called inside transactions. */
   #lowerOpenModeBelowFacts(via: string): void {
     const state = this.#readState();
-    if (state === null || state.level === "facts" || this.#readMode() !== "open") return;
+    if (state === null || state.level === "facts") return;
+    this.#lowerOpenMode(state.name, via);
+  }
+
+  /** Open goes back to packages; off and packages stay. Synchronous, for the same reason as the caller's decision. */
+  #lowerOpenMode(name: string, via: string): void {
+    if (this.#readMode() !== "open") return;
     this.#writeMode("packages", Date.now());
-    logInfo("computer_mode", { name: state.name, from: "open", to: "packages", via });
+    logInfo("computer_mode", { name, from: "open", to: "packages", via });
   }
 
   #reserveSeconds(timeoutSec: number, cmdSha256: string, now: number): Reservation {

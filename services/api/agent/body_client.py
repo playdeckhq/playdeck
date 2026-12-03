@@ -19,9 +19,10 @@ What can come back, besides the answer (services/agents/README.md, "Internal con
     AgentOff         410: switched off for good
     AgentStopped     423: the owner pressed "Stop now"
     OverCap          429 cap: today's allowance is spent
-    BodyRefused      any other refusal the body gave a reason for (400, 403, the other 409s, 429 busy); `code` is that
-                     reason
-    BodyUnavailable  no body here, no answer in time, a server error, or an answer that is not the agreed one
+    BodyRefused      any other refusal the body gave a reason for (400, 403, the other 409s, 429 busy, and the
+                     computer's 503 start_failed: it could not start, so the command never ran); `code` is that reason
+    BodyUnavailable  no body here, no answer in time, a server error (every other 503 included, computer_unavailable
+                     too: the command may have run), or an answer that is not the agreed one
 
 The refusals are the body's answer, so a caller tells the owner what it means; only BodyUnavailable means "try again".
 
@@ -311,13 +312,16 @@ def _read(path: str, asked: str) -> dict | None:
 
 # The statuses the body refuses with (services/agents/README.md). Every one of its refusals carries {"error": <code>}.
 _REFUSAL_STATUSES = frozenset({400, 403, 409, 410, 423, 429})
+# A 503 means "try again", except the computer's own "could not start": the command never ran, so it is a refusal
+# (README, "The computer routes"). Its 503 computer_unavailable, after which the command may have run, is not.
+_NOT_STARTED = "start_failed"
 
 
 def _answer(response: httpx.Response, asked: str) -> dict:
     """The JSON object the body answered with, or the error its refusal means. A redirect is never an answer."""
     if response.status_code == 404:
         raise NoAgent(f"The agents' body has no such agent (asked to {asked}).")
-    if response.status_code in _REFUSAL_STATUSES:
+    if response.status_code in _REFUSAL_STATUSES or _is_not_started(response):
         _raise_refusal(response, asked)
     if not 200 <= response.status_code < 300:
         raise BodyUnavailable(f"The agents' body answered {response.status_code} when asked to {asked}.")
@@ -347,6 +351,17 @@ def _raise_refusal(response: httpx.Response, asked: str) -> NoReturn:
     if status == 429 and code == "cap":
         raise OverCap(status, code, answer, asked, _retry_after(response))
     raise BodyRefused(status, code, answer, asked)
+
+
+def _is_not_started(response: httpx.Response) -> bool:
+    """The body's own 503 start_failed. Any other 503, a page from something in between included, is not."""
+    if response.status_code != 503:
+        return False
+    try:
+        answer = response.json()
+    except ValueError:
+        return False
+    return isinstance(answer, dict) and answer.get("error") == _NOT_STARTED
 
 
 def _json_object(response: httpx.Response, asked: str) -> dict:
