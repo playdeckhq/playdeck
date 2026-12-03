@@ -1,0 +1,47 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "playdeck-s0",
+	"main": "src/index.ts",
+	"upload_source_maps": true,
+	// ctx.exports (the outbound handler and the backup gateway) needs 2025-11-17 or later.
+	"compatibility_date": "2026-11-29",
+	"compatibility_flags": ["nodejs_compat"],
+	"workers_dev": true,
+	"preview_urls": false,
+	"observability": { "enabled": true },
+	"vars": {
+		// Shorten only by redeploying (README, idle step); never through a request.
+		"IDLE_LIMIT_MS": "600000"
+	},
+	"containers": [
+		{
+			"class_name": "AgentComputer",
+			"scheduling_policy": "durable_object",
+			"images": {
+				"base": {
+					"dockerfile": "./container/Dockerfile"
+				}
+			}
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "AGENT_COMPUTER",
+				"class_name": "AgentComputer"
+			}
+		]
+	},
+	"exports": {
+		"AgentComputer": {
+			"type": "durable-object",
+			"storage": "sqlite"
+		}
+	},
+	"r2_buckets": [
+		{
+			"binding": "WORKSPACES",
+			"bucket_name": "playdeck-s0-workspaces"
+		}
+	]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "playdeck-agents-s0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "measure": "node scripts/measure.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261201.1",
+    "typescript": "7.0.2",
+    "wrangler": "4.170.0"
+  },
+  "dependencies": {
+    "@cloudflare/sandbox": "1.0.3"
+  }
+}
