@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 import config
-from agent import receipts
+from agent import power, receipts
 from agent.concordium import payments, request_proof
 from mcp.tools import concordium_payments as tool
 from services import public_address
@@ -39,6 +39,8 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "CONCORDIUM_DEV_OWNER_EXPORT", str(export))
     monkeypatch.setattr(config, "CONCORDIUM_NETWORK", "testnet")
     monkeypatch.setattr(config, "CONCORDIUM_MAX_PAYMENT_MICRO_CCD", "50000")
+    # Paying needs an owner at level facts; tests/test_money_follows_proof.py is about the other levels.
+    monkeypatch.setattr(power, "level_of", lambda user_id, **_kwargs: power.FACTS)
     # These tests are about the local wallet-export path. tests/test_budgets.py covers the persona's own wallet.
     monkeypatch.setattr(payments, "wallet_available", lambda user_id: False)
     # Every seller name resolves to one public address, so the address check passes without a real lookup.

@@ -29,11 +29,17 @@ def buy_from_agent_service(url: str, user_id: str = "", json_body: dict = None) 
     """
     if not user_id:
         return {"status": "error", "error_message": "I can only pay on behalf of a signed-in principal."}
+    address = url.strip()
     try:
-        bought = payments.buy(user_id, url.strip(), body=json_body)
+        # Asked here before anything else, and again inside payments.buy, which every caller passes.
+        payments.check_may_buy(user_id, address)
+        bought = payments.buy(user_id, address, body=json_body)
     except payments.ApprovalNeeded as waiting:
         # Nothing was paid. The owner approves with a passkey in the app, so the persona hands them the link.
         return {"status": "needs_approval", "error_message": f"{waiting} Approve it here: {waiting.link}", "approve_url": waiting.link}
+    except payments.NotAllowed as refused:
+        # Nothing was asked or paid. The words say what is missing (a proof, or an agent switched off), to pass on.
+        return {"status": "not_allowed", "error_message": str(refused)}
     except payments.PaymentError as error:
         return {"status": "not_bought", "error_message": str(error)}
     except Exception:

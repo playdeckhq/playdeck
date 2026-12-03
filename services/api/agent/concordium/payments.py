@@ -5,8 +5,13 @@ A paid service answers a request with 402 and its price (the x402 way). The pers
 in CCD, or in EUDemo (a test euro token, agent/concordium/tokens.py), on Concordium and asks again. The network fee is carried by the seller's facilitator as
 sponsor, so the price is all the persona's owner pays.
 
-Three things hold for every payment:
+Four things hold for every payment:
 
+  * Money follows proof: the persona pays only while its owner is at level facts (agent/power.py). Any other level
+    is refused, with a receipt, before a spend request is written or approved, or the vault or the chain is asked
+    anything. `buy` and `pay_spend` ask first, so a caller cannot go around it. An outside agent's request to buy is
+    the one thing taken earlier: agent/orchestrator.py stages it for the owner's approval before the tool runs, and
+    the tool is then refused here.
   * The persona signs the request with its own key, so the seller can check who is buying.
   * The owner's limit is enforced twice: by the payment library before anything is signed, and
     by the paying script's own ceiling.
@@ -32,11 +37,12 @@ import re
 import subprocess
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 
 import config
-from agent import budgets, receipts
+from agent import budgets, power, receipts
 from agent.concordium import local_scripts, registration, request_proof, sellers, tokens
 from services import public_address, telegram_notify, vault_client
 
@@ -72,10 +78,44 @@ _MAX_REASON_CHARACTERS = 80
 _REASON_WORDS = {
     "buyer_proof_required": "it asks your persona's account to prove who stands behind it before it takes a payment",
 }
+# Paying is a power of level 2 (BUILD-PLAN-COMPUTER.md, section 2.2): money leaves only when an accountable adult has
+# proved, on Concordium, that they stand behind the agent. Per level below that: what the owner is told, and the rule
+# the refusal's receipt names. An unknown level is answered as visitor. EUDemo asks for nothing more here: its issuer
+# lists an account only on a nationality proof, the chain moves it only between listed accounts, and both accounts
+# are looked up before a price is asked for or paid (budgets.not_on_allow_list).
+_LEVEL_REFUSALS: dict[str, tuple[str, str]] = {
+    power.VISITOR: (
+        "Verify yourself as the owner on Concordium and prove you are an adult there first. Nothing was paid.",
+        "paying needs an owner verified on Concordium who proved they are an adult",
+    ),
+    power.VERIFIED: (
+        "Prove you are an adult on Concordium first. Your agent pays only for an owner who proved it in the last "
+        "90 days. Nothing was paid.",
+        "paying needs your proof on Concordium that you are an adult, from the last 90 days",
+    ),
+    power.OFF: (
+        "Your agent is switched off on Concordium, so it pays no one. Nothing was paid.",
+        "your agent is switched off on Concordium",
+    ),
+}
+# A host as a refusal's receipt may name it: the lower-case letters, digits, dots and hyphens of a name, or the hex
+# digits and colons of an IPv6 address, up to 253 characters (the longest DNS name). Anything else in the address came
+# from text the agent was handed, and is not shown to the owner as if it were a seller.
+_HOST_IN_RECEIPT = re.compile(r"[a-z0-9.:-]{1,253}")
 
 
 class PaymentError(RuntimeError):
     """The purchase could not be made. The message is one a person can read."""
+
+
+class NotAllowed(PaymentError):
+    """The owner's level does not carry paying. Nothing was asked of the seller, approved or paid."""
+
+    def __init__(self, message: str, level: str, rule: str):
+        super().__init__(message)
+        self.level = level
+        # The rule as the refusal's receipt names it.
+        self.rule = rule
 
 
 class ApprovalNeeded(PaymentError):
@@ -90,6 +130,49 @@ class ApprovalNeeded(PaymentError):
 def approve_link(spend_id: str) -> str:
     """Where the owner approves one spend: the Spending page with that spend's sheet open."""
     return f"{config.FRONTEND_URL.rstrip('/')}/dashboard/wallet?spend={spend_id}"
+
+
+def check_may_buy(user_id: str, url: str) -> None:
+    """
+    Raises NotAllowed, after writing the refusal's receipt, unless the owner's level carries paying. Asked before the
+    seller or anything else is, by the agent's tool, the owner's buy route, and `buy` itself.
+    """
+    level = power.level_of(user_id)
+    if level != power.FACTS:
+        raise _refused(user_id, level, what=_did_not_buy(url))
+
+
+def check_may_approve(user_id: str, row: dict) -> None:
+    """
+    Raises NotAllowed, after writing the refusal's receipt, unless the owner's level carries paying. Asked when the owner
+    goes to approve a spend: the level it was asked at may have dropped since, and an approval would let it be paid.
+    """
+    level = power.level_of(user_id)
+    if level != power.FACTS:
+        raise _refused(
+            user_id,
+            level,
+            what=f"Did not approve paying {_money(row)} to {_short(row['payee'])} for {row['host']}",
+            # One receipt per spend and level, however often the owner presses approve: receipts.write keeps the first
+            # receipt of a source, so a refusal at another level (the agent switched off since, say) needs its own.
+            source=f"spend:{row['id']}:approval-refused:{level}",
+        )
+
+
+def _refused(user_id: str, level: str, *, what: str, source: str | None = None) -> NotAllowed:
+    """The refusal for a level that does not carry paying, with its receipt written."""
+    message, rule = _LEVEL_REFUSALS.get(level, _LEVEL_REFUSALS[power.VISITOR])
+    receipts.record(user_id, kind="action", decided_by="rule", outcome="refused", what=what, detail=rule, source=source)
+    return NotAllowed(message, level, rule)
+
+
+def _did_not_buy(url: str) -> str:
+    """A refused purchase's receipt line. The address is unchecked here, so its host is named only when it is one."""
+    try:
+        host = urlsplit(url.strip()).hostname or ""
+    except ValueError:
+        host = ""
+    return f"Did not buy from {host}" if _HOST_IN_RECEIPT.fullmatch(host) else "Did not buy from a paid service"
 
 
 def format_ccd(micro_ccd: int) -> str:
@@ -175,8 +258,10 @@ def buy(user_id: str, url: str, run=_run, body: dict | None = None) -> dict:
 
     Returns {"status", "body", "price", "paid"}: `paid` is None when the seller asked for
     nothing, else the transaction and the amount. Raises ApprovalNeeded when the owner has to tap
-    first, and PaymentError when nothing could be bought.
+    first, NotAllowed when the owner's level does not carry paying, and PaymentError when nothing
+    could be bought.
     """
+    check_may_buy(user_id, url)
     # Checked before anything else runs, on either path: the address comes from what the persona read or was
     # asked, and must not reach this server's own network (services/public_address.py).
     try:
@@ -403,11 +488,36 @@ def _turned_down(host: str, reason: object) -> str:
     return f"{host} turned the payment down with the reason “{words}”. Nothing was paid."
 
 
+def _payment_refused(user_id: str, spend_id: str, level: str) -> PaymentError:
+    """
+    The refusal of a spend at a level that does not carry paying, before it is claimed, signed or sent. An approved
+    spend is refused for good, as claim_for_payment refuses one its budget no longer allows, so it holds no room in
+    its budget; one that still waits for a tap is left to expire on its own.
+    """
+    try:
+        row = budgets.spend(user_id, spend_id)
+    except budgets.BudgetError as error:
+        return PaymentError(str(error))
+    refusal = _refused(
+        user_id,
+        level,
+        what=f"Did not pay {_money(row)} to {_short(row['payee'])} for {row['host']}",
+        source=f"spend:{spend_id}:payment-refused",
+    )
+    budgets.refuse_approved(user_id, spend_id, refusal.rule)
+    return refusal
+
+
 def pay_spend(user_id: str, spend_id: str, http=httpx, nonce_of=next_nonce) -> dict:
     """
     Pay one approved spend from the persona's account. The seller is asked again and must name the same
     price and payee the owner approved; the vault signs only those, once, and the facilitator co-signs.
     """
+    # The last line for every spend: the owner's tap, a purchase inside a no-tap limit, and any caller yet to come
+    # all pay here. The level is asked again, since it may have dropped since the spend was approved.
+    level = power.level_of(user_id)
+    if level != power.FACTS:
+        raise _payment_refused(user_id, spend_id, level)
     try:
         row = budgets.claim_for_payment(user_id, spend_id)
     except budgets.BudgetError as error:

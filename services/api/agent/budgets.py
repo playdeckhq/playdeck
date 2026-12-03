@@ -728,6 +728,23 @@ def claim_for_payment(user_id: str, spend_id: str) -> dict:
     return claimed
 
 
+def refuse_approved(user_id: str, spend_id: str, reason: str) -> dict | None:
+    """
+    Refuse an approved spend of this user's that may no longer be paid, so its room in the budget is given back: an
+    approved spend counts as spent, and is expired only when something tries to pay it. None when it was not approved.
+    """
+    rows = (
+        _table("persona_spend_requests")
+        .update({"status": "refused", "error": reason[:300], "updated_at": _iso(_now())})
+        .eq("user_id", user_id)
+        .eq("id", spend_id)
+        .eq("status", "approved")
+        .execute()
+        .data
+    )
+    return rows[0] if rows else None
+
+
 def mark_paid(spend_id: str, *, payer: str, transaction: str, memo: str, body: str) -> dict | None:
     return _transition(spend_id, "paying", {"status": "paid", "payer": payer, "tx_hash": transaction, "memo": memo, "result_body": body})
 

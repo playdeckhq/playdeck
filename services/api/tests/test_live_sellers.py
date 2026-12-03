@@ -16,7 +16,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from agent import budgets
+from agent import budgets, power
 from agent.concordium import payments, sellers, service
 from mcp.tools import concordium_payments as buy_tool
 from services import public_address
@@ -382,6 +382,8 @@ def test_the_local_paying_script_never_takes_a_body(world, sentinel_seller, monk
 
 
 def test_the_tool_hands_its_json_body_to_the_purchase(monkeypatch):
+    # The tool asks for the owner's level before it buys; paying needs facts.
+    monkeypatch.setattr(power, "level_of", lambda user_id, **_kwargs: power.FACTS)
     seen: list[tuple] = []
     monkeypatch.setattr(payments, "buy", lambda user_id, url, body=None: seen.append((user_id, url, body)) or {"status": 200, "body": "ok", "price": None, "paid": None})
     assert buy_tool.buy_from_agent_service(SENTINEL_URL, user_id=USER, json_body=MINT)["status"] == "success"

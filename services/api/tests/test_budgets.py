@@ -24,7 +24,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import config
-from agent import budgets, receipts
+from agent import budgets, power, receipts
 from agent.concordium import payments, request_proof, sellers, tokens
 from api import budgets as budgets_api
 from mcp.tools import concordium_payments as buy_tool
@@ -234,6 +234,8 @@ def world(monkeypatch):
         return receipt
 
     monkeypatch.setattr(receipts, "record", record)
+    # Paying needs an owner at level facts; tests/test_money_follows_proof.py is about the other levels.
+    monkeypatch.setattr(power, "level_of", lambda user_id, **_kwargs: power.FACTS)
     monkeypatch.setattr(request_proof, "for_persona", lambda user_id: _Proof())
     # Concordium's word on each payee: SELLER is the registered wallet of an Active agent, anyone else is unknown.
     verdicts: dict[str, sellers.SellerCheck] = {SELLER: sellers.SellerCheck("verified", "registered wallet", "BadgeOfSeller1", "77")}

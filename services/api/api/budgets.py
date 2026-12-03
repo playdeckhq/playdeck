@@ -16,7 +16,8 @@ Budgets API: what the persona may spend, each spend it asks for, and the owner's
   POST /api/budgets/{user_id}/passkeys                      finish adding it
   POST /api/budgets/spend-check                             the gateway's facilitator asks before it co-signs (gate key)
 
-Amounts leave this API as strings of whole micro CCD, so a browser never rounds one.
+Amounts leave this API as strings of whole micro CCD, so a browser never rounds one. Buying, and approving a spend,
+need the owner at level facts (agent/power.py); any other level is a 403 that says what is missing.
 """
 
 from __future__ import annotations
@@ -237,9 +238,13 @@ async def budgets_buy(user_id: str, body: BuyBody, caller: Caller = Depends(self
     if not url.startswith("https://"):
         raise HTTPException(status_code=400, detail="A seller is reached over https.")
     try:
+        # Asked here before anything else, and again inside payments.buy, which every caller passes.
+        await asyncio.to_thread(payments.check_may_buy, user_id, url)
         bought = await asyncio.to_thread(payments.buy, user_id, url, body=body.json_body)
     except payments.ApprovalNeeded as waiting:
         return {"state": "needs_approval", "message": str(waiting), "approve_url": waiting.link, "spend": _spend_out(waiting.spend)}
+    except payments.NotAllowed as refused:
+        raise HTTPException(status_code=403, detail=str(refused)) from refused
     except payments.PaymentError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     return {"state": "bought" if bought["paid"] else "free", "status": bought["status"], "paid": bought["paid"], "price": bought["price"]}
@@ -250,8 +255,19 @@ async def budgets_spend(user_id: str, spend_id: str, caller: Caller = Depends(se
     return _spend_out(await _run(budgets.spend, user_id, spend_id))
 
 
+async def _check_may_approve(user_id: str, spend_id: str) -> None:
+    """403 with the words of what is missing, unless the owner's level carries paying now, whatever it was when asked."""
+    row = await _run(budgets.spend, user_id, spend_id)
+    try:
+        await asyncio.to_thread(payments.check_may_approve, user_id, row)
+    except payments.NotAllowed as refused:
+        raise HTTPException(status_code=403, detail=str(refused)) from refused
+
+
 @router.post("/{user_id}/spends/{spend_id}/options")
 async def budgets_spend_options(user_id: str, spend_id: str, request: Request, caller: Caller = Depends(self_only())):
+    # The app asks for these right before the tap, so a spend that cannot be approved is refused before the passkey is.
+    await _check_may_approve(user_id, spend_id)
     answer = await _run(budgets.approval_options, user_id, spend_id, request.headers.get("origin"))
     return {"options": answer["options"], "spend": _spend_out(answer["spend"])}
 
@@ -265,7 +281,11 @@ class CredentialBody(BaseModel):
 
 @router.post("/{user_id}/spends/{spend_id}/approve")
 async def budgets_spend_approve(user_id: str, spend_id: str, body: CredentialBody, request: Request, caller: Caller = Depends(self_only())):
-    """The tap approves the spend, then it is paid at once. A failed payment leaves the approval and a receipt."""
+    """
+    The tap approves the spend, then it is paid at once. A failed payment leaves the approval and a receipt; one the
+    owner's level no longer carries is refused, with a receipt, and gives its room in the budget back.
+    """
+    await _check_may_approve(user_id, spend_id)
     approved = await _run(budgets.approve_with_passkey, user_id, spend_id, request.headers.get("origin"), body.credential)
     try:
         bought = await asyncio.to_thread(payments.pay_spend, user_id, spend_id)
