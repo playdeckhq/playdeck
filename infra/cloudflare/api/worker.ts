@@ -64,6 +64,10 @@ const API_SETTINGS = [
     'AGENTS_BODY_KEY',
     // The keys the body sends the API: taken on /internal/agents/* only, never as a service key (api/guards.py).
     'AGENTS_BODY_API_KEYS',
+    // The Agent ID lane on BNB Chain (agent/agentid_bind.py): off while the ledger's address is not set.
+    'AGENTID_LEDGER_ADDRESS',
+    'AGENTID_CHAIN_ID',
+    'AGENTID_RPC_URL',
 ] as const;
 
 export class PersonaApi extends Container<Env> {

@@ -29,6 +29,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
+from agent import agentid_bind
 from agent.concordium import identity, owner_proof, registration
 from agent.concordium.identity import OnChainIdentity
 
@@ -163,11 +164,11 @@ def level_of(user_id: str, *, now: datetime | None = None) -> Level:
 
 def _has_agent_id_bind(user_id: str) -> bool:
     """
-    Hook for the BNB Chain lane (BUILD-PLAN-COMPUTER.md section 6): True once an Agent ID holder has vouched for this
-    persona's own key and the API can read that bind. Nothing binds a persona's key that way yet, so no persona has
-    one and this is False for everyone.
+    The BNB Chain lane (BUILD-PLAN-COMPUTER.md section 6): True while an Agent ID holder vouches for this persona's own
+    key on the ledger. False while the lane is off (no ledger address set) or the chain cannot be read, since
+    agentid_bind.is_bound fails closed.
     """
-    return False
+    return agentid_bind.is_bound(user_id)
 
 
 def _facts_hold(user_id: str, entry: OnChainIdentity, now: datetime) -> bool:

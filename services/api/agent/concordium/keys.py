@@ -17,7 +17,7 @@ import struct
 from dataclasses import dataclass, field
 
 from eth_account import Account
-from eth_account.messages import encode_defunct
+from eth_account.messages import encode_defunct, encode_typed_data
 from eth_keys import keys as eth_keys
 
 # Names the Key Registry uses for this kind of key and for the way it proves itself.
@@ -50,6 +50,17 @@ class PersonaKey:
         """Sign `message` the way an Ethereum wallet signs a message, and return 65 bytes as hex."""
         signed = Account.sign_message(encode_defunct(primitive=message), private_key=self._private_key)
         return bytes(signed.signature).hex()
+
+    def sign_typed_data(self, typed_data: dict) -> bytes:
+        """
+        Sign an EIP-712 message (`eth_signTypedData_v4` shape: types, primaryType, domain, message) and return the
+        65 bytes r, s, v, with s in the lower half of the curve order and v 27 or 28.
+
+        Only typed data is offered, never a bare 32-byte hash: the "\\x19\\x01" prefix EIP-712 puts in front of
+        every digest keeps this key from ever signing a transaction or a personal message by way of this method.
+        """
+        signed = Account.sign_message(encode_typed_data(full_message=typed_data), private_key=self._private_key)
+        return bytes(signed.signature)
 
 
 def derive(developer_seed: bytes, index: int, namespace: str) -> PersonaKey:

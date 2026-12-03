@@ -26,6 +26,8 @@ os.environ["CONCORDIUM_GATE_KEY"] = ""
 # Likewise no agents' body: with a body address in a developer's .env, every refresh that sees a
 # revoke would call it. The tests about the body set their own.
 os.environ["AGENTS_BODY_URL"] = ""
+# A developer's .env must never make tests read BNB Chain: with no ledger address the Agent ID lane is off.
+os.environ["AGENTID_LEDGER_ADDRESS"] = ""
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("urllib3").setLevel(logging.WARNING)

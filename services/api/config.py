@@ -160,6 +160,18 @@ CONCORDIUM_CARD_INDEX_HOURS: str = os.getenv("CONCORDIUM_CARD_INDEX_HOURS", "0")
 # persona, so the owner can be shown. Empty when there is no gateway.
 CONCORDIUM_GATEWAY_URL: str = os.getenv("CONCORDIUM_GATEWAY_URL", "")
 
+# ── Agent ID (BNB Chain) ─────────────────────────────────────────────
+# The second way to be the verified owner of an agent: an Agent ID holder vouches for the agent's own key with
+# one `bind` call to PlaydeckLedger (contracts/src/PlaydeckLedger.sol). See agent/agentid_bind.py.
+# The ledger's address. Empty switches the lane off: no bind request is signed and no agent counts as bound.
+AGENTID_LEDGER_ADDRESS: str = os.getenv("AGENTID_LEDGER_ADDRESS", "").strip()
+# 97 is BNB Chain's test network, where a test stand-in takes the place of Agent ID; 56 is BNB Chain itself.
+# Kept as text and checked in agent/agentid_bind.py, so a wrong value switches the lane off instead of the API.
+AGENTID_CHAIN_ID: str = os.getenv("AGENTID_CHAIN_ID", "97").strip()
+# The JSON-RPC endpoint the ledger is read through. Every read first checks that it is on AGENTID_CHAIN_ID, so set
+# it whenever that is not 97.
+AGENTID_RPC_URL: str = os.getenv("AGENTID_RPC_URL", "https://bsc-testnet-rpc.publicnode.com").strip()
+
 # A user needs an e-mail address in Supabase, and someone who signs in with a wallet or a
 # passkey has none to give. It gets a placeholder at this domain, which takes no mail, so nobody
 # can sign in to the user by having a link or a code sent there.

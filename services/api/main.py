@@ -60,6 +60,7 @@ from api.public_persona import sharing_router, public_router as public_persona_r
 from api.network import router as network_router
 from api.agent_peers import router as agent_peers_router, gate_router as agent_peers_gate_router
 from api.gates import router as gates_router
+from api.agentid import router as agentid_router
 from api.bring import router as bring_router
 from api.brought_servers import router as brought_servers_router
 from api.intros import router as intros_router
@@ -267,6 +268,7 @@ app.include_router(gates_router, prefix="/api/gates", tags=["Gates"])
 app.include_router(bring_router, prefix="/api/bring", tags=["Bring"])
 app.include_router(brought_servers_router, prefix="/api/brought-servers", tags=["Outside tools"])
 app.include_router(intros_router,prefix="/api/intros",tags=["Intros"])
+app.include_router(agentid_router, prefix="/api/agentid", tags=["Agent ID"])
 
 
 @app.get("/health")

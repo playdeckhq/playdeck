@@ -7,6 +7,7 @@ import { CHAIN_UI } from "@/lib/chainUi";
 const TABS = [
   { href: "/dashboard/settings/you",      label: "You" },
   { href: "/dashboard/settings/identity", label: "Verified owner", chainOnly: true },
+  { href: "/dashboard/settings/agent-id", label: "Agent ID", chainOnly: true },
   { href: "/dashboard/settings/memory",   label: "Memory" },
   { href: "/dashboard/settings/sharing",  label: "Ask my replica" },
   { href: "/dashboard/settings/agents",   label: "Other agents" },
@@ -18,7 +19,7 @@ const TABS = [
   { href: "/dashboard/settings/apps",     label: "Other AI apps" },
 ];
 
-// Both chain tabs are Concordium through and through: the owner steps, and gates that check callers there.
+// The chain tabs: the owner steps and gates that check callers on Concordium, and the Agent ID bind on BNB Chain.
 const SHOWN_TABS = CHAIN_UI ? TABS : TABS.filter((t) => !t.chainOnly);
 
 export default function SettingsLayout({
