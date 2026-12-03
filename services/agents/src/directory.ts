@@ -26,9 +26,16 @@ export async function findByName(db: D1Database, name: string): Promise<Director
   return row === null ? null : parseEntry(row);
 }
 
-/** The API keeps no table of which agent is whose; this directory is that record (one agent per user, D2). */
-export async function findByUser(db: D1Database, userId: string): Promise<DirectoryEntry | null> {
-  const row = await db.prepare("SELECT name, user_id, state FROM agents WHERE user_id = ?1").bind(userId).first();
+/**
+ * The user's live agent ('creating' or 'active'), or null when they have none; agents that are off are never returned.
+ * The API keeps no table of which agent is whose; this directory is that record. The partial unique index
+ * `agents_one_live_per_user` allows at most one live row per user, so `first()` cannot pick between two.
+ */
+export async function findLiveByUser(db: D1Database, userId: string): Promise<DirectoryEntry | null> {
+  const row = await db
+    .prepare("SELECT name, user_id, state FROM agents WHERE user_id = ?1 AND state != 'off'")
+    .bind(userId)
+    .first();
   return row === null ? null : parseEntry(row);
 }
 
@@ -41,30 +48,34 @@ export type Claim =
 
 /**
  * Claim `name` for `userId` in one statement, so two creates at once can never both win, then explain a refusal.
- * The UNIQUE constraints on the table hold the same rule if this statement were ever changed.
+ * A name is free only if no row has it, whatever that row's state: an off agent's name is never handed out again,
+ * not even to its own owner. A user is free only if none of their rows is live. The primary key on name and the
+ * partial unique index on live rows hold the same rules if this statement were ever changed.
  */
 export async function claimName(db: D1Database, name: string, userId: string, at: string): Promise<Claim> {
   const inserted = await db
     .prepare(
       `INSERT INTO agents (name, user_id, state, created_at, updated_at)
        SELECT ?1, ?2, 'creating', ?3, ?3
-       WHERE NOT EXISTS (SELECT 1 FROM agents WHERE name = ?1 OR user_id = ?2)`,
+       WHERE NOT EXISTS (SELECT 1 FROM agents WHERE name = ?1 OR (user_id = ?2 AND state != 'off'))`,
     )
     .bind(name, userId, at)
     .run();
   if (inserted.meta.changes === 1) return { kind: "claimed" };
 
   const { results } = await db
-    .prepare("SELECT name, user_id, state FROM agents WHERE name = ?1 OR user_id = ?2")
+    .prepare("SELECT name, user_id, state FROM agents WHERE name = ?1 OR (user_id = ?2 AND state != 'off')")
     .bind(name, userId)
     .run();
   const entries = results.map(parseEntry);
-  const own = entries.find((entry) => entry.userId === userId);
-  if (own !== undefined) {
-    return own.name === name && own.state === "creating" ? { kind: "resume" } : { kind: "user_has_agent", name: own.name };
+  const ownLive = entries.find((entry) => entry.userId === userId && entry.state !== "off");
+  if (ownLive !== undefined) {
+    return ownLive.name === name && ownLive.state === "creating"
+      ? { kind: "resume" }
+      : { kind: "user_has_agent", name: ownLive.name };
   }
-  // Either another user holds the name, or the conflicting row was released between the two statements by a failed
-  // create. Refusing is safe in both cases; in the second the caller can simply try again.
+  // Another user holds the name, or the user's own off agent does, or the conflicting row was released between the
+  // two statements by a failed create. Refusing is safe in all three; in the last the caller can simply try again.
   return { kind: "name_taken" };
 }
 

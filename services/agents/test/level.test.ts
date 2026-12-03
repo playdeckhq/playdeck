@@ -1,39 +1,40 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { AgentBody } from "../src/body";
-import { HttpLevelSource, type LevelSource } from "../src/level-source";
+import { DEFAULT_TIMEOUT_MS, HttpLevelSource, type ApiBinding, type LevelSource } from "../src/level-source";
 import { decide, type BodySnapshot, type Level, type LevelReading } from "../src/levels";
-import { TEST_API_KEY } from "./fixtures";
+import { TEST_API_KEY, TEST_API_LEVEL } from "./fixtures";
 import { bodyStub, makeAgent } from "./helpers";
 
-const API = "https://api.example.invalid";
+type FetchLike = ApiBinding["fetch"];
 
-function answer(status: number, body: unknown): typeof fetch {
+function answer(status: number, body: unknown): FetchLike {
   return async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
 }
 
-function source(fetcher: typeof fetch, options: { apiKey?: string | undefined; timeoutMs?: number } = {}): HttpLevelSource {
+function source(fetcher: FetchLike, options: { apiKey?: string | undefined; timeoutMs?: number } = {}): HttpLevelSource {
   const apiKey = "apiKey" in options ? options.apiKey : TEST_API_KEY;
-  return new HttpLevelSource({ apiUrl: API, apiKey, timeoutMs: options.timeoutMs ?? 3000, fetcher });
+  return new HttpLevelSource({ api: { fetch: fetcher }, apiKey, timeoutMs: options.timeoutMs ?? 3000 });
 }
 
 describe("HttpLevelSource", () => {
-  it("asks the API's level route with the body's own key, following no redirect", async () => {
+  it("asks the API's level route over its binding with the body's own key, following no redirect", async () => {
     const seen: { url: string; init: RequestInit | undefined }[] = [];
-    const fetcher: typeof fetch = async (input, init) => {
+    const fetcher: FetchLike = async (input, init) => {
       seen.push({ url: String(input), init });
       return new Response(JSON.stringify({ user_id: "user-123", level: "facts" }), { status: 200 });
     };
     expect(await source(fetcher).current("user-123")).toEqual({ ok: true, level: "facts" });
     expect(seen).toHaveLength(1);
-    expect(seen[0]?.url).toBe(`${API}/internal/agents/level?user_id=user-123`);
+    // A service binding ignores the host; the path and query are what the API routes on.
+    expect(seen[0]?.url).toBe("https://api.internal/internal/agents/level?user_id=user-123");
     expect(new Headers(seen[0]?.init?.headers).get("Authorization")).toBe(`Bearer ${TEST_API_KEY}`);
     expect(seen[0]?.init?.redirect).toBe("manual");
     expect(seen[0]?.init?.method).toBe("GET");
   });
 
-  it("takes the API's answer without a user id, as services/api answers today", async () => {
-    expect(await source(answer(200, { level: "verified" })).current("user-123")).toEqual({ ok: true, level: "verified" });
+  it("waits 15 s by default, long enough for the hosted API to wake from sleep", () => {
+    expect(DEFAULT_TIMEOUT_MS).toBe(15_000);
   });
 
   it.each([
@@ -44,6 +45,8 @@ describe("HttpLevelSource", () => {
     ["a body without a level", answer(200, { user_id: "user-123" }), "bad_body"],
     ["an unknown level", answer(200, { user_id: "user-123", level: "admin" }), "bad_level"],
     ["another user's level", answer(200, { user_id: "someone-else", level: "facts" }), "wrong_user"],
+    ["an answer that names no user", answer(200, { level: "facts" }), "no_user_id"],
+    ["a user id in another form", answer(200, { user_id: "USER-123", level: "facts" }), "wrong_user"],
   ])("fails on %s", async (_label, fetcher, reason) => {
     expect(await source(fetcher).current("user-123")).toMatchObject({ ok: false, reason });
   });
@@ -187,10 +190,16 @@ describe("AgentBody.guard with the re-check", () => {
     expect(calls.count).toBe(0);
   });
 
-  it("a body asks the API over HTTP unless a test replaces the source", async () => {
-    const { name } = await makeAgent("facts");
-    // Checked by type, not by calling out: tests never reach a network (TEST_API_URL is under .invalid).
-    const isHttp = await runInDurableObject(await bodyStub(name), (body: AgentBody) => body.levelSource instanceof HttpLevelSource);
-    expect(isHttp).toBe(true);
+  it("a body reads its level through the API service binding wrangler.jsonc declares", async () => {
+    // The binding leads to test/fake-api.mjs, which answers facts for every user and only to the body's own key. A
+    // body set up at verified passes a facts power only if its own check reached that route as the API expects it.
+    expect(TEST_API_LEVEL).toBe("facts");
+    const { name } = await makeAgent("verified");
+    const result = await runInDurableObject(await bodyStub(name), async (body: AgentBody) => ({
+      isHttp: body.levelSource instanceof HttpLevelSource,
+      guard: await body.guard("mail_out"),
+      level: body.view()?.level,
+    }));
+    expect(result).toEqual({ isHttp: true, guard: { allowed: true, level: "facts" }, level: "facts" });
   });
 });

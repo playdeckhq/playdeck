@@ -5,7 +5,7 @@ import {
   addInvite,
   claimName,
   findByName,
-  findByUser,
+  findLiveByUser,
   isInvited,
   markActive,
   markOff,
@@ -111,11 +111,14 @@ export const getAgent: Handler = async (context) => {
   return entry === null ? notFound() : describe(entry, context);
 };
 
-/** The same answer as GET /internal/agents/:name, found by owner: the API asks this to act on "my agent". */
+/**
+ * The same answer as GET /internal/agents/:name, for the owner's live agent: the API asks this to act on "my agent"
+ * (services/api/agent/body_client.py reads `name` from it). An owner whose agents are all off has no live agent: 404.
+ */
 export const getAgentByUser: Handler = async (context) => {
   const userId = checkUserId(context.params["user_id"]);
   if (userId === null) return notFound();
-  const entry = await findByUser(context.env.DIRECTORY, userId);
+  const entry = await findLiveByUser(context.env.DIRECTORY, userId);
   return entry === null ? notFound() : describe(entry, context);
 };
 

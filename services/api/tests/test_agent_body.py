@@ -61,9 +61,10 @@ def _level(client: TestClient, user_id: str | None = USER, key: str | None = BOD
 # ── The level the body asks for ───────────────────────────────────────
 
 
-def test_the_body_gets_the_level_power_decides(levels):
+def test_the_body_gets_the_level_power_decides_naming_the_user_and_never_cached(levels):
     answer = _level(TestClient(_app()))
-    assert answer.status_code == 200 and answer.json() == {"level": "verified"}
+    assert answer.status_code == 200 and answer.json() == {"user_id": USER, "level": "verified"}
+    assert answer.headers["Cache-Control"] == "no-store"
     assert levels == [USER]
 
 
@@ -93,8 +94,11 @@ def test_a_malformed_user_id_is_a_bad_request(levels, user_id):
     assert answer.status_code == 400 and levels == []
 
 
-def test_an_id_written_another_way_asks_about_the_same_user(levels):
-    assert _level(TestClient(_app()), user_id=USER.upper()).status_code == 200
+def test_an_id_written_another_way_asks_about_the_same_user_and_is_answered_in_the_kept_form(levels):
+    # The body stored the lower-case form at create (body_client.create_agent sends it), and it compares the echo
+    # exactly, so the answer names the user in that form whatever form was asked with.
+    answer = _level(TestClient(_app()), user_id=USER.upper())
+    assert answer.status_code == 200 and answer.json()["user_id"] == USER
     assert levels == [USER]
 
 
@@ -122,6 +126,8 @@ class _Body:
     def __init__(self):
         self.sent: list[tuple[str, str]] = []
         self.down = False
+        # What the body answers to stop and resume instead of doing them, when a test sets it.
+        self.refusal: httpx.Response | None = None
 
     def request(self, method, url, **_kwargs):
         path = url.removeprefix(BODY_URL)
@@ -129,7 +135,9 @@ class _Body:
         if self.down:
             raise httpx.ConnectError("refused")
         if path == f"/internal/agents/by-user/{USER}":
-            return httpx.Response(200, json={"name": "ada", "state": "awake"})
+            return httpx.Response(200, json={"name": "ada", "state": "active"})
+        if self.refusal is not None and path in ("/internal/agents/ada/stop", "/internal/agents/ada/resume"):
+            return self.refusal
         if path.startswith("/internal/agents/by-user/"):
             return httpx.Response(404, json={"error": "not_found"})
         if path in ("/internal/agents/ada/stop", "/internal/agents/ada/resume"):
@@ -212,10 +220,48 @@ def test_an_owner_with_no_agent_in_the_body_has_nothing_to_stop(body, written):
 def test_resume_does_not_undo_a_revoke_on_concordium(body, written, monkeypatch):
     monkeypatch.setattr(power, "level_of", lambda _user_id: power.OFF)
     answer = _signed_in().post("/api/agent/resume")
-    assert answer.status_code == 409 and body.sent == [] and written == []
+    # The same status and words as when the body itself says the agent is off.
+    assert answer.status_code == 410 and "switched off on Concordium" in answer.json()["detail"]
+    assert body.sent == [] and written == []
 
 
 def test_a_stopped_agent_can_be_stopped_while_revoked(body, written, monkeypatch):
     # Stopping is always allowed: it can only take power away.
     monkeypatch.setattr(power, "level_of", lambda _user_id: power.OFF)
     assert _signed_in().post("/api/agent/stop").status_code == 200
+
+
+@pytest.mark.parametrize("action", ["stop", "resume"])
+@pytest.mark.parametrize(
+    ("refusal", "status", "words"),
+    [
+        (httpx.Response(409, json={"error": "not_ready"}), 409, "still being set up"),
+        (httpx.Response(410, json={"error": "off"}), 410, "switched off on Concordium"),
+        (httpx.Response(423, json={"error": "stopped"}), 423, "Press Resume"),
+        (httpx.Response(429, json={"error": "cap"}), 429, "allowance"),
+        (httpx.Response(403, json={"error": "level"}), 409, "nothing changed"),
+        (httpx.Response(400, json={"error": "invalid_json"}), 409, "nothing changed"),
+    ],
+)
+def test_a_refusal_from_the_body_is_answered_plainly_and_leaves_no_receipt(body, written, action, refusal, status, words):
+    # given a body that turns the owner's call down
+    body.refusal = refusal
+    # when the owner presses the button
+    answer = _signed_in().post(f"/api/agent/{action}")
+    # then they are told why, never that the body could not be reached, and nothing is written to their record
+    assert answer.status_code == status and words in answer.json()["detail"]
+    assert answer.status_code != 503 and written == []
+    assert body.sent[-1] == ("POST", f"/internal/agents/ada/{action}")
+
+
+def test_over_the_cap_passes_on_when_the_allowance_renews(body, written):
+    body.refusal = httpx.Response(429, json={"error": "cap"}, headers={"Retry-After": "120"})
+    answer = _signed_in().post("/api/agent/stop")
+    assert answer.status_code == 429 and answer.headers["Retry-After"] == "120" and written == []
+
+
+@pytest.mark.parametrize("action", ["stop", "resume"])
+def test_a_server_error_in_the_body_is_a_503_and_nothing_is_claimed(body, written, action):
+    body.refusal = httpx.Response(500, json={"error": "internal"})
+    answer = _signed_in().post(f"/api/agent/{action}")
+    assert answer.status_code == 503 and "nothing changed" in answer.json()["detail"] and written == []

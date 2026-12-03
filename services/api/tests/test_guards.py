@@ -159,8 +159,9 @@ def test_the_body_key_cannot_act_as_a_user(client, body_key, monkeypatch, also_a
 
 def test_the_body_key_reads_levels(client, body_key, monkeypatch):
     monkeypatch.setattr("agent.power.current_level", lambda user_id: "verified")
-    answer = client.get("/internal/agents/level", params={"user_id": "3c000ac7-9ca4-493c-8d8e-89cdc5d45b60"}, headers=AS_BODY)
-    assert answer.status_code == 200 and answer.json() == {"level": "verified"}
+    user_id = "3c000ac7-9ca4-493c-8d8e-89cdc5d45b60"
+    answer = client.get("/internal/agents/level", params={"user_id": user_id}, headers=AS_BODY)
+    assert answer.status_code == 200 and answer.json() == {"user_id": user_id, "level": "verified"}
 
 
 def test_pending_meetings_other_user_forbidden(client, monkeypatch):

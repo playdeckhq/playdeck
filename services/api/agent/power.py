@@ -16,7 +16,7 @@ Read from what the API already keeps, and nothing is cached here: the registry r
 in step with the chain whenever the owner takes a step or refreshes it, so a revoke sent from outside the app is
 seen at the next refresh) and the owner's proofs (owner_proof.py). `current_level` is `level_of` for a caller that
 acts on the answer at once, such as the agents' body: it first reads the chain again when the record is older than
-two minutes, and waits at most 1.5 seconds for that read.
+two minutes, and waits at most 6 seconds for that read.
 
 Fails closed. A fact that cannot be read counts as not there, so the answer is a lower level, never a higher one.
 """
@@ -53,11 +53,14 @@ _MAX_PROOF_AGE = timedelta(days=90)
 # record older than this is read again from the chain before the answer, when the chain answers in time (below).
 # Much shorter would read the chain on nearly every ask, and each read is two calls to Concordium's registry service.
 _RECORD_FRESH_FOR = timedelta(seconds=120)
-# The body gives up on an answer after 3 seconds (services/agents/src/level-source.ts, DEFAULT_TIMEOUT_MS), and then
-# refuses every power of level 2. Half of that goes to waiting for the chain; the rest is for the database reads
-# around it and the trip from the body. A read that takes longer carries on without the answer: the next ask finds
-# the record fresh, and a revoke it finds is pushed to the body as off at once (registration._switch_off_body).
-_WAIT_FOR_CHAIN_SECONDS = 1.5
+# The body gives up on an answer after 15 seconds (services/agents/src/level-source.ts, DEFAULT_TIMEOUT_MS), and then
+# refuses every power of level 2. This API's container sleeps when idle and took more than 5 s to answer from asleep
+# (services/agents-s0/RESULTS.md, last section), so waking can take a third of that. 6 s of chain read (two registry
+# calls in a row) leaves the rest for waking, the database reads around it and the trip from the body.
+# tests/test_power.py reads the body's timeout to hold the two together. A read that takes longer carries on without
+# the answer: the next ask finds the record fresh, and a revoke it finds is pushed to the body as off at once
+# (registration._switch_off_body).
+_WAIT_FOR_CHAIN_SECONDS = 6.0
 # Each read of the chain is two registry calls in a row, each allowed 25 seconds (service.TIMEOUT_SECONDS). The reads
 # run on threads of their own, so a slow registry never holds the thread pool that every plain `def` route runs on
 # (main.py), and there is one read per user at a time, so a burst of asks about one agent reads the chain once.
@@ -70,7 +73,7 @@ def current_level(user_id: str, *, now: datetime | None = None) -> Level:
     """
     `level_of`, after bringing a registry record older than two minutes in step with the chain.
 
-    When it could not be brought in step within 1.5 seconds the answer is at most verified: the facts the stored
+    When it could not be brought in step within 6 seconds the answer is at most verified: the facts the stored
     record leads to may already be undone on chain, so the powers of level 2 wait until the chain has been read.
     Off stays off.
     """

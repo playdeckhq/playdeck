@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, CalendarPlus, Coins, Mail, Megaphone, type LucideIcon } from "lucide-react";
+import { AtSign, CalendarClock, CalendarPlus, Coins, Globe, Mail, Megaphone, Terminal, type LucideIcon } from "lucide-react";
 
 import { apiGet, apiPut } from "@/lib/api";
 import { CHAIN_UI } from "@/lib/chainUi";
@@ -27,6 +27,8 @@ interface AbilityWords {
   icon: LucideIcon;
   name: string;
   does: string;
+  /** The most this page ever offers for the ability. It narrows what the server offers and can never widen it. */
+  modes?: readonly Mode[];
 }
 
 // The server says which abilities exist and which answers each allows. This is how each one is shown.
@@ -56,6 +58,24 @@ const WORDS: Record<string, AbilityWords> = {
     icon: Coins,
     name: "Pay another agent",
     does: "Pay for something another agent sells, inside your limit for one payment.",
+  },
+  run_command: {
+    icon: Terminal,
+    name: "Run a command",
+    does: "Run a command on your agent's own computer.",
+  },
+  send_as_agent: {
+    icon: AtSign,
+    name: "Send mail as your agent",
+    does: "Send an email from your agent's own address.",
+    // The API allows only these two (services/api/agent/rules.py): a mail the agent received could otherwise talk it
+    // into sending data out on its own. Kept here too, so this page never offers more even if a server did.
+    modes: ["ask", "never"],
+  },
+  use_browser: {
+    icon: Globe,
+    name: "Use the remote browser",
+    does: "Open and use web pages in a remote browser.",
   },
 };
 
@@ -169,6 +189,7 @@ export default function RulesPanel({ compact = false }: { compact?: boolean } = 
           const words = WORDS[ability.key];
           const Icon = words.icon;
           const current = answer.rules[ability.key];
+          const modes = ability.modes.filter(isMode).filter((mode) => words.modes?.includes(mode) ?? true);
           return (
             <li key={ability.key} className="rule">
               <span className="rule-ico" aria-hidden="true">
@@ -179,7 +200,7 @@ export default function RulesPanel({ compact = false }: { compact?: boolean } = 
                 <span>{words.does}</span>
               </div>
               <div className="pd-seg rule-modes" role="radiogroup" aria-label={words.name}>
-                {ability.modes.filter(isMode).map((mode) => (
+                {modes.map((mode) => (
                   <button
                     key={mode}
                     type="button"

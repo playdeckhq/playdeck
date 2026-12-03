@@ -135,13 +135,13 @@ export interface GuardOptions {
  * nothing (see onRequest and onConnect).
  */
 export class AgentBody extends Agent<Env> {
-  /** Replaceable so tests can stand in for the API; production always uses the HTTP source. */
+  /** Replaceable so tests can stand in for the API; production always reads it over the API's service binding. */
   levelSource: LevelSource;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     migrate(ctx.storage);
-    this.levelSource = new HttpLevelSource({ apiUrl: env.API_URL, apiKey: env.API_KEY });
+    this.levelSource = new HttpLevelSource({ api: env.API, apiKey: env.API_KEY });
   }
 
   // Nothing routes a request to this object's own fetch. If a later change ever did by mistake, it gets nothing.

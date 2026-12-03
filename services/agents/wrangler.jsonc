@@ -24,8 +24,11 @@
       "migrations_dir": "migrations"
     }
   ],
+  // The API (the brain, persona-api) is reached through a service binding, never over the public internet: a Worker
+  // fetching another Worker of the same account on its workers.dev name gets Cloudflare error 1042, and the public
+  // name adds a hop (measured 3 Dec 2026, services/agents-s0/RESULTS.md, last section).
+  "services": [{ "binding": "API", "service": "persona-api" }],
   "vars": {
-    "API_URL": "https://api.playdeck.co",
     // Until mainnet, test-network identities are free, so "verified" alone does not stop abuse (plan 2.2, D6).
     // Only the exact string "false" turns the list off; anything else keeps it on.
     "INVITE_ONLY": "true"

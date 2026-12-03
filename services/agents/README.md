@@ -14,7 +14,8 @@ S1 has no computer, mail, channels or domain yet. See "What comes next".
 - `src/body.ts`: `AgentBody`. Its tables: `body_state` (one row: user id, level, stopped, off), `caps`, `mailbox`, and
   the placeholders `schedules` and `channels`. Also `guard(power)`, which every future action calls first.
 - `src/levels.ts`: the levels, what each power needs, and `decide` (pure).
-- `src/level-source.ts`: `LevelSource`, plus the HTTP version that asks the API (contract below).
+- `src/level-source.ts`: `LevelSource`, plus the HTTP version that asks the API over its service binding (contract
+  below).
 - `src/directory.ts` + `migrations/0001_directory.sql`: the D1 name directory (`agents`, `invites`). It holds no
   secrets.
 
@@ -22,10 +23,10 @@ S1 has no computer, mail, channels or domain yet. See "What comes next".
 
 | Rule | Where |
 |---|---|
-| Names: 3 to 30 characters, a-z 0-9 and single hyphens, no hyphen at either end | `src/names.ts` |
+| Names: 3 to 30 characters, a-z 0-9 and single hyphens, no hyphen at either end. `services/api/agent/body_client.py` checks the same length and characters before it sends a name (its tests read `NAME_PATTERN` from `src/names.ts`) | `src/names.ts` |
 | Reserved: www, mail, api, admin, abuse, postmaster, support, cf-bounce, app, gate; the other mailboxes a certificate authority may mail to prove the domain (administrator, hostmaster, webmaster); security, noc, root, noreply, no-reply, mailer-daemon, mta-sts, autoconfig, autodiscover. Also any name containing playdeck, concordium, binance, bnb, cloudflare, telegram, discord or slack. Checked only at create, and names are never released, so add to this list before a name is claimed | `src/names.ts` |
 | No agent without a verified owner: create needs level `verified` or `facts` | `createAgent` |
-| One agent per user (D2), and a name stays taken after its agent is off | D1 `UNIQUE(user_id)`, `claimName` |
+| One live agent per user: at most one agent that is creating or active. Once it is off, its owner may make a new one under a new name. A name stays taken for good after its agent is off, its own owner included, so nobody can wear a switched-off agent's name | D1 partial unique index `agents_one_live_per_user` (`user_id WHERE state != 'off'`), name `PRIMARY KEY`, `claimName` |
 | Invite list while `INVITE_ONLY` is anything but the exact string `false` | `createAgent` |
 | Powers: computer run and schedule wake need `verified`; open web, mail out and browser need `facts` (2.2, D5) | `POWERS` |
 | "Stop now" is instant and kept across restarts; while stopped every action is refused | `setStopped`, `decide` |
@@ -41,7 +42,7 @@ S1 has no computer, mail, channels or domain yet. See "What comes next".
 | `GET /a/:name` | anyone | `200 {"name","state":"active"\|"stopped","level"}`, `Cache-Control: public, max-age=15`, never a cookie. Unknown, half-made, off or malformed names all get the same empty 404 |
 | `POST /internal/agents` | API | create |
 | `GET /internal/agents/:name` | API | state, level, today's caps |
-| `GET /internal/agents/by-user/:user_id` | API | the same, found by owner (added for `services/api/agent/body_client.py`, which asks it) |
+| `GET /internal/agents/by-user/:user_id` | API | the same, for the owner's live agent (added for `services/api/agent/body_client.py`, which reads `name` from it) |
 | `POST /internal/agents/:name/level` | API | push a new level |
 | `POST /internal/agents/:name/stop` | API | Stop now |
 | `POST /internal/agents/:name/resume` | API | undo Stop now |
@@ -68,9 +69,9 @@ Request bodies are JSON. Responses are JSON with `Cache-Control: no-store`.
 
 | Call | Body | Success | Refusals |
 |---|---|---|---|
-| `POST /internal/agents` | `{"user_id","name","level"}`. Send `level` exactly as `level_of` returned it | `201 {"name","state":"active","level"}` | 400 `user_id_invalid`, `name_invalid`, `name_reserved`, `level_invalid`; 403 `level_refused` (visitor or off), `not_invited`; 409 `name_taken`, `user_has_agent` (with `"name"` of the agent they have); 503 `body_unavailable` (send the same request again; it carries on) |
+| `POST /internal/agents` | `{"user_id","name","level"}`. Send `user_id` as a lower-case UUID (the form the level route echoes) and `level` exactly as `level_of` returned it | `201 {"name","state":"active","level"}` | 400 `user_id_invalid`, `name_invalid`, `name_reserved`, `level_invalid`; 403 `level_refused` (visitor or off), `not_invited`; 409 `name_taken` (also an off agent's name, whoever asks), `user_has_agent` (with `"name"` of the live agent they have); 503 `body_unavailable` (send the same request again; it carries on) |
 | `GET /internal/agents/:name` | | `200 {"name","state":"creating"\|"active"\|"stopped"\|"off","level","stopped","capsDay","caps":{kind:{"used","cap","remaining"}}}`. A half-made agent returns only `name` and `state` | 404 |
-| `GET /internal/agents/by-user/:user_id` | | the same answer as above, for that user's one agent | 404 (no agent, or a malformed id) |
+| `GET /internal/agents/by-user/:user_id` | | the same answer as above, always with `name`, for that user's live agent (creating or active, stopped included) | 404 (no live agent, which includes a user whose agents are all off, or a malformed id) |
 | `POST /internal/agents/:name/level` | `{"level":"visitor"\|"verified"\|"facts"\|"off"}` | `200 {"name","level"}`. Sending `off` again is fine. `off` also works on a half-made agent, with or without a body set up | 400 `level_invalid`; 409 `not_ready` (a half-made agent with no body set up yet, for any level but `off`); 410 `off` |
 | `POST /internal/agents/:name/stop`, `/resume` | none | `200 {"name","stopped"}`. Also works on a half-made agent whose body is set up | 409 `not_ready` (a half-made agent with no body set up yet); 410 `off` |
 | `POST /internal/agents/:name/caps/:kind` | `{"amount": positive integer}` | `200 {"name","kind","day","used","cap","remaining"}` | 400 `amount_invalid`; 403 `level`; 409 `not_ready`; 410 `off`; 423 `stopped`; 429 `cap` with `day, used, cap, remaining` and `Retry-After` set to the seconds until the next UTC midnight. A refused amount is not counted |
@@ -81,33 +82,44 @@ The API should push `level` every time `level_of` changes for a user with an age
 revokes. The body switches itself off first, then updates D1. If the D1 write fails, the response is 500, the body is
 already off, and sending again is safe.
 
-## Internal contract: body to API (the API must add this route)
+## Internal contract: body to API
+
+Served by `services/api/api/agent_body.py` (`agent_level`).
 
 ```
-GET {API_URL}/internal/agents/level?user_id=<user id>
+GET /internal/agents/level?user_id=<user id>       over the API service binding (env.API, persona-api)
 Authorization: Bearer <API_KEY>
 Accept: application/json
 ```
 
+- **Path.** Through the service binding `API` to the Worker `persona-api` (`wrangler.jsonc`, `services`), never over
+  the public internet. A Worker fetching another Worker of the same account on its workers.dev name gets Cloudflare
+  error 1042 (measured 3 Dec 2026, `services/agents-s0/RESULTS.md`, last section). The URL's host is
+  `https://api.internal`: a binding ignores it, and only the path and query matter. `persona-api` passes every path
+  to the API container.
 - **Auth.** `API_KEY` is the body's own key, good for this one read-only route and nothing else (plan 4.3 and 7).
-  - The API keeps it in a setting of its own, for example `AGENT_BODY_KEYS`. Only this route's own dependency reads
-    that setting, and it compares keys in constant time.
+  - The API keeps it in `AGENTS_BODY_API_KEYS` (comma-separated, for rotation). Only the route's own dependency,
+    `api/guards.py` `agents_body`, reads that setting, and it compares keys in constant time.
   - It must **never** go into `INTERNAL_SERVICE_KEYS`. `guards.py` gives every key there, and `SUPABASE_SERVICE_KEY`,
     the one "memory" service identity. `self_or_service` and `current_caller` let that identity act for any user,
-    which covers budgets, wallet and badge routes.
+    which covers budgets, wallet and badge routes. `guards.py` refuses a body key on those routes even if it were
+    listed there by mistake.
   - The route refuses signed-in users and every other service key.
-  - **Not done yet (services/api).** The route in `api/agent_body.py` takes `internal_service` today, which accepts
-    only those general keys. It needs the separate dependency before this Worker is deployed.
-- **200.** `{"level": "visitor" | "verified" | "facts" | "off", "user_id": "<the same id>"}` with
-  `Cache-Control: no-store`. The level is exactly `agent.power.level_of(user_id)`. A user with no registry entry gets
-  `visitor`.
-- **`user_id` is optional and recommended.** When present, the body refuses an answer that names another user.
-  `services/api/api/agent_body.py` answers `{"level"}` alone today, and the body accepts that.
-- **Time.** The answer must come within 3 seconds.
+- **200.** `{"user_id": "<the id asked about, as a lower-case UUID>", "level": "visitor" | "verified" | "facts" |
+  "off"}` with `Cache-Control: no-store`. The level is `agent.power.current_level(user_id)`: `level_of`, after
+  reading the chain again when the stored registry record is over two minutes old. A user with no registry entry
+  gets `visitor`.
+- **`user_id` is required.** The body refuses an answer that names no user or another user, so a mixed-up reply
+  never hands one owner's level to another. The comparison is exact: the API echoes the lower-case form, which is the
+  form `body_client.create_agent` sends at create and the body stores.
+- **Time.** The body waits 15 seconds (`DEFAULT_TIMEOUT_MS` in `src/level-source.ts`). The hosted API container
+  sleeps when idle and took more than 5 s to answer from asleep (same `RESULTS.md` section). The API waits at most
+  6 s of that for the chain (`_WAIT_FOR_CHAIN_SECONDS` in `agent/power.py`), leaving the rest for waking and its
+  database reads. A check that times out fails closed like any failed read.
 - **`off` must mean revoked.** `off` switches the body off for good. Return it only when `level_of` returns `off`. A
   read error must give `visitor` (as `level_of` already does) or a 5xx, never `off`.
 - **Failures.** The body counts any of these as a failed read: another status, a redirect (never followed), a
-  `user_id` other than the one asked, a level it does not know, or a timeout. After a failed read:
+  missing `user_id` or one other than the one asked, a level it does not know, or a timeout. After a failed read:
   - Powers that need facts are refused.
   - Other powers go by the stored level.
   - No level is ever raised.
@@ -123,7 +135,7 @@ KEY=$(openssl rand -hex 32)
 printf %s "$KEY" | npx wrangler secret put BODY_KEYS # and the same value into the API's setting for calling the body
 unset KEY
 KEY=$(openssl rand -hex 32)
-printf %s "$KEY" | npx wrangler secret put API_KEY   # and the same value into the API's AGENT_BODY_KEYS, never INTERNAL_SERVICE_KEYS
+printf %s "$KEY" | npx wrangler secret put API_KEY   # and the same value into the API's AGENTS_BODY_API_KEYS, never INTERNAL_SERVICE_KEYS
 unset KEY
 npx wrangler deploy
 ```
@@ -131,8 +143,10 @@ npx wrangler deploy
 - `wrangler.jsonc` lists both secrets under `secrets.required`, so `wrangler deploy` fails while either is missing.
 - **Guess:** `wrangler secret put` offers to create the Worker when it does not exist yet. If it does not, deploy once
   with `--secrets-file`.
-- The API side also needs its hosted settings list to carry its setting for calling the body and `AGENT_BODY_KEYS`
-  (plan 4.12, `infra/cloudflare/api/worker.ts`).
+- The service binding needs `persona-api` deployed on the same account first (it is).
+- The API's hosted settings list already carries `AGENTS_BODY_URL`, `AGENTS_BODY_KEY` and `AGENTS_BODY_API_KEYS`
+  (`infra/cloudflare/api/worker.ts`). The API side's values: `AGENTS_BODY_KEY` is one of `BODY_KEYS` above, and
+  `AGENTS_BODY_API_KEYS` holds `API_KEY`.
 
 ## Tests
 
@@ -144,7 +158,8 @@ npm test
 
 - The tests run in workerd with a real Durable Object and a real local D1 (`@cloudflare/vitest-plugin`).
 - They use made-up keys from `test/fixtures.ts`.
-- The API URL is under `.invalid`, so no test reaches a network or an account.
+- The `API` binding leads to `test/fake-api.mjs`, a local Worker named `persona-api` that answers the level route as
+  the API does, so no test reaches a network or an account.
 - The `Missing required secrets` warning comes from reading `wrangler.jsonc`. The tests bind their own values.
 
 ## What comes next

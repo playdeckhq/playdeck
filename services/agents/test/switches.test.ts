@@ -86,6 +86,89 @@ describe("GET /internal/agents/by-user/:user_id", () => {
       expect(await response.text()).toBe("");
     }
   });
+
+  it("names the agent in every state the API can find it in, since the API reads the name from this answer", async () => {
+    const half = await halfMade();
+    expect(await readJson(await call("GET", `/internal/agents/by-user/${half.userId}`))).toEqual({ name: half.name, state: "creating" });
+    const { name, userId } = await makeAgent();
+    expect(await readJson(await call("GET", `/internal/agents/by-user/${userId}`))).toMatchObject({ name, state: "active" });
+    await call("POST", `/internal/agents/${name}/stop`);
+    expect(await readJson(await call("GET", `/internal/agents/by-user/${userId}`))).toMatchObject({ name, state: "stopped" });
+  });
+
+  it("is a 404 once the user's only agent is off", async () => {
+    const { name, userId } = await makeAgent();
+    expect((await pushLevel(name, "off")).status).toBe(200);
+    const response = await call("GET", `/internal/agents/by-user/${userId}`);
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("");
+    // The agent itself is still there by name, off for good.
+    expect((await call("GET", `/internal/agents/${name}`).then(readJson))).toMatchObject({ name, state: "off" });
+  });
+});
+
+describe("one live agent per user", () => {
+  function create(userId: string, name: string): Promise<Response> {
+    return call("POST", "/internal/agents", { body: { user_id: userId, name, level: "verified" } });
+  }
+
+  it("lets an owner whose agent is off make a new one under a new name, and finds that one by owner", async () => {
+    const { name: oldName, userId } = await makeAgent();
+    expect((await pushLevel(oldName, "off")).status).toBe(200);
+
+    const newName = uniqueName();
+    const made = await create(userId, newName);
+    expect(made.status).toBe(201);
+    expect(await readJson(made)).toEqual({ name: newName, state: "active", level: "verified" });
+
+    expect((await call("GET", `/internal/agents/by-user/${userId}`).then(readJson))).toMatchObject({ name: newName, state: "active" });
+    expect(await directoryState(oldName)).toBe("off");
+    expect((await call("GET", `/internal/agents/${oldName}`).then(readJson))).toMatchObject({ state: "off", level: "off" });
+  });
+
+  it("never gives the old name back, not even to its own owner", async () => {
+    const { name, userId } = await makeAgent();
+    expect((await pushLevel(name, "off")).status).toBe(200);
+    const response = await create(userId, name);
+    expect(response.status).toBe(409);
+    expect(await readJson(response)).toEqual({ error: "name_taken" });
+    expect(await directoryState(name)).toBe("off");
+  });
+
+  it("still refuses a second live agent, before and after an earlier one went off", async () => {
+    const { name: first, userId } = await makeAgent();
+    const refused = await create(userId, uniqueName());
+    expect(refused.status).toBe(409);
+    expect(await readJson(refused)).toEqual({ error: "user_has_agent", name: first });
+
+    expect((await pushLevel(first, "off")).status).toBe(200);
+    const second = uniqueName();
+    expect((await create(userId, second)).status).toBe(201);
+    const third = await create(userId, uniqueName());
+    expect(third.status).toBe(409);
+    expect(await readJson(third)).toEqual({ error: "user_has_agent", name: second });
+  });
+
+  it("counts a half-made agent as live", async () => {
+    const { name, userId } = await halfMade();
+    const response = await create(userId, uniqueName());
+    expect(response.status).toBe(409);
+    expect(await readJson(response)).toEqual({ error: "user_has_agent", name });
+  });
+
+  it("is held by the database itself, whatever a statement in the code does", async () => {
+    const userId = uniqueUser();
+    const at = new Date().toISOString();
+    const insert = (name: string, state: string) =>
+      env.DIRECTORY.prepare("INSERT INTO agents (name, user_id, state, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)")
+        .bind(name, userId, state, at)
+        .run();
+    await insert(uniqueName(), "off");
+    await insert(uniqueName(), "off");
+    await insert(uniqueName(), "active");
+    await expect(insert(uniqueName(), "creating")).rejects.toThrow(/UNIQUE/);
+    await expect(insert(uniqueName(), "active")).rejects.toThrow(/UNIQUE/);
+  });
 });
 
 describe("level pushed by the API", () => {
@@ -141,10 +224,13 @@ describe("off", () => {
   });
 
   it("keeps the name taken, so no one else can wear a switched-off agent's name", async () => {
-    const { name, userId } = await makeAgent();
+    const { name } = await makeAgent();
     await call("POST", `/internal/agents/${name}/level`, { body: { level: "off" } });
-    const response = await call("POST", "/internal/agents", { body: { user_id: userId, name, level: "verified" } });
+    const other = uniqueUser();
+    await invite(other);
+    const response = await call("POST", "/internal/agents", { body: { user_id: other, name, level: "verified" } });
     expect(response.status).toBe(409);
+    expect(await readJson(response)).toEqual({ error: "name_taken" });
   });
 
   it("the body refuses even if the directory still says active", async () => {

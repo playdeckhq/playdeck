@@ -5,9 +5,11 @@ the queries registration.py and owner_proof.py make, so the real readers run and
 
 from __future__ import annotations
 
+import re
 import time
 from concurrent.futures import wait
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from threading import Event
 
 import pytest
@@ -365,3 +367,26 @@ class TestCurrentLevel:
         level = power.current_level(OTHER_USER, now=NOW)
         # then their own entry was read and the revoke seen, rather than the first user's read standing in for it
         assert OTHER_USER in chain["refreshed"] and level == power.OFF
+
+
+# ── The wait for the chain, inside the body's wait for the answer ─────
+
+_BODY_LEVEL_SOURCE = Path(__file__).resolve().parents[3] / "services" / "agents" / "src" / "level-source.ts"
+
+
+def _body_timeout_seconds() -> float:
+    # Matches the body's constant as it is written, "export const DEFAULT_TIMEOUT_MS = 15_000;", capturing the digits
+    # and the underscores that group them.
+    found = re.search(r"const DEFAULT_TIMEOUT_MS = ([0-9_]+);", _BODY_LEVEL_SOURCE.read_text(encoding="utf-8"))
+    assert found is not None, "services/agents/src/level-source.ts no longer names DEFAULT_TIMEOUT_MS"
+    return int(found.group(1).replace("_", "")) / 1000
+
+
+def test_the_chain_gets_six_seconds_so_a_read_of_two_registry_calls_can_finish():
+    assert power._WAIT_FOR_CHAIN_SECONDS == 6.0
+
+
+def test_the_wait_for_the_chain_leaves_the_api_time_to_wake_inside_the_bodys_wait():
+    # The hosted API took more than 5 s to answer from asleep (services/agents-s0/RESULTS.md, last section). Whatever
+    # the body allows beyond the chain read is what waking, the database reads and the trip have between them.
+    assert _body_timeout_seconds() - power._WAIT_FOR_CHAIN_SECONDS > 5
