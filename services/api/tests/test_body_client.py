@@ -5,6 +5,7 @@ request is seen as it would go out and nothing leaves the machine.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 from typing import get_args
@@ -270,3 +271,189 @@ def test_a_timeout_is_unavailable_and_keeps_the_cause(body):
     with pytest.raises(body_client.BodyUnavailable) as raised:
         body_client.stop("ada")
     assert isinstance(raised.value.__cause__, httpx.ReadTimeout)
+
+
+# ── The agent's computer ──────────────────────────────────────────────
+
+
+def _exec_answer(cmd: str, **overrides) -> dict:
+    """An exec answer as the body gives it (services/agents/src/computer-handlers.ts, execAnswer)."""
+    return {
+        "name": "ada",
+        "exit_code": 0,
+        "time_limit_hit": False,
+        "deadline_exceeded": False,
+        "stdout": "hi\n",
+        "stderr": "",
+        "stdout_bytes": 3,
+        "stderr_bytes": 0,
+        "stdout_truncated": False,
+        "stderr_truncated": False,
+        "output_error": None,
+        "ms": 12,
+        "timeout_sec": 120,
+        "charged_seconds": 1,
+        "cmd_sha256": hashlib.sha256(cmd.encode("utf-8")).hexdigest(),
+        "session_started_at": 1764720000000,
+        "mode": "packages",
+        **overrides,
+    }
+
+
+def test_each_computer_call_goes_to_its_route_with_the_key_and_a_wait_it_can_answer_in(body):
+    body.answers["/internal/agents/ada/computer/exec"] = httpx.Response(200, json=_exec_answer("echo hi", timeout_sec=30))
+
+    body_client.exec("ada", "echo hi", 30)
+    body_client.computer_status("ada")
+    body_client.computer_save("ada")
+    body_client.computer_stop("ada")
+    body_client.set_mode("ada", "open")
+    body_client.sessions("ada", 5)
+
+    assert [(sent["method"], sent["url"].removeprefix(URL), sent["json"]) for sent in body.sent] == [
+        ("POST", "/internal/agents/ada/computer/exec", {"cmd": "echo hi", "timeout_sec": 30}),
+        ("GET", "/internal/agents/ada/computer/status", None),
+        ("POST", "/internal/agents/ada/computer/save", None),
+        ("POST", "/internal/agents/ada/computer/stop", None),
+        ("POST", "/internal/agents/ada/computer/mode", {"mode": "open"}),
+        ("GET", "/internal/agents/ada/computer/sessions?limit=5", None),
+    ]
+    assert all(sent["headers"] == {"Authorization": f"Bearer {KEY}"} for sent in body.sent)
+    assert all(sent["follow_redirects"] is False for sent in body.sent)
+    # A command answers only when it ends: its own limit and the body's overheads, but a connection still fails fast.
+    exec_wait = body.sent[0]["timeout"]
+    assert isinstance(exec_wait, httpx.Timeout) and exec_wait.read == 30 + 80 and exec_wait.connect == 5.0
+    assert [sent["timeout"] for sent in body.sent[1:]] == [5.0, 60.0, 5.0, 20.0, 5.0]
+
+
+def test_the_longest_command_is_waited_for_at_least_six_minutes(body):
+    cmd = "sleep 299"
+    body.answers["/internal/agents/ada/computer/exec"] = httpx.Response(200, json=_exec_answer(cmd, timeout_sec=300))
+    body_client.exec("ada", cmd, 300)
+    assert body.sent[0]["timeout"].read >= 360
+
+
+def test_without_a_body_no_computer_call_is_sent(body, monkeypatch):
+    monkeypatch.setattr(config, "AGENTS_BODY_URL", "")
+    calls = [
+        lambda: body_client.exec("ada", "true"),
+        lambda: body_client.computer_status("ada"),
+        lambda: body_client.computer_save("ada"),
+        lambda: body_client.computer_stop("ada"),
+        lambda: body_client.set_mode("ada", "packages"),
+        lambda: body_client.sessions("ada"),
+    ]
+    for call in calls:
+        with pytest.raises(body_client.BodyUnavailable):
+            call()
+    assert body.sent == []
+
+
+@pytest.mark.parametrize("cmd", ["", "   \n", "echo a\0b", "x" * (64 * 1024 + 1), "é" * (32 * 1024 + 1), "echo \ud800", None, 7])
+def test_a_command_the_body_would_refuse_for_its_form_is_never_sent(body, cmd):
+    with pytest.raises(ValueError):
+        body_client.exec("ada", cmd)
+    assert body.sent == []
+
+
+def test_a_command_of_exactly_64_kib_is_sent(body):
+    cmd = "x" * (64 * 1024)
+    body.answers["/internal/agents/ada/computer/exec"] = httpx.Response(200, json=_exec_answer(cmd))
+    body_client.exec("ada", cmd)
+    assert body.sent[0]["json"]["cmd"] == cmd
+
+
+@pytest.mark.parametrize("timeout_sec", [0, 301, -1, True, 1.5, "120", None])
+def test_a_time_limit_the_body_would_refuse_is_never_sent(body, timeout_sec):
+    with pytest.raises(ValueError):
+        body_client.exec("ada", "true", timeout_sec)
+    assert body.sent == []
+
+
+@pytest.mark.parametrize("mode", ["", "OPEN", "web", None])
+def test_a_network_mode_that_does_not_exist_is_never_sent(body, mode):
+    with pytest.raises(ValueError):
+        body_client.set_mode("ada", mode)
+    assert body.sent == []
+
+
+@pytest.mark.parametrize("limit", [0, 101, -5, True, "20", 2.0])
+def test_a_sessions_limit_the_body_would_refuse_is_never_sent(body, limit):
+    with pytest.raises(ValueError):
+        body_client.sessions("ada", limit)
+    assert body.sent == []
+
+
+def test_a_computer_call_for_a_name_that_could_leave_its_segment_is_never_sent(body):
+    for call in (
+        lambda: body_client.exec("../ada", "true"),
+        lambda: body_client.computer_status("ada/x"),
+        lambda: body_client.sessions("ada?limit=1"),
+    ):
+        with pytest.raises(ValueError):
+            call()
+    assert body.sent == []
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "error"),
+    [
+        (409, "not_ready", body_client.AgentNotReady),
+        (410, "off", body_client.AgentOff),
+        (423, "stopped", body_client.AgentStopped),
+        (429, "cap", body_client.OverCap),
+        (403, "level", body_client.BodyRefused),
+        (409, "stopping", body_client.BodyRefused),
+        (400, "cmd_invalid", body_client.BodyRefused),
+    ],
+)
+def test_the_computers_refusals_map_like_every_other_route(body, status, code, error):
+    body.answers["/internal/agents/ada/computer/exec"] = httpx.Response(status, json={"error": code})
+    with pytest.raises(body_client.BodyRefused) as raised:
+        body_client.exec("ada", "true")
+    assert raised.type is error and raised.value.code == code
+
+
+def test_two_commands_already_running_is_a_refusal_not_a_spent_allowance(body):
+    body.answers["/internal/agents/ada/computer/exec"] = httpx.Response(429, json={"error": "busy"})
+    with pytest.raises(body_client.BodyRefused) as raised:
+        body_client.exec("ada", "true")
+    assert raised.type is body_client.BodyRefused and raised.value.code == "busy"
+
+
+def test_an_unknown_agent_is_no_agent_for_the_computer_too(body):
+    body.answers["/internal/agents/ada/computer/status"] = httpx.Response(404)
+    with pytest.raises(body_client.NoAgent):
+        body_client.computer_status("ada")
+
+
+def test_a_command_that_outlived_its_deadline_has_no_exit_code_and_is_still_an_answer(body):
+    answer = _exec_answer("sleep 9", exit_code=None, deadline_exceeded=True)
+    body.answers["/internal/agents/ada/computer/exec"] = httpx.Response(200, json=answer)
+    assert body_client.exec("ada", "sleep 9")["exit_code"] is None
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {"stdout": None},
+        {"stderr": 5},
+        {"ms": True},
+        {"ms": "12"},
+        {"timeout_sec": None},
+        {"time_limit_hit": 0},
+        {"stdout_truncated": "no"},
+        {"exit_code": "0"},
+        {"exit_code": False},
+        {"cmd_sha256": "ABC"},
+        {"cmd_sha256": hashlib.sha256(b"rm -rf /").hexdigest()},
+    ],
+)
+def test_an_exec_answer_that_is_not_the_agreed_one_is_unavailable(body, broken):
+    body.answers["/internal/agents/ada/computer/exec"] = httpx.Response(200, json=_exec_answer("true", **broken))
+    with pytest.raises(body_client.BodyUnavailable):
+        body_client.exec("ada", "true")
+
+
+def test_the_command_hash_is_the_sha256_of_its_utf8_text():
+    assert body_client.command_sha256("echo é") == hashlib.sha256("echo é".encode("utf-8")).hexdigest()

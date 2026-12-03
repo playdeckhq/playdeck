@@ -10,6 +10,7 @@ from collections.abc import Iterable
 
 import config
 from mcp.server import mcp_server
+from mcp.tools import computer as computer_tools
 from mcp.tools.error_utils import friendly_error, friendly_error_message
 from services.token_store import list_connected_providers, is_linkedin_scraped
 from agent import action_receipts
@@ -593,10 +594,15 @@ APPROVAL_REQUIRED_TOOLS: set[str] = {
     "buy_from_agent_service",
     # The persona's own body: a command on its computer, mail from its own
     # address, the remote browser. Each acts where the principal does not
-    # see it (agent/rules.py). The tools arrive with the body.
+    # see it (agent/rules.py). The mail and browser tools arrive with the body.
     "run_command",
     "send_agent_mail",
     "use_browser",
+    # The computer's file tools are commands too, under the run_command rule
+    # (agent/rules.py says why reading is not left out).
+    "read_file",
+    "write_file",
+    "list_files",
 }
 
 # ── Rounds in one turn ───────────────────────────────────────────────
@@ -606,9 +612,10 @@ APPROVAL_REQUIRED_TOOLS: set[str] = {
 TURN_ROUNDS = 16
 # A turn that can use the persona's computer gets more: a build or a script
 # takes many steps (write a file, run it, read the error, fix it, run it
-# again), and 16 is spent before a small build is done. These tools arrive
-# with the body (BUILD-PLAN-COMPUTER.md, section 4.12); a turn offered none of
-# them keeps the ordinary limit.
+# again), and 16 is spent before a small build is done. The tools are in
+# mcp/tools/computer.py, offered only where an agents' body is configured
+# (BUILD-PLAN-COMPUTER.md, section 4.12); a turn offered none of them keeps
+# the ordinary limit.
 COMPUTER_TURN_ROUNDS = 40
 COMPUTER_TOOLS: frozenset[str] = frozenset({"run_command", "read_file", "write_file", "list_files"})
 
@@ -616,6 +623,17 @@ COMPUTER_TOOLS: frozenset[str] = frozenset({"run_command", "read_file", "write_f
 def round_limit(tool_names: Iterable[str]) -> int:
     """How many rounds a turn offered these tools may take."""
     return TURN_ROUNDS if COMPUTER_TOOLS.isdisjoint(tool_names) else COMPUTER_TURN_ROUNDS
+
+
+def skips_repeats(tool_name: str) -> bool:
+    """
+    Whether an exact repeat of this tool's call within one turn is skipped as already done.
+
+    A computer tool answers from the state of the computer, which the calls before it change: the same tests run again
+    after a fix are a new run whose answer differs, not a repeat. The turn's round limit and the body's daily cap of
+    computer seconds bound how often a command can run.
+    """
+    return tool_name not in COMPUTER_TOOLS
 
 
 def _provider_names(user_conns: list[dict]) -> list[str]:
@@ -711,6 +729,8 @@ def _summarize_for_approval(fn_name: str, fn_args: dict, sender_agent_id: str | 
     if fn_name == "buy_from_agent_service":
         url = fn_args.get("url") or "?"
         return f"Pay for and fetch {url}, within your limit per payment. {partner_cap} asked for this."
+    if fn_name in COMPUTER_TOOLS:
+        return computer_tools.approval_summary(fn_name, fn_args, partner)
     return f"Run {fn_name} (requested by {partner})"
 
 def _thread_id_from_conv(conversation_id: str | None) -> str | None:
@@ -3096,7 +3116,7 @@ async def handle_user_message(
             import json
             kwargs = tc.get("arguments", tc.get("function", {}).get("arguments", {}))
             call_sig = f"{tc['name']}:{json.dumps(kwargs, sort_keys=True)}"
-            if call_sig in executed_tools:
+            if call_sig in executed_tools and skips_repeats(tc["name"]):
                 print(f"[orchestrator] Skipping exact duplicate tool call: {tc['name']}")
                 continue
             executed_tools.add(call_sig)
@@ -3510,7 +3530,7 @@ async def handle_user_message_stream(
         for tc in turn_tool_calls:
             kwargs = tc.get("arguments", {}) or {}
             call_sig = f"{tc['name']}:{json.dumps(kwargs, sort_keys=True)}"
-            if call_sig in executed_tools:
+            if call_sig in executed_tools and skips_repeats(tc["name"]):
                 continue
             executed_tools.add(call_sig)
             new_tool_calls.append(tc)

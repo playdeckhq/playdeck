@@ -14,7 +14,9 @@ Payments are not listed either. agent/concordium/payments.py writes their receip
 because only it knows the amount and the rule that allowed it. Nor are messages to another
 Playdeck or to an agent from the registry (message_playdeck_agent, call_playdeck_agent): the
 send in agent/a2a/transport.py writes their one receipt before the message leaves, since the
-message carries its hash.
+message carries its hash. Nor are the tools of the agent's own computer (mcp/tools/computer.py):
+each run writes its own receipt with the command's hash, exit code and duration, which only the
+body's answer holds, whichever path ran it (a chat turn or an approval).
 """
 
 from __future__ import annotations

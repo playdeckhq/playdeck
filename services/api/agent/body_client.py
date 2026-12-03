@@ -7,9 +7,10 @@ told here: make an agent, hold it at a level, stop it, start it again. Which lev
 agent/power.py alone. The body is told the answer, and asks for it again before every wake, run and send, so when a
 call from here is lost the body still learns the level at its next check.
 
-Every call sends AGENTS_BODY_KEY as a bearer key, waits at most five seconds and follows no redirect, so the key never
-goes anywhere but the address it was configured for. With AGENTS_BODY_URL or AGENTS_BODY_KEY empty this deployment
-has no body: every call raises BodyUnavailable and nothing is sent.
+Every call sends AGENTS_BODY_KEY as a bearer key and follows no redirect, so the key never goes anywhere but the
+address it was configured for. It waits at most five seconds, except for the computer calls that cannot answer that
+fast (below). With AGENTS_BODY_URL or AGENTS_BODY_KEY empty this deployment has no body: every call raises
+BodyUnavailable and nothing is sent.
 
 What can come back, besides the answer (services/agents/README.md, "Internal contract: API to body"):
 
@@ -17,15 +18,21 @@ What can come back, besides the answer (services/agents/README.md, "Internal con
     AgentNotReady    409 not_ready: the agent is still being set up
     AgentOff         410: switched off for good
     AgentStopped     423: the owner pressed "Stop now"
-    OverCap          429: today's allowance is spent
-    BodyRefused      any other refusal the body gave a reason for (400, 403, the other 409s); `code` is that reason
+    OverCap          429 cap: today's allowance is spent
+    BodyRefused      any other refusal the body gave a reason for (400, 403, the other 409s, 429 busy); `code` is that
+                     reason
     BodyUnavailable  no body here, no answer in time, a server error, or an answer that is not the agreed one
 
 The refusals are the body's answer, so a caller tells the owner what it means; only BodyUnavailable means "try again".
+
+The computer calls (exec, computer_status, computer_save, computer_stop, set_mode, sessions) reach the agent's own
+Linux computer, only ever through its body (README, "The computer routes"). The body checks the level, Stop now, off
+and the daily caps before each one; these check only that a call has the form the body takes.
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 import uuid
 from typing import NoReturn
@@ -43,6 +50,25 @@ OFF = "off"
 # The body answers from a Worker next to its directory. Longer than this and it is not going to, and the caller
 # (a route the owner is waiting on, or a refresh of the registry record) should not wait on it.
 _TIMEOUT_SECONDS = 5.0
+
+# The computer's limits, as the body checks them (services/agents/src/computer-handlers.ts, src/computer.ts and
+# src/body.ts). Checked here too, so a call the body would refuse for its form is never sent.
+MAX_CMD_BYTES = 64 * 1024
+DEFAULT_TIMEOUT_SEC = 120
+MAX_TIMEOUT_SEC = 300
+NETWORK_MODES = ("off", "packages", "open")
+MAX_SESSIONS_LIMIT = 100
+# A command answers only when it ends (README, "The API must wait long enough for exec"): its time limit, then 5 s for
+# timeout's --kill-after, a 30 s backstop for processes that left the group, up to 15 s for the body's re-check of the
+# level with this API, and a start with restore (S0 measured about 7 s for 500 MiB; the rest is room for a slow R2).
+# For the longest limit that is 380 s, past the README's "at least 6 minutes".
+_EXEC_WAIT_BEYOND_LIMIT_SECONDS = 5 + 30 + 15 + 30
+# Setting "open" makes the body re-check the level with this API first, and the body waits up to 15 s for that.
+_MODE_WAIT_SECONDS = 20.0
+# A save writes /workspace to R2: S0 measured 6.8 s for 500 MiB, the cap per agent. The rest is room for a slow R2.
+_SAVE_WAIT_SECONDS = 60.0
+# Matches a SHA-256 as the body writes it: exactly 64 lower-case hex digits (used with fullmatch).
+_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 # An agent's name, by the body's own rule (services/agents/src/names.ts, NAME_PATTERN): 3 to 30 characters (the
 # lookahead) made of runs of a-z and 0-9 joined by single hyphens, so no hyphen at either end and no "--", which also
@@ -144,7 +170,123 @@ def name_for_user(user_id: str) -> str | None:
     return name
 
 
-def _send(method: str, path: str, payload: dict | None = None) -> httpx.Response:
+# ── The agent's computer ─────────────────────────────────────────────
+
+
+def exec(name: str, cmd: str, timeout_sec: int = DEFAULT_TIMEOUT_SEC) -> dict:
+    """
+    Run one command on the computer of the agent `name` and wait until it ends. Returns the body's answer: exit code,
+    output (at most 64 KiB per stream), timing, and the SHA-256 of the command. The command's text is sent only here
+    and is never kept by the body.
+    """
+    command = command_text(cmd)
+    limit = time_limit(timeout_sec)
+    path = f"/internal/agents/{_segment(name)}/computer/exec"
+    # A connection that cannot be made fails as fast as any other call; only the wait for the answer is long.
+    wait = httpx.Timeout(limit + _EXEC_WAIT_BEYOND_LIMIT_SECONDS, connect=_TIMEOUT_SECONDS)
+    asked = f"run a command on {name}'s computer"
+    answer = _answer(_send("POST", path, {"cmd": command, "timeout_sec": limit}, timeout=wait), asked)
+    return _exec_answer(answer, command, asked)
+
+
+def computer_status(name: str) -> dict:
+    """What the computer of the agent `name` is doing. Never wakes it."""
+    return _answer(_send("GET", f"/internal/agents/{_segment(name)}/computer/status"), f"describe {name}'s computer")
+
+
+def computer_save(name: str) -> dict:
+    """Save /workspace of the agent `name` to its archive now. Never wakes the computer."""
+    path = f"/internal/agents/{_segment(name)}/computer/save"
+    return _answer(_send("POST", path, timeout=_SAVE_WAIT_SECONDS), f"save {name}'s computer")
+
+
+def computer_stop(name: str) -> dict:
+    """Save, then stop the computer of the agent `name`; the agent stays active. It answers before the stop ends."""
+    return _answer(_send("POST", f"/internal/agents/{_segment(name)}/computer/stop"), f"stop {name}'s computer")
+
+
+def set_mode(name: str, mode: str) -> dict:
+    """Set the network mode of the computer of the agent `name`: off, packages or open."""
+    if mode not in NETWORK_MODES:
+        raise ValueError(f"not a network mode: {mode!r}")
+    path = f"/internal/agents/{_segment(name)}/computer/mode"
+    return _answer(_send("POST", path, {"mode": mode}, timeout=_MODE_WAIT_SECONDS), f"set the network mode of {name}")
+
+
+def sessions(name: str, limit: int = 20) -> dict:
+    """The last commands of the agent `name`, newest first, by their hash: the body keeps no text or output of them."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_SESSIONS_LIMIT:
+        raise ValueError(f"limit must be a whole number from 1 to {MAX_SESSIONS_LIMIT}")
+    path = f"/internal/agents/{_segment(name)}/computer/sessions?limit={limit}"
+    return _answer(_send("GET", path), f"list {name}'s last commands")
+
+
+def command_text(cmd: object) -> str:
+    """
+    A command in the form the body runs it: text that is not blank, holds no NUL (it travels as one argv entry, and
+    argv cannot hold one) and is at most 64 KiB in UTF-8. Raises ValueError for anything else.
+    """
+    if not isinstance(cmd, str) or not cmd.strip():
+        raise ValueError("the command is empty")
+    if "\0" in cmd:
+        raise ValueError("the command holds a NUL character")
+    if len(_utf8(cmd)) > MAX_CMD_BYTES:
+        raise ValueError(f"the command is longer than {MAX_CMD_BYTES} bytes")
+    return cmd
+
+
+def time_limit(timeout_sec: object) -> int:
+    """A command's time limit in whole seconds, 1 to 300. Raises ValueError for anything else."""
+    if isinstance(timeout_sec, bool) or not isinstance(timeout_sec, int) or not 1 <= timeout_sec <= MAX_TIMEOUT_SEC:
+        raise ValueError(f"the time limit must be a whole number of seconds from 1 to {MAX_TIMEOUT_SEC}")
+    return timeout_sec
+
+
+def command_sha256(cmd: str) -> str:
+    """The SHA-256 of a command's UTF-8 text in hex: what the body records for it in place of the text."""
+    return hashlib.sha256(_utf8(cmd)).hexdigest()
+
+
+def _utf8(text: str) -> bytes:
+    try:
+        return text.encode("utf-8")
+    except UnicodeEncodeError as error:
+        # A lone surrogate, which JSON can carry but UTF-8 cannot: the body would hash and run something else.
+        raise ValueError("the text is not valid Unicode") from error
+
+
+# What an exec answer must carry for a caller to read it, by the body's own answer (computer-handlers.ts, execAnswer).
+_EXEC_FIELDS: dict[str, tuple[type, ...]] = {
+    "stdout": (str,),
+    "stderr": (str,),
+    "stdout_truncated": (bool,),
+    "stderr_truncated": (bool,),
+    "time_limit_hit": (bool,),
+    "deadline_exceeded": (bool,),
+    "ms": (int,),
+    "timeout_sec": (int,),
+}
+
+
+def _exec_answer(answer: dict, cmd: str, asked: str) -> dict:
+    """The body's exec answer, once it is the agreed one and names the very command that was sent."""
+    for field, kinds in _EXEC_FIELDS.items():
+        value = answer.get(field)
+        # bool is an int to Python, so a count or a time must be told apart from true and false explicitly.
+        if not isinstance(value, kinds) or (bool not in kinds and isinstance(value, bool)):
+            raise BodyUnavailable(f"The agents' body answered without a usable {field} when asked to {asked}.")
+    exit_code = answer.get("exit_code")
+    if exit_code is not None and (isinstance(exit_code, bool) or not isinstance(exit_code, int)):
+        raise BodyUnavailable(f"The agents' body answered without a usable exit_code when asked to {asked}.")
+    digest = answer.get("cmd_sha256")
+    if not isinstance(digest, str) or not _SHA256_HEX.fullmatch(digest) or digest != command_sha256(cmd):
+        raise BodyUnavailable(f"The agents' body answered for another command than the one sent when asked to {asked}.")
+    return answer
+
+
+def _send(
+    method: str, path: str, payload: dict | None = None, *, timeout: float | httpx.Timeout = _TIMEOUT_SECONDS
+) -> httpx.Response:
     if not configured():
         raise BodyUnavailable("No agents' body is configured here (AGENTS_BODY_URL and AGENTS_BODY_KEY).")
     try:
@@ -153,7 +295,7 @@ def _send(method: str, path: str, payload: dict | None = None) -> httpx.Response
             f"{config.AGENTS_BODY_URL.rstrip('/')}{path}",
             headers={"Authorization": f"Bearer {config.AGENTS_BODY_KEY}"},
             json=payload,
-            timeout=_TIMEOUT_SECONDS,
+            timeout=timeout,
             follow_redirects=False,
         )
     except httpx.HTTPError as error:
@@ -201,7 +343,8 @@ def _raise_refusal(response: httpx.Response, asked: str) -> NoReturn:
         raise AgentOff(status, code, answer, asked)
     if status == 423:
         raise AgentStopped(status, code, answer, asked)
-    if status == 429:
+    # The computer's 429 "busy" (two commands already run) is not a spent allowance: asking again soon can work.
+    if status == 429 and code == "cap":
         raise OverCap(status, code, answer, asked, _retry_after(response))
     raise BodyRefused(status, code, answer, asked)
 

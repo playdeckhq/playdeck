@@ -269,9 +269,9 @@ def test_the_app_lists_the_body_abilities_with_their_answers(app_client):
 
 def test_the_body_abilities_have_owner_facing_words():
     words = {ability.key: ability.words for ability in owner_rules.ABILITIES}
-    assert words["run_command"] == "running commands on your persona's computer"
-    assert words["send_as_agent"] == "sending mail from your persona's own address"
-    assert words["use_browser"] == "using the remote browser"
+    assert words["run_command"] == "running commands on your agent's computer"
+    assert words["send_as_agent"] == "sending mail from your agent's own address"
+    assert words["use_browser"] == "using your agent's remote browser"
 
 
 @pytest.mark.parametrize(

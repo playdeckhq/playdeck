@@ -344,8 +344,12 @@ async def _turn_events(turn: _Turn) -> AsyncGenerator[dict, None]:
                         }
                     # Text before a tool call was the model thinking aloud; the app moves it out of the answer.
                     yield {"type": "text_to_thinking"}
-                    signatures = [_signature(call.tool_name, turn.call_arguments[call.tool_call_id]) for call in calls]
-                    if all(signature in turn.executed_tools for signature in signatures):
+                    repeats = [
+                        orchestrator.skips_repeats(call.tool_name)
+                        and _signature(call.tool_name, turn.call_arguments[call.tool_call_id]) in turn.executed_tools
+                        for call in calls
+                    ]
+                    if all(repeats):
                         yield turn.finish(raw_text or "Done! Let me know if you need anything else.")
                         return
                     async with node.stream(run.ctx) as tool_events:
@@ -531,7 +535,7 @@ def _tool_function(turn: _Turn, name: str) -> Callable[..., Awaitable[Any]]:
 async def _run_tool(turn: _Turn, call_id: str, fn_name: str, fn_args: dict) -> Any:
     """One tool call, through the same steps and helpers as the classic loop's streaming path."""
     signature = _signature(fn_name, fn_args)
-    if signature in turn.executed_tools:
+    if signature in turn.executed_tools and orchestrator.skips_repeats(fn_name):
         turn.skipped_call_ids.add(call_id)
         return _ALREADY_RAN
     turn.executed_tools.add(signature)

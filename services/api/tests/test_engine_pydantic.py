@@ -394,6 +394,55 @@ def test_a_turn_offered_the_computer_still_stops_at_40_rounds(persona, computer_
     assert persona["script"].tools_offered[-1] == []
 
 
+def test_only_the_computer_tools_run_again_when_repeated():
+    assert not any(orchestrator.skips_repeats(tool) for tool in orchestrator.COMPUTER_TOOLS)
+    assert orchestrator.skips_repeats("create_google_doc") and orchestrator.skips_repeats("calculate")
+
+
+@pytest.mark.parametrize(("engine", "stream"), [("classic", True), ("classic", False), ("pydantic", True)])
+def test_the_same_command_runs_again_after_a_fix(persona, computer_offered, engine, stream):
+    # given a model that runs the tests, changes something, and runs the very same command again
+    run_tests = {"expression": "npm test"}
+    persona["script"] = Script(
+        [tool_call("run_command", run_tests, "call-1")],
+        [tool_call("calculate", {"expression": "1+1"}, "call-2")],
+        [tool_call("run_command", run_tests, "call-3")],
+        ["All tests pass now."],
+    )
+    # when the turn runs
+    result = _turn(engine, stream=stream)
+    # then the second run is a new run, not a repeat skipped as already done
+    assert [name for name, _ in persona["ran"]] == ["run_command", "calculate", "run_command"]
+    assert (result[-1] if stream else result)["reply"] == "All tests pass now."
+
+
+@pytest.fixture
+def computer_registered(persona, monkeypatch):
+    """The registry as a deployment with an agents' body has it, every tool answering as the persona fixture's do."""
+    from mcp import server
+
+    monkeypatch.setattr(config, "AGENTS_BODY_URL", "https://agents.example")
+    monkeypatch.setattr(config, "AGENTS_BODY_KEY", "body-key-for-tests")
+    registry = server.create_mcp_server()
+    monkeypatch.setattr(registry, "_call", orchestrator.mcp_server._call)
+    monkeypatch.setattr(orchestrator, "mcp_server", registry)
+
+
+@pytest.mark.parametrize(("engine", "stream"), [("classic", True), ("classic", False), ("pydantic", True)])
+def test_the_computer_is_always_the_turns_own_owners(persona, computer_registered, engine, stream):
+    # given a model that names another owner, as a prompt or a page it read could make it do
+    someone_else = "9d2f5d0e-41a8-4b7e-9a51-6f1f3c7b2a10"
+    persona["script"] = Script(
+        [tool_call("run_command", {"cmd": "whoami", "user_id": someone_else})],
+        ["Done."],
+    )
+    # when the turn runs the tool
+    _turn(engine, stream=stream)
+    # then it runs for the owner whose turn it is
+    assert persona["ran"] == [("run_command", {"cmd": "whoami", "user_id": USER_ID})]
+    assert "run_command" in persona["script"].tools_offered[0]
+
+
 def test_an_engine_that_fails_before_its_first_event_hands_the_turn_to_classic(persona, monkeypatch, caplog):
     @contextlib.asynccontextmanager
     async def unreachable_model():

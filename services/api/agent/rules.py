@@ -52,7 +52,13 @@ class Ability:
 # another agent's word until the owner says so. A command and the browser may be left to the
 # persona once the owner chooses. Mail may not: a mail the persona received could otherwise talk
 # it into sending data out (section 4.6). What level of proof each needs is agent/power.py's to
-# decide, not a rule's. Their tools come with the body, under these names.
+# decide, not a rule's. The mail and browser tools come with the body, under these names.
+#
+# The computer's file tools (mcp/tools/computer.py) are commands on that computer and follow the
+# same rule, reading included: a file read or a folder listed for another agent hands it whatever
+# the owner, a program or a download left in /workspace, which is the same disclosure as `cat` in
+# a command. So they ask first like a command, and are done alone only when the owner left
+# commands to the persona.
 ABILITIES: tuple[Ability, ...] = (
     Ability("meetings", "proposing meetings", frozenset({"propose_meeting", "propose_group_meeting"}), (ASK, ALONE, NEVER)),
     Ability("calendar", "changing your calendar", frozenset({"create_calendar_event", "delete_calendar_event"}), (ASK, NEVER)),
@@ -64,9 +70,14 @@ ABILITIES: tuple[Ability, ...] = (
         (ASK, NEVER),
     ),
     Ability("payments", "paying other agents", frozenset({"buy_from_agent_service"}), (ASK, NEVER)),
-    Ability("run_command", "running commands on your persona's computer", frozenset({"run_command"}), (ASK, ALONE, NEVER)),
-    Ability("send_as_agent", "sending mail from your persona's own address", frozenset({"send_agent_mail"}), (ASK, NEVER)),
-    Ability("use_browser", "using the remote browser", frozenset({"use_browser"}), (ASK, ALONE, NEVER)),
+    Ability(
+        "run_command",
+        "running commands on your agent's computer",
+        frozenset({"run_command", "read_file", "write_file", "list_files"}),
+        (ASK, ALONE, NEVER),
+    ),
+    Ability("send_as_agent", "sending mail from your agent's own address", frozenset({"send_agent_mail"}), (ASK, NEVER)),
+    Ability("use_browser", "using your agent's remote browser", frozenset({"use_browser"}), (ASK, ALONE, NEVER)),
 )
 
 _BY_KEY = {ability.key: ability for ability in ABILITIES}

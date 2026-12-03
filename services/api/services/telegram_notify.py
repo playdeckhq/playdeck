@@ -368,6 +368,10 @@ _HEADINGS = {
     "propose_meeting": "Meeting",
     "propose_group_meeting": "Team meeting",
     "buy_from_agent_service": "Payment",
+    "run_command": "Command on your agent's computer",
+    "read_file": "Read a file on your agent's computer",
+    "write_file": "Write a file on your agent's computer",
+    "list_files": "List files on your agent's computer",
 }
 
 # Each line is (label, arg names tried in order). The long text field is shown on its own, below these lines.
