@@ -7,7 +7,7 @@
  * Playdeck. Asserted by Playdeck, through its own API: the newest receipt anchor (the gateway reads the
  * transaction back from a Concordium node) and the vault's attestation. Each line says which.
  */
-import { explorerAccount, explorerContract, explorerTransaction } from "./explorer";
+import { explorerAccount, explorerContract, explorerTransaction, isAccountAddress } from "./explorer";
 import { fetchVerification, linkHref, type VerifyCheck } from "./verify";
 
 // The proof page and its data import these from here.
@@ -94,12 +94,13 @@ async function readJson(res: Response, what: string): Promise<Json> {
 }
 
 /** One tool of the registry's MCP endpoint (JSON-RPC over HTTP). The reply may come as a server-sent event. */
-async function registryTool(tool: string, args: JsonObject): Promise<Json> {
+async function registryTool(tool: string, args: JsonObject, signal?: AbortSignal): Promise<Json> {
   const res = await fetch(`${REGISTRY_SERVICE}/mcp`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: { network: NETWORK, ...args } } }),
     cache: "no-store",
+    signal,
   });
   if (!res.ok) throw new Error(`the registry service answered ${res.status} to ${tool}`);
   const raw = await res.text();
@@ -280,6 +281,20 @@ export async function checkAgent(agentId: string): Promise<AgentProof> {
     keyNamespace: key ? text(key.namespace) : null,
     lines: [registryLine(agentId, agent, history), ...(badgeResult ? [badgeResult] : []), bindingResult],
   };
+}
+
+/**
+ * The account the Agent Registry names as this agent's agentWallet: the one buyers pay. Asked from the browser, as
+ * the checks above are, so the answer never passes through Playdeck. Null when the entry names no wallet. Throws when
+ * the registry service cannot be asked, has no such agent, or names something that is not a Concordium account.
+ */
+export async function registeredWalletOf(agentId: string, signal?: AbortSignal): Promise<string | null> {
+  const agent = await registryTool("agent_of", { token_id: agentId }, signal);
+  if (!isObject(agent)) throw new Error(`the registry has no agent ${agentId}`);
+  const wallet = agent.agent_wallet;
+  if (wallet === undefined || wallet === null || wallet === "") return null;
+  if (typeof wallet !== "string" || !isAccountAddress(wallet)) throw new Error(`the registry names a wallet for agent ${agentId} that is not an account`);
+  return wallet;
 }
 
 // ── Through Playdeck: the newest anchor and the vault ────────────────

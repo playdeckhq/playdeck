@@ -13427,6 +13427,8 @@ button.you-tag:hover svg { color: var(--v2-ink); }
   font-weight: 600;
 }
 .identity-off .identity-actions { margin: 0; }
+/* "Where buyers pay": the button sits under the lines that name both accounts, not under the lede. */
+.agentwallet-actions { margin-top: 14px; }
 
 /* ===================================================================
    Product kit ("pd-"): the pieces the product preview on playdeck.co is built from, for the

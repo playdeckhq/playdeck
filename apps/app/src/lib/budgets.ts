@@ -195,6 +195,10 @@ const base = (userId: string) => `/api/budgets/${userId}`;
 
 export const getSpending = (userId: string) => apiGet<Spending>(base(userId), { noCache: true });
 
+/** Only the agent's own account, as its vault holds it, for a page that needs nothing else from spending. */
+export const getPersonaWallet = (userId: string, signal?: AbortSignal) =>
+  apiGet<PersonaWallet>(`${base(userId)}/wallet`, { noCache: true, signal });
+
 async function changed<T>(userId: string, call: Promise<T>): Promise<T> {
   const result = await call;
   invalidate(base(userId));

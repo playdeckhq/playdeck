@@ -186,4 +186,6 @@ export const MORE_LINKS = {
   site: SITE,
   ownerAccount: explorerAccount(OWNER_ACCOUNT),
   agentRegistry: explorerContract(12802),
+  /** Where anyone holding a receipt's hash asks the gate whether an anchor covers it. Works with the chain screens on or off. */
+  receiptCheck: "/receipt",
 };

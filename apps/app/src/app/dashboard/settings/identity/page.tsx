@@ -389,7 +389,9 @@ function IdentitySettings() {
         />
       )}
 
-      {verified && userId && state?.owner_account && <AgentWallet userId={userId} ownerAccount={state.owner_account} />}
+      {verified && userId && state?.owner_account && (
+        <AgentWallet userId={userId} ownerAccount={state.owner_account} agentNumber={state.token_id} />
+      )}
 
       {verified && userId && state?.owner_account && <OwnerFacts userId={userId} ownerAccount={state.owner_account} />}
 

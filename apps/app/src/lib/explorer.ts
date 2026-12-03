@@ -9,6 +9,22 @@ const EXPLORER = "https://ccdexplorer.io";
 /** Only the network the app runs and pays on. */
 export const EXPLORER_NETWORK = "testnet";
 
+// Matches a Concordium account address: 50 base58 characters, the digits and letters without 0, O, I and l. An
+// address is a version byte, 32 bytes and a 4-byte checksum, which base58 always writes in 50 characters.
+const ACCOUNT_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
+// Matches a Concordium transaction hash: exactly 64 characters, each 0 to 9 or a to f.
+const TRANSACTION_HASH = /^[0-9a-f]{64}$/;
+
+/** True for text written as a Concordium account. A value read from the network is checked with this before it becomes a link. */
+export function isAccountAddress(value: string): boolean {
+  return ACCOUNT_ADDRESS.test(value);
+}
+
+/** True for text written as a Concordium transaction hash. A value read from the network is checked with this before it becomes a link. */
+export function isTransactionHash(value: string): boolean {
+  return TRANSACTION_HASH.test(value);
+}
+
 export function explorerAccount(account: string): string {
   return `${EXPLORER}/${EXPLORER_NETWORK}/account/${encodeURIComponent(account)}`;
 }

@@ -85,6 +85,9 @@ export default function ProofPage() {
                 The switched-off agent&apos;s verdict: <Outbound href={REVOKED_BADGE_HREF}>agent 1277 at Concordium</Outbound>.
               </p>
             )}
+            <p className="prf-note">
+              Holding a receipt? <Outbound href={MORE_LINKS.receiptCheck}>Check whether an anchor covers it</Outbound>.
+            </p>
           </section>
         )}
 

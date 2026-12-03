@@ -1,0 +1,52 @@
+/* ── Receipt check (/receipt and /receipt/<hash>) ──────────────────────
+   Opened by anyone holding a receipt's hash. It wears the public card's look as /proof does (.card-page and its
+   colours, light in both themes) in one narrow column: groups set apart by the panel fill, no outlines. */
+.col {
+  width: 100%;
+  max-width: 680px;
+}
+
+.hash {
+  color: var(--card-ink);
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.again {
+  margin-top: 16px;
+}
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+.field {
+  flex: 1 1 320px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--card-panel);
+  color: var(--card-ink);
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 14px;
+}
+.field::placeholder {
+  color: var(--card-ink-3);
+  font-family: var(--font-geist), system-ui, sans-serif;
+}
+/* .card-page rings only links and buttons on focus; the field gets the same ring. */
+.field:focus-visible {
+  outline: 2px solid var(--card-ink);
+  outline-offset: 2px;
+}
+
+.problem {
+  margin-top: 10px;
+  color: var(--card-danger);
+  font-size: 13.5px;
+}
