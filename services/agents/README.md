@@ -245,15 +245,15 @@ Accept: application/json
 
 ```sh
 cd services/agents && npm ci
-npx wrangler d1 create playdeck-agents-directory     # put the printed database_id into wrangler.jsonc
-npx wrangler d1 migrations apply playdeck-agents-directory --remote
+npx wrangler d1 create persona-agents-directory      # put the printed database_id into wrangler.jsonc
+npx wrangler d1 migrations apply persona-agents-directory --remote
 KEY=$(openssl rand -hex 32)
 printf %s "$KEY" | npx wrangler secret put BODY_KEYS # and the same value into the API's setting for calling the body
 unset KEY
 KEY=$(openssl rand -hex 32)
 printf %s "$KEY" | npx wrangler secret put API_KEY   # and the same value into the API's AGENTS_BODY_API_KEYS, never INTERNAL_SERVICE_KEYS
 unset KEY
-npx wrangler r2 bucket create playdeck-agents-workspaces
+npx wrangler r2 bucket create persona-agents-workspaces
 npx wrangler deploy                                  # builds container/Dockerfile with Docker on this machine
 ```
 

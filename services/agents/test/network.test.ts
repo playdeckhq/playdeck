@@ -71,7 +71,7 @@ describe("S0 measured cases (RESULTS.md rows 23-42)", () => {
 
   it("packages and open: our own workers.dev host is refused (rows 30, 35)", () => {
     for (const mode of NETWORK_MODES) {
-      expectRefused(mode, "https://playdeck-agents.tech-ff1.workers.dev/", /own zone/);
+      expectRefused(mode, "https://persona-agents.tech-ff1.workers.dev/", /own zone/);
       expectRefused(mode, "https://playdeck-s0.tech-ff1.workers.dev/s0/x/status", /own zone/);
     }
   });

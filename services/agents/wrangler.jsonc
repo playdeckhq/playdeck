@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "playdeck-agents",
+  // Named persona-* like the other Workers in the hosting account, so the dashboard groups them together.
+  "name": "persona-agents",
   "main": "src/index.ts",
   // The newest date the pinned runtime knows (workerd 1.20261129.1, shipped with wrangler 4.170.0), so the tests and
   // the deployed Worker follow the same runtime rules.
@@ -32,17 +33,17 @@
     }
   ],
   // /workspace archives (DirectoryBackup). Only DirectoryBackupGateway touches it; the container never holds R2 keys.
-  "r2_buckets": [{ "binding": "WORKSPACES", "bucket_name": "playdeck-agents-workspaces" }],
+  "r2_buckets": [{ "binding": "WORKSPACES", "bucket_name": "persona-agents-workspaces" }],
   // Local runs (the tests, and wrangler dev if anyone runs it) never build or start a real container: they need no
   // Docker, and the tests put a fake container in its place. Deploys are not affected; this block is local only.
   "dev": { "enable_containers": false },
   "d1_databases": [
     {
       "binding": "DIRECTORY",
-      "database_name": "playdeck-agents-directory",
-      // Filled in by the lead at deploy, from `wrangler d1 create playdeck-agents-directory`. Left as a placeholder
+      "database_name": "persona-agents-directory",
+      // Filled in by the lead at deploy, from `wrangler d1 create persona-agents-directory`. Left as a placeholder
       // so a deploy before that step fails instead of binding some other database.
-      "database_id": "REPLACE_WITH_PLAYDECK_AGENTS_DIRECTORY_DATABASE_ID",
+      "database_id": "REPLACE_WITH_PERSONA_AGENTS_DIRECTORY_DATABASE_ID",
       "migrations_dir": "migrations"
     }
   ],
