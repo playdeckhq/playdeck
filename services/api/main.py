@@ -68,7 +68,9 @@ from api.vault import router as vault_router
 from api.rules import router as rules_router
 from api.agent_body import router as agent_body_router, internal_router as agent_body_internal_router
 from api.agent_console import router as agent_console_router
+from api.agent_events import internal_router as agent_events_internal_router
 from api.agent_public import internal_router as agent_public_internal_router
+from api.agent_schedules import router as agent_schedules_router
 
 # ─────────────────────────────────────────────────────────────────────
 
@@ -231,10 +233,12 @@ app.include_router(vault_router, prefix="/api/vault", tags=["Vault"])
 app.include_router(rules_router, prefix="/api/rules", tags=["Rules"])
 app.include_router(agent_body_router, prefix="/api/agent", tags=["Agent body"])
 app.include_router(agent_console_router, prefix="/api/agent", tags=["Agent body"])
+app.include_router(agent_schedules_router, prefix="/api/agent", tags=["Agent body"])
 # Not under /api: this is the path the agents' body (services/agents) calls, with a service key. The hosted API
 # Worker passes every path to the container; a proxy that passes only /api/* does not reach it.
 app.include_router(agent_body_internal_router, prefix="/internal/agents", tags=["Agent body"])
 app.include_router(agent_public_internal_router, prefix="/internal/agents", tags=["Agent body"])
+app.include_router(agent_events_internal_router, prefix="/internal/agents", tags=["Agent body"])
 app.include_router(briefs_router, prefix="/api/briefs", tags=["Briefs"])
 app.include_router(account_export_router, prefix="/api/account", tags=["Account"])
 app.include_router(record_export_router, prefix="/api/account", tags=["Account"])

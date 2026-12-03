@@ -475,3 +475,136 @@ def test_an_exec_answer_that_is_not_the_agreed_one_is_unavailable(body, broken):
 
 def test_the_command_hash_is_the_sha256_of_its_utf8_text():
     assert body_client.command_sha256("echo é") == hashlib.sha256("echo é".encode("utf-8")).hexdigest()
+
+
+# ── The owner's schedules ────────────────────────────────────────────
+
+SCHEDULE_ID = "6f0c1d2e-3a4b-4c5d-8e9f-0a1b2c3d4e5f"
+SCHEDULE = {
+    "id": SCHEDULE_ID,
+    "task": "Send me the weather",
+    "when": {"kind": "daily", "time": "07:30"},
+    "created_at": 1764720000000,
+    "last_run_at": None,
+    "last_outcome": None,
+    "next_run_at": 1764747000000,
+}
+
+
+def test_each_schedule_call_goes_to_its_route_with_the_key_and_a_wait_it_can_answer_in(body):
+    body.answers["/internal/agents/ada/schedules"] = httpx.Response(200, json={"name": "ada", "schedules": [SCHEDULE]})
+    assert body_client.list_schedules("ada") == [SCHEDULE]
+    body.answers["/internal/agents/ada/schedules"] = httpx.Response(201, json={"name": "ada", "schedule": SCHEDULE})
+    assert body_client.create_schedule("ada", "  Send me the weather ", {"kind": "daily", "time": "07:30"}) == SCHEDULE
+    body.answers[f"/internal/agents/ada/schedules/{SCHEDULE_ID}"] = httpx.Response(
+        200, json={"name": "ada", "id": SCHEDULE_ID, "removed": True}
+    )
+    assert body_client.delete_schedule("ada", SCHEDULE_ID) is True
+
+    assert [(sent["method"], sent["url"].removeprefix(URL), sent["json"]) for sent in body.sent] == [
+        ("GET", "/internal/agents/ada/schedules", None),
+        ("POST", "/internal/agents/ada/schedules", {"task": "Send me the weather", "when": {"kind": "daily", "time": "07:30"}}),
+        ("DELETE", f"/internal/agents/ada/schedules/{SCHEDULE_ID}", None),
+    ]
+    assert all(sent["headers"] == {"Authorization": f"Bearer {KEY}"} and sent["follow_redirects"] is False for sent in body.sent)
+    # A create may make the body re-check the level with this API, which it waits up to 15 s for.
+    assert [sent["timeout"] for sent in body.sent] == [5.0, 20.0, 5.0]
+
+
+def test_a_one_time_schedule_goes_out_as_the_owner_wrote_it_in_utc(body):
+    body.answers["/internal/agents/ada/schedules"] = httpx.Response(201, json={"name": "ada", "schedule": SCHEDULE})
+    body_client.create_schedule("ada", "t", {"kind": "once", "at": "2027-01-15T07:30:00.000Z"})
+    assert body.sent[0]["json"]["when"] == {"kind": "once", "at": "2027-01-15T07:30:00.000Z"}
+
+
+def test_removing_a_schedule_that_is_gone_is_an_answer_not_an_error(body):
+    body.answers[f"/internal/agents/ada/schedules/{SCHEDULE_ID}"] = httpx.Response(
+        200, json={"name": "ada", "id": SCHEDULE_ID, "removed": False}
+    )
+    assert body_client.delete_schedule("ada", SCHEDULE_ID) is False
+
+
+@pytest.mark.parametrize(
+    "task", [None, 7, "", "   ", "a\0b", "\ud800", "x" * (body_client.MAX_TASK_CHARS + 1)]
+)
+def test_a_task_the_body_would_refuse_for_its_form_is_never_sent(body, task):
+    with pytest.raises(ValueError):
+        body_client.create_schedule("ada", task, {"kind": "daily", "time": "07:30"})
+    assert body.sent == []
+
+
+def test_a_task_of_the_longest_length_counts_characters_not_bytes(body):
+    body.answers["/internal/agents/ada/schedules"] = httpx.Response(201, json={"name": "ada", "schedule": SCHEDULE})
+    task = "é" * body_client.MAX_TASK_CHARS
+    body_client.create_schedule("ada", task, {"kind": "daily", "time": "07:30"})
+    assert body.sent[0]["json"]["task"] == task
+
+
+@pytest.mark.parametrize(
+    "when",
+    [
+        None,
+        "daily",
+        {"kind": "daily"},
+        {"kind": "daily", "time": "24:00"},
+        {"kind": "daily", "time": "7:30"},
+        {"kind": "daily", "time": "07:30", "extra": 1},
+        {"kind": "hourly", "time": "07:30"},
+        {"kind": "once", "at": "2027-01-15T07:30:00+01:00"},
+        {"kind": "once", "at": "2027-01-15T07:30:00"},
+        {"kind": "once", "at": 1764747000000},
+        {"kind": "once", "time": "07:30"},
+    ],
+)
+def test_a_when_the_body_would_refuse_for_its_form_is_never_sent(body, when):
+    with pytest.raises(ValueError):
+        body_client.create_schedule("ada", "t", when)
+    assert body.sent == []
+
+
+@pytest.mark.parametrize("schedule_id", ["", "not-an-id", SCHEDULE_ID.upper(), "{" + SCHEDULE_ID + "}", "../x", None])
+def test_a_schedule_id_that_is_not_the_bodys_form_is_never_sent(body, schedule_id):
+    with pytest.raises(ValueError):
+        body_client.delete_schedule("ada", schedule_id)
+    assert body.sent == []
+
+
+@pytest.mark.parametrize(
+    "path, answer, call",
+    [
+        ("/internal/agents/ada/schedules", {"name": "ada"}, lambda: body_client.list_schedules("ada")),
+        ("/internal/agents/ada/schedules", {"schedules": ["x"]}, lambda: body_client.list_schedules("ada")),
+        ("/internal/agents/ada/schedules", {"name": "ada"}, lambda: body_client.create_schedule("ada", "t", {"kind": "daily", "time": "07:30"})),
+        (f"/internal/agents/ada/schedules/{SCHEDULE_ID}", {"removed": "yes"}, lambda: body_client.delete_schedule("ada", SCHEDULE_ID)),
+    ],
+)
+def test_a_schedule_answer_that_is_not_the_agreed_one_is_unavailable(body, path, answer, call):
+    body.answers[path] = httpx.Response(200, json=answer)
+    with pytest.raises(body_client.BodyUnavailable):
+        call()
+
+
+@pytest.mark.parametrize(
+    "status, code, error",
+    [
+        (409, "schedule_limit", body_client.BodyRefused),
+        (400, "at_too_soon", body_client.BodyRefused),
+        (403, "level", body_client.BodyRefused),
+        (423, "stopped", body_client.AgentStopped),
+        (410, "off", body_client.AgentOff),
+        (409, "not_ready", body_client.AgentNotReady),
+    ],
+)
+def test_the_schedules_refusals_map_like_every_other_route(body, status, code, error):
+    body.answers["/internal/agents/ada/schedules"] = httpx.Response(status, json={"error": code})
+    with pytest.raises(error) as raised:
+        body_client.create_schedule("ada", "t", {"kind": "daily", "time": "07:30"})
+    assert raised.value.code == code
+
+
+def test_the_schedule_limits_are_the_bodys():
+    source = (Path(__file__).resolve().parents[3] / "services" / "agents" / "src" / "schedules.ts").read_text(encoding="utf-8")
+    # Matches "export const MAX_SCHEDULES = 20;" and the like, capturing the number.
+    for constant, value in (("MAX_SCHEDULES", body_client.MAX_SCHEDULES), ("MAX_TASK_CHARS", body_client.MAX_TASK_CHARS)):
+        found = re.search(rf"export const {constant} = (\d+);", source)
+        assert found is not None and int(found.group(1)) == value

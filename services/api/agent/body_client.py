@@ -29,6 +29,9 @@ The refusals are the body's answer, so a caller tells the owner what it means; o
 The computer calls (exec, computer_status, computer_save, computer_stop, set_mode, sessions) reach the agent's own
 Linux computer, only ever through its body (README, "The computer routes"). The body checks the level, Stop now, off
 and the daily caps before each one; these check only that a call has the form the body takes.
+
+The schedule calls (list_schedules, create_schedule, delete_schedule) keep the owner's schedules in the body, which
+fires each one when it is due by posting an event to this API (README, "The schedule routes"; api/agent_events.py).
 """
 
 from __future__ import annotations
@@ -70,6 +73,18 @@ _MODE_WAIT_SECONDS = 20.0
 _SAVE_WAIT_SECONDS = 60.0
 # Matches a SHA-256 as the body writes it: exactly 64 lower-case hex digits (used with fullmatch).
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+
+# The schedules' limits, as the body checks them (services/agents/src/schedules.ts). Checked here too, so a schedule
+# the body would refuse for its form is never sent.
+MAX_SCHEDULES = 20
+MAX_TASK_CHARS = 2000
+# A create re-checks the level with this API when the stored one is too low, and the body waits up to 15 s for that.
+_SCHEDULE_CREATE_WAIT_SECONDS = 20.0
+# Matches a time of day as the body takes it: HH:MM on the 24-hour clock, 00:00 to 23:59 (used with fullmatch).
+_TIME_OF_DAY = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
+# Matches a UTC moment as the body takes it: YYYY-MM-DDTHH:MM, optional seconds and up to three decimals, then Z (used
+# with fullmatch). The body also refuses a date that does not exist; here only the form is checked.
+_UTC_MOMENT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z")
 
 # An agent's name, by the body's own rule (services/agents/src/names.ts, NAME_PATTERN): 3 to 30 characters (the
 # lookahead) made of runs of a-z and 0-9 joined by single hyphens, so no hyphen at either end and no "--", which also
@@ -220,6 +235,82 @@ def sessions(name: str, limit: int = 20) -> dict:
         raise ValueError(f"limit must be a whole number from 1 to {MAX_SESSIONS_LIMIT}")
     path = f"/internal/agents/{_segment(name)}/computer/sessions?limit={limit}"
     return _answer(_send("GET", path), f"list {name}'s last commands")
+
+
+# ── The owner's schedules ────────────────────────────────────────────
+
+
+def list_schedules(name: str) -> list[dict]:
+    """The schedules of the agent `name`, oldest first, each with when it fires next. Answers in every state."""
+    asked = f"list {name}'s schedules"
+    answer = _answer(_send("GET", f"/internal/agents/{_segment(name)}/schedules"), asked)
+    schedules = answer.get("schedules")
+    if not isinstance(schedules, list) or not all(isinstance(item, dict) for item in schedules):
+        raise BodyUnavailable(f"The agents' body answered without a list of schedules when asked to {asked}.")
+    return schedules
+
+
+def create_schedule(name: str, task: str, when: dict) -> dict:
+    """
+    Make one schedule for the agent `name`: `task` is what the agent is asked to do, `when` is {"kind": "once", "at":
+    <UTC moment>} or {"kind": "daily", "time": "HH:MM"} in UTC. Returns the schedule as the body keeps it.
+    """
+    payload = {"task": task_text(task), "when": schedule_when(when)}
+    path = f"/internal/agents/{_segment(name)}/schedules"
+    asked = f"make a schedule for {name}"
+    answer = _answer(_send("POST", path, payload, timeout=_SCHEDULE_CREATE_WAIT_SECONDS), asked)
+    schedule = answer.get("schedule")
+    if not isinstance(schedule, dict) or not isinstance(schedule.get("id"), str):
+        raise BodyUnavailable(f"The agents' body answered without the schedule when asked to {asked}.")
+    return schedule
+
+
+def delete_schedule(name: str, schedule_id: str) -> bool:
+    """Remove one schedule of the agent `name`. False when it was not there, so asking twice is safe."""
+    path = f"/internal/agents/{_segment(name)}/schedules/{schedule_ref(schedule_id)}"
+    asked = f"remove a schedule of {name}"
+    removed = _answer(_send("DELETE", path), asked).get("removed")
+    if not isinstance(removed, bool):
+        raise BodyUnavailable(f"The agents' body did not say whether it removed the schedule when asked to {asked}.")
+    return removed
+
+
+def task_text(task: object) -> str:
+    """
+    A schedule's task in the form the body keeps it: trimmed, not blank, no NUL, valid Unicode, at most 2000 characters
+    (code points, as the body counts them). Raises ValueError for anything else.
+    """
+    if not isinstance(task, str) or not task.strip():
+        raise ValueError("the task is empty")
+    text = task.strip()
+    if "\0" in text:
+        raise ValueError("the task holds a NUL character")
+    _utf8(text)
+    if len(text) > MAX_TASK_CHARS:
+        raise ValueError(f"the task is longer than {MAX_TASK_CHARS} characters")
+    return text
+
+
+def schedule_when(when: object) -> dict:
+    """A schedule's `when` in the one form the body takes. Raises ValueError for anything else."""
+    if not isinstance(when, dict) or len(when) != 2:
+        raise ValueError("when must be a kind and a time")
+    kind, time, at = when.get("kind"), when.get("time"), when.get("at")
+    if kind == "daily" and isinstance(time, str) and _TIME_OF_DAY.fullmatch(time):
+        return {"kind": "daily", "time": time}
+    if kind == "once" and isinstance(at, str) and _UTC_MOMENT.fullmatch(at):
+        return {"kind": "once", "at": at}
+    raise ValueError("when is not a time the body takes")
+
+
+def schedule_ref(schedule_id: object) -> str:
+    """A schedule's id in the one form the body writes it, a lower-case UUID. Raises ValueError for anything else."""
+    if not isinstance(schedule_id, str):
+        raise ValueError("not a schedule id")
+    canonical = str(uuid.UUID(schedule_id))
+    if canonical != schedule_id:
+        raise ValueError("not a schedule id")
+    return canonical
 
 
 def command_text(cmd: object) -> str:

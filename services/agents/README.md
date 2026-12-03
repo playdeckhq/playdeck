@@ -1,6 +1,6 @@
 # playdeck-agents: the body
 
-Stages S1 and S2 of `BUILD-PLAN-COMPUTER.md`. A Cloudflare Worker that holds one **body** per agent: a Durable Object
+Stages S1, S2 and S9 of `BUILD-PLAN-COMPUTER.md`. A Cloudflare Worker that holds one **body** per agent: a Durable Object
 (`AgentBody`, Agents SDK `Agent` class, its own SQLite database) addressed by the agent's name. The API (FastAPI,
 `services/api`) stays the brain and decides every turn (decision D3, shape A). The body keeps the agent's state, its
 daily caps, "Stop now" and the last level the API gave it, and it refuses anything that state does not allow.
@@ -12,8 +12,9 @@ channel or domain yet. See "What comes next".
 - `src/routes.ts`: **the** route table. Every path is listed there. Anything else, including a listed path with
   another method, gets an empty 404. The Agents SDK's default `/agents/*` routing (`routeAgentRequest`) is not mounted.
   A body is reached only through these routes, over RPC, by name.
-- `src/body.ts`: `AgentBody`. Its tables: `body_state` (one row: user id, level, stopped, off), `caps`, `mailbox`, and
-  the placeholders `schedules` and `channels`. Also `guard(power)`, which every future action calls first.
+- `src/body.ts`: `AgentBody`. Its tables: `body_state` (one row: user id, level, stopped, off), `caps`, `mailbox`,
+  `schedules` (S9, the owner's schedules) and the placeholder `channels`. Also `guard(power)`, which every future action
+  calls first.
 - `src/levels.ts`: the levels, what each power needs, and `decide` (pure).
 - `src/level-source.ts`: `LevelSource`, plus the HTTP version that asks the API over its service binding (contract
   below).
@@ -27,6 +28,8 @@ channel or domain yet. See "What comes next".
 - `src/outbound.ts`: `Outbound`, the handler every HTTP and HTTPS request from the container goes through. It asks the
   body for each request.
 - `src/output.ts`: reads a command's output up to its cap.
+- `src/schedules.ts`: what an owner's schedule may be, and `HttpScheduleEvents`, which posts a due schedule to the
+  API's event route (contract below). `src/schedules-handlers.ts`: the three schedule routes.
 - `container/`: the computer's image (Dockerfile and entrypoint, copied from S0).
 
 ## Rules it enforces
@@ -47,6 +50,7 @@ channel or domain yet. See "What comes next".
 | Computer: one per agent, reached only through its body. Every command re-checks the level first (`computer_run`, verified). Two commands at once at most, each under `timeout --kill-after=5`, 120 s by default and 300 s at most, output capped at 64 KiB per stream | `computerExec`, `src/computer.ts` |
 | Network mode: `packages` by default. `open` needs facts; a level below facts moves an open computer back to `packages` at once | `computerSetMode`, `#writeLevel` |
 | Refused in every mode: anything but http and https, IPv6 literals, private, loopback and reserved IPv4 ranges, our own zones (playdeck.co, workers.dev, localhost) and wallet hosts (binance.com, binance.org, walletconnect.com/.org/.io, reown.com, web3modal.com/.org, any `relay.walletconnect.*`) | `src/network.ts` |
+| Schedules: at most 20 per agent, each one time (UTC, 1 minute to 366 days ahead) or daily at HH:MM UTC. Made only while active and at verified or above; a fire re-checks the level and is refused while stopped, off or below verified, without asking the API to run anything. The body never wakes the computer for a schedule | `createOwnerSchedule`, `runOwnerSchedule` |
 | Computer seconds and outbound requests count against the daily caps: a command reserves its time limit before it starts and is charged what it ran (at least 1 s); the time the computer is up with no command running (start and restore, saves, idle minutes, anything a command left in the background) is charged by its alarm every minute, and once the day's seconds are used up the computer saves and stops; each request the handler lets through counts 1 | `#reserveSeconds`, `chargeComputerAwakeTime`, `admitOutbound` |
 
 ## Route table
@@ -70,6 +74,9 @@ channel or domain yet. See "What comes next".
 | `POST /internal/agents/:name/computer/stop` | API | save, then stop the computer (the agent stays active) |
 | `POST /internal/agents/:name/computer/mode` | API | set the network mode |
 | `GET /internal/agents/:name/computer/sessions` | API | the last commands, without their text or output |
+| `POST /internal/agents/:name/schedules` | API | make one of the owner's schedules |
+| `GET /internal/agents/:name/schedules` | API | the owner's schedules, with when each fires next |
+| `DELETE /internal/agents/:name/schedules/:id` | API | remove one schedule |
 | `POST /internal/invites` | API | add an invite |
 | `DELETE /internal/invites/:user_id` | API | remove an invite (an agent already made stays) |
 
@@ -128,6 +135,47 @@ way: there is no public computer route.
 - **Exit codes.** `time_limit_hit` is true for 124 and 137, what `timeout` exits with after its SIGTERM and after its
   SIGKILL (S0 row 8). A command killed because off destroyed the container also exits 137; its `ms` is then below
   `timeout_sec`. 143 is Stop now's SIGTERM.
+
+### The schedule routes (S9, plan 4.8)
+
+Same keys and common answers as above. Answers use snake_case; times are ms since the epoch, except `when.at`. A name
+whose directory row is still `creating` gets `409 not_ready`; an off agent still reaches its body. A schedule is:
+
+```
+{"id": "<uuid>", "task": text, "when": {"kind":"once","at":"<UTC moment>"} | {"kind":"daily","time":"HH:MM"},
+ "created_at", "last_run_at": ms | null, "last_outcome": null | "sent" | "retrying" | "failed" | "stopped" | "off" | "level",
+ "next_run_at": ms | null}
+```
+
+| Call | Body | Success | Refusals |
+| --- | --- | --- | --- |
+| `POST .../schedules` | `{"task","when"}`. `task` is trimmed, non-blank, at most 2000 characters (code points), no NUL. `when.at` is `YYYY-MM-DDTHH:MM[:SS[.mmm]]Z`, at least 1 minute and at most 366 days ahead; `when.time` is `HH:MM`, 00:00 to 23:59, UTC. No other key in `when` | `201 {"name","schedule"}` | 400 `task_invalid`, `when_invalid`, `at_too_soon`, `at_too_far`; 403 `level` (below verified, after a re-check with the API); 409 `not_ready`, `schedule_limit` (20 already); 410 `off`; 423 `stopped`; 503 `schedule_unavailable` (its job could not be set; nothing was made) |
+| `GET .../schedules` | | `200 {"name","schedules":[...]}`, oldest first. In every state, stopped and off included | 409 `not_ready` |
+| `DELETE .../schedules/:id` | none | `200 {"name","id","removed":true\|false}`. In every state. A schedule that is not there is `removed:false`, never a 404, which the API reads as "no such agent" | 400 `schedule_id_invalid`; 409 `not_ready` |
+
+- **Only one repeat: daily at HH:MM UTC.** Every fire is a whole turn of the brain on the owner's model budget, so
+  repeats that run with nobody asking are held to at most 20 fires a day ("every N hours" would allow 480). The limit
+  of 20 counts the schedules held at once, not fires: a one-time schedule is removed once its event is delivered, which
+  frees its place, so each one-time fire takes a create of its own from the owner, as a chat message does. Nothing in
+  the body counts fires per day. A wall-clock time does not drift the way an interval re-armed after each run does.
+  The SDK's cron reads local time, and a Worker's local time is UTC. The app turns the owner's local time into UTC and
+  says so; that local time moves by an hour when the clocks change.
+- **The SDK's scheduler fires them.** `this.schedule` (Agents SDK 0.34.1) keeps one job per schedule in its own table,
+  with `{"scheduleId"}` as its payload; the task stays in `schedules`. It drives the body's own Durable Object alarm,
+  which `AgentBody` never sets or overrides. The computer's idle alarm belongs to `AgentComputer`, another Durable
+  Object with its own alarm, so the two never meet. Each job is set with `retry: {maxAttempts: 1}`: a fire that
+  throws must not post the event again.
+- **A fire.** `guard("schedule_wake")`, which re-checks the level with the API. Refused while stopped or below verified:
+  the outcome is recorded and nothing is sent (below verified on the first try gets one retry, below). Refused because off: every schedule of the agent and its jobs go. Then
+  the event goes to the API (below); the body never wakes the computer, and the brain decides what to run.
+- **After a fire.** Sent: a one-time schedule is removed; a daily one keeps `last_run_at` and `last_outcome`. A
+  refused one-time schedule stays, with no next run, so the owner sees why it did not run.
+- **One retry.** No answer, a timeout, a 5xx, a 429 or a 403: outcome `retrying`, and one more try 60 s later (a
+  deploy of the API answers 503 for about a minute), with the same `fired_at`. A fire the body's own re-check refuses
+  below verified gets the same one retry. Both are there because the API answers `visitor`, not an error, when it
+  cannot read the owner's registry record (`level_of` in `services/api/agent/power.py`), so a database that is down
+  for a few seconds at the due time looks like an owner who is not verified. That try re-checks the level and Stop now
+  first. A second failure, or any other status, is `failed`; a 403 or a level refusal on the second try is `level`.
 
 The API should push `level` every time `level_of` changes for a user with an agent, and push `off` when the owner
 revokes. The body switches itself off first, then updates D1. If the D1 write fails, the response is 500, the body is
@@ -273,6 +321,28 @@ npx wrangler deploy                                  # builds container/Dockerfi
   (`infra/cloudflare/api/worker.ts`). The API side's values: `AGENTS_BODY_KEY` is one of `BODY_KEYS` above, and
   `AGENTS_BODY_API_KEYS` holds `API_KEY`.
 
+### Schedule events (S9)
+
+Served by `services/api/api/agent_events.py`, with the same binding, key, 15 s wait and no redirect as the level
+route (`HttpScheduleEvents` in `src/schedules.ts`).
+
+```
+POST /internal/agents/events                       over the API service binding (env.API, persona-api)
+Authorization: Bearer <API_KEY>
+Content-Type: application/json
+
+{"user_id","name","kind":"schedule","schedule_id","task","fired_at":"<due moment, UTC ISO>"}
+```
+
+- **202** `{"accepted":true}`: the API took it and runs one turn of the brain in the background.
+- **200** `{"accepted":true,"duplicate":true}`: it had taken this `(schedule_id, fired_at)` before; it runs once.
+- **403**: below verified (the API checks the level again), or the event does not match the owner's agent and
+  schedule. One retry, as above, since a registry the API could not read reads as visitor; a 403 on the retry is
+  recorded as `level`.
+- **5xx, 429, no answer, timeout**: one retry, as above. Anything else: `failed`, no retry.
+- The body's own level re-check before the event goes by its stored level when the API cannot be read (as for every
+  verified power), so the API's own re-check is the one that fails closed: an event it cannot check is not run.
+
 ## Tests
 
 ```sh
@@ -332,7 +402,10 @@ Authorization: Bearer <API_KEY>
   - Mail in fills `mailbox` (held, known, done).
   - Mail out needs `guard("mail_out")`, the owner's yes, and counts `mail_sent`.
 - **S6 and S10: channels.** Add the Telegram, Discord and Slack webhook routes (each with its vendor's check) and fill
-  `channels`. S9 fills `schedules`, and each wake calls `guard("schedule_wake")`.
+  `channels`.
+- **Schedules (S9).** An agent switched off keeps its schedule rows until their next fire clears them (that fire is
+  refused and sends nothing). Measure on Cloudflare what the tests cannot show: the alarm firing on time after an
+  eviction, and a daily cron across a UTC midnight.
 - **New schema.** A later stage adds its own list to `MIGRATIONS` in `src/body.ts` and its own numbered file under
   `migrations/`. A schema version that has shipped is never edited.
 

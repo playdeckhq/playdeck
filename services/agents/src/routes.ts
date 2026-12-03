@@ -21,6 +21,7 @@ import {
   type Handler,
 } from "./handlers";
 import { publicPage } from "./page";
+import { createSchedule, deleteSchedule, listSchedules } from "./schedules-handlers";
 
 type Method = "GET" | "POST" | "DELETE";
 
@@ -61,6 +62,10 @@ export const ROUTES: readonly Route[] = [
   route("POST", "/internal/agents/:name/computer/stop", "internal", "computer_stop", computerStop),
   route("POST", "/internal/agents/:name/computer/mode", "internal", "computer_mode", computerMode),
   route("GET", "/internal/agents/:name/computer/sessions", "internal", "computer_sessions", computerSessions),
+  // The owner's schedules (S9). A due schedule wakes the brain through the API, never the computer.
+  route("POST", "/internal/agents/:name/schedules", "internal", "create_schedule", createSchedule),
+  route("GET", "/internal/agents/:name/schedules", "internal", "list_schedules", listSchedules),
+  route("DELETE", "/internal/agents/:name/schedules/:id", "internal", "delete_schedule", deleteSchedule),
   route("POST", "/internal/invites", "internal", "add_invite", addInviteRoute),
   route("DELETE", "/internal/invites/:user_id", "internal", "remove_invite", removeInviteRoute),
   route("GET", "/a/:name", "public", "public_agent", publicAgent),

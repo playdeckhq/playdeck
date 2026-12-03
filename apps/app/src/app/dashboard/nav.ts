@@ -5,6 +5,7 @@
 import {
   BookOpen,
   Bot,
+  CalendarClock,
   CalendarDays,
   Compass,
   Globe,
@@ -65,6 +66,7 @@ export const FOUND_BY_SEARCH: NavItem[] = [
   { href: "/dashboard/inbox?view=todos",  label: "To-dos",          icon: ListChecks },
   { href: "/dashboard/settings/pages",    label: "Published pages", icon: Globe      },
   { href: "/dashboard/settings/apps",     label: "Other AI apps",   icon: Plug       },
+  { href: "/dashboard/agent/schedules",   label: "Schedules",       icon: CalendarClock, chainOnly: true },
 ];
 
 /** The chain's pages stay out of the sidebar and out of search while the chain screens are off. */

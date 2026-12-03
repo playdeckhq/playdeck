@@ -1,4 +1,4 @@
-import { Agent, type Connection } from "agents";
+import { Agent, type Connection, type Schedule } from "agents";
 import { CAP_POWER, DAILY_CAPS, secondsUntilNextUtcDay, utcDay, type CapKind } from "./caps";
 import type { AgentComputer, ComputerRefusalCode, ExecResult, SaveTiming, StatusReport, StopReport } from "./computer";
 import { markOff } from "./directory";
@@ -18,6 +18,19 @@ import {
 import { logError, logInfo, logWarning } from "./log";
 import { DEFAULT_NETWORK_MODE, decideOutbound, isNetworkMode, normalizeHost, type NetworkMode } from "./network";
 import type { InjectedHeader, OutboundAdmission, OutboundSummary } from "./outbound";
+import {
+  HttpScheduleEvents,
+  MAX_SCHEDULES,
+  RETRY_DELAY_SECONDS,
+  cronFor,
+  parseOutcome,
+  parseSchedule,
+  type Delivery,
+  type ScheduleEvents,
+  type ScheduleInputProblem,
+  type ScheduleOutcome,
+  type ScheduleWhen,
+} from "./schedules";
 
 /*
  * Schema of each body's own SQLite database, one list of statements per version. A version is never edited after it
@@ -90,6 +103,25 @@ const MIGRATIONS: readonly (readonly string[])[] = [
      )`,
     // Present while the body has switched itself off but has not yet marked its directory row off.
     `CREATE TABLE directory_off_pending (id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL)`,
+  ],
+  [
+    // S9, the owner's schedules (plan 4.8). The S1 placeholder never held a row (nothing wrote to it), so it is
+    // replaced by the real table instead of given columns that SQLite could only add as nullable. When a schedule
+    // fires next lives in the Agents SDK's job queue (this.schedule), keyed by the schedule's id in its payload; this
+    // table keeps what the owner made and what its last fire came to. `once_at` is in ms, `daily_time` is HH:MM UTC.
+    `DROP TABLE schedules`,
+    `CREATE TABLE schedules (
+       id TEXT PRIMARY KEY,
+       task TEXT NOT NULL,
+       kind TEXT NOT NULL CHECK (kind IN ('once', 'daily')),
+       once_at INTEGER,
+       daily_time TEXT,
+       created_at INTEGER NOT NULL,
+       last_run_at INTEGER,
+       last_outcome TEXT CHECK (last_outcome IN ('sent', 'retrying', 'failed', 'stopped', 'off', 'level')),
+       CHECK ((kind = 'once') = (once_at IS NOT NULL)),
+       CHECK ((kind = 'daily') = (daily_time IS NOT NULL))
+     )`,
   ],
 ];
 
@@ -258,6 +290,46 @@ export type SessionsOutcome =
   | { readonly ok: true; readonly commands: readonly CommandRecord[] }
   | { readonly ok: false; readonly reason: "missing" };
 
+/** One of the owner's schedules as the body keeps it, with when it fires next (null: it will not fire again). */
+export interface OwnerSchedule {
+  readonly id: string;
+  readonly task: string;
+  readonly when: ScheduleWhen;
+  readonly createdAt: number;
+  readonly lastRunAt: number | null;
+  readonly lastOutcome: ScheduleOutcome | null;
+  readonly nextRunAt: number | null;
+}
+
+/** The two fields of a create, as the route read them from the request; the body judges them (src/schedules.ts). */
+export interface ScheduleRequest {
+  readonly task: unknown;
+  readonly when: unknown;
+}
+
+export type CreateScheduleOutcome =
+  | { readonly ok: true; readonly schedule: OwnerSchedule }
+  | { readonly ok: false; readonly reason: ScheduleInputProblem | Refusal | "limit" };
+
+export type ListSchedulesOutcome =
+  | { readonly ok: true; readonly schedules: readonly OwnerSchedule[] }
+  | { readonly ok: false; readonly reason: "missing" };
+
+export type DeleteScheduleOutcome =
+  | { readonly ok: true; readonly removed: boolean }
+  | { readonly ok: false; readonly reason: "missing" };
+
+/* The two scheduler callbacks below. Every SDK job of an owner's schedule names one of them. */
+const DUE_CALLBACK = "onOwnerScheduleDue";
+const RETRY_CALLBACK = "onOwnerScheduleRetry";
+const SCHEDULE_CALLBACKS: ReadonlySet<string> = new Set([DUE_CALLBACK, RETRY_CALLBACK]);
+/*
+ * The SDK retries a callback that throws, three times by default, inside the same alarm. A fire that throws has an
+ * error in this code, not in the API, and must not post the event again; the one retry a fire can get is set here, as
+ * a job of its own (RETRY_DELAY_SECONDS).
+ */
+const ONE_ATTEMPT = { retry: { maxAttempts: 1 } } as const;
+
 interface Check {
   readonly result: GuardResult;
   /** The re-check's answer, when one was made. */
@@ -311,6 +383,8 @@ const EXEC_REFUSALS: Readonly<Record<ComputerRefusalCode, ComputerRefusalReason>
 export class AgentBody extends Agent<Env> {
   /** Replaceable so tests can stand in for the API; production always reads it over the API's service binding. */
   levelSource: LevelSource;
+  /** Replaceable so tests can stand in for the API's event route; production posts over the API's service binding. */
+  scheduleEvents: ScheduleEvents;
   /** Commands reserved and not yet settled. Memory only: a body that restarts has none, since their calls died with it. */
   #commandsInFlight = 0;
 
@@ -318,6 +392,7 @@ export class AgentBody extends Agent<Env> {
     super(ctx, env);
     migrate(ctx.storage);
     this.levelSource = new HttpLevelSource({ api: env.API, apiKey: env.API_KEY });
+    this.scheduleEvents = new HttpScheduleEvents({ api: env.API, apiKey: env.API_KEY });
   }
 
   // Nothing routes a request to this object's own fetch. If a later change ever did by mistake, it gets nothing.
@@ -604,6 +679,145 @@ export class AgentBody extends Agent<Env> {
     });
   }
 
+  // ---- The owner's schedules (plan 4.8). The Agents SDK's scheduler keeps when each fires, on this object's alarm:
+  // AgentBody never sets or overrides an alarm of its own, and the computer's idle alarm belongs to AgentComputer,
+  // another object with its own alarm. ----
+
+  /**
+   * Makes one schedule. Refused while the agent is stopped or off, and below a verified owner (schedule_wake); a stored
+   * level that is too low is asked of the API again first, since the owner may have proved more since. At most
+   * MAX_SCHEDULES, counted in the same transaction as the insert, so two creates at once never pass the limit together.
+   * `now` is the clock the one-time window is judged by; tests pass their own.
+   */
+  async createOwnerSchedule(request: ScheduleRequest, now: number = Date.now()): Promise<CreateScheduleOutcome> {
+    const spec = parseSchedule(request.task, request.when, now);
+    if (!spec.ok) return spec;
+    let verdict = await this.guard("schedule_wake", { recheck: false });
+    if (!verdict.allowed && verdict.reason === "level") verdict = await this.guard("schedule_wake");
+    if (!verdict.allowed) return { ok: false, reason: verdict.reason };
+
+    const id = crypto.randomUUID();
+    const refused = this.ctx.storage.transactionSync((): CreateScheduleOutcome | null => {
+      // Decided again from storage: a Stop now or an off that landed while the level was read still wins.
+      const state = this.#readState();
+      const after = decide(state, "schedule_wake");
+      if (state === null || !after.allowed) return { ok: false, reason: after.allowed ? "missing" : after.reason };
+      if (this.#scheduleCount() >= MAX_SCHEDULES) return { ok: false, reason: "limit" };
+      this.#sql(
+        "INSERT INTO schedules (id, task, kind, once_at, daily_time, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        id,
+        spec.task,
+        spec.when.kind,
+        spec.atMs,
+        spec.when.kind === "daily" ? spec.when.time : null,
+        now,
+      );
+      return null;
+    });
+    if (refused !== null) return refused;
+
+    let armed: Schedule<unknown>;
+    try {
+      armed = await this.#arm(id, spec.when);
+    } catch (error) {
+      // Without its job the schedule would never fire, and the owner would be shown one that does nothing.
+      this.#sql("DELETE FROM schedules WHERE id = ?", id);
+      throw new Error("the schedule's job could not be set", { cause: error });
+    }
+    logInfo("schedule_created", { name: this.#readState()?.name ?? null, schedule: scheduleTag(id), kind: spec.when.kind });
+    const schedule: OwnerSchedule = {
+      id,
+      task: spec.task,
+      when: spec.when,
+      createdAt: now,
+      lastRunAt: null,
+      lastOutcome: null,
+      nextRunAt: armed.time * 1000,
+    };
+    return { ok: true, schedule };
+  }
+
+  /** The owner's schedules, oldest first, each with when it fires next. Answers in any state, off and stopped too. */
+  async ownerSchedules(): Promise<ListSchedulesOutcome> {
+    if (this.#readState() === null) return { ok: false, reason: "missing" };
+    const nextRuns = await this.#nextRuns();
+    // Read after the jobs, so a schedule made or deleted meanwhile is shown as it is now.
+    const rows = this.ctx.storage.sql.exec(`SELECT ${SCHEDULE_COLUMNS} FROM schedules ORDER BY created_at, id`).toArray();
+    const schedules = rows.map((raw): OwnerSchedule => {
+      const row = parseScheduleRow(raw);
+      return { ...row, nextRunAt: nextRuns.get(row.id) ?? null };
+    });
+    return { ok: true, schedules };
+  }
+
+  /**
+   * Deletes one schedule and its jobs. Allowed in every state: removing a schedule only ever takes power away.
+   * `removed` is false for a schedule that was not there, so sending a delete again is safe.
+   */
+  async deleteOwnerSchedule(id: string): Promise<DeleteScheduleOutcome> {
+    const state = this.#readState();
+    if (state === null) return { ok: false, reason: "missing" };
+    const removed = this.ctx.storage.sql.exec("DELETE FROM schedules WHERE id = ? RETURNING id", id).toArray().length > 0;
+    // Its jobs go even when the row was already gone, so a job left by a delete that failed half way goes too.
+    await this.#cancelJobs((scheduleId) => scheduleId === id);
+    if (removed) logInfo("schedule_deleted", { name: state.name, schedule: scheduleTag(id) });
+    return { ok: true, removed };
+  }
+
+  /** Called by the Agents SDK's scheduler when an owner's schedule is due. Nothing else calls it. */
+  async onOwnerScheduleDue(payload: unknown, schedule: Schedule<unknown>): Promise<void> {
+    const scheduleId = payloadScheduleId(payload);
+    if (scheduleId === null) {
+      logWarning("schedule_job_malformed", { job: schedule.id });
+      await this.cancelSchedule(schedule.id);
+      return;
+    }
+    // The moment it was due, not the moment it ran: its retry sends the same, and the API runs one fire once. The SDK
+    // hands a time of 0 only on its facet path, which a body never takes; the clock then stands in for it.
+    const dueAt = schedule.time > 0 ? schedule.time * 1000 : Date.now();
+    await this.runOwnerSchedule(scheduleId, dueAt, 1);
+  }
+
+  /** Called by the Agents SDK's scheduler for the one retry of a delivery that failed. Nothing else calls it. */
+  async onOwnerScheduleRetry(payload: unknown, schedule: Schedule<unknown>): Promise<void> {
+    const retry = retryPayload(payload);
+    if (retry === null) {
+      // A one-time job: it is gone once this returns.
+      logWarning("schedule_job_malformed", { job: schedule.id });
+      return;
+    }
+    await this.runOwnerSchedule(retry.scheduleId, retry.firedAtMs, 2);
+  }
+
+  /**
+   * One fire of an owner's schedule: re-checks the level with the API (plan section 7, before every wake), and refuses
+   * while stopped, off or below a verified owner without asking the API anything else. Otherwise it posts the event
+   * and the brain decides what to do; the body never wakes the computer for a schedule. Public for the two callbacks
+   * above and for tests. Returns what the fire came to, or null when there was no schedule to fire.
+   */
+  async runOwnerSchedule(scheduleId: string, firedAtMs: number, attempt: 1 | 2): Promise<ScheduleOutcome | null> {
+    if (this.#readSchedule(scheduleId) === null) {
+      // A job whose schedule is gone, left by a delete that could not cancel it. It goes now.
+      await this.#cancelJobs((id) => id === scheduleId);
+      return null;
+    }
+    const verdict = await this.guard("schedule_wake");
+    // Read again after the re-check's wait: a delete that landed meanwhile leaves nothing to run.
+    const row = this.#readSchedule(scheduleId);
+    const state = this.#readState();
+    if (row === null || state === null) return null;
+    if (!verdict.allowed) return this.#refuseRun(row, state.name, verdict.reason, firedAtMs, attempt);
+    const delivery = await this.scheduleEvents.send({
+      user_id: state.userId,
+      name: state.name,
+      kind: "schedule",
+      schedule_id: row.id,
+      task: row.task,
+      fired_at: new Date(firedAtMs).toISOString(),
+    });
+    return this.#settleRun(row, state.name, delivery, firedAtMs, attempt);
+  }
+
   // ---- Guard internals ----
 
   async #check(power: Power, options: GuardOptions): Promise<Check> {
@@ -838,6 +1052,117 @@ export class AgentBody extends Agent<Env> {
     return { name: header, value };
   }
 
+  // ---- Schedule internals ----
+
+  /** The schedule's job in the SDK's queue. The payload names the schedule only: its task stays in this body's table. */
+  #arm(id: string, when: ScheduleWhen): Promise<Schedule<unknown>> {
+    const payload = { scheduleId: id };
+    if (when.kind === "daily") {
+      return this.schedule(cronFor(when.time), DUE_CALLBACK, payload, { ...ONE_ATTEMPT, idempotent: false });
+    }
+    return this.schedule(new Date(when.at), DUE_CALLBACK, payload, ONE_ATTEMPT);
+  }
+
+  /** When each schedule fires next, by schedule id: its own job or its pending retry, whichever comes first. */
+  async #nextRuns(): Promise<Map<string, number>> {
+    const next = new Map<string, number>();
+    for (const job of await this.listSchedules()) {
+      const scheduleId = scheduleIdOf(job);
+      if (scheduleId === null) continue;
+      const at = job.time * 1000;
+      const known = next.get(scheduleId);
+      if (known === undefined || at < known) next.set(scheduleId, at);
+    }
+    return next;
+  }
+
+  /** Cancels the SDK jobs (a schedule's own and its retry) of every schedule `which` picks. */
+  async #cancelJobs(which: (scheduleId: string) => boolean): Promise<void> {
+    for (const job of await this.listSchedules()) {
+      const scheduleId = scheduleIdOf(job);
+      if (scheduleId !== null && which(scheduleId)) await this.cancelSchedule(job.id);
+    }
+  }
+
+  /**
+   * A fire the guard refused. Nothing is sent. A one-time schedule stays, with no next run, so the owner sees why.
+   * Below verified on the first try gets the one retry: the API answers visitor, not an error, when it cannot read the
+   * owner's registry record (services/api/agent/power.py, level_of), so a database that is down for a few seconds at
+   * the due time reads as an owner who is not verified. An owner who really is below verified is refused again then.
+   */
+  async #refuseRun(
+    row: ScheduleRow,
+    name: string,
+    reason: Refusal,
+    firedAtMs: number,
+    attempt: 1 | 2,
+  ): Promise<ScheduleOutcome> {
+    if (reason === "off") {
+      // Off is for good, so no schedule of this agent can ever run again: every one goes, with its jobs.
+      this.#sql("DELETE FROM schedules");
+      await this.#cancelJobs(() => true);
+      logInfo("schedule_fired", { name, schedule: scheduleTag(row.id), outcome: "off" });
+      return "off";
+    }
+    // "missing" cannot reach here, since the caller read the state; it would be recorded as a failure, never a run.
+    let outcome: ScheduleOutcome = reason === "stopped" || reason === "level" ? reason : "failed";
+    if (outcome === "level" && attempt === 1 && (await this.#setRetry(row.id, name, firedAtMs))) outcome = "retrying";
+    this.#recordRun(row.id, outcome);
+    logInfo("schedule_fired", { name, schedule: scheduleTag(row.id), outcome, attempt });
+    return outcome;
+  }
+
+  /**
+   * What a delivery came to. Sent: a one-time schedule is removed after its run, a daily one waits for its next. A
+   * delivery that can work later gets its one retry; after the retry, or for a refusal, it is left as it ended.
+   */
+  async #settleRun(
+    row: ScheduleRow,
+    name: string,
+    delivery: Delivery,
+    firedAtMs: number,
+    attempt: 1 | 2,
+  ): Promise<ScheduleOutcome> {
+    let outcome = runOutcome(delivery, attempt);
+    // A schedule deleted while its event was on the way gets nothing recorded and no retry.
+    if (this.#readSchedule(row.id) !== null) {
+      // Without its retry the fire ends now, as it would have after one.
+      if (outcome === "retrying" && !(await this.#setRetry(row.id, name, firedAtMs))) outcome = runOutcome(delivery, 2);
+      if (outcome === "sent" && row.when.kind === "once") this.#sql("DELETE FROM schedules WHERE id = ?", row.id);
+      else this.#recordRun(row.id, outcome);
+    }
+    const fields = { name, schedule: scheduleTag(row.id), outcome, attempt };
+    if (delivery.ok) logInfo("schedule_fired", { ...fields, duplicate: delivery.duplicate });
+    else logWarning("schedule_fired", { ...fields, reason: delivery.reason });
+    return outcome;
+  }
+
+  /** The one retry of a fire, as its own job with the same due moment. False when it could not be set. */
+  async #setRetry(scheduleId: string, name: string, firedAtMs: number): Promise<boolean> {
+    try {
+      await this.schedule(RETRY_DELAY_SECONDS, RETRY_CALLBACK, { scheduleId, firedAtMs }, ONE_ATTEMPT);
+      return true;
+    } catch (error) {
+      logError("schedule_retry_not_set", error, { name, schedule: scheduleTag(scheduleId) });
+      return false;
+    }
+  }
+
+  #recordRun(id: string, outcome: ScheduleOutcome): void {
+    this.#sql("UPDATE schedules SET last_run_at = ?, last_outcome = ? WHERE id = ?", Date.now(), outcome, id);
+  }
+
+  #readSchedule(id: string): ScheduleRow | null {
+    const row = this.ctx.storage.sql.exec(`SELECT ${SCHEDULE_COLUMNS} FROM schedules WHERE id = ?`, id).toArray()[0];
+    return row === undefined ? null : parseScheduleRow(row);
+  }
+
+  #scheduleCount(): number {
+    const count = this.ctx.storage.sql.exec("SELECT COUNT(*) AS count FROM schedules").toArray()[0]?.["count"];
+    if (typeof count !== "number") throw new Error("counting schedules returned no number");
+    return count;
+  }
+
   // ---- Caps internals ----
 
   /** Counts `amount` if it fits under today's cap; the caller has already decided the power. */
@@ -896,4 +1221,61 @@ function parseCommandRow(row: Record<string, SqlStorageValue>): CommandRecord {
     sessionStartedAt: numberOrNull(row["session_started_at"]),
     status,
   };
+}
+
+const SCHEDULE_COLUMNS = "id, task, kind, once_at, daily_time, created_at, last_run_at, last_outcome";
+
+/** A schedule as its row holds it; when it fires next is the SDK's to say. */
+type ScheduleRow = Omit<OwnerSchedule, "nextRunAt">;
+
+function parseScheduleRow(row: Record<string, SqlStorageValue>): ScheduleRow {
+  const { id, task, kind, once_at: onceAt, daily_time: dailyTime, created_at: createdAt } = row;
+  if (typeof id !== "string" || typeof task !== "string" || typeof createdAt !== "number") {
+    throw new Error("schedules row has an unexpected shape");
+  }
+  let when: ScheduleWhen;
+  if (kind === "once" && typeof onceAt === "number") when = { kind: "once", at: new Date(onceAt).toISOString() };
+  else if (kind === "daily" && typeof dailyTime === "string") when = { kind: "daily", time: dailyTime };
+  else throw new Error("schedules row has an unexpected shape");
+  return {
+    id,
+    task,
+    when,
+    createdAt,
+    lastRunAt: numberOrNull(row["last_run_at"]),
+    lastOutcome: parseOutcome(row["last_outcome"]),
+  };
+}
+
+/** The start of a schedule's id, for logs: enough to find its row, and never its task. */
+function scheduleTag(id: string): string {
+  return id.slice(0, 8);
+}
+
+function runOutcome(delivery: Delivery, attempt: 1 | 2): ScheduleOutcome {
+  if (delivery.ok) return "sent";
+  if (delivery.retryable && attempt === 1) return "retrying";
+  return delivery.refused ? "level" : "failed";
+}
+
+/** The schedule a job of an owner's schedule fires, or null for any other job of the SDK. */
+function scheduleIdOf(job: Schedule<unknown>): string | null {
+  return SCHEDULE_CALLBACKS.has(job.callback) ? payloadScheduleId(job.payload) : null;
+}
+
+function payloadField(payload: unknown, key: string): unknown {
+  if (typeof payload !== "object" || payload === null) return undefined;
+  return Object.hasOwn(payload, key) ? Reflect.get(payload, key) : undefined;
+}
+
+function payloadScheduleId(payload: unknown): string | null {
+  const id = payloadField(payload, "scheduleId");
+  return typeof id === "string" ? id : null;
+}
+
+function retryPayload(payload: unknown): { readonly scheduleId: string; readonly firedAtMs: number } | null {
+  const scheduleId = payloadScheduleId(payload);
+  const firedAtMs = payloadField(payload, "firedAtMs");
+  if (scheduleId === null || typeof firedAtMs !== "number" || !Number.isSafeInteger(firedAtMs)) return null;
+  return { scheduleId, firedAtMs };
 }

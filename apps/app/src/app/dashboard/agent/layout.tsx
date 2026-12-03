@@ -10,6 +10,7 @@ const ROOT = "/dashboard/agent";
 const TABS: readonly { href: string; label: string }[] = [
   { href: ROOT, label: "Your agent" },
   { href: `${ROOT}/computer`, label: "Computer" },
+  { href: `${ROOT}/schedules`, label: "Schedules" },
 ];
 
 /** The root tab is a prefix of every other one, so it is the current tab only on its own address. */
