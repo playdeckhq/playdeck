@@ -71,9 +71,6 @@ _ENDPOINT_PROFILE = OpenAIModelProfile(
     openai_chat_supports_max_completion_tokens=False,
 )
 
-# The classic loop's ceiling on model calls in one turn; see max_iterations in orchestrator.handle_user_message.
-_MAX_MODEL_REQUESTS = 16
-
 # Pydantic AI answers a call to a tool it does not know (one hidden from another agent, or a made-up name) by
 # asking the model to try again, and ends the run after this many such answers. The classic loop never ends a
 # turn over it, so there is room for a few slips before the turn fails.
@@ -309,10 +306,12 @@ async def _turn_events(turn: _Turn) -> AsyncGenerator[dict, None]:
         async with agent.iter(turn.message, message_history=turn.prior_messages, model_settings=settings) as run:
             node = run.next_node
             model_requests = 0
+            # The classic loop's ceiling on model calls in one turn, more for a turn offered the persona's computer.
+            max_model_requests = orchestrator.round_limit(spec["name"] for spec in turn.tool_specs)
             while not Agent.is_end_node(node):
                 if Agent.is_model_request_node(node):
                     sent = [*run.all_messages(), node.request]
-                    if model_requests == _MAX_MODEL_REQUESTS:
+                    if model_requests == max_model_requests:
                         async for event in _summarize_spent_turn(turn, model, sent):
                             yield event
                         return

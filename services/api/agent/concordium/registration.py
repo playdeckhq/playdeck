@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import config
+from agent import body_client
 from agent.concordium import keys, service
 from agent.concordium.keys import PersonaKey
 from agent.playdeck_identity import load_developer_seed
@@ -273,14 +274,36 @@ def load_record(user_id: str) -> dict | None:
 
 def _sync(user_id: str, key: PersonaKey, chain: ChainState, record: dict | None, url: str) -> dict:
     """Write what the chain says into the API's record, and return the record."""
-    return _save(
-        user_id,
-        key,
-        owner_account=chain.owner,
-        token_id=chain.token_id,
-        badge=chain.badge,
-        status=_status_of(chain, record, url),
-    )
+    status = _status_of(chain, record, url)
+    saved = _save(user_id, key, owner_account=chain.owner, token_id=chain.token_id, badge=chain.badge, status=status)
+    # Told only once the record says revoked: when the save fails, the next refresh still sees the change and tells
+    # the body then.
+    if status == "revoked" and (record or {}).get("status") != "revoked":
+        _switch_off_body(user_id)
+    return saved
+
+
+def _switch_off_body(user_id: str) -> None:
+    """
+    The first time the API sees this persona revoked, tell the agents' body to switch its agent off now rather than
+    at its next check of the level. Best effort: a failure is logged and the refresh goes on, because the body asks
+    for the level before every wake, run and send (agent/power.py answers "off" from the record just written), and
+    that check is what holds the agent off (BUILD-PLAN-COMPUTER.md, section 7).
+    """
+    if not body_client.configured():
+        return
+    try:
+        name = body_client.name_for_user(user_id)
+        if name is not None:
+            body_client.push_level(name, body_client.OFF)
+    # Broad on purpose: nothing that goes wrong while telling the body may fail a refresh that recorded a revoke.
+    except Exception as error:
+        logger.warning(
+            "[registration] %s is revoked, but the body could not be told to switch its agent off: %s: %s",
+            user_id[:8],
+            type(error).__name__,
+            error,
+        )
 
 
 def _digits(amount: int | None) -> str | None:

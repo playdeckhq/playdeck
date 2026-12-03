@@ -323,15 +323,75 @@ def test_repeated_calls_run_once(persona):
 
 
 def test_a_turn_that_spends_its_model_calls_ends_with_a_summary(persona):
-    calls = [[tool_call("calculate", {"expression": f"{n}+1"}, f"call-{n}")] for n in range(engine_pydantic._MAX_MODEL_REQUESTS)]
+    calls = [[tool_call("calculate", {"expression": f"{n}+1"}, f"call-{n}")] for n in range(orchestrator.TURN_ROUNDS)]
     persona["script"] = Script(*calls, ["Here is everything."])
 
     events = _turn(None)
 
-    assert len(persona["ran"]) == engine_pydantic._MAX_MODEL_REQUESTS
+    assert len(persona["ran"]) == orchestrator.TURN_ROUNDS
     assert events[-1]["reply"] == "Here is everything."
     assert persona["script"].tools_offered[-1] == []
     assert engine_pydantic._TOOL_BUDGET_SPENT in str(persona["script"].requests[-1])
+
+
+# ── Rounds in one turn: more for a turn that can use the persona's computer ──
+
+
+def _calculations(count: int) -> list:
+    return [[tool_call("calculate", {"expression": f"{n}+1"}, f"call-{n}")] for n in range(count)]
+
+
+@pytest.fixture
+def computer_offered(monkeypatch):
+    """The registry as it will be once the body's tools arrive: run_command offered beside the others."""
+    registry = orchestrator._capabilities_to_generic_tools
+
+    def with_the_computer():
+        tools = registry()
+        calculate = next(tool for tool in tools if tool["name"] == "calculate")
+        return [*tools, {**calculate, "name": "run_command"}]
+
+    monkeypatch.setattr(orchestrator, "_capabilities_to_generic_tools", with_the_computer)
+
+
+def test_a_turn_gets_16_rounds_and_40_once_it_is_offered_a_computer_tool():
+    assert orchestrator.round_limit([]) == orchestrator.TURN_ROUNDS == 16
+    assert orchestrator.round_limit(["calculate", "send_gmail_email"]) == 16
+    assert orchestrator.round_limit(iter(["calculate", "run_command"])) == orchestrator.COMPUTER_TURN_ROUNDS == 40
+    assert all(orchestrator.round_limit([tool]) == 40 for tool in orchestrator.COMPUTER_TOOLS)
+
+
+@pytest.mark.parametrize(("engine", "stream"), [("classic", True), ("classic", False), ("pydantic", True)])
+def test_without_a_computer_tool_a_turn_still_stops_at_16_rounds(persona, engine, stream):
+    persona["script"] = Script(*_calculations(orchestrator.TURN_ROUNDS), ["Here is everything."])
+
+    _turn(engine, stream=stream)
+
+    # The last call to the model is the request for a summary, which offers no tools.
+    assert len(persona["ran"]) == orchestrator.TURN_ROUNDS
+    assert persona["script"].tools_offered[-1] == []
+
+
+@pytest.mark.parametrize(("engine", "stream"), [("classic", True), ("classic", False), ("pydantic", True)])
+def test_a_turn_offered_the_computer_may_take_more_than_16_rounds(persona, computer_offered, engine, stream):
+    # given a build that takes more steps than an ordinary turn has rounds
+    rounds = orchestrator.TURN_ROUNDS + 4
+    persona["script"] = Script(*_calculations(rounds), ["Built and tested."])
+    # when the turn runs
+    result = _turn(engine, stream=stream)
+    # then every step ran and the model finished on its own, not on a request for a summary
+    assert len(persona["ran"]) == rounds
+    assert "run_command" in persona["script"].tools_offered[-1]
+    assert (result[-1] if stream else result)["reply"] == "Built and tested."
+
+
+def test_a_turn_offered_the_computer_still_stops_at_40_rounds(persona, computer_offered):
+    persona["script"] = Script(*_calculations(orchestrator.COMPUTER_TURN_ROUNDS), ["Here is everything."])
+
+    _turn(None)
+
+    assert len(persona["ran"]) == orchestrator.COMPUTER_TURN_ROUNDS
+    assert persona["script"].tools_offered[-1] == []
 
 
 def test_an_engine_that_fails_before_its_first_event_hands_the_turn_to_classic(persona, monkeypatch, caplog):

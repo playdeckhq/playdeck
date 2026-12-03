@@ -113,9 +113,11 @@ def test_damaged_or_disallowed_rules_read_as_ask_first(stored):
     assert set(rules.values()) == {owner_rules.ASK}
 
 
-def test_only_a_meeting_proposal_can_be_left_to_the_persona():
+def test_only_a_meeting_proposal_a_command_and_the_browser_can_be_left_to_the_persona():
+    # Mail from the persona's own address always asks or is off: a mail it received could talk it into sending data
+    # out (BUILD-PLAN-COMPUTER.md, section 4.6).
     alone = {ability.key for ability in owner_rules.ABILITIES if owner_rules.ALONE in ability.modes}
-    assert alone == {"meetings"}
+    assert alone == {"meetings", "run_command", "use_browser"}
 
 
 @pytest.mark.parametrize("wanted", [{"mail": "alone"}, {"payments": "alone"}, {"teleport": "ask"}, {"meetings": "sometimes"}])
@@ -219,6 +221,57 @@ def test_changing_a_rule_from_the_app_leaves_one_receipt_that_reads_as_the_owner
 def test_the_app_cannot_save_a_choice_an_ability_does_not_allow(app_client, written):
     assert app_client.put("/api/rules/", json={"rules": {"mail": "alone"}}).status_code == 422
     assert written == []
+
+
+# ── The persona's own body: its computer, its own mail address, the remote browser ──
+
+BODY_ABILITIES = [("run_command", "run_command"), ("send_as_agent", "send_agent_mail"), ("use_browser", "use_browser")]
+
+
+@pytest.mark.parametrize(("key", "tool"), BODY_ABILITIES)
+def test_each_body_ability_asks_first_until_the_owner_picks(store, gate, key, tool):
+    # given an owner who never set a rule for it
+    assert owner_rules.load(USER)[key] == owner_rules.ASK
+    assert owner_rules.ability_for_tool(tool).key == key
+    # when another agent asks the persona to use it
+    # then it waits for the owner
+    assert gate(tool)["status"] == "queued_for_approval"
+    assert len(store["pending_approvals"]) == 1
+
+
+@pytest.mark.parametrize(("key", "tool"), BODY_ABILITIES)
+def test_never_refuses_a_body_ability_and_writes_the_refusal_down(store, gate, written, key, tool):
+    owner_rules.save(USER, {key: owner_rules.NEVER})
+    assert gate(tool)["status"] == "refused_by_owner_rule"
+    assert "pending_approvals" not in store
+    ability = owner_rules.ability_for_tool(tool)
+    assert [(row["decided_by"], row["outcome"], row["detail"]) for row in written] == [("rule", "refused", f"your rule for {ability.words} is never")]
+
+
+@pytest.mark.parametrize(("key", "tool"), [("run_command", "run_command"), ("use_browser", "use_browser")])
+def test_a_command_or_the_browser_can_be_left_to_the_persona(store, gate, key, tool):
+    owner_rules.save(USER, {key: owner_rules.ALONE})
+    assert gate(tool) is None
+
+
+def test_mail_from_the_personas_own_address_cannot_be_left_to_it(store):
+    with pytest.raises(ValueError):
+        owner_rules.save(USER, {"send_as_agent": owner_rules.ALONE})
+
+
+def test_the_app_lists_the_body_abilities_with_their_answers(app_client):
+    answer = app_client.get("/api/rules/").json()
+    assert {"key": "run_command", "modes": ["ask", "alone", "never"]} in answer["abilities"]
+    assert {"key": "send_as_agent", "modes": ["ask", "never"]} in answer["abilities"]
+    assert {"key": "use_browser", "modes": ["ask", "alone", "never"]} in answer["abilities"]
+    assert all(answer["rules"][key] == "ask" for key, _tool in BODY_ABILITIES)
+
+
+def test_the_body_abilities_have_owner_facing_words():
+    words = {ability.key: ability.words for ability in owner_rules.ABILITIES}
+    assert words["run_command"] == "running commands on your persona's computer"
+    assert words["send_as_agent"] == "sending mail from your persona's own address"
+    assert words["use_browser"] == "using the remote browser"
 
 
 @pytest.mark.parametrize(

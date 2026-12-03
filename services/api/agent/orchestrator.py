@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import uuid
+from collections.abc import Iterable
 
 import config
 from mcp.server import mcp_server
@@ -590,7 +591,32 @@ APPROVAL_REQUIRED_TOOLS: set[str] = {
     "send_linkedin_dm",
     # Spending the principal's money because another agent asked for it.
     "buy_from_agent_service",
+    # The persona's own body: a command on its computer, mail from its own
+    # address, the remote browser. Each acts where the principal does not
+    # see it (agent/rules.py). The tools arrive with the body.
+    "run_command",
+    "send_agent_mail",
+    "use_browser",
 }
+
+# ── Rounds in one turn ───────────────────────────────────────────────
+# A round is one model call and the tools it asked for, so a turn that needs N
+# tool steps needs N+1 rounds; see the comment on max_iterations in
+# handle_user_message for why ordinary turns get 16.
+TURN_ROUNDS = 16
+# A turn that can use the persona's computer gets more: a build or a script
+# takes many steps (write a file, run it, read the error, fix it, run it
+# again), and 16 is spent before a small build is done. These tools arrive
+# with the body (BUILD-PLAN-COMPUTER.md, section 4.12); a turn offered none of
+# them keeps the ordinary limit.
+COMPUTER_TURN_ROUNDS = 40
+COMPUTER_TOOLS: frozenset[str] = frozenset({"run_command", "read_file", "write_file", "list_files"})
+
+
+def round_limit(tool_names: Iterable[str]) -> int:
+    """How many rounds a turn offered these tools may take."""
+    return TURN_ROUNDS if COMPUTER_TOOLS.isdisjoint(tool_names) else COMPUTER_TURN_ROUNDS
+
 
 def _provider_names(user_conns: list[dict]) -> list[str]:
     """The connected apps as the persona is told them.
@@ -3027,7 +3053,8 @@ async def handle_user_message(
     # calendar/page steps even start. Raising the ceiling only affects
     # requests that actually need this many rounds; the loop still exits as
     # soon as the model returns a final answer with no more tool calls.
-    max_iterations = 16
+    # A turn offered the persona's computer gets more (round_limit).
+    max_iterations = round_limit(tool["name"] for tool in tools)
     for iteration in range(max_iterations):
         # The LLM SDKs (OpenAI, Gemini) are sync and block the event loop
         # while they wait for the model response. That's catastrophic in a
@@ -3423,7 +3450,7 @@ async def handle_user_message_stream(
 
     # See handle_user_message's max_iterations comment — compound multi-step
     # asks need more tool-call rounds than a single capability lookup.
-    max_iterations = 16
+    max_iterations = round_limit(tool["name"] for tool in tools)
     for iteration in range(max_iterations):
         turn_text = ""
         turn_tool_calls: list[dict] | None = None

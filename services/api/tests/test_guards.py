@@ -131,6 +131,38 @@ def test_status_wrong_bearer_is_unauthorized(client, status_stub):
     assert resp.status_code == 401
 
 
+# ── The agents' body: levels only, never a user ──────────────────────
+
+BODY_KEY = "agents-body-test-key"
+AS_BODY = {"Authorization": f"Bearer {BODY_KEY}"}
+
+
+@pytest.fixture
+def body_key(monkeypatch):
+    monkeypatch.setattr(config, "AGENTS_BODY_API_KEYS", [BODY_KEY])
+
+
+@pytest.mark.parametrize("also_a_service_key", [False, True])
+def test_the_body_key_cannot_act_as_a_user(client, body_key, monkeypatch, also_a_service_key):
+    # given the body's key, which a deploy might also have listed with the services' keys
+    if also_a_service_key:
+        monkeypatch.setattr(config, "INTERNAL_SERVICE_KEYS", [BODY_KEY])
+    reached: list[str] = []
+    monkeypatch.setattr("api.persona.get_persona_status", lambda uid: reached.append(uid) or {"deployed": True, "user_id": uid})
+    monkeypatch.setattr("api.meetings.meetings_svc.list_pending_for_user", lambda uid: reached.append(uid) or {"pending": []})
+    # then it reads no user's account and sends nothing as one (self_or_service, which current_caller decides)
+    assert client.get("/api/persona/u1/status", headers=AS_BODY).status_code == 401
+    assert client.post("/api/persona/u1/agent-send", headers=AS_BODY, json={"thread_id": "t1", "content": "hi"}).status_code == 401
+    assert client.get("/api/meetings/pending/u1", headers=AS_BODY).status_code == 401
+    assert reached == []
+
+
+def test_the_body_key_reads_levels(client, body_key, monkeypatch):
+    monkeypatch.setattr("agent.power.current_level", lambda user_id: "verified")
+    answer = client.get("/internal/agents/level", params={"user_id": "3c000ac7-9ca4-493c-8d8e-89cdc5d45b60"}, headers=AS_BODY)
+    assert answer.status_code == 200 and answer.json() == {"level": "verified"}
+
+
 def test_pending_meetings_other_user_forbidden(client, monkeypatch):
     monkeypatch.setattr("api.meetings.meetings_svc.list_pending_for_user", lambda uid: {"pending": []})
     assert client.get("/api/meetings/pending/u1", headers=as_user("u2")).status_code == 403

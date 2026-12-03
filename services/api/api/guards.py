@@ -10,6 +10,8 @@ Vocabulary (each FastAPI dependency below is marked with
 ``__playdeck_guard__`` so tests/test_route_guards.py can prove coverage):
 
   current_caller        any signed-in user, or a trusted internal service
+  agents_body           the agents' body only, by a key of its own; users
+                        and the other services are refused
   self_or_service(p)    path param ``p`` must be the caller's own user id,
                         or the caller is a trusted internal service
   self_only(p)          path param ``p`` must be the caller's own user id;
@@ -22,6 +24,9 @@ Internal services (NOW, interim): memory-layer already calls these
 routes with ``Authorization: Bearer <SUPABASE_SERVICE_KEY>``
 (memory-layer/app/services/persona.py::_svc_headers). We accept that key —
 and any key listed in INTERNAL_SERVICE_KEYS — as the "memory" service.
+The agents' body (services/agents) is not one of these: its keys live in
+AGENTS_BODY_API_KEYS, are taken by ``agents_body`` alone, and never count
+as a service key here, so the body can read levels but never act as a user.
 NEXT replaces this with per-service ``zsk_`` keys and explicit
 ``X-Playdeck-User`` on-behalf-of (PLAYDECK_PLATFORM_LLD.md §4.4).
 """
@@ -80,8 +85,14 @@ def _service_keys() -> list[str]:
     return [k for k in keys if k]
 
 
+def _is_agents_body_key(token: str) -> bool:
+    return bool(token) and any(hmac.compare_digest(token.encode(), key.encode()) for key in config.AGENTS_BODY_API_KEYS)
+
+
 def _service_name(token: str) -> Optional[str]:
-    if not token:
+    # A body key is refused here even when it is also listed in INTERNAL_SERVICE_KEYS: the body runs next to
+    # containers that run any command, so its key must never reach the routes that act for any user.
+    if not token or _is_agents_body_key(token):
         return None
     for key in _service_keys():
         if hmac.compare_digest(token.encode(), key.encode()):
@@ -97,6 +108,14 @@ async def current_caller(request: Request) -> Caller:
         return Caller(user_id=request.headers.get("X-Playdeck-User") or None, service=service)
     user = await get_current_user(request)
     return Caller(user_id=user["id"])
+
+
+@_guard
+async def agents_body(request: Request) -> Caller:
+    """The agents' body, by a key in AGENTS_BODY_API_KEYS. Signed-in users and the other services are refused."""
+    if not _is_agents_body_key(_bearer(request)):
+        raise HTTPException(status_code=401, detail="This route is for Playdeck's agents' body.")
+    return Caller(user_id=None, service="agents_body")
 
 
 def self_or_service(param: str = "user_id"):

@@ -135,7 +135,9 @@ def test_the_caller_is_read_from_the_gates_headers_and_unknown_facts_are_dropped
 
 def test_an_unset_door_has_every_kind_and_no_rule(world):
     current = door.load(USER)
-    assert set(current["kinds"]) == {"reach", "meetings", "calendar", "mail", "posts", "payments"}
+    assert set(current["kinds"]) == {
+        "reach", "meetings", "calendar", "mail", "posts", "payments", "run_command", "send_as_agent", "use_browser"
+    }
     assert all(rule is None for rule in current["kinds"].values())
     assert current["named"] == [] and current["max_proof_age_days"] == 90
     assert door.reach_rule(USER) == {"level": None}

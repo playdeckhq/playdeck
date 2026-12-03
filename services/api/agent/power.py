@@ -14,7 +14,9 @@ that decides; every tool with that kind of power asks it, so a schedule or a cha
 
 Read from what the API already keeps, and nothing is cached here: the registry record (registration.py brings it
 in step with the chain whenever the owner takes a step or refreshes it, so a revoke sent from outside the app is
-seen at the next refresh) and the owner's proofs (owner_proof.py).
+seen at the next refresh) and the owner's proofs (owner_proof.py). `current_level` is `level_of` for a caller that
+acts on the answer at once, such as the agents' body: it first reads the chain again when the record is older than
+two minutes, and waits at most 1.5 seconds for that read.
 
 Fails closed. A fact that cannot be read counts as not there, so the answer is a lower level, never a higher one.
 """
@@ -22,10 +24,12 @@ Fails closed. A fact that cannot be read counts as not there, so the answer is a
 from __future__ import annotations
 
 import logging
+import threading
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from agent.concordium import identity, owner_proof
+from agent.concordium import identity, owner_proof, registration
 from agent.concordium.identity import OnChainIdentity
 
 logger = logging.getLogger(__name__)
@@ -44,6 +48,95 @@ _LEVEL_FACT = "adult"
 # that can do the most harm: the same 90 days the gate allows a caller's proof (packages/gate/src/verify.ts,
 # DEFAULT_MAX_PROOF_AGE_DAYS), so the agent and the agents it calls are held to one rule.
 _MAX_PROOF_AGE = timedelta(days=90)
+# A revoke sent from outside the app, from the owner's own wallet say, must stop the agent within about two minutes
+# (BUILD-PLAN-COMPUTER.md, section 8, stage S3). The body asks for the level before every wake, run and send, so a
+# record older than this is read again from the chain before the answer, when the chain answers in time (below).
+# Much shorter would read the chain on nearly every ask, and each read is two calls to Concordium's registry service.
+_RECORD_FRESH_FOR = timedelta(seconds=120)
+# The body gives up on an answer after 3 seconds (services/agents/src/level-source.ts, DEFAULT_TIMEOUT_MS), and then
+# refuses every power of level 2. Half of that goes to waiting for the chain; the rest is for the database reads
+# around it and the trip from the body. A read that takes longer carries on without the answer: the next ask finds
+# the record fresh, and a revoke it finds is pushed to the body as off at once (registration._switch_off_body).
+_WAIT_FOR_CHAIN_SECONDS = 1.5
+# Each read of the chain is two registry calls in a row, each allowed 25 seconds (service.TIMEOUT_SECONDS). The reads
+# run on threads of their own, so a slow registry never holds the thread pool that every plain `def` route runs on
+# (main.py), and there is one read per user at a time, so a burst of asks about one agent reads the chain once.
+_chain_readers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="power-chain-read")
+_reads_in_flight: dict[str, Future] = {}
+_reads_in_flight_lock = threading.Lock()
+
+
+def current_level(user_id: str, *, now: datetime | None = None) -> Level:
+    """
+    `level_of`, after bringing a registry record older than two minutes in step with the chain.
+
+    When it could not be brought in step within 1.5 seconds the answer is at most verified: the facts the stored
+    record leads to may already be undone on chain, so the powers of level 2 wait until the chain has been read.
+    Off stays off.
+    """
+    moment = now or datetime.now(timezone.utc)
+    in_step = _bring_in_step(user_id, moment)
+    level = level_of(user_id, now=moment)
+    return VERIFIED if level == FACTS and not in_step else level
+
+
+def _bring_in_step(user_id: str, now: datetime) -> bool:
+    """True when the registry record is fresh, or there is none, or it was read again from the chain in time."""
+    try:
+        record = registration.load_record(user_id)
+    except Exception as error:
+        logger.warning("[power] %s: the registry record could not be read to tell its age: %s", user_id[:8], type(error).__name__)
+        return False
+    # The owner never started on Concordium, so there is no entry whose revoke could be missed.
+    if record is None:
+        return True
+    updated_at = _moment(record.get("updated_at"))
+    # A time ahead of now is not taken as fresh: a record dated in the future would otherwise never be read again.
+    if updated_at is not None and timedelta(0) <= now - updated_at <= _RECORD_FRESH_FOR:
+        return True
+    try:
+        read = _chain_read_for(user_id)
+    # The pool takes no new work once the process is shutting down.
+    except RuntimeError as error:
+        logger.warning("[power] %s: the chain could not be read, so the level is at most verified: %s", user_id[:8], error)
+        return False
+    finished, _ = wait([read], timeout=_WAIT_FOR_CHAIN_SECONDS)
+    if not finished:
+        logger.warning(
+            "[power] %s: the chain did not answer within %.1f s, so the level is at most verified until it does",
+            user_id[:8],
+            _WAIT_FOR_CHAIN_SECONDS,
+        )
+        return False
+    # A failed read was logged where it ran (_read_chain), which is also where a read nobody waits for any more ends.
+    return read.exception() is None
+
+
+def _chain_read_for(user_id: str) -> Future:
+    """The read of this user's entry on chain that is under way, or a new one."""
+    with _reads_in_flight_lock:
+        running = _reads_in_flight.get(user_id)
+        if running is not None:
+            return running
+        read = _chain_readers.submit(_read_chain, user_id)
+        _reads_in_flight[user_id] = read
+    # Added outside the lock: on a read that has already finished the callback runs at once, here, and takes the lock.
+    read.add_done_callback(lambda finished: _forget_read(user_id, finished))
+    return read
+
+
+def _read_chain(user_id: str) -> None:
+    try:
+        registration.refresh(user_id)
+    except Exception as error:
+        logger.warning("[power] %s: the chain could not be read, so the level is at most verified: %s", user_id[:8], type(error).__name__)
+        raise
+
+
+def _forget_read(user_id: str, finished: Future) -> None:
+    with _reads_in_flight_lock:
+        if _reads_in_flight.get(user_id) is finished:
+            del _reads_in_flight[user_id]
 
 
 def level_of(user_id: str, *, now: datetime | None = None) -> Level:

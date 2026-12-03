@@ -5,15 +5,20 @@ the queries registration.py and owner_proof.py make, so the real readers run and
 
 from __future__ import annotations
 
+import time
+from concurrent.futures import wait
 from datetime import datetime, timedelta, timezone
+from threading import Event
 
 import pytest
 from postgrest.exceptions import APIError
 
 import config
 from agent import power
+from agent.concordium import registration, service
 
 USER = "3c000ac7-9ca4-493c-8d8e-89cdc5d45b60"
+OTHER_USER = "9f1d2c3b-4a5e-4f60-8a7b-1c2d3e4f5a6b"
 OWNER = "3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s"
 STRANGER = "4UC8o4m8AgTxt5VBFMdLwMCwwJQVJwjesNzW7RPXkACynrULmd"
 BADGE = "JyP9YKdMU6vqcwZE7jxPm"
@@ -224,3 +229,139 @@ def test_the_clock_defaults_to_now(database):
     database.tables["persona_concordium"] = [_entry()]
     database.tables["owner_proofs"] = [_proof(proved_at=datetime.now(timezone.utc).isoformat())]
     assert power.level_of(USER) == power.FACTS
+
+
+class TestCurrentLevel:
+    """The level the agents' body acts on: the registry record is read again from the chain once it is two minutes old."""
+
+    @pytest.fixture
+    def chain(self, monkeypatch, database):
+        """
+        registration.refresh, standing in for the chain: it writes what the chain says now, or fails. It answers at
+        once until a test clears "answers"; then it waits for the test to set it again, or two seconds at most.
+        """
+        state = {"refreshed": [], "says": None, "fails": None, "answers": Event()}
+        state["answers"].set()
+
+        def refresh(user_id):
+            state["refreshed"].append(user_id)
+            state["answers"].wait(timeout=2)
+            if state["fails"] is not None:
+                raise state["fails"]
+            if state["says"] is not None:
+                for row in database.tables["persona_concordium"]:
+                    if row["user_id"] == user_id:
+                        row.update(status=state["says"], updated_at=NOW.isoformat())
+            return {}
+
+        monkeypatch.setattr(registration, "refresh", refresh)
+        yield state
+        # No read may outlive its test: a later test about the same user would find it under way and wait on it.
+        state["answers"].set()
+        self._settle()
+        with power._reads_in_flight_lock:
+            power._reads_in_flight.clear()
+
+    @staticmethod
+    def _settle() -> None:
+        with power._reads_in_flight_lock:
+            reads = list(power._reads_in_flight.values())
+        wait(reads, timeout=5)
+
+    @pytest.fixture
+    def quick_body(self, monkeypatch):
+        """The wait for the chain, cut so a test of a chain slower than that takes a moment."""
+        monkeypatch.setattr(power, "_WAIT_FOR_CHAIN_SECONDS", 0.05)
+
+    @staticmethod
+    def _stored(database: _Database, entry: dict | None, *proofs: dict) -> None:
+        database.tables["persona_concordium"] = [] if entry is None else [entry]
+        database.tables["owner_proofs"] = list(proofs)
+
+    @staticmethod
+    def _read(seconds_ago: float) -> str:
+        return (NOW - timedelta(seconds=seconds_ago)).isoformat()
+
+    @pytest.mark.parametrize("seconds_ago", [0, 60, 120])
+    def test_a_record_read_in_the_last_two_minutes_is_not_read_again(self, database, chain, seconds_ago):
+        self._stored(database, _entry(updated_at=self._read(seconds_ago)), _proof())
+        assert power.current_level(USER, now=NOW) == power.FACTS
+        assert chain["refreshed"] == []
+
+    def test_an_older_record_is_read_again_and_a_revoke_from_outside_the_app_is_seen(self, database, chain):
+        # given the owner revoked from their own wallet, and the record was last read before that
+        self._stored(database, _entry(updated_at=self._read(121)), _proof())
+        chain["says"] = "revoked"
+        # when the body asks for the level
+        level = power.current_level(USER, now=NOW)
+        # then the chain was read again first, and the agent is off
+        assert chain["refreshed"] == [USER] and level == power.OFF
+
+    @pytest.mark.parametrize("updated_at", [None, "", "not a time", "2026-12-03T08:59:00", (NOW + timedelta(hours=1)).isoformat()])
+    def test_a_record_whose_age_cannot_be_told_or_is_ahead_of_now_is_read_again(self, database, chain, updated_at):
+        self._stored(database, _entry(updated_at=updated_at))
+        power.current_level(USER, now=NOW)
+        assert chain["refreshed"] == [USER]
+
+    def test_with_no_record_there_is_no_chain_to_read(self, database, chain):
+        self._stored(database, None)
+        assert power.current_level(USER, now=NOW) == power.VISITOR and chain["refreshed"] == []
+
+    def test_a_chain_that_cannot_be_read_holds_back_facts(self, database, chain, caplog):
+        # given an old record that leads to level 2, and a registry service that is down
+        self._stored(database, _entry(updated_at=self._read(600)), _proof())
+        chain["fails"] = service.RegistryError("the registry service is down")
+        # when the body asks for the level
+        level = power.current_level(USER, now=NOW)
+        # then the powers of level 2 wait, and the log names the user by the start of their id only
+        assert level == power.VERIFIED
+        assert USER[:8] in caplog.text and USER not in caplog.text
+
+    @pytest.mark.parametrize(("status", "proofs", "expected"), [("revoked", [_proof()], power.OFF), ("pinned", [], power.VERIFIED)])
+    def test_a_chain_that_cannot_be_read_never_raises_a_level(self, database, chain, status, proofs, expected):
+        self._stored(database, _entry(status, updated_at=self._read(600)), *proofs)
+        chain["fails"] = RuntimeError("no persona")
+        assert power.current_level(USER, now=NOW) == expected
+
+    def test_an_unreadable_record_is_a_visitor_and_reads_no_chain(self, database, chain):
+        self._stored(database, _entry(updated_at=self._read(600)), _proof())
+        database.failing["persona_concordium"] = APIError({"code": "08006", "message": "connection failure"})
+        assert power.current_level(USER, now=NOW) == power.VISITOR and chain["refreshed"] == []
+
+    def test_a_chain_slower_than_the_body_waits_is_not_waited_for(self, database, chain, quick_body):
+        # given a record that leads to level 2, read ten minutes ago, and a chain that now says revoked but is slow
+        self._stored(database, _entry(updated_at=self._read(600)), _proof())
+        chain["says"] = "revoked"
+        chain["answers"].clear()
+        # when the body asks for the level
+        started = time.monotonic()
+        level = power.current_level(USER, now=NOW)
+        # then the answer comes before the body gives up, and holds back the powers of level 2
+        assert time.monotonic() - started < 1 and level == power.VERIFIED
+        # and the read carries on, so once the chain answers the next ask sees the revoke without reading it again
+        chain["answers"].set()
+        self._settle()
+        assert power.current_level(USER, now=NOW) == power.OFF and chain["refreshed"] == [USER]
+
+    def test_asks_while_the_chain_is_read_share_that_one_read(self, database, chain, quick_body):
+        # given a stale record and a chain that has not answered yet
+        self._stored(database, _entry(updated_at=self._read(600)), _proof())
+        chain["answers"].clear()
+        # when the body asks again and again before it answers
+        levels = [power.current_level(USER, now=NOW) for _ in range(4)]
+        # then the chain is read once, and every answer holds back the powers of level 2 meanwhile
+        assert levels == [power.VERIFIED] * 4 and chain["refreshed"] == [USER]
+
+    def test_each_user_gets_their_own_read(self, database, chain, quick_body):
+        # given two users with stale records, and the first user's read of the chain under way
+        self._stored(database, _entry(updated_at=self._read(600)), _proof())
+        database.tables["persona_concordium"].append(_entry(user_id=OTHER_USER, updated_at=self._read(600)))
+        database.tables["owner_proofs"].append(_proof(user_id=OTHER_USER))
+        chain["answers"].clear()
+        power.current_level(USER, now=NOW)
+        # when the second user's agent asks, after that user revoked from their wallet
+        chain["says"] = "revoked"
+        chain["answers"].set()
+        level = power.current_level(OTHER_USER, now=NOW)
+        # then their own entry was read and the revoke seen, rather than the first user's read standing in for it
+        assert OTHER_USER in chain["refreshed"] and level == power.OFF

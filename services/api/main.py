@@ -65,6 +65,7 @@ from api.brought_servers import router as brought_servers_router
 from api.intros import router as intros_router
 from api.vault import router as vault_router
 from api.rules import router as rules_router
+from api.agent_body import router as agent_body_router, internal_router as agent_body_internal_router
 
 # ─────────────────────────────────────────────────────────────────────
 
@@ -225,6 +226,10 @@ app.include_router(door_router, prefix="/api/concordium", tags=["Concordium"])
 app.include_router(receipts_router, prefix="/api/receipts", tags=["Receipts"])
 app.include_router(vault_router, prefix="/api/vault", tags=["Vault"])
 app.include_router(rules_router, prefix="/api/rules", tags=["Rules"])
+app.include_router(agent_body_router, prefix="/api/agent", tags=["Agent body"])
+# Not under /api: this is the path the agents' body (services/agents) calls, with a service key. The hosted API
+# Worker passes every path to the container; a proxy that passes only /api/* does not reach it.
+app.include_router(agent_body_internal_router, prefix="/internal/agents", tags=["Agent body"])
 app.include_router(briefs_router, prefix="/api/briefs", tags=["Briefs"])
 app.include_router(account_export_router, prefix="/api/account", tags=["Account"])
 app.include_router(record_export_router, prefix="/api/account", tags=["Account"])

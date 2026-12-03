@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+import httpx
 import pytest
 from eth_account import Account
 from eth_account.messages import encode_defunct
@@ -443,6 +444,77 @@ def test_switching_off_is_written_down_once_however_often_the_chain_is_read(worl
     assert [entry["what"] for entry in written] == ["Switched your persona off on Concordium"] * 2
     # The ledger keeps one receipt for one cause, and both writes name the same cause.
     assert {entry["source"] for entry in written} == {"switched-off:77"}
+
+
+# ── A revoke reaches the agents' body ─────────────────────────────────
+
+
+class _Body:
+    """The agents' body, standing in for httpx: USER's agent is "ada". Keeps every request it was sent."""
+
+    def __init__(self):
+        self.sent: list[tuple[str, str, dict | None]] = []
+        self.down = False
+
+    def request(self, method, url, **kwargs):
+        self.sent.append((method, url.removeprefix("https://agents.example"), kwargs.get("json")))
+        if self.down:
+            raise httpx.ConnectError("refused")
+        if url.endswith(f"/internal/agents/by-user/{USER}"):
+            return httpx.Response(200, json={"name": "ada"})
+        return httpx.Response(200, json={"ok": True})
+
+
+@pytest.fixture
+def body(monkeypatch) -> _Body:
+    from agent import body_client
+
+    fake = _Body()
+    monkeypatch.setattr(config, "AGENTS_BODY_URL", "https://agents.example")
+    monkeypatch.setattr(config, "AGENTS_BODY_KEY", "api-calls-the-body-with-this")
+    monkeypatch.setattr(body_client.httpx, "request", fake.request)
+    return fake
+
+
+def _level_pushes(body: _Body) -> list[tuple[str, dict | None]]:
+    return [(path, payload) for method, path, payload in body.sent if path.endswith("/level")]
+
+
+def test_the_first_refresh_that_sees_a_revoke_tells_the_body_to_switch_the_agent_off_once(world, body):
+    # given a registered persona with an agent in the body
+    _database, chain, _key = world
+    _registered(chain)
+    # while it is on, reading the chain tells the body nothing
+    registration.refresh(USER)
+    assert body.sent == []
+    # when the owner revokes it, and the chain is read again and again
+    chain.apply(registration.switch_off(USER, OWNER)["transaction"])
+    registration.refresh(USER)
+    registration.refresh(USER)
+    # then the body was told once, for that owner's agent
+    assert _level_pushes(body) == [("/internal/agents/ada/level", {"level": "off"})]
+
+
+def test_a_body_that_is_down_does_not_stop_the_refresh_recording_the_revoke(world, body, caplog):
+    _database, chain, _key = world
+    _registered(chain)
+    body.down = True
+    chain.apply(registration.switch_off(USER, OWNER)["transaction"])
+
+    assert registration.refresh(USER)["status"] == "revoked"
+    assert registration.is_switched_off(USER) is True
+    # The failure is logged, with the user named by the start of their id only.
+    assert "could not be told" in caplog.text and USER[:8] in caplog.text and USER not in caplog.text
+
+
+def test_with_no_body_configured_a_revoke_is_recorded_and_nothing_is_sent(world, body, monkeypatch):
+    _database, chain, _key = world
+    _registered(chain)
+    monkeypatch.setattr(config, "AGENTS_BODY_KEY", "")
+    chain.apply(registration.switch_off(USER, OWNER)["transaction"])
+
+    assert registration.refresh(USER)["status"] == "revoked"
+    assert body.sent == []
 
 
 # ── The gate in front of the agent endpoints ──────────────────────────

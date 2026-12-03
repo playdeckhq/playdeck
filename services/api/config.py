@@ -53,6 +53,19 @@ INTERNAL_SERVICE_KEYS: list[str] = [
     k.strip() for k in os.getenv("INTERNAL_SERVICE_KEYS", "").split(",") if k.strip()
 ]
 
+# ── Agents' body (services/agents) ───────────────────────────────────
+# The Worker that gives each verified owner's agent its computer, mail and channels, and the key this API sends it
+# (agent/body_client.py). A key of its own: never the database key or the gate's key. Either empty: this deployment
+# has no body, and nothing is sent to one.
+AGENTS_BODY_URL: str = os.getenv("AGENTS_BODY_URL", "").strip().rstrip("/")
+AGENTS_BODY_KEY: str = os.getenv("AGENTS_BODY_KEY", "").strip()
+# The other way: the keys the body sends this API (its API_KEY secret), comma-separated so a new one can be added
+# before the old one goes. Apart from INTERNAL_SERVICE_KEYS on purpose: those act for any user on every user route,
+# while a body key is taken by api/guards.py `agents_body` alone, so the body can read levels and nothing more.
+AGENTS_BODY_API_KEYS: list[str] = [
+    k.strip() for k in os.getenv("AGENTS_BODY_API_KEYS", "").split(",") if k.strip()
+]
+
 # ── Twitter / X ──────────────────────────────────────────────────────
 TWITTER_CLIENT_ID: str = os.getenv("TWITTER_CLIENT_ID", "")
 TWITTER_CLIENT_SECRET: str = os.getenv("TWITTER_CLIENT_SECRET", "")

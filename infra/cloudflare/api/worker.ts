@@ -59,6 +59,11 @@ const API_SETTINGS = [
     'MEMORY_SEAL_KEY',
     // Extra bearer keys the API takes from its own services (api/guards.py), so each can hold a key of its own.
     'INTERNAL_SERVICE_KEYS',
+    // Where the agents' body Worker answers, and the key the API sends it (agent/body_client.py).
+    'AGENTS_BODY_URL',
+    'AGENTS_BODY_KEY',
+    // The keys the body sends the API: taken on /internal/agents/* only, never as a service key (api/guards.py).
+    'AGENTS_BODY_API_KEYS',
 ] as const;
 
 export class PersonaApi extends Container<Env> {

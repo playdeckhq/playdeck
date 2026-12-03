@@ -23,6 +23,9 @@ os.environ.setdefault("TELEGRAM_BOT_TOKEN", "TEST_TOKEN")
 # developer's .env would make every such call a 401, so the tests run with the gate off. An
 # empty value set here wins over the .env file, which never overrides a variable that is set.
 os.environ["CONCORDIUM_GATE_KEY"] = ""
+# Likewise no agents' body: with a body address in a developer's .env, every refresh that sees a
+# revoke would call it. The tests about the body set their own.
+os.environ["AGENTS_BODY_URL"] = ""
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("urllib3").setLevel(logging.WARNING)

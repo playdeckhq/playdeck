@@ -40,10 +40,19 @@ class Ability:
     modes: tuple[str, ...]
 
 
-# Only a meeting proposal may be left to the persona: it is an offer the other side still has to
-# accept, and the owner can cancel it. Writing to the calendar, sending mail, posting in the
-# owner's name and paying cannot be taken back, so for those the choice is to be asked or to
-# switch the ability off.
+# Of what acts in the owner's own accounts, only a meeting proposal may be left to the persona: it
+# is an offer the other side still has to accept, and the owner can cancel it. Writing to the
+# calendar, sending mail, posting in the owner's name and paying cannot be taken back, so for
+# those the choice is to be asked or to switch the ability off.
+#
+# The last three act through the persona's own body: its computer, its own mail address and the
+# remote browser (BUILD-PLAN-COMPUTER.md, section 4.12). They start at ask first like every
+# ability (see defaults): a command changes a machine, and mail from the persona's address or a
+# page driven in the browser acts where the owner does not see it, so none of it happens on
+# another agent's word until the owner says so. A command and the browser may be left to the
+# persona once the owner chooses. Mail may not: a mail the persona received could otherwise talk
+# it into sending data out (section 4.6). What level of proof each needs is agent/power.py's to
+# decide, not a rule's. Their tools come with the body, under these names.
 ABILITIES: tuple[Ability, ...] = (
     Ability("meetings", "proposing meetings", frozenset({"propose_meeting", "propose_group_meeting"}), (ASK, ALONE, NEVER)),
     Ability("calendar", "changing your calendar", frozenset({"create_calendar_event", "delete_calendar_event"}), (ASK, NEVER)),
@@ -55,6 +64,9 @@ ABILITIES: tuple[Ability, ...] = (
         (ASK, NEVER),
     ),
     Ability("payments", "paying other agents", frozenset({"buy_from_agent_service"}), (ASK, NEVER)),
+    Ability("run_command", "running commands on your persona's computer", frozenset({"run_command"}), (ASK, ALONE, NEVER)),
+    Ability("send_as_agent", "sending mail from your persona's own address", frozenset({"send_agent_mail"}), (ASK, NEVER)),
+    Ability("use_browser", "using the remote browser", frozenset({"use_browser"}), (ASK, ALONE, NEVER)),
 )
 
 _BY_KEY = {ability.key: ability for ability in ABILITIES}
