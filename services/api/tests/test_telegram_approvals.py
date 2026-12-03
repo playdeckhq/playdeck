@@ -18,7 +18,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 import config
-from agent import orchestrator, persona_voice, receipts
+from agent import orchestrator, persona_voice, power, receipts
 from api import approvals
 from api import telegram as tg
 from services import telegram_notify
@@ -247,6 +247,42 @@ def test_a_failing_push_never_breaks_staging(db, bot, monkeypatch):
     staged = _stage_through_the_orchestrator(monkeypatch, "send_gmail_email", MAIL)
     assert staged["status"] == "queued_for_approval"
     assert db.tables["pending_approvals"][0]["status"] == "pending"
+
+
+@pytest.mark.parametrize("level", [power.VISITOR, power.VERIFIED, power.OFF])
+def test_a_buy_is_not_put_to_an_owner_whose_level_cannot_pay(db, bot, written, monkeypatch, level):
+    monkeypatch.setattr(power, "level_of", lambda _user_id: level)
+    staged = _stage_through_the_orchestrator(
+        monkeypatch, "buy_from_agent_service", {"url": " https://seller.example/ask "}
+    )
+
+    assert staged["status"] == "not_allowed"
+    assert "Concordium" not in staged["instruction"]
+    assert db.tables.get("pending_approvals", []) == []
+    assert bot["pushed"] == []
+    (receipt,) = written
+    assert receipt["outcome"] == "refused"
+    assert receipt["what"] == "Did not buy from seller.example"
+
+
+def test_a_buy_with_no_usable_address_is_refused_without_naming_one(db, bot, written, monkeypatch):
+    monkeypatch.setattr(power, "level_of", lambda _user_id: power.VERIFIED)
+    staged = _stage_through_the_orchestrator(monkeypatch, "buy_from_agent_service", {"url": None})
+
+    assert staged["status"] == "not_allowed"
+    (receipt,) = written
+    assert receipt["what"] == "Did not buy from a paid service"
+
+
+def test_a_buy_is_put_to_an_owner_at_facts(db, bot, written, monkeypatch):
+    monkeypatch.setattr(power, "level_of", lambda _user_id: power.FACTS)
+    staged = _stage_through_the_orchestrator(monkeypatch, "buy_from_agent_service", {"url": "https://seller.example/ask"})
+
+    assert staged["status"] == "queued_for_approval"
+    assert db.approval(staged["approval_id"])["tool_name"] == "buy_from_agent_service"
+    (push,) = bot["pushed"]
+    assert push["chat_id"] == str(OWNER_CHAT)
+    assert written == []
 
 
 def test_markdown_in_the_mail_is_escaped_and_a_long_body_fits_one_message():

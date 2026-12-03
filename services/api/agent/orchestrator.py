@@ -19,6 +19,7 @@ from agent import own_sends
 from agent import door
 from agent import rules as owner_rules
 from agent import sealed_memory
+from agent.concordium import payments
 
 logger = logging.getLogger(__name__)
 
@@ -809,6 +810,29 @@ def _refuse_by_owner_rule(user_id: str, fn_name: str, fn_args: dict, sender_agen
     }
 
 
+def _refuse_a_buy_the_owner_cannot_pay(user_id: str, fn_name: str, fn_args: dict) -> dict | None:
+    """
+    Below facts the buy tool refuses after the owner taps approve, so a card and a Telegram ping for the buy would ask
+    them to approve something that cannot happen. The refusal's receipt is written by payments.check_may_buy. The other
+    agent is not told why: the owner's level is the owner's business.
+    """
+    if fn_name != "buy_from_agent_service":
+        return None
+    url = fn_args.get("url")
+    try:
+        payments.check_may_buy(user_id, url.strip() if isinstance(url, str) else "")
+    except payments.NotAllowed as refused:
+        print(f"[orchestrator] refused {fn_name} before staging: level {refused.level} does not carry paying")
+        return {
+            "status": "not_allowed",
+            "instruction": (
+                "Do NOT call this tool again on this turn. Your principal cannot pay for this right now. In your "
+                "reply, tell the other agent plainly that nothing was bought, and do not offer to ask your principal."
+            ),
+        }
+    return None
+
+
 def _refuse_by_door(user_id: str, fn_name: str, fn_args: dict, sender_agent_id: str | None, caller: door.Caller, why: str) -> dict:
     """
     The owner's door rule does not let this caller ask for this kind of thing. Nothing runs and nothing waits
@@ -874,6 +898,9 @@ def _maybe_stage_approval(
     if mode == owner_rules.ALONE and not stranger:
         # Nothing is staged and the tool runs. action_receipts writes the act down once it has run.
         return None
+    refused = _refuse_a_buy_the_owner_cannot_pay(user_id, fn_name, fn_args)
+    if refused is not None:
+        return refused
     try:
         sb = config.get_supabase()
         thread_id = _thread_id_from_conv(conversation_id)
