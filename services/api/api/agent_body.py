@@ -9,13 +9,16 @@ The level comes from agent/power.py and nowhere else. The owner's routes act on 
 which agent that is comes from the body's directory, never from the request. When the body turns a call down, the
 owner is told why in plain words; only a body that could not be reached is a 503. A receipt is written only for a
 call the body confirmed.
+
+The rest of the owner's console (making the agent, its computer) is api/agent_console.py, under the same prefix. It
+asks the body through `ask_body` and `own_agent_name` here, so every owner route answers a refusal the same way.
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TypeVar
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -76,38 +79,86 @@ def resume_agent(user: dict = Depends(get_current_user)) -> dict:
 
 def _for_owner(user_id: str, action: Callable[[str], dict], *, what: str, detail: str) -> dict:
     """Have the body act on this owner's own agent, then write the owner's receipt for it."""
-    if not body_client.configured():
-        raise HTTPException(status_code=503, detail=_NO_BODY)
-    name = _ask_body(lambda: body_client.name_for_user(user_id), user_id, "say which agent is theirs")
-    if name is None:
-        raise HTTPException(status_code=404, detail=_NO_AGENT)
-    answer = _ask_body(lambda: action(name), user_id, action.__name__)
+    name = own_agent_name(user_id)
+    answer = ask_body(lambda: action(name), user_id, action.__name__)
     # Reached only when the body confirmed: every refusal and failure above has raised. The app shows an action's
     # detail after the word "You".
     receipts.record(user_id, kind="action", decided_by="you", outcome="done", what=what, detail=detail)
     return {"name": name, "agent": answer}
 
 
-def _ask_body(call: Callable[[], T], user_id: str, doing: str) -> T:
-    """One call to the body for the owner, with each way the body can say no turned into its own plain answer."""
+def require_body() -> None:
+    """A 503 in plain words when this deployment has no agents' body, before anything is sent to one."""
+    if not body_client.configured():
+        raise HTTPException(status_code=503, detail=_NO_BODY)
+
+
+def own_agent_name(user_id: str) -> str:
+    """
+    The name of this owner's own live agent, as the body's directory has it: never a name from the request, so an
+    owner can only ever act on their own agent. A 503 without a body, a 404 when the owner has no agent there.
+    """
+    require_body()
+    name = ask_body(lambda: body_client.name_for_user(user_id), user_id, "say which agent is theirs")
+    if name is None:
+        raise HTTPException(status_code=404, detail=_NO_AGENT)
+    return name
+
+
+def ask_body(
+    call: Callable[[], T],
+    user_id: str,
+    doing: str,
+    *,
+    refusals: Mapping[str, tuple[int, str]] | None = None,
+    unreachable: str = _BODY_DOWN,
+) -> T:
+    """
+    One call to the body for the owner, with each way the body can say no turned into its own plain answer.
+
+    `refusals` maps the body's reasons (the "error" of its answer) that only some routes can meet to that route's
+    status and words; they come before the answers every route shares. `unreachable` is what a 503 says. `doing` is
+    logged, so it must never hold a name or anything else the owner typed.
+    """
     try:
         return call()
-    except body_client.NoAgent as error:
-        raise HTTPException(status_code=404, detail=_NO_AGENT) from error
-    except body_client.AgentNotReady as error:
-        raise HTTPException(status_code=409, detail=_NOT_READY) from error
-    except body_client.AgentOff as error:
-        raise HTTPException(status_code=410, detail=_SWITCHED_OFF) from error
-    except body_client.AgentStopped as error:
-        raise HTTPException(status_code=423, detail=_STOPPED) from error
-    except body_client.OverCap as error:
+    except (body_client.NoAgent, body_client.BodyRefused, body_client.BodyUnavailable) as error:
+        raise _plain_answer(error, user_id, doing, refusals or {}, unreachable) from error
+
+
+def _plain_answer(
+    error: Exception, user_id: str, doing: str, refusals: Mapping[str, tuple[int, str]], unreachable: str
+) -> HTTPException:
+    if isinstance(error, body_client.NoAgent):
+        return HTTPException(status_code=404, detail=_NO_AGENT)
+    if isinstance(error, body_client.BodyRefused) and error.code in refusals:
+        status, detail = refusals[error.code]
+        logger.info("[agent_body] %s: the body refused to %s: %s %s", user_id[:8], doing, error.status, error.code)
+        return HTTPException(status_code=status, detail=detail)
+    if isinstance(error, body_client.AgentNotReady):
+        return HTTPException(status_code=409, detail=_NOT_READY)
+    if isinstance(error, body_client.AgentOff):
+        return HTTPException(status_code=410, detail=_SWITCHED_OFF)
+    if isinstance(error, body_client.AgentStopped):
+        return HTTPException(status_code=423, detail=_STOPPED)
+    if isinstance(error, body_client.OverCap):
         headers = {"Retry-After": str(error.retry_after)} if error.retry_after is not None else None
-        raise HTTPException(status_code=429, detail=_OVER_CAP, headers=headers) from error
-    except body_client.BodyRefused as error:
-        # Stop and resume take no input the body could find wrong, so this is a change on one side the other does not
-        # know yet. Logged with the body's reason so it can be found; the owner is told nothing changed.
+        return HTTPException(status_code=429, detail=_OVER_CAP, headers=headers)
+    if isinstance(error, body_client.BodyRefused):
+        # A reason the route has no words for is a change on one side the other does not know yet (stop and resume
+        # take no input the body could find wrong). Logged with the body's reason so it can be found; the owner is
+        # told nothing changed.
         logger.warning("[agent_body] %s: the body refused to %s: %s %s", user_id[:8], doing, error.status, error.code)
-        raise HTTPException(status_code=409, detail=_REFUSED) from error
-    except body_client.BodyUnavailable as error:
-        logger.warning("[agent_body] %s: the body could not %s: %s", user_id[:8], doing, error)
-        raise HTTPException(status_code=503, detail=_BODY_DOWN) from error
+        return HTTPException(status_code=409, detail=_REFUSED)
+    logger.warning("[agent_body] %s: the body could not %s: %s", user_id[:8], doing, _failure_kind(error))
+    return HTTPException(status_code=503, detail=unreachable)
+
+
+def _failure_kind(error: Exception) -> str:
+    """
+    What kind of failure it was, without the error's own words: body_client writes the agent's name into them, and at
+    create that is the name the owner typed.
+    """
+    kind = type(error).__name__
+    cause = error.__cause__
+    return kind if cause is None else f"{kind} ({type(cause).__name__})"
