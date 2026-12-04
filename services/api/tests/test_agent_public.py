@@ -665,6 +665,23 @@ def test_when_registration_cannot_be_read_the_spending_limit_is_unread_never_abs
     assert world.budget_queries == []
 
 
+@pytest.mark.parametrize("chain_answers", [False, True])
+def test_when_registration_cannot_be_read_the_price_is_unread_never_free(world, monkeypatch, chain_answers):
+    # given a registered agent that asks a price for a call, whose record cannot be read just now, nor told by the
+    # owner check
+    world.price = Price(micro_ccd=1_000_000, pay_to=AGENT_ACCOUNT, badge=BADGE)
+    world.failing = {"record"}
+    if chain_answers:
+        world.owner = _result("owner", public_verify.UNAVAILABLE, "This could not be checked right now.")
+    else:
+        _no_outside_reads(monkeypatch)
+    # when the page asks
+    body = _ask().json()
+    # then the page says the price could not be read, rather than showing a paid agent as free
+    assert "badge" in body["unread"] and "price" in body["unread"]
+    assert body["price"] is None
+
+
 # ── Reading the outside: once per agent, within a cap and a time limit ──
 
 

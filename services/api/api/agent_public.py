@@ -547,6 +547,11 @@ def _may_charge(badge: dict | None) -> bool:
 
 
 def _price_part(user_id: str, badge: dict | None, outside: _Outside | None, network: str, unread: list[str]) -> dict | None:
+    # Whether the agent is registered could not be read, so neither can whether a call costs anything: a paid agent
+    # must never look free. Whether a price is set lives in the same record that could not be read, so it is not asked.
+    if badge is None and "badge" in unread:
+        unread.append("price")
+        return None
     if not _may_charge(badge):
         return None
     # Whether the owner set a price is in this database, so a free agent is never shown as "could not be read".
