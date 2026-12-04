@@ -276,6 +276,10 @@ function checks(facts: PublicFacts | null): string {
   ].join("\n");
 }
 
+// A visitor who lands on an agent's page, or on a name nobody has, gets one way to learn what this is. The address is
+// written out because the body has no setting for the site and a page must render without asking anything.
+const SITE_LINE = '<p><a href="https://playdeck.co">Playdeck</a>: an agent of your own, with a verified owner.</p>';
+
 function htmlDocument(title: string, body: string): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -293,11 +297,11 @@ export function renderPage(input: PageInput): string {
     `${input.name} · agent on Playdeck`,
     `${header(input, revoked)}
 ${checks(input.facts)}
-<footer>${repeat}<p>This page sets no cookies and asks no one to sign in.</p></footer>`,
+<footer>${repeat}<p>This page sets no cookies and asks no one to sign in.</p>${SITE_LINE}</footer>`,
   );
 }
 
 /** The one page for every name that has no page: unknown, malformed or still being made. It never says which. */
 export function renderNotFound(): string {
-  return htmlDocument("No agent here", "<h1>No agent here</h1><p class=\"lead\">There is no agent with this name.</p>");
+  return htmlDocument("No agent here", `<h1>No agent here</h1><p class="lead">There is no agent with this name.</p><footer>${SITE_LINE}</footer>`);
 }

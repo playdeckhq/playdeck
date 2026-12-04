@@ -84,6 +84,10 @@ async function render(name: string, api: ApiBinding = answering().api, timeoutMs
   return { response, html: await response.text() };
 }
 
+// The two addresses written into every page whatever the agent: the empty icon, and the one link to the site. Every
+// other link must come from a checked value, which is what the lists below pin.
+const FIXED_LINKS: ReadonlySet<string> = new Set(["data:,", "https://playdeck.co"]);
+
 function hrefs(html: string): string[] {
   // Every href attribute's value on the page, in order.
   return [...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1] ?? "");
@@ -124,7 +128,7 @@ describe("the agent's public page", () => {
     expect(html).toContain("Matches its anchor on Concordium.");
     expect(html).toContain("Read 3 Dec 2026, 10:42 UTC");
     expect(html).not.toContain("Price for a call");
-    expect(hrefs(html).filter((href) => href !== "data:,")).toEqual([
+    expect(hrefs(html).filter((href) => !FIXED_LINKS.has(href))).toEqual([
       `${EXPLORER}/account/${OWNER}`,
       `https://agent-registry-mcp.concordium.com/v1/check-badge/${BADGE}?network=testnet`,
       `${EXPLORER}/transaction/${PROOF_TX}`,
@@ -262,7 +266,7 @@ describe("the agent's public page", () => {
     expectSafeHeaders(response);
     expect(html).toContain(`<h1>${name}</h1>`);
     expect(html).toContain("Checks could not be read just now.");
-    expect(hrefs(html).filter((href) => href !== "data:,")).toEqual([]);
+    expect(hrefs(html).filter((href) => !FIXED_LINKS.has(href))).toEqual([]);
   });
 
   const failures: readonly (readonly [string, Answer])[] = [
@@ -402,7 +406,7 @@ describe("the agent's public page", () => {
     for (const value of [badTransaction, shortTransaction, badAccount, `${AGENT_ACCOUNT}x`, "not a badge!"]) {
       expect(html).not.toContain(value);
     }
-    expect(hrefs(html).filter((href) => href !== "data:,")).toEqual([]);
+    expect(hrefs(html).filter((href) => !FIXED_LINKS.has(href))).toEqual([]);
   });
 });
 
@@ -422,6 +426,7 @@ describe("names without a page", () => {
     const unknown = await notFound(uniqueName());
     expect(unknown.status).toBe(404);
     expect(unknown.body).toContain("No agent here");
+    expect(hrefs(unknown.body).filter((href) => href !== "data:,")).toEqual(["https://playdeck.co"]);
     for (const name of [creating, "Ada", "a", "x--y", "%2e%2e", "<script>alert(1)</script>", ""]) {
       expect(await notFound(name)).toEqual(unknown);
     }
