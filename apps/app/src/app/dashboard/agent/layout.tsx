@@ -9,6 +9,7 @@ const ROOT = "/dashboard/agent";
 // One line per part of the agent. A part is listed only once it works: a tab never stands for something to come.
 const TABS: readonly { href: string; label: string }[] = [
   { href: ROOT, label: "Your agent" },
+  { href: `${ROOT}/desktop`, label: "Desktop" },
   { href: `${ROOT}/computer`, label: "Computer" },
   { href: `${ROOT}/mail`, label: "Mail" },
   { href: `${ROOT}/schedules`, label: "Schedules" },
