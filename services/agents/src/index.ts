@@ -2,6 +2,7 @@ import { bearerToken, matchesAnyKey, parseBodyKeys } from "./auth";
 import type { Env } from "./env";
 import { notFound, refuse } from "./http";
 import { logError, logWarning } from "./log";
+import { handleIncomingMail } from "./mail-in";
 import { servePageForHost } from "./page";
 import { matchRoute } from "./routes";
 
@@ -45,6 +46,20 @@ export default {
     } catch (error) {
       logError("route_failed", error, { route: match.route.name });
       return refuse(500, "internal");
+    }
+  },
+
+  /**
+   * Mail to an agent's address (plan 4.6), from its Email Routing rule. A refusal is answered inside; an error that
+   * reaches here is one that can pass (the directory or the body not answering), so it is thrown on and the sending
+   * server tries again later.
+   */
+  async email(message: ForwardableEmailMessage, env: Env): Promise<void> {
+    try {
+      await handleIncomingMail(message, env);
+    } catch (error) {
+      logError("mail_in_failed", error);
+      throw error;
     }
   },
 } satisfies ExportedHandler<Env>;

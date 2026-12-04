@@ -22,9 +22,10 @@ import {
 } from "./handlers";
 import { browserAct, browserClose, browserHandoff, browserOpen } from "./browser-handlers";
 import { publicPage } from "./page";
+import { getKnownSenders, getMail, listMail, putKnownSenders, sendMail, setMailState } from "./mail-handlers";
 import { createSchedule, deleteSchedule, listSchedules } from "./schedules-handlers";
 
-type Method = "GET" | "POST" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 /** public: anyone, read-only. internal: the API only, with a BODY_KEYS key. */
 export type Access = "public" | "internal";
@@ -67,6 +68,14 @@ export const ROUTES: readonly Route[] = [
   route("POST", "/internal/agents/:name/schedules", "internal", "create_schedule", createSchedule),
   route("GET", "/internal/agents/:name/schedules", "internal", "list_schedules", listSchedules),
   route("DELETE", "/internal/agents/:name/schedules/:id", "internal", "delete_schedule", deleteSchedule),
+  // The agent's mailbox (S4, plan 4.6). Mail arrives through the email() handler (src/mail-in.ts), never a route.
+  route("GET", "/internal/agents/:name/mail", "internal", "list_mail", listMail),
+  route("POST", "/internal/agents/:name/mail/send", "internal", "send_mail", sendMail),
+  route("GET", "/internal/agents/:name/mail/known-senders", "internal", "get_known_senders", getKnownSenders),
+  route("PUT", "/internal/agents/:name/mail/known-senders", "internal", "put_known_senders", putKnownSenders),
+  // After known-senders: the first route that matches answers, and ":id" would match "known-senders" too.
+  route("GET", "/internal/agents/:name/mail/:id", "internal", "get_mail", getMail),
+  route("POST", "/internal/agents/:name/mail/:id/state", "internal", "set_mail_state", setMailState),
   // The agent's remote browser (S8, plan 4.7). Every call but close passes its body's guard("browser") first.
   route("POST", "/internal/agents/:name/browser/open", "internal", "browser_open", browserOpen),
   route("POST", "/internal/agents/:name/browser/act", "internal", "browser_act", browserAct),

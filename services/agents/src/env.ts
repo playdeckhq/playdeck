@@ -26,4 +26,11 @@ export interface Env {
   readonly BROWSER?: BrowserWorker;
   /** One browser session keeper per agent, keyed by the agent's name. */
   readonly AGENT_BROWSER?: DurableObjectNamespace<AgentBrowser>;
+  /**
+   * The domain of agents' mailboxes (`<name>@<MAIL_DOMAIN>`, plan 4.6). The only place it is written is
+   * wrangler.jsonc. Unset: every incoming mail is refused and nothing is sent.
+   */
+  readonly MAIL_DOMAIN?: string;
+  /** Sends the owner-approved mail (Email Service `send_email` binding). Unset: the send route answers 503. */
+  readonly MAIL_OUT?: SendEmail;
 }

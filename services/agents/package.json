@@ -9,7 +9,8 @@
   "dependencies": {
     "@cloudflare/puppeteer": "2.0.1",
     "@cloudflare/sandbox": "1.0.3",
-    "agents": "0.34.1"
+    "agents": "0.34.1",
+    "postal-mime": "4.2.1"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.2",

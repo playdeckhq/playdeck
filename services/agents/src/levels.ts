@@ -30,12 +30,14 @@ export function lowerOf(a: LiveLevel, b: LiveLevel): LiveLevel {
 
 /**
  * What each power needs. Plan section 2.2 and decision D5: a verified owner gets the computer (network Off or
- * Packages) and schedules; mail out, the open web and the remote browser need facts proved, because the more harm a
- * power can do, the stronger the proof that an accountable adult stands behind it.
+ * Packages), schedules and mail in; mail out, the open web and the remote browser need facts proved, because the more
+ * harm a power can do, the stronger the proof that an accountable adult stands behind it. `mail_in` is a known
+ * sender's mail waking the brain; mail is still taken in and kept for the owner below it.
  */
 export const POWERS = {
   computer_run: "verified",
   schedule_wake: "verified",
+  mail_in: "verified",
   open_web: "facts",
   mail_out: "facts",
   browser: "facts",

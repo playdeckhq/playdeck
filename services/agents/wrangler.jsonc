@@ -56,12 +56,24 @@
   "services": [{ "binding": "API", "service": "persona-api" }],
   // The remote browser the agent drives (plan 4.7).
   "browser": { "binding": "BROWSER" },
+  // Mail out (plan 4.6): only the one-to-one mail an owner approved, From <name>@MAIL_DOMAIN. The body checks the
+  // sender address before every send: the binding's allowed_sender_addresses takes whole addresses only
+  // (email-service/configuration/send-bindings), and every agent has its own. MAIL_DOMAIN must be onboarded for Email
+  // Sending first (README, "Mail: what to set up at deploy").
+  "send_email": [{ "name": "MAIL_OUT" }],
+  // Mail in needs no entry here. Catch-all routing works on an apex only, and the apex playdeck.co keeps its own MX
+  // records, so each agent's address gets its own Email Routing rule on MAIL_DOMAIN that sends it to this
+  // Worker (README, "Mail: what to set up at deploy"). An `addresses` list would make `wrangler deploy` remove every
+  // rule it does not name, so there is none.
   "vars": {
     // Until mainnet, test-network identities are free, so "verified" alone does not stop abuse (plan 2.2, D6).
     // Only the exact string "false" turns the list off; anything else keeps it on.
     "INVITE_ONLY": "true",
     // <name>.playdeck.co serves that agent's public page. Inert until the wildcard route and DNS record exist.
-    "AGENT_DOMAIN": "playdeck.co"
+    "AGENT_DOMAIN": "playdeck.co",
+    // Agents' mailboxes are <name>@mail.playdeck.co. Not the apex: playdeck.co's own MX records must not change.
+    // The one place the mail domain is written.
+    "MAIL_DOMAIN": "mail.playdeck.co"
   },
   // Values are set with `wrangler secret put`, never in a file. Listing them here makes a deploy fail while one is
   // missing, instead of a body that refuses every internal call.

@@ -10,6 +10,7 @@ const ROOT = "/dashboard/agent";
 const TABS: readonly { href: string; label: string }[] = [
   { href: ROOT, label: "Your agent" },
   { href: `${ROOT}/computer`, label: "Computer" },
+  { href: `${ROOT}/mail`, label: "Mail" },
   { href: `${ROOT}/schedules`, label: "Schedules" },
   { href: `${ROOT}/browser`, label: "Browser" },
 ];

@@ -16,6 +16,26 @@ import {
   type Refusal,
 } from "./levels";
 import { logError, logInfo, logWarning } from "./log";
+import {
+  BindingMailSender,
+  DELIVERIES,
+  DMARC_RESULTS,
+  HELD_REASONS,
+  HttpMailEvents,
+  MAILBOX_KEPT,
+  MAIL_STATES,
+  MAX_LIST_LIMIT,
+  agentAddress,
+  replyHeaders,
+  type HeldReason,
+  type IncomingMail,
+  type MailDelivery,
+  type MailEvents,
+  type MailRecord,
+  type MailSender,
+  type MailState,
+  type SendRequest,
+} from "./mail";
 import { DEFAULT_NETWORK_MODE, decideOutbound, isNetworkMode, normalizeHost, type NetworkMode } from "./network";
 import type { InjectedHeader, OutboundAdmission, OutboundSummary } from "./outbound";
 import {
@@ -123,6 +143,50 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        CHECK ((kind = 'daily') = (daily_time IS NOT NULL))
      )`,
   ],
+  [
+    // S4, mail (plan 4.6). The S1 placeholder `mailbox` never held a row (no statement ever wrote to it: `git log -S
+    // "INTO mailbox"` finds nothing), so it is replaced like the schedules placeholder. Times are ms. `from_address` is
+    // what the owner is shown: the From address, else the envelope sender, else empty. Known or held is decided once,
+    // on arrival, and kept in `arrived_as`; the owner marking a mail done or opening it again never sends it to the
+    // brain, which is why `state` can only be `done` or what it arrived as. `thread_refs` holds the message ids of the
+    // mail's References field, space-separated (an id holds no space), for the threading headers of a reply.
+    `DROP TABLE mailbox`,
+    `CREATE TABLE mailbox (
+       id TEXT PRIMARY KEY,
+       received_at INTEGER NOT NULL,
+       from_address TEXT NOT NULL,
+       subject TEXT NOT NULL,
+       excerpt TEXT NOT NULL,
+       excerpt_truncated INTEGER NOT NULL CHECK (excerpt_truncated IN (0, 1)),
+       message_id TEXT,
+       thread_refs TEXT NOT NULL,
+       dmarc TEXT NOT NULL CHECK (dmarc IN ('pass', 'fail', 'none', 'temperror', 'permerror', 'unavailable')),
+       arrived_as TEXT NOT NULL CHECK (arrived_as IN ('held', 'known')),
+       state TEXT NOT NULL CHECK (state IN ('held', 'known', 'done')),
+       held_reason TEXT CHECK (held_reason IN ('sender', 'dmarc', 'level', 'stopped')),
+       delivery TEXT CHECK (delivery IN ('sent', 'retrying', 'failed', 'refused')),
+       size INTEGER NOT NULL CHECK (size >= 0),
+       CHECK ((arrived_as = 'held') = (held_reason IS NOT NULL)),
+       CHECK (state = 'done' OR state = arrived_as)
+     )`,
+    `CREATE INDEX mailbox_by_time ON mailbox (received_at)`,
+    // The owner's known senders: plain lower-case addresses (src/mail.ts, parseAddress).
+    `CREATE TABLE mail_known_senders (address TEXT PRIMARY KEY, added_at INTEGER NOT NULL)`,
+    // Each send the API asked for, by its send id, so a request sent again never sends again. The text is not kept:
+    // it can hold the owner's data, and it reaches the body in the send request only.
+    `CREATE TABLE mail_sent (
+       send_id TEXT PRIMARY KEY,
+       sent_at INTEGER NOT NULL,
+       caps_day TEXT NOT NULL,
+       from_address TEXT NOT NULL,
+       to_address TEXT NOT NULL,
+       subject TEXT NOT NULL,
+       in_reply_to TEXT,
+       status TEXT NOT NULL CHECK (status IN ('sending', 'sent', 'failed', 'unknown')),
+       message_id TEXT,
+       error_code TEXT
+     )`,
+  ],
 ];
 
 /* Usage rows older than this are deleted on the next write; caps only ever read today's row. */
@@ -130,6 +194,8 @@ const CAPS_KEPT_DAYS = 31;
 const DAY_MS = 86_400_000;
 /* Command rows kept per body; the sessions route reads at most SESSIONS_MAX_LIMIT of them. */
 const COMMANDS_KEPT = 200;
+/* Send rows kept per body: well over a month at the daily cap of mail_sent. */
+const MAIL_SENT_KEPT = 1000;
 export const SESSIONS_MAX_LIMIT = 100;
 
 /* Matches an HTTP header name: one or more RFC 9110 token characters. A stored key with any other name is not added. */
@@ -319,6 +385,61 @@ export type DeleteScheduleOutcome =
   | { readonly ok: true; readonly removed: boolean }
   | { readonly ok: false; readonly reason: "missing" };
 
+export type ReceiveOutcome =
+  | { readonly ok: true; readonly id: string; readonly state: MailState; readonly duplicate: boolean }
+  | { readonly ok: false; readonly reason: "missing" | "off" };
+
+export type MailListOutcome =
+  | {
+      readonly ok: true;
+      /** The agent's own address; null while MAIL_DOMAIN is not set. */
+      readonly address: string | null;
+      readonly mail: readonly MailRecord[];
+      /** How many mails wait as held, whatever the page asked for. */
+      readonly held: number;
+    }
+  | { readonly ok: false; readonly reason: "missing" };
+
+export type MailStateOutcome =
+  | { readonly ok: true; readonly mail: MailRecord }
+  | { readonly ok: false; readonly reason: "missing" | "mail_not_found" | "state_invalid" };
+
+export type MailReadOutcome =
+  | { readonly ok: true; readonly mail: MailRecord }
+  | { readonly ok: false; readonly reason: "missing" | "mail_not_found" };
+
+export type KnownSendersOutcome =
+  | { readonly ok: true; readonly senders: readonly string[] }
+  | { readonly ok: false; readonly reason: "missing" | "off" };
+
+export type SendMailOutcome =
+  | ({
+      readonly ok: true;
+      readonly from: string;
+      readonly to: string;
+      readonly messageId: string;
+      /** This send id was sent before; nothing was sent now. */
+      readonly duplicate: boolean;
+      readonly day: string;
+    } & CapUsage)
+  | CapRefusal
+  | {
+      readonly ok: false;
+      readonly reason:
+        | Refusal
+        | "not_configured"
+        | "from_changed"
+        | "in_reply_to_unknown"
+        | "in_progress"
+        | "send_failed"
+        | "send_unknown";
+      /** For send_failed: the mail service's own code (E_...), or "malformed". */
+      readonly code?: string;
+    };
+
+/* The scheduler callback for the one retry of a mail's delivery to the API. */
+const MAIL_RETRY_CALLBACK = "onMailRetry";
+
 /* The two scheduler callbacks below. Every SDK job of an owner's schedule names one of them. */
 const DUE_CALLBACK = "onOwnerScheduleDue";
 const RETRY_CALLBACK = "onOwnerScheduleRetry";
@@ -385,6 +506,10 @@ export class AgentBody extends Agent<Env> {
   levelSource: LevelSource;
   /** Replaceable so tests can stand in for the API's event route; production posts over the API's service binding. */
   scheduleEvents: ScheduleEvents;
+  /** Replaceable so tests can stand in for the API's mail event and held-mail routes. */
+  mailEvents: MailEvents;
+  /** Replaceable so tests can stand in for the Email Service binding; production sends through env.MAIL_OUT. */
+  mailSender: MailSender;
   /** Commands reserved and not yet settled. Memory only: a body that restarts has none, since their calls died with it. */
   #commandsInFlight = 0;
 
@@ -393,6 +518,8 @@ export class AgentBody extends Agent<Env> {
     migrate(ctx.storage);
     this.levelSource = new HttpLevelSource({ api: env.API, apiKey: env.API_KEY });
     this.scheduleEvents = new HttpScheduleEvents({ api: env.API, apiKey: env.API_KEY });
+    this.mailEvents = new HttpMailEvents({ api: env.API, apiKey: env.API_KEY });
+    this.mailSender = new BindingMailSender(env.MAIL_OUT);
   }
 
   // Nothing routes a request to this object's own fetch. If a later change ever did by mistake, it gets nothing.
@@ -820,6 +947,374 @@ export class AgentBody extends Agent<Env> {
       fired_at: new Date(firedAtMs).toISOString(),
     });
     return this.#settleRun(row, state.name, delivery, firedAtMs, attempt);
+  }
+
+  // ---- Mail (plan 4.6). Mail in is kept at any live level; only a known sender's mail at verified and above, not
+  // stopped, reaches the brain. Mail out needs facts and the owner's yes, which the API holds (mcp/tools/mail.py). ----
+
+  /**
+   * Keeps one incoming mail and decides known or held. Known needs all three: DMARC passed by Email Routing's own
+   * result, the From address on the owner's list, and guard("mail_in") passing (verified, not stopped, re-checked with
+   * the API). Known mail goes to the brain as an event; held mail never does, and only its receipt notice (from and
+   * subject) reaches the API. Refused only when there is no live body, which the handler answers like an unknown name.
+   * The same Message-ID from the same sender is kept once, so a sending server that retries adds nothing.
+   */
+  async receiveMail(incoming: IncomingMail, now: number = Date.now()): Promise<ReceiveOutcome> {
+    const before = this.#readState();
+    if (before === null) return { ok: false, reason: "missing" };
+    if (before.off) {
+      await this.#syncDirectoryOffIfPending();
+      return { ok: false, reason: "off" };
+    }
+    const earlier = this.#duplicateMail(incoming);
+    if (earlier !== null) return { ok: true, id: earlier.id, state: earlier.state, duplicate: true };
+
+    let heldReason = this.#senderHeldReason(incoming);
+    if (heldReason === null) {
+      // Only a known sender's mail costs a re-check with the API: a stranger's is held whatever the level.
+      const verdict = await this.guard("mail_in");
+      if (!verdict.allowed) {
+        if (verdict.reason === "off" || verdict.reason === "missing") return { ok: false, reason: verdict.reason };
+        heldReason = verdict.reason;
+      }
+    }
+    const id = crypto.randomUUID();
+    const decided = heldReason;
+    const stored = this.ctx.storage.transactionSync((): ReceiveOutcome => {
+      const state = this.#readState();
+      if (state === null) return { ok: false, reason: "missing" };
+      if (state.off) return { ok: false, reason: "off" };
+      // Asked again here: the object takes other calls while the re-check waits on the API, and Email Routing hands
+      // one message to the Worker once per recipient (ada@ and ada+work@), so the same mail can be inside this method
+      // twice. Only the first to reach this transaction keeps it, and only that one reports it to the API.
+      const raced = this.#duplicateMail(incoming);
+      if (raced !== null) return { ok: true, id: raced.id, state: raced.state, duplicate: true };
+      // Read again after the re-check's wait: a Stop now that landed meanwhile still holds the mail.
+      const reason: HeldReason | null = decided ?? (state.stopped ? "stopped" : null);
+      const arrivedAs = reason === null ? "known" : "held";
+      this.#insertMail(id, incoming, arrivedAs, reason, now);
+      return { ok: true, id, state: arrivedAs, duplicate: false };
+    });
+    if (stored.ok && !stored.duplicate) await this.#deliverMail(id, 1);
+    return stored;
+  }
+
+  /** The mailbox, newest first, `state` alone when given. Answers in every state, stopped and off included. */
+  ownerMail(limit: number, state: MailState | null): MailListOutcome {
+    const current = this.#readState();
+    if (current === null) return { ok: false, reason: "missing" };
+    const bounded = Math.min(Math.max(1, Math.trunc(limit)), MAX_LIST_LIMIT);
+    const order = "ORDER BY received_at DESC, rowid DESC LIMIT ?";
+    const rows =
+      state === null
+        ? this.ctx.storage.sql.exec(`SELECT ${MAIL_COLUMNS} FROM mailbox ${order}`, bounded).toArray()
+        : this.ctx.storage.sql.exec(`SELECT ${MAIL_COLUMNS} FROM mailbox WHERE state = ? ${order}`, state, bounded).toArray();
+    const held = this.ctx.storage.sql.exec("SELECT COUNT(*) AS count FROM mailbox WHERE state = 'held'").toArray()[0]?.["count"];
+    if (typeof held !== "number") throw new Error("counting held mail returned no number");
+    return { ok: true, address: this.#mailAddress(current.name), mail: rows.map((row) => publicMail(parseMailRow(row))), held };
+  }
+
+  /**
+   * One mail by its id, wherever it is in the mailbox. The API checks each mail event by this, not by a page of the
+   * newest: anyone can add held mail, so a burst of it would push a known mail off any page. Answers in every state.
+   */
+  ownerMailById(id: string): MailReadOutcome {
+    if (this.#readState() === null) return { ok: false, reason: "missing" };
+    const row = this.#readMail(id);
+    return row === null ? { ok: false, reason: "mail_not_found" } : { ok: true, mail: publicMail(row) };
+  }
+
+  /**
+   * The owner marks a mail done, or opens a done one again as what it arrived as. Nothing else: a held mail never
+   * becomes known, so no change made here sends a mail to the brain. Allowed in every state.
+   */
+  setMailState(id: string, target: MailState): MailStateOutcome {
+    return this.ctx.storage.transactionSync((): MailStateOutcome => {
+      const state = this.#readState();
+      if (state === null) return { ok: false, reason: "missing" };
+      const row = this.#readMail(id);
+      if (row === null) return { ok: false, reason: "mail_not_found" };
+      if (target !== "done" && target !== row.arrivedAs) return { ok: false, reason: "state_invalid" };
+      if (row.state !== target) this.#sql("UPDATE mailbox SET state = ? WHERE id = ?", target, id);
+      return { ok: true, mail: publicMail({ ...row, state: target }) };
+    });
+  }
+
+  /** The owner's known senders, sorted. */
+  knownSenders(): KnownSendersOutcome {
+    if (this.#readState() === null) return { ok: false, reason: "missing" };
+    return { ok: true, senders: this.#readKnownSenders() };
+  }
+
+  /**
+   * Replaces the owner's known senders with `senders` (already checked by src/mail.ts, parseKnownSenders). Allowed
+   * while stopped, since it is the owner's own setting; refused once off, when no mail is taken any more.
+   */
+  setKnownSenders(senders: readonly string[], now: number = Date.now()): KnownSendersOutcome {
+    return this.ctx.storage.transactionSync((): KnownSendersOutcome => {
+      const state = this.#readState();
+      if (state === null) return { ok: false, reason: "missing" };
+      if (state.off) return { ok: false, reason: "off" };
+      this.#sql("DELETE FROM mail_known_senders");
+      for (const address of senders) this.#sql("INSERT INTO mail_known_senders (address, added_at) VALUES (?, ?)", address, now);
+      logInfo("mail_known_senders_set", { name: state.name, count: senders.length });
+      return { ok: true, senders: this.#readKnownSenders() };
+    });
+  }
+
+  /**
+   * Sends one mail the owner approved, From the agent's own address to one recipient. Re-checks mail_out with the
+   * API first (facts, not stopped, not off; plan section 7, before every send), refuses when the agent's address is no
+   * longer the one the owner was shown, and counts mail_sent against the daily cap in the same transaction that
+   * records the send, so two sends at once never pass the cap together. A send the service refused is not counted;
+   * one whose fate is unknown stays counted (fail closed). A send id seen before never sends again.
+   */
+  async sendMail(request: SendRequest, now: number = Date.now()): Promise<SendMailOutcome> {
+    const domain = this.#mailDomain();
+    if (domain === null || !this.mailSender.configured) return { ok: false, reason: "not_configured" };
+    const earlier = this.#readSend(request.sendId);
+    if (earlier !== null) return this.#earlierSendAnswer(earlier);
+    const verdict = await this.guard("mail_out");
+    if (!verdict.allowed) return { ok: false, reason: verdict.reason };
+
+    const reserved = this.ctx.storage.transactionSync((): ReservedSend | SendMailOutcome => {
+      const state = this.#readState();
+      // Decided again from storage: a Stop now or an off that landed during the re-check still wins.
+      const after = decide(state, "mail_out");
+      if (state === null || !after.allowed) return { ok: false, reason: after.allowed ? "missing" : after.reason };
+      const again = this.#readSend(request.sendId);
+      if (again !== null) return this.#earlierSendAnswer(again);
+      const from = agentAddress(state.name, domain);
+      if (from !== request.from) return { ok: false, reason: "from_changed" };
+      let headers: Record<string, string> = {};
+      if (request.inReplyTo !== null) {
+        const parent = this.#readMail(request.inReplyTo);
+        if (parent === null) return { ok: false, reason: "in_reply_to_unknown" };
+        headers = replyHeaders(parent.messageId, parent.threadRefs);
+      }
+      const counted = this.#countWithinCap("mail_sent", 1, now);
+      if (!counted.ok) return counted;
+      this.#sql(
+        `INSERT INTO mail_sent (send_id, sent_at, caps_day, from_address, to_address, subject, in_reply_to, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'sending')`,
+        request.sendId,
+        now,
+        counted.day,
+        from,
+        request.to,
+        request.subject,
+        request.inReplyTo,
+      );
+      this.#sql(
+        "DELETE FROM mail_sent WHERE send_id IN (SELECT send_id FROM mail_sent ORDER BY sent_at DESC LIMIT -1 OFFSET ?)",
+        MAIL_SENT_KEPT,
+      );
+      return { reserved: true, name: state.name, from, headers, usage: counted };
+    });
+    if (!("reserved" in reserved)) return reserved;
+    return this.#sendReserved(request, reserved, now);
+  }
+
+  /** Called by the Agents SDK's scheduler for the one retry of a mail's delivery to the API. Nothing else calls it. */
+  async onMailRetry(payload: unknown, schedule: Schedule<unknown>): Promise<void> {
+    const mailId = payloadField(payload, "mailId");
+    if (typeof mailId !== "string") {
+      // A one-time job: it is gone once this returns.
+      logWarning("mail_job_malformed", { job: schedule.id });
+      return;
+    }
+    await this.#deliverMail(mailId, 2);
+  }
+
+  // ---- Mail internals ----
+
+  #mailDomain(): string | null {
+    const domain = this.env.MAIL_DOMAIN;
+    return domain === undefined || domain.trim() === "" ? null : domain.trim();
+  }
+
+  #mailAddress(name: string): string | null {
+    const domain = this.#mailDomain();
+    return domain === null ? null : agentAddress(name, domain);
+  }
+
+  /** Why a mail is held before the level is asked: its sender. Null when the sender is known and DMARC passed. */
+  #senderHeldReason(incoming: IncomingMail): HeldReason | null {
+    const from = incoming.fromAddress;
+    if (from === null) return "sender";
+    const listed = this.ctx.storage.sql.exec("SELECT 1 AS listed FROM mail_known_senders WHERE address = ?", from).toArray();
+    if (listed.length === 0) return "sender";
+    return incoming.dmarc === "pass" ? null : "dmarc";
+  }
+
+  #duplicateMail(incoming: IncomingMail): { readonly id: string; readonly state: MailState } | null {
+    if (incoming.messageId === null) return null;
+    const row = this.ctx.storage.sql
+      .exec("SELECT id, state FROM mailbox WHERE message_id = ? AND from_address = ? LIMIT 1", incoming.messageId, shownFrom(incoming))
+      .toArray()[0];
+    if (row === undefined) return null;
+    const { id, state } = row;
+    if (typeof id !== "string" || !isMailState(state)) throw new Error("mailbox row has an unexpected shape");
+    return { id, state };
+  }
+
+  #insertMail(id: string, incoming: IncomingMail, arrivedAs: "held" | "known", reason: HeldReason | null, now: number): void {
+    this.#sql(
+      `INSERT INTO mailbox (id, received_at, from_address, subject, excerpt, excerpt_truncated, message_id, thread_refs,
+         dmarc, arrived_as, state, held_reason, size)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      now,
+      shownFrom(incoming),
+      incoming.subject,
+      incoming.excerpt,
+      incoming.excerptTruncated ? 1 : 0,
+      incoming.messageId,
+      incoming.threadRefs.join(" "),
+      incoming.dmarc,
+      arrivedAs,
+      arrivedAs,
+      reason,
+      incoming.size,
+    );
+    this.#sql(
+      "DELETE FROM mailbox WHERE id IN (SELECT id FROM mailbox ORDER BY received_at DESC, rowid DESC LIMIT -1 OFFSET ?)",
+      MAILBOX_KEPT,
+    );
+  }
+
+  #readMail(id: string): MailRow | null {
+    const row = this.ctx.storage.sql.exec(`SELECT ${MAIL_COLUMNS} FROM mailbox WHERE id = ?`, id).toArray()[0];
+    return row === undefined ? null : parseMailRow(row);
+  }
+
+  #readKnownSenders(): string[] {
+    return this.ctx.storage.sql
+      .exec("SELECT address FROM mail_known_senders ORDER BY address")
+      .toArray()
+      .map((row) => {
+        const address = row["address"];
+        if (typeof address !== "string") throw new Error("mail_known_senders row has an unexpected shape");
+        return address;
+      });
+  }
+
+  /**
+   * Reports one mail to the API: a known one as the brain's event, a held one as its receipt notice. A delivery that
+   * can work later gets one retry a minute on; the retry of a known mail asks the guard again first, since it is a
+   * new wake (plan section 7).
+   */
+  async #deliverMail(id: string, attempt: 1 | 2): Promise<MailDelivery | null> {
+    const row = this.#readMail(id);
+    const state = this.#readState();
+    if (row === null || state === null) return null;
+    const receivedAt = new Date(row.receivedAt).toISOString();
+    let delivery: Delivery;
+    if (row.arrivedAs === "known") {
+      if (attempt === 2) {
+        const verdict = await this.guard("mail_in");
+        if (!verdict.allowed) return this.#settleDelivery(id, state.name, "refused", attempt, verdict.reason);
+      }
+      delivery = await this.mailEvents.send({
+        user_id: state.userId,
+        name: state.name,
+        kind: "mail",
+        mail_id: id,
+        from: row.from,
+        subject: row.subject,
+        excerpt: row.excerpt,
+        received_at: receivedAt,
+      });
+    } else {
+      delivery = await this.mailEvents.reportHeld({
+        user_id: state.userId,
+        name: state.name,
+        mail_id: id,
+        from: row.from,
+        subject: row.subject,
+        received_at: receivedAt,
+      });
+    }
+    if (delivery.ok) return this.#settleDelivery(id, state.name, "sent", attempt, null);
+    const final: MailDelivery = delivery.refused ? "refused" : "failed";
+    if (delivery.retryable && attempt === 1 && (await this.#setMailRetry(id, state.name))) {
+      return this.#settleDelivery(id, state.name, "retrying", attempt, delivery.reason);
+    }
+    return this.#settleDelivery(id, state.name, final, attempt, delivery.reason);
+  }
+
+  #settleDelivery(id: string, name: string, outcome: MailDelivery, attempt: 1 | 2, reason: string | null): MailDelivery {
+    this.#sql("UPDATE mailbox SET delivery = ? WHERE id = ?", outcome, id);
+    const fields = { name, mail: mailTag(id), outcome, attempt };
+    if (outcome === "sent") logInfo("mail_delivered", fields);
+    else logWarning("mail_delivered", { ...fields, reason });
+    return outcome;
+  }
+
+  async #setMailRetry(id: string, name: string): Promise<boolean> {
+    try {
+      await this.schedule(RETRY_DELAY_SECONDS, MAIL_RETRY_CALLBACK, { mailId: id }, ONE_ATTEMPT);
+      return true;
+    } catch (error) {
+      logError("mail_retry_not_set", error, { name, mail: mailTag(id) });
+      return false;
+    }
+  }
+
+  #readSend(sendId: string): SendRow | null {
+    const row = this.ctx.storage.sql
+      .exec("SELECT send_id, caps_day, from_address, to_address, status, message_id FROM mail_sent WHERE send_id = ?", sendId)
+      .toArray()[0];
+    return row === undefined ? null : parseSendRow(row);
+  }
+
+  /** The answer to a send id seen before. Nothing is sent again, whatever the first try came to. */
+  #earlierSendAnswer(earlier: SendRow): SendMailOutcome {
+    if (earlier.status === "sending") return { ok: false, reason: "in_progress" };
+    if (earlier.status === "failed") return { ok: false, reason: "send_failed", code: "already_failed" };
+    if (earlier.status === "unknown" || earlier.messageId === null) return { ok: false, reason: "send_unknown" };
+    const used = this.#usedOn(earlier.day, "mail_sent");
+    const cap = DAILY_CAPS.mail_sent;
+    return {
+      ok: true,
+      from: earlier.from,
+      to: earlier.to,
+      messageId: earlier.messageId,
+      duplicate: true,
+      day: earlier.day,
+      used,
+      cap,
+      remaining: Math.max(0, cap - used),
+    };
+  }
+
+  /** Hands a reserved send to the mail service and settles the row and the cap to what came of it. */
+  async #sendReserved(request: SendRequest, reserved: ReservedSend, now: number): Promise<SendMailOutcome> {
+    const outcome = await this.mailSender.send({
+      from: reserved.from,
+      to: request.to,
+      subject: request.subject,
+      text: request.text,
+      headers: reserved.headers,
+    });
+    const fields = { name: reserved.name, send: mailTag(request.sendId) };
+    if (outcome.ok) {
+      this.#sql("UPDATE mail_sent SET status = 'sent', message_id = ? WHERE send_id = ?", outcome.messageId, request.sendId);
+      logInfo("mail_sent", { ...fields, outcome: "sent" });
+      return { ok: true, from: reserved.from, to: request.to, messageId: outcome.messageId, duplicate: false, ...reserved.usage };
+    }
+    if (outcome.definite) {
+      // Nothing left, so the day's count goes back down by the one this send took.
+      this.ctx.storage.transactionSync(() => {
+        this.#adjustUsed(reserved.usage.day, "mail_sent", -1, now);
+        this.#sql("UPDATE mail_sent SET status = 'failed', error_code = ? WHERE send_id = ?", outcome.code, request.sendId);
+      });
+      logError("mail_sent", outcome.cause ?? new Error(outcome.code), { ...fields, outcome: "failed", code: outcome.code });
+      return { ok: false, reason: "send_failed", code: outcome.code };
+    }
+    this.#sql("UPDATE mail_sent SET status = 'unknown', error_code = ? WHERE send_id = ?", outcome.code, request.sendId);
+    logError("mail_sent", outcome.cause ?? new Error(outcome.code), { ...fields, outcome: "unknown" });
+    return { ok: false, reason: "send_unknown" };
   }
 
   // ---- Guard internals ----
@@ -1299,4 +1794,108 @@ function retryPayload(payload: unknown): { readonly scheduleId: string; readonly
   const firedAtMs = payloadField(payload, "firedAtMs");
   if (scheduleId === null || typeof firedAtMs !== "number" || !Number.isSafeInteger(firedAtMs)) return null;
   return { scheduleId, firedAtMs };
+}
+
+// ---- Mail rows ----
+
+const MAIL_COLUMNS =
+  "id, received_at, from_address, subject, excerpt, excerpt_truncated, message_id, thread_refs, dmarc, arrived_as, state, " +
+  "held_reason, delivery";
+
+/** A mailbox row: what the owner is shown, and the threading the body alone uses. */
+interface MailRow extends MailRecord {
+  readonly messageId: string | null;
+  readonly threadRefs: readonly string[];
+}
+
+function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
+  return typeof value === "string" && (values as readonly string[]).includes(value);
+}
+
+function isMailState(value: unknown): value is MailState {
+  return isOneOf(MAIL_STATES, value);
+}
+
+function parseMailRow(row: Record<string, SqlStorageValue>): MailRow {
+  const { id, received_at: receivedAt, from_address: from, subject, excerpt, thread_refs: refs } = row;
+  const { dmarc, arrived_as: arrivedAs, state, held_reason: heldReason, delivery, message_id: messageId } = row;
+  if (
+    typeof id !== "string" ||
+    typeof receivedAt !== "number" ||
+    typeof from !== "string" ||
+    typeof subject !== "string" ||
+    typeof excerpt !== "string" ||
+    typeof refs !== "string" ||
+    !isOneOf(DMARC_RESULTS, dmarc) ||
+    (arrivedAs !== "held" && arrivedAs !== "known") ||
+    !isMailState(state) ||
+    (heldReason !== null && !isOneOf(HELD_REASONS, heldReason)) ||
+    (delivery !== null && !isOneOf(DELIVERIES, delivery)) ||
+    (messageId !== null && typeof messageId !== "string")
+  ) {
+    throw new Error("mailbox row has an unexpected shape");
+  }
+  return {
+    id,
+    receivedAt,
+    from,
+    subject,
+    excerpt,
+    excerptTruncated: row["excerpt_truncated"] === 1,
+    dmarc,
+    arrivedAs,
+    state,
+    heldReason,
+    delivery,
+    messageId,
+    threadRefs: refs === "" ? [] : refs.split(" "),
+  };
+}
+
+/** A row as it leaves the body: the threading stays inside. */
+function publicMail(row: MailRow): MailRecord {
+  const { messageId: _messageId, threadRefs: _threadRefs, ...record } = row;
+  return record;
+}
+
+/** What the owner is shown as the sender: the From address, else the envelope sender, else nothing. */
+function shownFrom(incoming: IncomingMail): string {
+  return incoming.fromAddress ?? incoming.envelopeFrom ?? "";
+}
+
+/** The start of a mail's or a send's id, for logs: enough to find its row, and never its sender or subject. */
+function mailTag(id: string): string {
+  return id.slice(0, 8);
+}
+
+interface ReservedSend {
+  readonly reserved: true;
+  readonly name: string;
+  readonly from: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly usage: { readonly day: string } & CapUsage;
+}
+
+interface SendRow {
+  readonly day: string;
+  readonly from: string;
+  readonly to: string;
+  readonly status: "sending" | "sent" | "failed" | "unknown";
+  readonly messageId: string | null;
+}
+
+const SEND_STATUSES = ["sending", "sent", "failed", "unknown"] as const;
+
+function parseSendRow(row: Record<string, SqlStorageValue>): SendRow {
+  const { caps_day: day, from_address: from, to_address: to, status, message_id: messageId } = row;
+  if (
+    typeof day !== "string" ||
+    typeof from !== "string" ||
+    typeof to !== "string" ||
+    !isOneOf(SEND_STATUSES, status) ||
+    (messageId !== null && typeof messageId !== "string")
+  ) {
+    throw new Error("mail_sent row has an unexpected shape");
+  }
+  return { day, from, to, status, messageId };
 }

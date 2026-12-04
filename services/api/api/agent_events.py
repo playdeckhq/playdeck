@@ -1,7 +1,9 @@
 """
 The body wakes the brain (BUILD-PLAN-COMPUTER.md, sections 4.8 and 4.12).
 
-    POST /internal/agents/events    one of the owner's schedules is due: run one turn of their agent with its task
+    POST /internal/agents/events      one of the owner's schedules is due: run one turn of their agent with its task;
+                                      or a known sender's mail arrived (kind "mail"): one turn of the agent reads it
+    POST /internal/agents/mail-held   a mail was held for the owner: write its receipt (from and subject), nothing else
 
 The agents' body keeps each owner's schedules and calls this when one is due (services/agents/README.md, "Schedule
 events"). The body decides nothing about what to do: this API runs one turn of the brain for the owner, with the task as
@@ -21,6 +23,18 @@ Before a turn runs, and failing closed at every step (an event that cannot be ch
 The answer is 202 as soon as the turn is set going. Each run is a chat of its own, which the owner finds in their chat
 history, and its reply goes to Telegram too when they linked it. Each run writes one receipt: the task, when it was set
 for, and how it ended, never the reply.
+
+Mail (section 4.6, services/agents/README.md, "Mail events"). The body sends a mail here only when it came from one of
+the owner's known senders with DMARC passing, while the agent is verified and not stopped; everything else is held for
+the owner and only its receipt notice comes here. A known mail is checked as a schedule is: the body's key, the level
+again, the body's directory naming this agent as the owner's, the body's mailbox holding this very mail (asked for by
+its id) as known with this sender, subject and text, and this mail not read before. Its turn is an owner's turn in a
+chat of its own, held to the mail tools alone (agent/mail_events.TURN_TOOLS, enforced by the tool registry in
+mcp/server.py): the agent can read the mail and draft a reply, which always waits for the owner's yes
+(mcp/tools/mail.py), and nothing else. The request names the mail by its id and holds none of its words, so nothing
+the sender wrote is filed in the owner's memory; the agent reads the mail with read_agent_mail, as untrusted data. A
+held mail never reaches the brain: its notice is checked against the mailbox the same way, then becomes one receipt
+naming its sender and subject.
 """
 
 from __future__ import annotations
@@ -40,8 +54,9 @@ from typing import Any
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Response
 
 import config
-from agent import body_client, orchestrator, power, receipts
+from agent import body_client, mail_events, orchestrator, power, receipts
 from api.guards import Caller, agents_body
+from mcp.server import only_tools
 from services import telegram_notify
 
 logger = logging.getLogger(__name__)
@@ -125,7 +140,12 @@ async def agent_event(
     payload: Any = Body(default=None),
     caller: Caller = Depends(agents_body),
 ) -> dict:
-    """A due schedule from the agents' body. 202 when its turn is set going, 200 when this fire was taken before."""
+    """
+    A due schedule, or a known sender's mail, from the agents' body. 202 when its turn is set going, 200 when this fire
+    or this mail was taken before.
+    """
+    if isinstance(payload, dict) and payload.get("kind") == mail_events.KIND_MAIL:
+        return await _take_mail(response, background, payload)
     event = _event(payload)
     if not _claims.take(event.source, time.monotonic()):
         response.status_code = 200
@@ -181,18 +201,23 @@ def _fired_at(value: object) -> datetime:
 
 async def _check(event: ScheduleEvent) -> bool:
     """Every check before a run, off the event loop. True when this fire already ran; raises when it may not run."""
-    try:
-        level = await asyncio.to_thread(power.current_level, event.user_id)
-    except Exception as error:
-        logger.warning("[agent_events] %s: the level could not be read: %s", event.user_id[:8], type(error).__name__)
-        raise HTTPException(status_code=503, detail="The owner's level could not be read, so nothing ran.") from error
-    if level not in _LIVE_LEVELS:
-        logger.info("[agent_events] %s: refused at level %s", event.user_id[:8], level)
-        raise HTTPException(status_code=403, detail="The owner is not verified, so nothing ran.")
+    await _require_live_level(event.user_id)
     if not await asyncio.to_thread(_is_the_owners_schedule, event):
         logger.warning("[agent_events] %s: schedule %s is not the owner's", event.user_id[:8], event.schedule_id[:8])
         raise HTTPException(status_code=403, detail="That is not a schedule of the owner's agent, so nothing ran.")
     return await asyncio.to_thread(_ran_before, event)
+
+
+async def _require_live_level(user_id: str) -> None:
+    """The owner is at verified or above right now, or the HTTPException that says nothing ran."""
+    try:
+        level = await asyncio.to_thread(power.current_level, user_id)
+    except Exception as error:
+        logger.warning("[agent_events] %s: the level could not be read: %s", user_id[:8], type(error).__name__)
+        raise HTTPException(status_code=503, detail="The owner's level could not be read, so nothing ran.") from error
+    if level not in _LIVE_LEVELS:
+        logger.info("[agent_events] %s: refused at level %s", user_id[:8], level)
+        raise HTTPException(status_code=403, detail="The owner is not verified, so nothing ran.")
 
 
 def _is_the_owners_schedule(event: ScheduleEvent) -> bool:
@@ -210,7 +235,7 @@ def _is_the_owners_schedule(event: ScheduleEvent) -> bool:
     return any(item.get("id") == event.schedule_id and item.get("task") == event.task for item in schedules)
 
 
-def _ran_before(event: ScheduleEvent) -> bool:
+def _ran_before(event: ScheduleEvent | mail_events.KnownMail) -> bool:
     """
     Whether this fire's receipt is written, which happens once its turn ends. Read here rather than through
     agent/receipts.py, whose writer would add a receipt; a failed read is not checked, so nothing runs.
@@ -346,3 +371,135 @@ async def _tell_on_telegram(event: ScheduleEvent, reply: str, failed: bool) -> N
         return
     for bubble in bubbles:
         await telegram_notify.notify_user(event.user_id, bubble)
+
+
+# ── Mail ─────────────────────────────────────────────────────────────
+
+
+async def _take_mail(response: Response, background: BackgroundTasks, payload: dict) -> dict:
+    """A known sender's mail: checked as a schedule's fire is, then one turn of the agent reads it."""
+    try:
+        mail = mail_events.known_mail(payload)
+    except mail_events.NotTheForm as error:
+        raise HTTPException(status_code=400, detail=f"The mail event's {error} is not in the agreed form.") from None
+    if not _claims.take(mail.source, time.monotonic()):
+        response.status_code = 200
+        return {"accepted": True, "duplicate": True}
+    try:
+        ran_before = await _check_mail(mail)
+    except BaseException:
+        # Not taken after all: the body's retry is judged afresh.
+        _claims.release(mail.source)
+        raise
+    if ran_before:
+        response.status_code = 200
+        return {"accepted": True, "duplicate": True}
+    background.add_task(run_mail, mail)
+    logger.info("[agent_events] %s: mail %s accepted", mail.user_id[:8], mail.mail_id[:8])
+    return {"accepted": True}
+
+
+async def _check_mail(mail: mail_events.KnownMail) -> bool:
+    """Every check before a mail's turn. True when it was read before; raises when it may not be read."""
+    await _require_live_level(mail.user_id)
+    kept = await asyncio.to_thread(_the_owners_mail, mail.user_id, mail.name, mail.mail_id)
+    # Security: the body's key alone must not put words before the owner's agent. The mailbox must hold this very mail,
+    # as one that arrived known, with the very sender, subject and text that were sent here.
+    if (
+        kept is None
+        or kept.get("arrived_as") != "known"
+        or kept.get("from") != mail.sender
+        or kept.get("subject") != mail.subject
+        or kept.get("excerpt") != mail.excerpt
+    ):
+        logger.warning("[agent_events] %s: mail %s is not a known mail of the owner's agent", mail.user_id[:8], mail.mail_id[:8])
+        raise HTTPException(status_code=403, detail="That is not a known mail of the owner's agent, so nothing ran.")
+    return await asyncio.to_thread(_ran_before, mail)
+
+
+def _the_owners_mail(user_id: str, name: str, mail_id: str) -> dict | None:
+    """
+    The mail as the owner's agent keeps it, or None when the agent named is not the owner's or holds no such mail.
+    Asked for by its id: anyone can add held mail, so a burst of strangers' mail would push a known one off any page of
+    the newest, and it would never be read.
+    """
+    try:
+        if body_client.name_for_user(user_id) != name:
+            return None
+        return body_client.get_mail(name, mail_id)
+    except body_client.NoAgent:
+        return None
+    except (body_client.BodyRefused, body_client.BodyUnavailable) as error:
+        logger.warning("[agent_events] %s: the body could not confirm the mail: %s", user_id[:8], type(error).__name__)
+        raise HTTPException(status_code=503, detail="The mail could not be checked, so nothing ran.") from error
+
+
+@internal_router.post("/mail-held", status_code=202)
+async def held_mail(payload: Any = Body(default=None), caller: Caller = Depends(agents_body)) -> dict:
+    """
+    A mail the body held for the owner. It never reaches the brain: once the mailbox confirms it, its receipt is
+    written, naming the sender and subject only. Writing it twice adds nothing, so the body's retry is safe.
+    """
+    try:
+        mail = mail_events.held_mail(payload)
+    except mail_events.NotTheForm as error:
+        raise HTTPException(status_code=400, detail=f"The held mail's {error} is not in the agreed form.") from None
+    kept = await asyncio.to_thread(_the_owners_mail, mail.user_id, mail.name, mail.mail_id)
+    if kept is None or kept.get("arrived_as") != "held" or kept.get("from") != mail.sender or kept.get("subject") != mail.subject:
+        logger.warning("[agent_events] %s: mail %s is not a held mail of the owner's agent", mail.user_id[:8], mail.mail_id[:8])
+        raise HTTPException(status_code=403, detail="That is not a held mail of the owner's agent.")
+    fields = mail_events.held_receipt(mail, kept.get("held_reason"))
+    try:
+        await asyncio.to_thread(lambda: receipts.write(mail.user_id, **fields))
+    except Exception as error:
+        # Not written: the body tries once more a minute later.
+        logger.warning("[agent_events] %s: the held mail's receipt was not written: %s", mail.user_id[:8], type(error).__name__)
+        raise HTTPException(status_code=503, detail="The receipt could not be written just now.") from error
+    return {"accepted": True}
+
+
+async def run_mail(mail: mail_events.KnownMail) -> None:
+    """One turn of the owner's agent that reads the mail, then the receipt and the Telegram copy."""
+    async with _one_turn_at_a_time(mail.user_id):
+        reply, waiting, failed = "", 0, False
+        try:
+            outcome = await _mail_turn(mail)
+            reply = str(outcome.get("reply") or "")
+            waiting = _waiting_for_approval(outcome.get("actions_taken"))
+        except Exception:
+            failed = True
+            logger.exception("[agent_events] %s: the mail's turn failed", mail.user_id[:8])
+        fields = mail_events.run_receipt(mail, failed, waiting)
+        await asyncio.to_thread(lambda: receipts.record(mail.user_id, **fields))
+        await _tell_mail_on_telegram(mail, reply, failed)
+
+
+async def _mail_turn(mail: mail_events.KnownMail) -> dict:
+    time_zone = await asyncio.to_thread(_time_zone, mail.user_id)
+    # An owner's turn in a chat of its own, as a schedule's is (_turn says why), but held to the mail tools: the
+    # registry offers and runs nothing else while it lasts (mail_events.TURN_TOOLS says why). The request names the
+    # mail by its id only (mail_events.request_text says why).
+    with only_tools(mail_events.TURN_TOOLS):
+        return await orchestrator.handle_user_message(
+            mail.user_id,
+            mail_events.request_text(mail),
+            conversation_id=str(uuid.uuid4()),
+            is_external=False,
+            time_zone=time_zone,
+            surface="mail",
+        )
+
+
+async def _tell_mail_on_telegram(mail: mail_events.KnownMail, reply: str, failed: bool) -> None:
+    """The turn on Telegram too, when the owner linked it: who wrote and the subject, then the reply."""
+    about = f"{telegram_notify.escape_md(mail.sender)}: {telegram_notify.escape_md(mail_events.preview(mail.subject))}"
+    if failed:
+        await telegram_notify.notify_user(mail.user_id, f"Your agent could not finish reading a mail from {about}")
+        return
+    bubbles = telegram_notify.split_bubbles(reply)
+    if not bubbles:
+        return
+    if not await telegram_notify.notify_user(mail.user_id, f"*A mail to your agent from* {about}"):
+        return
+    for bubble in bubbles:
+        await telegram_notify.notify_user(mail.user_id, bubble)

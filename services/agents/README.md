@@ -1,19 +1,19 @@
 # playdeck-agents: the body
 
-Stages S1, S2 and S9 of `BUILD-PLAN-COMPUTER.md`. A Cloudflare Worker that holds one **body** per agent: a Durable Object
+Stages S1, S2, S9 and the mail part of S4 of `BUILD-PLAN-COMPUTER.md`. A Cloudflare Worker that holds one **body** per agent: a Durable Object
 (`AgentBody`, Agents SDK `Agent` class, its own SQLite database) addressed by the agent's name. The API (FastAPI,
 `services/api`) stays the brain and decides every turn (decision D3, shape A). The body keeps the agent's state, its
 daily caps, "Stop now" and the last level the API gave it, and it refuses anything that state does not allow.
 
-S2 gives every agent its own Linux computer (`AgentComputer`, below), reached only through its body. There is no mail,
-channel or domain yet. See "What comes next".
+S2 gives every agent its own Linux computer (`AgentComputer`, below), reached only through its body. S4 gives every
+agent a mailbox at `<name>@<MAIL_DOMAIN>` (below, "Mail"). There is no channel yet. See "What comes next".
 
 - `src/index.ts`: the Worker entry. Checks keys for `/internal/*`.
 - `src/routes.ts`: **the** route table. Every path is listed there. Anything else, including a listed path with
   another method, gets an empty 404. The Agents SDK's default `/agents/*` routing (`routeAgentRequest`) is not mounted.
   A body is reached only through these routes, over RPC, by name.
 - `src/body.ts`: `AgentBody`. Its tables: `body_state` (one row: user id, level, stopped, off), `caps`, `mailbox`,
-  `schedules` (S9, the owner's schedules) and the placeholder `channels`. Also `guard(power)`, which every future action
+  `mail_known_senders` and `mail_sent` (S4), `schedules` (S9, the owner's schedules) and the placeholder `channels`. Also `guard(power)`, which every future action
   calls first.
 - `src/levels.ts`: the levels, what each power needs, and `decide` (pure).
 - `src/level-source.ts`: `LevelSource`, plus the HTTP version that asks the API over its service binding (contract
@@ -36,6 +36,10 @@ channel or domain yet. See "What comes next".
   as numbers are refused.
 - `src/schedules.ts`: what an owner's schedule may be, and `HttpScheduleEvents`, which posts a due schedule to the
   API's event route (contract below). `src/schedules-handlers.ts`: the three schedule routes.
+- `src/mail.ts`: what a mail may be (pure): addresses, the recipient rule, subject and excerpt cleaning, the DMARC
+  reading, threading headers, the send request, and the two senders the body uses (`HttpMailEvents` to the API,
+  `BindingMailSender` to the `send_email` binding). `src/mail-in.ts`: the Worker's `email()` handler.
+  `src/mail-handlers.ts`: the six mail routes.
 - `container/`: the computer's image (Dockerfile and entrypoint, copied from S0).
 
 ## Rules it enforces
@@ -57,6 +61,9 @@ channel or domain yet. See "What comes next".
 | Network mode: `packages` by default. `open` needs facts; a level below facts moves an open computer back to `packages` at once | `computerSetMode`, `#writeLevel` |
 | Refused in every mode: anything but http and https, IPv6 literals, private, loopback and reserved IPv4 ranges, our own zones (playdeck.co, workers.dev, localhost) and wallet hosts (binance.com, binance.org, walletconnect.com/.org/.io, reown.com, web3modal.com/.org, any `relay.walletconnect.*`) | `src/network.ts` |
 | Schedules: at most 20 per agent, each one time (UTC, 1 minute to 366 days ahead) or daily at HH:MM UTC. Made only while active and at verified or above; a fire re-checks the level and is refused while stopped, off or below verified, without asking the API to run anything. The body never wakes the computer for a schedule | `createOwnerSchedule`, `runOwnerSchedule` |
+| Mail in: one Email Routing rule per agent address on `MAIL_DOMAIN` (the only place the domain is written is `wrangler.jsonc`). The local part is lower-cased and a `+tag` is dropped. Among addresses that reach the Worker, unknown, half-made, off and malformed names get one identical permanent rejection, and size (2 MiB) and an unreadable message are judged before the directory is read. An address with no routing rule never reaches the Worker: Email Routing refuses it with its own reply, which differs from the Worker's, so a sender can tell an address that has a rule (an agent's, also one switched off whose rule is still there) from one that never had. Agent names are public on their pages anyway | `src/mail-in.ts` |
+| Known mail needs all three: Email Routing's own DMARC result is `pass` (the first `Authentication-Results` field, `authserv-id` `mx.cloudflare.net`, and every DMARC result in it must carry `header.from` equal to the From domain; a pass that names no domain is not a pass), the one From address is on the owner's known senders, and `guard("mail_in")` passes (verified, not stopped). Anything else is held. Held mail never reaches the brain; only its from and subject reach the API, for the owner's receipt. The same Message-ID from the same sender is kept once, also when two copies arrive at once (one per recipient address) | `receiveMail` |
+| Mail out: owner-approved only (the API stages every send), `guard("mail_out")` (facts) before each send, From is always the agent's own address, exactly one recipient, `mail_sent` counted in the same transaction. A send the mail service refused gives its count back; one whose fate is unknown keeps it | `sendMail` |
 | Computer seconds and outbound requests count against the daily caps: a command reserves its time limit before it starts and is charged what it ran (at least 1 s); the time the computer is up with no command running (start and restore, saves, idle minutes, anything a command left in the background) is charged by its alarm every minute, and once the day's seconds are used up the computer saves and stops; each request the handler lets through counts 1 | `#reserveSeconds`, `chargeComputerAwakeTime`, `admitOutbound` |
 
 ## Route table
@@ -87,6 +94,13 @@ channel or domain yet. See "What comes next".
 | `POST /internal/agents/:name/browser/act` | API | one click, type, select or submit; `preview:true` shows the step without doing it. The step must match the page reading and element the owner approved, or 409 `page_changed` |
 | `GET /internal/agents/:name/browser/handoff` | API | a live-view link on `live.browser.run` for the owner, open within 5 minutes; 409 `handoff_unavailable` when none can be made |
 | `POST /internal/agents/:name/browser/close` | API | close the agent's browser; works while stopped or off |
+| `GET /internal/agents/:name/mail` | API | the agent's mailbox, newest first, with its address and the held count |
+| `GET /internal/agents/:name/mail/:id` | API | one mail by its id, wherever it is in the mailbox |
+| `POST /internal/agents/:name/mail/:id/state` | API | mark a mail done, or open it again |
+| `GET /internal/agents/:name/mail/known-senders` | API | the owner's known senders |
+| `PUT /internal/agents/:name/mail/known-senders` | API | replace the owner's known senders |
+| `POST /internal/agents/:name/mail/send` | API | send one mail the owner approved |
+| `email()` (not a path) | Email Routing | mail to `<name>@<MAIL_DOMAIN>`; see "Mail" |
 | `POST /internal/invites` | API | add an invite |
 | `DELETE /internal/invites/:user_id` | API | remove an invite (an agent already made stays) |
 
@@ -186,6 +200,39 @@ whose directory row is still `creating` gets `409 not_ready`; an off agent still
   cannot read the owner's registry record (`level_of` in `services/api/agent/power.py`), so a database that is down
   for a few seconds at the due time looks like an owner who is not verified. That try re-checks the level and Stop now
   first. A second failure, or any other status, is `failed`; a 403 or a level refusal on the second try is `level`.
+
+### The mail routes (S4, plan 4.6)
+
+Same keys and common answers as above. Answers use snake_case; times are ms since the epoch. A name whose directory
+row is still `creating` gets `409 not_ready`; an off agent still reaches its body for reads. A mail is:
+
+```
+{"id": "<uuid>", "received_at": ms, "from": "<address>", "subject", "excerpt", "excerpt_truncated": bool,
+ "dmarc": "pass"|"fail"|"none"|"temperror"|"permerror"|"unavailable", "arrived_as": "held"|"known",
+ "state": "held"|"known"|"done", "held_reason": null|"sender"|"dmarc"|"level"|"stopped",
+ "delivery": null|"sent"|"retrying"|"failed"|"refused"}
+```
+
+`from`, `subject` and `excerpt` are the sender's own words, cleaned of controls and cut (subject 300 characters,
+excerpt 4000, an HTML-only mail turned into rough plain text). They are data for the API to show as untrusted, never
+instructions. `delivery` is what came of reporting the mail to the API (the brain's event for known mail, the receipt
+notice for held mail).
+
+| Call | Body | Success | Refusals |
+| --- | --- | --- | --- |
+| `GET .../mail?limit=&state=` | | `200 {"name","address","held","mail":[...]}`, newest first. `address` is `<name>@<MAIL_DOMAIN>`, or null when `MAIL_DOMAIN` is unset; `held` counts mail in state `held`. `limit` 1 to 100, default 50; `state` one of the three. The body keeps the newest 500. In every state | 400 `limit_invalid`, `state_invalid`; 409 `not_ready` |
+| `GET .../mail/:id` | | `200 {"name","mail"}`. Any mail the body keeps, held ones included, however many came after it. In every state | 400 `mail_id_invalid`; 409 `mail_not_found` (never a 404), `not_ready` |
+| `POST .../mail/:id/state` | `{"state"}` | `200 {"name","mail"}`. `done`, or back to what the mail arrived as. A held mail never becomes known here: moving its sender to known senders changes the next mail, not this one. In every state | 400 `mail_id_invalid`, `state_invalid`; 409 `mail_not_found` (never a 404, which the API reads as "no such agent"), `state_invalid` (held to known), `not_ready` |
+| `GET .../mail/known-senders` | | `200 {"name","known_senders":[address],"limit":100}`, sorted | 409 `not_ready` |
+| `PUT .../mail/known-senders` | `{"known_senders":[address]}` | the same answer. Replaces the whole list; each item is one plain ASCII address (no display name), lower-cased, kept once. Allowed while stopped | 400 `known_senders_invalid` (not a list, over 100, or any item not a plain address); 409 `not_ready`; 410 `off` |
+| `POST .../mail/send` | `{"to","subject","text","in_reply_to"?,"send_id","from"}`. `to` is one plain address (a list or a string naming two is refused). `subject` one line, at most 300 characters, as `cleanSubject` would keep it. `text` non-blank, at most 10,000 characters, no NUL. `in_reply_to` the id of a mail in this mailbox. `send_id` a UUID the API keeps for this approval. `from` the address the owner was shown | `200 {"name","sent":true,"from","to","message_id","duplicate","day","used","cap","remaining"}`. A `send_id` seen before is never sent again: a sent one answers `duplicate:true` | 400 `to_invalid`, `from_invalid`, `subject_invalid`, `text_invalid`, `in_reply_to_invalid`, `send_id_invalid`; 403 `level` (below facts, after a re-check; a failed re-check also refuses); 409 `not_ready`, `from_changed` (the agent's address is not the one approved), `in_reply_to_unknown`, `send_in_progress`, `send_failed` with `code` (the mail service refused it: an `E_` code, `malformed`, or `already_failed` for a `send_id` that failed before); 410 `off`; 423 `stopped`; 429 `cap` with `kind:"mail_sent", day, used, cap, remaining` and `Retry-After`; 503 `mail_not_configured` (no `MAIL_DOMAIN` or no binding; nothing counted), `send_unknown` (the call failed without saying: it may have gone, and it stays counted) |
+
+- **A reply threads.** With `in_reply_to`, the body sets `In-Reply-To` to that mail's Message-ID and `References` to
+  its thread with that id last, the oldest dropped to stay under 2000 bytes. Both headers are on the binding's
+  allowlist (email-service/reference/headers). A mail that came with no Message-ID gets neither.
+- **Counting.** `mail_sent` is counted before the call, in the transaction that records the send as `sending`, so two
+  sends at once never pass the cap together. A definite refusal from the service (an error with an `E_` code, or a
+  `TypeError` for a malformed message) gives the count back. Any other failure keeps it (fail closed).
 
 The API should push `level` every time `level_of` changes for a user with an agent, and push `off` when the owner
 revokes. The body switches itself off first, then updates D1. If the D1 write fails, the response is 500, the body is
@@ -331,6 +378,45 @@ npx wrangler deploy                                  # builds container/Dockerfi
   (`infra/cloudflare/api/worker.ts`). The API side's values: `AGENTS_BODY_KEY` is one of `BODY_KEYS` above, and
   `AGENTS_BODY_API_KEYS` holds `API_KEY`.
 
+### Mail: what to set up at deploy (S4)
+
+`wrangler.jsonc` sets `MAIL_DOMAIN` (`mail.playdeck.co`) and the `send_email` binding `MAIL_OUT`. Nothing else in the
+repository writes the domain. Routing and sending are both set up by hand in the dashboard, on the zone that holds
+`MAIL_DOMAIN`; none of it has been done or tried against the account.
+
+1. **Routing on the subdomain.** Email Routing > Settings > Subdomains: add `mail` and let it add its records
+   (email-routing/setup/subdomains). The apex `playdeck.co` keeps its own MX records; this changes only the
+   subdomain.
+2. **One routing rule per agent.** Catch-all rules work only on an apex domain ("Catch-all rules are only available
+   for the apex domain", email-routing/setup/subdomains; "Catch-all entries support apex domains only",
+   email-routing/setup/email-routing-addresses), so every agent's address needs a literal rule, made when the agent
+   is made: Email Routing > Routing Rules > Create routing rule, custom address `<name>`, domain `<MAIL_DOMAIN>`,
+   action **Send to a Worker**, destination `persona-agents`. For `<name>+tag@` to reach the same rule, turn on
+   subaddressing at Compute > Email Service > Email Routing > Settings ("You can enable subaddressing at ...";
+   "Once enabled, you can use subaddressing with any of your routing rules"). Without it, only the plain address
+   arrives; the body drops a `+tag` either way.
+   - By API: `POST /zones/{zone_id}/email/routing/rules` with a token holding "Email Routing Rules Write",
+     `matchers: [{"type":"literal","field":"to","value":"<name>@<MAIL_DOMAIN>"}]`, `actions: [{"type":"worker",
+     "value":["persona-agents"]}]`, `enabled: true`. **Guess:** the worker action's `value` is the Worker's name; the
+     API reference does not show it. Nothing in this build calls it: the rule is made by hand until a stage wires it
+     into create and off (an off agent's rule should be deleted; the body rejects its mail meanwhile).
+   - An address with no rule is refused by Email Routing itself, with its own reply, and never reaches the Worker.
+     That reply is not the Worker's `No such mailbox`, so the one identical rejection holds only among addresses that
+     have a rule: a sender can tell an agent's address (also a switched-off one whose rule is still there) from a name
+     that never existed. Agent names are public on their pages anyway; deleting the rule at off narrows it to names
+     in use.
+   - Not through `wrangler.jsonc`'s top-level `addresses` list: a deploy reconciles it and "removes managed rules that
+     are no longer listed", so every agent made since the last deploy would lose its mailbox.
+   - At most 200 routing rules per domain (email-service/platform/limits): past about 200 agents, raise the limit or
+     add a second mail subdomain.
+3. **Sending.** Email Sending > Onboard Domain: `<MAIL_DOMAIN>` (email-service/configuration/domains). It adds MX
+   and SPF on `cf-bounce.<MAIL_DOMAIN>`, DKIM at `cf-bounce._domainkey.<MAIL_DOMAIN>`, and `_dmarc` with
+   `v=DMARC1; p=reject;` when none exists. The binding sends only from an onboarded domain ("The sender address must
+   belong to an onboarded Email Service domain", email-service/configuration/send-bindings). New accounts start on a
+   small daily quota that is not published; the body's cap is 20 a day per agent.
+4. **Never route** `abuse@`, `postmaster@` and the other reserved names (`src/names.ts`) to the Worker: no agent can
+   be given them, and the body rejects them like any unknown name.
+
 ### Schedule events (S9)
 
 Served by `services/api/api/agent_events.py`, with the same binding, key, 15 s wait and no redirect as the level
@@ -352,6 +438,28 @@ Content-Type: application/json
 - **5xx, 429, no answer, timeout**: one retry, as above. Anything else: `failed`, no retry.
 - The body's own level re-check before the event goes by its stored level when the API cannot be read (as for every
   verified power), so the API's own re-check is the one that fails closed: an event it cannot check is not run.
+
+### Mail events (S4)
+
+Same binding, key, 15 s wait and no redirect as the schedule events (`HttpMailEvents` in `src/mail.ts`). The body
+sends one of two, never both, for each mail it keeps:
+
+```
+POST /internal/agents/events          {"user_id","name","kind":"mail","mail_id","from","subject","excerpt",
+                                       "received_at":"<UTC ISO>"}           known mail only: one turn of the brain
+POST /internal/agents/mail-held       {"user_id","name","mail_id","from","subject","received_at"}
+                                                                            held mail only: the owner's receipt
+```
+
+- The answers are read as for schedule events: 202 taken, 200 a duplicate, and a 403, 5xx, 429, no answer or a
+  timeout get one retry 60 s later (`delivery: "retrying"`), through the SDK's scheduler with `{"mailId"}` as its
+  payload. The retry of a known mail asks `guard("mail_in")` again first; refused, it is recorded as `refused` and
+  nothing is sent. A second failure is `failed`, a 403 on it `refused`.
+- The held notice never carries the excerpt, so a stranger's text never leaves the body except to the owner's own
+  mailbox page.
+- The API checks a mail event against the mailbox by its id (`GET .../mail/:id`, never a page of the newest, which a
+  burst of held mail could push it off): same id, `arrived_as` known, same from, subject and excerpt, before it runs
+  anything. A held notice is checked the same way.
 
 ## Tests
 
@@ -409,8 +517,9 @@ Authorization: Bearer <API_KEY>
   - Publishes a CAA record on the agent domain naming the one certificate authority we use, so no other may issue
     for it. The reserved names already keep the domain-validation mailboxes away from agents.
   - Decide whether `GET /a/:name` stays: `GET /p/:name` is the real page with live chain checks.
-  - Mail in fills `mailbox` (held, known, done).
-  - Mail out needs `guard("mail_out")`, the owner's yes, and counts `mail_sent`.
+  - Mail is in (above). Still to do: make and delete each agent's routing rule at create and off (by hand until
+    then), and measure on Cloudflare what the tests cannot show: the real `Authentication-Results` field, a reply
+    threading in a real client, the service's `E_` codes, and the account's sending quota.
 - **S6 and S10: channels.** Add the Telegram, Discord and Slack webhook routes (each with its vendor's check) and fill
   `channels`.
 - **Schedules (S9).** An agent switched off keeps its schedule rows until their next fire clears them (that fire is

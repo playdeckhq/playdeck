@@ -32,6 +32,10 @@ and the daily caps before each one; these check only that a call has the form th
 
 The schedule calls (list_schedules, create_schedule, delete_schedule) keep the owner's schedules in the body, which
 fires each one when it is due by posting an event to this API (README, "The schedule routes"; api/agent_events.py).
+
+The mail calls (list_mail, set_mail_state, known_senders, set_known_senders, send_mail) reach the agent's mailbox at
+<name>@<MAIL_DOMAIN> (README, "The mail routes"). Mail text in their answers is the sender's own words: data for the
+owner, and untrusted wherever the model reads it (mcp/tools/mail.py). send_mail is called only after the owner's yes.
 """
 
 from __future__ import annotations
@@ -86,6 +90,27 @@ _TIME_OF_DAY = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 # with fullmatch). The body also refuses a date that does not exist; here only the form is checked.
 _UTC_MOMENT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z")
 
+# The mailbox's limits, as the body checks them (services/agents/src/mail.ts). Checked here too, so a call the body would
+# refuse for its form is never sent.
+MAIL_STATES = ("held", "known", "done")
+MAX_MAIL_LIMIT = 100
+MAX_KNOWN_SENDERS = 100
+MAX_MAIL_SUBJECT_CHARS = 300
+MAX_MAIL_TEXT_CHARS = 10_000
+# A send re-checks the level with this API first (the body waits up to 15 s for that), then hands the mail to the mail
+# service. Past this the send's fate is unknown, which the body's send id makes safe to ask about again.
+_MAIL_SEND_WAIT_SECONDS = 30.0
+# Matches a plain mail address in lower case, by the body's own rule (src/mail.ts, ADDRESS_PATTERN), used with
+# fullmatch: a local part of 1 to 64 characters made of a-z 0-9 _ % + - in runs joined by single dots, "@", then
+# dot-separated labels of a-z 0-9 and inner hyphens ending in a label of 2 to 63 letters; 3 to 254 characters in all
+# (the lookaheads). No quoted local part, comment, IP literal or non-ASCII letter.
+_ADDRESS = re.compile(
+    r"(?=.{3,254}\Z)(?=[^@]{1,64}@)[a-z0-9_%+-]+(?:\.[a-z0-9_%+-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+)
+# Matches the characters the body takes out of a subject: every control character (C0, DEL, C1), line breaks included
+# (src/mail.ts, ANY_CONTROL).
+_SUBJECT_CONTROLS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
 # An agent's name, by the body's own rule (services/agents/src/names.ts, NAME_PATTERN): 3 to 30 characters (the
 # lookahead) made of runs of a-z and 0-9 joined by single hyphens, so no hyphen at either end and no "--", which also
 # keeps out punycode "xn--" look-alikes. Checked here so this API never sends a name the body refuses for its form;
@@ -126,6 +151,13 @@ class AgentOff(BodyRefused):
 
 class AgentStopped(BodyRefused):
     """The owner pressed "Stop now", and the agent does nothing until they resume it."""
+
+
+class MailFateUnknown(BodyRefused):
+    """
+    The body handed a mail to the mail service and the call failed without saying whether it went (503 send_unknown).
+    It stays counted against the day's cap. Never send it again: the owner checks with the recipient instead.
+    """
 
 
 class OverCap(BodyRefused):
@@ -273,6 +305,185 @@ def delete_schedule(name: str, schedule_id: str) -> bool:
     if not isinstance(removed, bool):
         raise BodyUnavailable(f"The agents' body did not say whether it removed the schedule when asked to {asked}.")
     return removed
+
+
+# ── The agent's mailbox ──────────────────────────────────────────────
+
+
+def list_mail(name: str, limit: int = 50, state: str | None = None) -> dict:
+    """
+    The mailbox of the agent `name`, newest first: {"name", "address", "held", "mail": [...]}. `address` is None where
+    the body has no mail domain. Answers in every state. The mail's from, subject and excerpt are the sender's words.
+    """
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_MAIL_LIMIT:
+        raise ValueError(f"limit must be a whole number from 1 to {MAX_MAIL_LIMIT}")
+    query = f"limit={limit}"
+    if state is not None:
+        if state not in MAIL_STATES:
+            raise ValueError(f"not a mail state: {state!r}")
+        query += f"&state={state}"
+    asked = f"list {name}'s mail"
+    answer = _answer(_send("GET", f"/internal/agents/{_segment(name)}/mail?{query}"), asked)
+    mail, held, address = answer.get("mail"), answer.get("held"), answer.get("address")
+    if not isinstance(mail, list) or not all(isinstance(item, dict) for item in mail):
+        raise BodyUnavailable(f"The agents' body answered without a list of mail when asked to {asked}.")
+    if isinstance(held, bool) or not isinstance(held, int) or held < 0:
+        raise BodyUnavailable(f"The agents' body answered without a count of held mail when asked to {asked}.")
+    if address is not None and not isinstance(address, str):
+        raise BodyUnavailable(f"The agents' body answered without a usable address when asked to {asked}.")
+    return answer
+
+
+def get_mail(name: str, mail_id: str) -> dict | None:
+    """
+    One mail of the agent `name` by its id, held or known, however many came after it; None when the body keeps no such
+    mail. Its from, subject and excerpt are the sender's words.
+    """
+    ref = mail_ref(mail_id)
+    asked = f"read a mail of {name}"
+    try:
+        answer = _answer(_send("GET", f"/internal/agents/{_segment(name)}/mail/{ref}"), asked)
+    except BodyRefused as refused:
+        if refused.status == 409 and refused.code == "mail_not_found":
+            return None
+        raise
+    mail = answer.get("mail")
+    if not isinstance(mail, dict) or mail.get("id") != ref:
+        raise BodyUnavailable(f"The agents' body answered without the mail asked for when asked to {asked}.")
+    return mail
+
+
+def set_mail_state(name: str, mail_id: str, state: str) -> dict:
+    """Mark one mail of the agent `name` done, or open it again as what it arrived as. Returns the mail."""
+    if state not in MAIL_STATES:
+        raise ValueError(f"not a mail state: {state!r}")
+    path = f"/internal/agents/{_segment(name)}/mail/{mail_ref(mail_id)}/state"
+    asked = f"change a mail of {name}"
+    mail = _answer(_send("POST", path, {"state": state}), asked).get("mail")
+    if not isinstance(mail, dict) or not isinstance(mail.get("id"), str):
+        raise BodyUnavailable(f"The agents' body answered without the mail when asked to {asked}.")
+    return mail
+
+
+def known_senders(name: str) -> list[str]:
+    """The owner's known senders for the agent `name`, sorted: mail from them, with DMARC passing, reaches the agent."""
+    asked = f"list {name}'s known senders"
+    return _senders(_answer(_send("GET", f"/internal/agents/{_segment(name)}/mail/known-senders"), asked), asked)
+
+
+def set_known_senders(name: str, senders: list[str]) -> list[str]:
+    """Replace the owner's known senders for the agent `name`. Returns the list as the body keeps it."""
+    if not isinstance(senders, list) or len(senders) > MAX_KNOWN_SENDERS:
+        raise ValueError(f"known senders must be a list of at most {MAX_KNOWN_SENDERS} addresses")
+    addresses = sorted({mail_address(sender) for sender in senders})
+    path = f"/internal/agents/{_segment(name)}/mail/known-senders"
+    asked = f"set {name}'s known senders"
+    return _senders(_answer(_send("PUT", path, {"known_senders": addresses}), asked), asked)
+
+
+def send_mail(
+    name: str, *, to: str, subject: str, text: str, in_reply_to: str | None, send_id: str, sender: str
+) -> dict:
+    """
+    Send one mail the owner approved, from the agent's own address to one recipient. `sender` is the address the owner
+    was shown: the body refuses (from_changed) when the agent's address is no longer that one. `send_id` is kept by the
+    body, so the same send id never sends twice. Raises MailFateUnknown when the mail may or may not have gone.
+    """
+    payload = {
+        "to": mail_address(to),
+        "subject": mail_subject(subject),
+        "text": mail_text(text),
+        "send_id": mail_ref(send_id),
+        "from": mail_address(sender),
+    }
+    if in_reply_to is not None:
+        payload["in_reply_to"] = mail_ref(in_reply_to)
+    asked = f"send a mail from {name}"
+    path = f"/internal/agents/{_segment(name)}/mail/send"
+    response = _send("POST", path, payload, timeout=_MAIL_SEND_WAIT_SECONDS)
+    if response.status_code == 503:
+        _raise_mail_503(response, asked)
+    answer = _answer(response, asked)
+    if answer.get("sent") is not True or not isinstance(answer.get("message_id"), str):
+        raise BodyUnavailable(f"The agents' body did not say the mail went when asked to {asked}.")
+    return answer
+
+
+def _raise_mail_503(response: httpx.Response, asked: str) -> None:
+    """
+    The send route's own 503s: send_unknown (it may have gone) and mail_not_configured (nothing was sent). Any other
+    503, a page from something in between included, is left to _answer, which reads it as BodyUnavailable.
+    """
+    try:
+        answer = response.json()
+    except ValueError:
+        return
+    code = answer.get("error") if isinstance(answer, dict) else None
+    if code == "send_unknown":
+        raise MailFateUnknown(503, code, answer, asked)
+    if code == "mail_not_configured":
+        raise BodyRefused(503, code, answer, asked)
+
+
+def _senders(answer: dict, asked: str) -> list[str]:
+    senders = answer.get("known_senders")
+    if not isinstance(senders, list) or not all(isinstance(item, str) for item in senders):
+        raise BodyUnavailable(f"The agents' body answered without a list of known senders when asked to {asked}.")
+    return senders
+
+
+def mail_address(value: object) -> str:
+    """
+    One plain mail address in the form the body keeps it, lower-cased. Raises ValueError for anything else: a display
+    name, two addresses, a non-ASCII letter. Lower-casing comes after the ASCII check, as in the body: str.lower maps
+    some non-ASCII letters onto ASCII ones (the Kelvin sign onto "k"), which would let a look-alike pass as listed.
+    """
+    if not isinstance(value, str):
+        raise ValueError("not a mail address")
+    trimmed = value.strip()
+    if not trimmed or not all("!" <= char <= "~" for char in trimmed):
+        raise ValueError("not a mail address")
+    address = trimmed.lower()
+    if not _ADDRESS.fullmatch(address):
+        raise ValueError("not a mail address")
+    return address
+
+
+def mail_ref(mail_id: object) -> str:
+    """A mail's or a send's id in the one form the body writes it, a lower-case UUID. Raises ValueError otherwise."""
+    if not isinstance(mail_id, str):
+        raise ValueError("not a mail id")
+    canonical = str(uuid.UUID(mail_id))
+    if canonical != mail_id:
+        raise ValueError("not a mail id")
+    return canonical
+
+
+def mail_subject(subject: object) -> str:
+    """
+    A subject the body sends as it is: one line, not blank, no control character, no space at either end or two in a
+    row, at most 300 characters. Raises ValueError for anything else rather than changing what the owner approved.
+    """
+    if not isinstance(subject, str) or not subject.strip():
+        raise ValueError("the subject is empty")
+    if _SUBJECT_CONTROLS.search(subject) or subject != " ".join(subject.split()):
+        raise ValueError("the subject must be one line with single spaces")
+    _utf8(subject)
+    if len(subject) > MAX_MAIL_SUBJECT_CHARS:
+        raise ValueError(f"the subject is longer than {MAX_MAIL_SUBJECT_CHARS} characters")
+    return subject
+
+
+def mail_text(text: object) -> str:
+    """A mail's text as the body sends it: not blank, no NUL, valid Unicode, at most 10,000 characters."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("the text is empty")
+    if "\0" in text:
+        raise ValueError("the text holds a NUL character")
+    _utf8(text)
+    if len(text) > MAX_MAIL_TEXT_CHARS:
+        raise ValueError(f"the text is longer than {MAX_MAIL_TEXT_CHARS} characters")
+    return text
 
 
 def task_text(task: object) -> str:

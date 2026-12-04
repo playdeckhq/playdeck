@@ -13,6 +13,7 @@ import {
   ListChecks,
   Lightbulb,
   LockKeyhole,
+  Mail,
   MessagesSquare,
   Plug,
   ReceiptText,
@@ -67,6 +68,7 @@ export const FOUND_BY_SEARCH: NavItem[] = [
   { href: "/dashboard/settings/pages",    label: "Published pages", icon: Globe      },
   { href: "/dashboard/settings/apps",     label: "Other AI apps",   icon: Plug       },
   { href: "/dashboard/agent/schedules",   label: "Schedules",       icon: CalendarClock, chainOnly: true },
+  { href: "/dashboard/agent/mail",        label: "Agent mail",      icon: Mail,          chainOnly: true },
 ];
 
 /** The chain's pages stay out of the sidebar and out of search while the chain screens are off. */
