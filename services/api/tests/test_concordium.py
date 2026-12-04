@@ -289,6 +289,93 @@ def test_the_card_is_stored_before_its_hash_is_pinned_and_is_not_rewritten(world
     assert chain.cards_built == 1
 
 
+# ── A card and the address it was written for ─────────────────────────
+
+OLD_BASE = "https://www.old.example"
+OLD_CARD_URL = f"{OLD_BASE}/api/concordium/{USER}/agent-card.json"
+TODAY_CARD_URL = f"https://api.example/api/concordium/{USER}/agent-card.json"
+
+
+def test_a_card_pinned_at_the_address_it_was_written_for_stays_pinned_when_the_api_moves(world, monkeypatch):
+    database, chain, _key = world
+    # given a card written for, and pinned at, the address the API had at the time
+    monkeypatch.setattr(config, "CONCORDIUM_CARD_BASE_URL", OLD_BASE)
+    for _ in range(3):
+        chain.apply(registration.advance(USER, OWNER)["transaction"])
+    assert registration.refresh(USER)["status"] == "pinned"
+
+    # when the API's public address changes
+    monkeypatch.setattr(config, "CONCORDIUM_CARD_BASE_URL", "https://api.example")
+
+    # then the record still reads pinned, and the owner is asked for nothing more
+    assert registration.refresh(USER)["status"] == "pinned"
+    result = registration.advance(USER, OWNER)
+    assert (result["step"], result["transaction"]) == (None, None)
+    assert result["state"]["status"] == "pinned"
+    record = database.tables["persona_concordium"][USER]
+    assert record["card_url"] == chain.agent["agent_uri"] == OLD_CARD_URL
+    assert chain.cards_built == 1
+
+
+def test_a_card_written_for_an_old_address_and_never_pinned_is_written_again_for_todays(world, monkeypatch):
+    database, chain, _key = world
+    # given a card written for the old address whose pin the owner never signed
+    monkeypatch.setattr(config, "CONCORDIUM_CARD_BASE_URL", OLD_BASE)
+    for _ in range(2):
+        chain.apply(registration.advance(USER, OWNER)["transaction"])
+    unsigned = registration.advance(USER, OWNER)
+    assert unsigned["step"] == "pin_card" and unsigned["transaction"]["agent_uri"] == OLD_CARD_URL
+
+    # when the API's public address changes and the owner comes back
+    monkeypatch.setattr(config, "CONCORDIUM_CARD_BASE_URL", "https://api.example")
+    result = registration.advance(USER, OWNER)
+
+    # then a new card is written for today's address, and pinning it completes the registration
+    assert result["step"] == "pin_card" and result["transaction"]["agent_uri"] == TODAY_CARD_URL
+    assert chain.cards_built == 2
+    record = database.tables["persona_concordium"][USER]
+    assert record["card_url"] == TODAY_CARD_URL
+    assert hashlib.sha256(record["card_json"].encode()).hexdigest() == result["transaction"]["metadata_hash_hex"]
+    chain.apply(result["transaction"])
+    assert registration.advance(USER, OWNER)["step"] is None
+    assert registration.refresh(USER)["status"] == "pinned"
+
+
+def test_a_record_that_stored_no_card_address_is_measured_against_todays(world, monkeypatch):
+    database, chain, _key = world
+    # given a pinned card whose record holds the hash but no address
+    for _ in range(3):
+        chain.apply(registration.advance(USER, OWNER)["transaction"])
+    database.tables["persona_concordium"][USER]["card_url"] = None
+    # then it is pinned while the chain names today's address, and only then
+    assert registration.refresh(USER)["status"] == "pinned"
+    monkeypatch.setattr(config, "CONCORDIUM_CARD_BASE_URL", "https://moved.example")
+    assert registration.refresh(USER)["status"] == "registered"
+
+
+@pytest.mark.parametrize(
+    ("record", "on_chain", "status"),
+    [
+        # The chain pins the card the record holds, at the address it was written for.
+        ({"card_url": OLD_CARD_URL, "card_hash": "aa"}, (OLD_CARD_URL, "aa"), "pinned"),
+        # Another card at that address.
+        ({"card_url": OLD_CARD_URL, "card_hash": "aa"}, (OLD_CARD_URL, "bb"), "registered"),
+        # The same hash at an address the record's card was not written for, today's included.
+        ({"card_url": OLD_CARD_URL, "card_hash": "aa"}, ("https://elsewhere.example/card.json", "aa"), "registered"),
+        ({"card_url": OLD_CARD_URL, "card_hash": "aa"}, (TODAY_CARD_URL, "aa"), "registered"),
+        # Nothing pinned yet.
+        ({"card_url": OLD_CARD_URL, "card_hash": "aa"}, (None, None), "registered"),
+        # A record that holds no card cannot be the pinned one.
+        ({"card_url": TODAY_CARD_URL, "card_hash": None}, (TODAY_CARD_URL, None), "registered"),
+        (None, (TODAY_CARD_URL, "aa"), "registered"),
+    ],
+)
+def test_pinned_means_the_chain_pins_the_card_the_record_holds(record, on_chain, status):
+    agent_uri, card_hash = on_chain
+    chain = registration.ChainState(owner=OWNER, token_id="77", badge="BadgeOfAgent77", agent_uri=agent_uri, card_hash=card_hash)
+    assert registration._status_of(chain, record, TODAY_CARD_URL) == status
+
+
 def test_a_key_bound_to_one_account_is_not_offered_to_another(world):
     _database, chain, _key = world
     chain.apply(registration.advance(USER, OWNER)["transaction"])

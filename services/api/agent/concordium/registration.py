@@ -180,8 +180,12 @@ def _status_of(chain: ChainState, record: dict | None, url: str) -> str:
         return "key_bound"
     if chain.revoked:
         return "revoked"
-    pinned_hash = (record or {}).get("card_hash")
-    if pinned_hash and chain.agent_uri == url and chain.card_hash == pinned_hash:
+    held = record or {}
+    # Pinned: the chain pins the card this record holds, at the address that card was written for. Today's address
+    # (`url`) stands in only for a record that stored none. The API's public address can change after a pin; the
+    # card is still the pinned one then, and measuring it against today's address would read "registered" for good.
+    written_for = held.get("card_url") or url
+    if held.get("card_hash") and chain.card_hash == held["card_hash"] and chain.agent_uri == written_for:
         return "pinned"
     return "registered"
 
