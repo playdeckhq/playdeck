@@ -52,7 +52,7 @@ export const BODY_PARTS: BodyPart[] = [
         id: 'computer',
         name: 'Computer',
         address: 'Linux, asleep when idle',
-        does: 'A Linux machine of its own that holds none of your keys. It is set to sleep ten minutes after the last command, and its files come back when it wakes. At this level it reaches package sites only.',
+        does: 'A Linux machine of its own that holds none of your keys. In the app it has a desktop: its terminal, files, browser and mail open as it works, and a mail it wrote waits there for your yes. It is set to sleep ten minutes after the last command, and its files come back when it wakes. At this level it reaches package sites only.',
         needs: 'verified',
         state: 'Live',
     },
