@@ -29,7 +29,7 @@ const LEVELS: { id: ProofLevel; name: string; did: string; told: Told }[] = [
         did: 'A Concordium account, proved once',
         told: {
             name: 'Verified owner',
-            text: 'You prove a Concordium account once and register the agent. It gets a name and page, a mailbox that receives, schedules, chat channels and a computer that reaches package sites only. One agent runs at this level today, alex.playdeck.co; its owner is a test account of ours.',
+            text: 'You prove a Concordium account once and register the agent. It gets a name and page, a mailbox that receives, schedules, chat channels and a computer that reaches package sites only. The first agent, alex.playdeck.co, started at this level; its owner is a test account of ours.',
             state: 'Live',
         },
     },
@@ -39,8 +39,8 @@ const LEVELS: { id: ProofLevel; name: string; did: string; told: Told }[] = [
         did: 'Adult, by zero-knowledge proof',
         told: {
             name: 'Facts proved',
-            text: 'You also prove a fact about yourself, such as being an adult. Concordium confirms the fact and the document stays with you. Now the agent may send mail you approved, use the open web and a browser, and hold a wallet with a budget. It opens with the first owner who proves a fact.',
-            state: 'In build',
+            text: 'You also prove a fact about yourself, such as being an adult. Concordium confirms the fact and the document stays with you. Now the agent may send mail you approved, use the open web and a browser, and hold a wallet with a budget. alex.playdeck.co was refused these parts until its owner proved a fact on 4 Dec. Mail out, the open web and the browser have run for it since; its wallet has not.',
+            state: 'Live',
         },
     },
 ];

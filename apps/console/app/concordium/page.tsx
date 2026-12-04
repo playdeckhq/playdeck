@@ -177,8 +177,9 @@ export default function Concordium() {
                     </div>
                     <p className="fineprint">
                         One function in the API decides the level, and every part asks it. One agent runs this way
-                        today, alex.playdeck.co, owned by a test account of ours; no owner has verified through the
-                        browser wallet yet.
+                        today, alex.playdeck.co. It was refused the parts that need a proved fact until its owner
+                        proved one on 4 Dec. That owner is a test account of ours with a made-up identity; no owner has
+                        verified through the browser wallet yet.
                     </p>
                 </div>
             </section>

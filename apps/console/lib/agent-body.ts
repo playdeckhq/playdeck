@@ -18,16 +18,17 @@ export interface BodyPart {
     does: string;
     needs: Exclude<ProofLevel, 'none'>;
     state: BuildState;
-    /** For a part that is In build: the one step before it is live. */
+    /** For a part that is In build: the one step before it is live. For a live part: what ran, when that needs saying. */
     step?: string;
 }
 
 // One agent runs at the public address since 4 Dec 2026: alex, agent 1259, whose owner is a test account of ours
-// (its owner steps were signed from a key file, not a browser wallet). A part says Live once it has run for that
-// agent; change the state here and nowhere else.
+// with a made-up identity (its owner steps were signed from a key file, not a browser wallet). A part says Live once
+// it has run for that agent; change the state here and nowhere else.
 export const FIRST_AGENT_URL = 'https://alex.playdeck.co';
-// The agent's owner has proved no fact, and on 4 Dec 2026 the body refused it all three of these parts.
-const FIRST_FACT = 'It opens with the first owner who proves a fact. The live agent is refused it today, as it should be.';
+// On 4 Dec 2026 the body refused the agent all three fact parts while its owner had proved no fact. The owner then
+// proved one, and these two parts ran; the wallet did not, because the agent has no account of its own yet.
+const AFTER_THE_PROOF = 'The live agent was refused this until its owner proved a fact on 4 Dec, and has used it since.';
 
 // Which level opens which part is decided in one place in the API (services/api/agent/power.py); this list follows it.
 export const BODY_PARTS: BodyPart[] = [
@@ -86,8 +87,8 @@ export const BODY_PARTS: BodyPart[] = [
         address: 'After your yes, each time',
         does: 'It sends only one-to-one mail that you approved, and a daily limit caps it. Nothing is sent on its own.',
         needs: 'facts',
-        state: 'In build',
-        step: FIRST_FACT,
+        state: 'Live',
+        step: AFTER_THE_PROOF,
     },
     {
         id: 'web',
@@ -95,8 +96,8 @@ export const BODY_PARTS: BodyPart[] = [
         address: 'You take over to sign in',
         does: 'The computer may reach the open web, and a remote browser reads pages for it. You take over for a sign-in, and forms and purchases ask you first.',
         needs: 'facts',
-        state: 'In build',
-        step: FIRST_FACT,
+        state: 'Live',
+        step: AFTER_THE_PROOF,
     },
     {
         id: 'wallet',
@@ -105,6 +106,6 @@ export const BODY_PARTS: BodyPart[] = [
         does: 'A low-balance Concordium account of its own with a budget you set. Above your limit a payment waits for your passkey.',
         needs: 'facts',
         state: 'In build',
-        step: FIRST_FACT,
+        step: 'It goes live when the live agent gets an account of its own, which the vault makes. That has not been done yet.',
     },
 ];
