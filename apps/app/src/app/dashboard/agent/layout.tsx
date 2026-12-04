@@ -13,6 +13,7 @@ const TABS: readonly { href: string; label: string }[] = [
   { href: `${ROOT}/mail`, label: "Mail" },
   { href: `${ROOT}/schedules`, label: "Schedules" },
   { href: `${ROOT}/browser`, label: "Browser" },
+  { href: `${ROOT}/channels`, label: "Channels" },
 ];
 
 /** The root tab is a prefix of every other one, so it is the current tab only on its own address. */

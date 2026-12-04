@@ -24,10 +24,14 @@ import { browserAct, browserClose, browserHandoff, browserOpen } from "./browser
 import { publicPage } from "./page";
 import { getKnownSenders, getMail, listMail, putKnownSenders, sendMail, setMailState } from "./mail-handlers";
 import { createSchedule, deleteSchedule, listSchedules } from "./schedules-handlers";
+import { telegramHandlers } from "./telegram";
 
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 
-/** public: anyone, read-only. internal: the API only, with a BODY_KEYS key. */
+/**
+ * public: anyone; read-only, except the two Telegram webhooks, which check their own secret before reading anything.
+ * internal: the API only, with a BODY_KEYS key.
+ */
 export type Access = "public" | "internal";
 
 export interface Route {
@@ -76,6 +80,14 @@ export const ROUTES: readonly Route[] = [
   // After known-senders: the first route that matches answers, and ":id" would match "known-senders" too.
   route("GET", "/internal/agents/:name/mail/:id", "internal", "get_mail", getMail),
   route("POST", "/internal/agents/:name/mail/:id/state", "internal", "set_mail_state", setMailState),
+  // The agent's own Telegram bot (S6, plan 4.10), kept by AgentChannels (src/channels.ts, src/telegram.ts).
+  route("GET", "/internal/agents/:name/telegram", "internal", "telegram_status", telegramHandlers.telegramStatus),
+  route("POST", "/internal/agents/:name/telegram/link", "internal", "telegram_link", telegramHandlers.telegramLink),
+  route("DELETE", "/internal/agents/:name/telegram", "internal", "telegram_unlink", telegramHandlers.telegramUnlink),
+  route("POST", "/internal/agents/:name/telegram/deliver", "internal", "telegram_deliver", telegramHandlers.telegramDeliver),
+  route("POST", "/internal/telegram/manager/webhook", "internal", "telegram_manager_setup", telegramHandlers.telegramManagerSetup),
+  route("POST", "/tg/:name", "public", "telegram_webhook", telegramHandlers.telegramWebhook),
+  route("POST", "/tg-manager", "public", "telegram_manager_webhook", telegramHandlers.telegramManagerWebhook),
   // The agent's remote browser (S8, plan 4.7). Every call but close passes its body's guard("browser") first.
   route("POST", "/internal/agents/:name/browser/open", "internal", "browser_open", browserOpen),
   route("POST", "/internal/agents/:name/browser/act", "internal", "browser_act", browserAct),

@@ -38,6 +38,7 @@ export const POWERS = {
   computer_run: "verified",
   schedule_wake: "verified",
   mail_in: "verified",
+  channel_in: "verified",
   open_web: "facts",
   mail_out: "facts",
   browser: "facts",

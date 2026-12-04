@@ -1,6 +1,7 @@
 import type { BrowserWorker } from "@cloudflare/puppeteer";
 import type { AgentBody } from "./body";
 import type { AgentBrowser } from "./browser";
+import type { AgentChannels } from "./channels";
 import type { AgentComputer } from "./computer";
 
 /** Bindings of playdeck-agents (wrangler.jsonc). Secrets are optional here because a missing one must fail closed. */
@@ -26,6 +27,12 @@ export interface Env {
   readonly BROWSER?: BrowserWorker;
   /** One browser session keeper per agent, keyed by the agent's name. */
   readonly AGENT_BROWSER?: DurableObjectNamespace<AgentBrowser>;
+  /** One AgentChannels object per agent, keyed by its name (src/channels.ts). Without it the Telegram routes answer 503. */
+  readonly AGENT_CHANNELS?: DurableObjectNamespace<AgentChannels>;
+  /** Seals bot tokens and derives the manager webhook's secret. At least 32 characters. */
+  readonly CHANNEL_TOKEN_KEY?: string;
+  /** The manager bot's token, with Bot Management Mode on. Entered by the owner of the account, never in a file. */
+  readonly TELEGRAM_MANAGER_BOT_TOKEN?: string;
   /**
    * The domain of agents' mailboxes (`<name>@<MAIL_DOMAIN>`, plan 4.6). The only place it is written is
    * wrangler.jsonc. Unset: every incoming mail is refused and nothing is sent.

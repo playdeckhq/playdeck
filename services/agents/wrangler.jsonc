@@ -17,13 +17,16 @@
       // One computer per agent, keyed by the agent's name. Only AgentBody uses this binding.
       { "name": "AGENT_COMPUTER", "class_name": "AgentComputer" },
       // One browser session per agent, kept apart from the body so the body never holds a browser connection.
-      { "name": "AGENT_BROWSER", "class_name": "AgentBrowser" }
+      { "name": "AGENT_BROWSER", "class_name": "AgentBrowser" },
+      // One per agent: its Telegram bot, token sealed (src/channels.ts).
+      { "name": "AGENT_CHANNELS", "class_name": "AgentChannels" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["AgentBody"] },
     { "tag": "v2", "new_sqlite_classes": ["AgentComputer"] },
-    { "tag": "v3", "new_sqlite_classes": ["AgentBrowser"] }
+    { "tag": "v3", "new_sqlite_classes": ["AgentBrowser"] },
+    { "tag": "v4", "new_sqlite_classes": ["AgentChannels"] }
   ],
   // Plan 4.4. The durable_object policy: AgentComputer picks the image and the size (standard-1) when it calls
   // ctx.container.start(), so there is no instance_type or max_instances here (containers/configuration/scheduling-policy).

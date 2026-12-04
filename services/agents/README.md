@@ -1,12 +1,13 @@
 # playdeck-agents: the body
 
-Stages S1, S2, S9 and the mail part of S4 of `BUILD-PLAN-COMPUTER.md`. A Cloudflare Worker that holds one **body** per agent: a Durable Object
+Stages S1, S2, S6 (Telegram), S9 and the mail part of S4 of `BUILD-PLAN-COMPUTER.md`. A Cloudflare Worker that holds one **body** per agent: a Durable Object
 (`AgentBody`, Agents SDK `Agent` class, its own SQLite database) addressed by the agent's name. The API (FastAPI,
 `services/api`) stays the brain and decides every turn (decision D3, shape A). The body keeps the agent's state, its
 daily caps, "Stop now" and the last level the API gave it, and it refuses anything that state does not allow.
 
 S2 gives every agent its own Linux computer (`AgentComputer`, below), reached only through its body. S4 gives every
-agent a mailbox at `<name>@<MAIL_DOMAIN>` (below, "Mail"). There is no channel yet. See "What comes next".
+agent a mailbox at `<name>@<MAIL_DOMAIN>` (below, "Mail"). S6 gives every agent its own Telegram bot, made by
+its owner through a manager bot (below, "Telegram"). Discord and Slack come next. See "What comes next".
 
 - `src/index.ts`: the Worker entry. Checks keys for `/internal/*`.
 - `src/routes.ts`: **the** route table. Every path is listed there. Anything else, including a listed path with
@@ -40,6 +41,10 @@ agent a mailbox at `<name>@<MAIL_DOMAIN>` (below, "Mail"). There is no channel y
   reading, threading headers, the send request, and the two senders the body uses (`HttpMailEvents` to the API,
   `BindingMailSender` to the `send_email` binding). `src/mail-in.ts`: the Worker's `email()` handler.
   `src/mail-handlers.ts`: the six mail routes.
+- `src/channels.ts`: `AgentChannels`, one Durable Object per agent keyed by its name, holding its Telegram bot (token
+  sealed with AES-GCM under a key from `CHANNEL_TOKEN_KEY`, `src/channels-crypto.ts`), the chats that wrote to it,
+  and the queue of messages waiting to go to the API. `src/telegram.ts`: the link flow, the two webhooks and the
+  Telegram routes; `src/telegram-api.ts` the Bot API calls; `src/telegram-text.ts` splitting long replies.
 - `container/`: the computer's image (Dockerfile and entrypoint, copied from S0).
 
 ## Rules it enforces
@@ -101,6 +106,13 @@ agent a mailbox at `<name>@<MAIL_DOMAIN>` (below, "Mail"). There is no channel y
 | `PUT /internal/agents/:name/mail/known-senders` | API | replace the owner's known senders |
 | `POST /internal/agents/:name/mail/send` | API | send one mail the owner approved |
 | `email()` (not a path) | Email Routing | mail to `<name>@<MAIL_DOMAIN>`; see "Mail" |
+| `GET /internal/agents/:name/telegram` | API | linked or not, and the bot's username; never the token |
+| `POST /internal/agents/:name/telegram/link` | API | `{owner_telegram_id}`: the link the owner opens to make the agent's bot |
+| `DELETE /internal/agents/:name/telegram` | API | unlink: remove the webhook, forget the token, chats and queue |
+| `POST /internal/agents/:name/telegram/deliver` | API | `{conversation,text,reply_to?}`: send the agent's reply, only to a chat that wrote in the last 30 days; one message every 3 s per bot, long text split |
+| `POST /internal/telegram/manager/webhook` | API | one-time setup of the manager bot's webhook |
+| `POST /tg/:name` | Telegram | the agent bot's webhook; the secret token header is checked first, then every answer is an empty 200 |
+| `POST /tg-manager` | Telegram | the manager bot's webhook: a new bot made by an owner arrives here |
 | `POST /internal/invites` | API | add an invite |
 | `DELETE /internal/invites/:user_id` | API | remove an invite (an agent already made stays) |
 
@@ -417,6 +429,25 @@ repository writes the domain. Routing and sending are both set up by hand in the
 4. **Never route** `abuse@`, `postmaster@` and the other reserved names (`src/names.ts`) to the Worker: no agent can
    be given them, and the body rejects them like any unknown name.
 
+### Telegram: what to set up at deploy (S6)
+
+1. Make the manager bot with BotFather (named Playdeck) and switch on Bot Management Mode for it in BotFather's
+   Mini App.
+2. `wrangler secret put CHANNEL_TOKEN_KEY` (32 random bytes, hex) and `wrangler secret put
+   TELEGRAM_MANAGER_BOT_TOKEN`. Both are optional to the Worker: without them every Telegram route answers 503
+   `not_configured`. Changing `CHANNEL_TOKEN_KEY` later makes every stored token unreadable and owners relink.
+3. After the deploy, once: `POST /internal/telegram/manager/webhook` with a `BODY_KEYS` key, on the Worker's own host
+   (never `<name>.playdeck.co`, which serves pages only). Every agent bot's webhook uses that same origin.
+4. Each owner links their own Telegram to the shared bot first; the API passes that chat id when the owner starts the
+   link, and only a bot made by that Telegram account is taken.
+
+### Channel events (S6)
+
+A message to an agent's bot goes to `POST /internal/agents/channel-events` on the API (`services/api/api/
+channel_events.py`), from the object's alarm after Telegram has its answer, with the same binding, key and 15 s wait
+as the schedule events. The API decides whether the sender is the owner from the owner's own linked chat, never from
+the text; everyone else gets the public card's answers only, and approvals never come from a channel message.
+
 ### Schedule events (S9)
 
 Served by `services/api/api/agent_events.py`, with the same binding, key, 15 s wait and no redirect as the level
@@ -520,8 +551,9 @@ Authorization: Bearer <API_KEY>
   - Mail is in (above). Still to do: make and delete each agent's routing rule at create and off (by hand until
     then), and measure on Cloudflare what the tests cannot show: the real `Authentication-Results` field, a reply
     threading in a real client, the service's `E_` codes, and the account's sending quota.
-- **S6 and S10: channels.** Add the Telegram, Discord and Slack webhook routes (each with its vendor's check) and fill
-  `channels`.
+- **S6 and S10: channels.** Telegram is in (above). Add Discord and Slack on the same channel-event contract. The S1
+  placeholder table `channels` in the body is unused: channel state lives in `AgentChannels`. Measure on Telegram what
+  the fakes cannot show: a real managed bot's update, and the send rate in a busy group.
 - **Schedules (S9).** An agent switched off keeps its schedule rows until their next fire clears them (that fire is
   refused and sends nothing). Measure on Cloudflare what the tests cannot show: the alarm firing on time after an
   eviction, and a daily cron across a UTC midnight.

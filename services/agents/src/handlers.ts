@@ -18,6 +18,7 @@ import { field, json, notFound, readJsonObject, refuse } from "./http";
 import { parseLevel } from "./levels";
 import { logError, logInfo, logWarning, shortId } from "./log";
 import { checkName, isWellFormedName } from "./names";
+import { removeBotOfOffAgent } from "./telegram";
 
 export interface RouteContext {
   readonly request: Request;
@@ -154,7 +155,10 @@ export const setLevel: Handler = async (context) => {
   const result = await (await bodyOf(env, entry.name)).setLevel(level, now);
   if (!result.ok) return result.reason === "off" ? refuse(410, "off") : refuse(409, "not_ready");
   // The body went off first, so it refuses everything even if this directory write fails; a retry is safe.
-  if (level === "off") await markOff(env.DIRECTORY, entry.name, iso(now));
+  if (level === "off") {
+    await markOff(env.DIRECTORY, entry.name, iso(now));
+    await removeTelegramBot(env, entry.name);
+  }
   return json(200, { name: entry.name, level: result.level });
 };
 
@@ -172,7 +176,17 @@ async function switchOffUnfinished(entry: DirectoryEntry, context: RouteContext)
     return refuse(409, "not_ready");
   }
   await markOff(context.env.DIRECTORY, entry.name, iso(context.now));
+  await removeTelegramBot(context.env, entry.name);
   return json(200, { name: entry.name, level: "off" });
+}
+
+/** Off is for good, so the agent's Telegram bot goes now. A failure here is logged: the bot's next update removes it. */
+async function removeTelegramBot(env: Env, name: string): Promise<void> {
+  try {
+    if (await removeBotOfOffAgent(env, name)) logInfo("telegram_bot_removed_off", { name });
+  } catch (error) {
+    logWarning("telegram_bot_not_removed_off", { name, reason: error instanceof Error ? error.name : "unknown" });
+  }
 }
 
 function switchStopped(stopped: boolean): Handler {
