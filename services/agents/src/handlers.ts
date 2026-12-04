@@ -18,6 +18,8 @@ import { field, json, notFound, readJsonObject, refuse } from "./http";
 import { parseLevel } from "./levels";
 import { logError, logInfo, logWarning, shortId } from "./log";
 import { checkName, isWellFormedName } from "./names";
+import { forgetDiscordOfOffAgent } from "./discord";
+import { removeSlackOfOffAgent } from "./slack";
 import { removeBotOfOffAgent } from "./telegram";
 
 export interface RouteContext {
@@ -158,6 +160,7 @@ export const setLevel: Handler = async (context) => {
   if (level === "off") {
     await markOff(env.DIRECTORY, entry.name, iso(now));
     await removeTelegramBot(env, entry.name);
+    await removeOtherChannels(env, entry.name);
   }
   return json(200, { name: entry.name, level: result.level });
 };
@@ -177,6 +180,7 @@ async function switchOffUnfinished(entry: DirectoryEntry, context: RouteContext)
   }
   await markOff(context.env.DIRECTORY, entry.name, iso(context.now));
   await removeTelegramBot(context.env, entry.name);
+  await removeOtherChannels(context.env, entry.name);
   return json(200, { name: entry.name, level: "off" });
 }
 
@@ -186,6 +190,21 @@ async function removeTelegramBot(env: Env, name: string): Promise<void> {
     if (await removeBotOfOffAgent(env, name)) logInfo("telegram_bot_removed_off", { name });
   } catch (error) {
     logWarning("telegram_bot_not_removed_off", { name, reason: error instanceof Error ? error.name : "unknown" });
+  }
+}
+
+/** Likewise the agent's open Discord questions and its Slack install. Failures are logged: the next event there removes them. */
+async function removeOtherChannels(env: Env, name: string): Promise<void> {
+  try {
+    const forgotten = await forgetDiscordOfOffAgent(env, name);
+    if (forgotten > 0) logInfo("discord_questions_removed_off", { name, count: forgotten });
+  } catch (error) {
+    logWarning("discord_questions_not_removed_off", { name, reason: error instanceof Error ? error.name : "unknown" });
+  }
+  try {
+    if (await removeSlackOfOffAgent(env, name)) logInfo("slack_install_removed_off", { name });
+  } catch (error) {
+    logWarning("slack_install_not_removed_off", { name, reason: error instanceof Error ? error.name : "unknown" });
   }
 }
 

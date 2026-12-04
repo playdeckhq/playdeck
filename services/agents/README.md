@@ -44,7 +44,11 @@ its owner through a manager bot (below, "Telegram"). Discord and Slack come next
 - `src/channels.ts`: `AgentChannels`, one Durable Object per agent keyed by its name, holding its Telegram bot (token
   sealed with AES-GCM under a key from `CHANNEL_TOKEN_KEY`, `src/channels-crypto.ts`), the chats that wrote to it,
   and the queue of messages waiting to go to the API. `src/telegram.ts`: the link flow, the two webhooks and the
-  Telegram routes; `src/telegram-api.ts` the Bot API calls; `src/telegram-text.ts` splitting long replies.
+  Telegram routes; `src/telegram-api.ts` the Bot API calls; `src/telegram-text.ts` splitting long replies. The same
+  object keeps the agent's open Discord questions (`src/discord-channel.ts`) and its Slack install
+  (`src/slack-channel.ts`), each with its own queue to the API; one more object, keyed `~slack-index`, maps each Slack
+  workspace to its agent. `src/discord.ts` and `src/slack.ts`: their routes; `src/discord-api.ts` and
+  `src/slack-api.ts`: the signature checks and the calls out.
 - `container/`: the computer's image (Dockerfile and entrypoint, copied from S0).
 
 ## Rules it enforces
@@ -113,6 +117,16 @@ its owner through a manager bot (below, "Telegram"). Discord and Slack come next
 | `POST /internal/telegram/manager/webhook` | API | one-time setup of the manager bot's webhook |
 | `POST /tg/:name` | Telegram | the agent bot's webhook; the secret token header is checked first, then every answer is an empty 200 |
 | `POST /tg-manager` | Telegram | the manager bot's webhook: a new bot made by an owner arrives here |
+| `POST /discord/interactions` | Discord | one interaction. The Ed25519 signature over timestamp and raw body is checked first (401 otherwise); PING gets PONG; `/ask` for an agent taking questions gets a deferred answer (type 5), anything else one identical reply only the asker sees |
+| `POST /internal/discord/commands` | API | one-time registration of `/ask` with `DISCORD_BOT_TOKEN` |
+| `GET /internal/agents/:name/discord` | API | `{name,available,command,install_url}`: how people ask and the link that adds the app to a server; never a token |
+| `POST /internal/agents/:name/discord/deliver` | API | `{conversation,text,reply_to?}`: edit the question's deferred answer, with a link to the agent's page; 409 `conversation_unknown` once its 15-minute token is used or gone |
+| `POST /internal/agents/:name/slack/link` | API | a single-use OAuth v2 authorize link, good for 10 minutes |
+| `GET /slack/oauth/callback` | the owner's browser | back from Slack: the state is checked and used up, the code exchanged, the bot token sealed and the workspace mapped to the agent; answers a short plain-text page |
+| `POST /slack/events` | Slack | Events API. The v0 signature over timestamp and raw body is checked first (401 otherwise); `url_verification` gets its challenge; every other verified event an empty 200 at once |
+| `GET /internal/agents/:name/slack` | API | `{name,linked,team_id,team_name,linked_at,pending_expires_at}`; never the token |
+| `DELETE /internal/agents/:name/slack` | API | unlink: `auth.revoke`, then forget the token, the threads, the queue and the workspace |
+| `POST /internal/agents/:name/slack/deliver` | API | `{conversation,text,reply_to?}`: post the answer in the thread, only where someone wrote to the app in the last day; one post a second per agent |
 | `POST /internal/invites` | API | add an invite |
 | `DELETE /internal/invites/:user_id` | API | remove an invite (an agent already made stays) |
 
@@ -232,7 +246,7 @@ notice for held mail).
 
 | Call | Body | Success | Refusals |
 | --- | --- | --- | --- |
-| `GET .../mail?limit=&state=` | | `200 {"name","address","held","mail":[...]}`, newest first. `address` is `<name>@<MAIL_DOMAIN>`, or null when `MAIL_DOMAIN` is unset; `held` counts mail in state `held`. `limit` 1 to 100, default 50; `state` one of the three. The body keeps the newest 500. In every state | 400 `limit_invalid`, `state_invalid`; 409 `not_ready` |
+| `GET .../mail?limit=&state=` | | `200 {"name","address","held","mail":[...]}`, newest first. `address` is `<name>@<MAIL_DOMAIN>`, or null when `MAIL_DOMAIN` is unset; `held` counts mail in state `held`. `limit` 1 to 100, default 50; `state` one of the three. The body keeps 500: past that it drops strangers' held mail and done mail first, oldest first, and a known sender's mail (known, or held only for the level or a Stop) last. In every state | 400 `limit_invalid`, `state_invalid`; 409 `not_ready` |
 | `GET .../mail/:id` | | `200 {"name","mail"}`. Any mail the body keeps, held ones included, however many came after it. In every state | 400 `mail_id_invalid`; 409 `mail_not_found` (never a 404), `not_ready` |
 | `POST .../mail/:id/state` | `{"state"}` | `200 {"name","mail"}`. `done`, or back to what the mail arrived as. A held mail never becomes known here: moving its sender to known senders changes the next mail, not this one. In every state | 400 `mail_id_invalid`, `state_invalid`; 409 `mail_not_found` (never a 404, which the API reads as "no such agent"), `state_invalid` (held to known), `not_ready` |
 | `GET .../mail/known-senders` | | `200 {"name","known_senders":[address],"limit":100}`, sorted | 409 `not_ready` |
@@ -441,12 +455,87 @@ repository writes the domain. Routing and sending are both set up by hand in the
 4. Each owner links their own Telegram to the shared bot first; the API passes that chat id when the owner starts the
    link, and only a bot made by that Telegram account is taken.
 
-### Channel events (S6)
+### Discord: what to set up at deploy (S10)
 
-A message to an agent's bot goes to `POST /internal/agents/channel-events` on the API (`services/api/api/
-channel_events.py`), from the object's alarm after Telegram has its answer, with the same binding, key and 15 s wait
-as the schedule events. The API decides whether the sender is the owner from the owner's own linked chat, never from
-the text; everyone else gets the public card's answers only, and approvals never come from a channel message.
+One Discord application, Playdeck, serves every agent. Nobody has made it yet; nothing here has been tried against
+Discord. Use the Worker's own HTTPS host below (the one `AGENTS_BODY_URL` names), never `<name>.playdeck.co`, which
+serves pages only.
+
+1. Discord Developer Portal > Applications > New Application, named Playdeck.
+2. General Information: copy the **Application ID** into `DISCORD_APPLICATION_ID` and the **Public Key** into
+   `DISCORD_PUBLIC_KEY`, both in `wrangler.jsonc` `vars` (they are public). `CHANNEL_TOKEN_KEY` must be set too
+   (Telegram, step 2). Deploy.
+3. General Information > **Interactions Endpoint URL**: `https://<worker host>/discord/interactions`, then Save.
+   Discord sends a signed PING and keeps the URL only if the Worker answers PONG, so this works only after step 2 is
+   deployed (interactions/overview).
+4. Bot > Reset Token, then `wrangler secret put DISCORD_BOT_TOKEN`. It is used only by step 6; the app needs no bot
+   user in servers and asks for no bot permissions.
+5. Installation: **Guild Install** only, with the one scope `applications.commands` (no `bot`). The link that adds
+   the app to a server is made from the application id:
+   `https://discord.com/oauth2/authorize?client_id=<application id>&scope=applications.commands&integration_type=0`.
+   Owners see it on their agent's Channels page.
+6. After the deploy, once: `POST /internal/discord/commands` with a `BODY_KEYS` key on the Worker's host. It
+   registers `/ask agent:<name> question:<text>` (PUT, so it replaces every global command the app had).
+
+Without the public key, the application id or `CHANNEL_TOKEN_KEY`, every Discord route answers 503 `not_configured`;
+without the bot token, only the command route does. No gateway socket is opened: ordinary Discord messages are never
+read, only `/ask`.
+
+### Slack: what to set up at deploy (S10)
+
+One distributed Slack app, Playdeck, serves every agent; each owner adds it to one workspace. Nobody has made it yet;
+nothing here has been tried against Slack.
+
+1. api.slack.com/apps > Create New App > From scratch, named Playdeck.
+2. OAuth & Permissions > **Redirect URLs**: `https://<worker host>/slack/oauth/callback`. The body builds the
+   `redirect_uri` it sends from the host the API called it on (`AGENTS_BODY_URL`), and Slack wants the two to match
+   exactly, so add that host; it must be HTTPS or the link route answers 400 `origin_not_https`.
+3. OAuth & Permissions > **Bot Token Scopes**: exactly `app_mentions:read` (the app_mention event, when someone
+   mentions the app in a channel it is in), `im:history` (the message.im event, a direct message to the app) and
+   `chat:write` (post the answer). No user scopes. The app reads no channel history and no user list.
+4. Event Subscriptions: on. **Request URL**: `https://<worker host>/slack/events` (Slack sends `url_verification`
+   first; this works only after step 6 is deployed). **Subscribe to bot events**: `app_mention`, `message.im`,
+   `app_uninstalled` and `tokens_revoked` (the last two let the body forget an install Slack removed).
+5. App Home > Show Tabs: turn on the **Messages Tab** and let people send messages from it, or nobody can write to
+   the app directly.
+6. Basic Information > App Credentials: `wrangler secret put SLACK_CLIENT_ID`, `wrangler secret put
+   SLACK_CLIENT_SECRET` and `wrangler secret put SLACK_SIGNING_SECRET` (not the deprecated verification token).
+   `CHANNEL_TOKEN_KEY` must be set too. Deploy.
+7. Manage Distribution: turn on public distribution, so owners outside your own workspace can add it. Leave
+   org-wide installs off: an install for a whole Enterprise Grid organization is revoked and refused.
+
+Without any of the three Slack secrets, `CHANNEL_TOKEN_KEY` or the binding, every Slack route answers 503
+`not_configured`.
+
+- A workspace belongs to one agent at a time. A second owner adding the app to a workspace that already has an agent
+  is told so, and nothing changes for the first. An agent switched off for good (or with no directory row) holds no
+  workspace: the next install there forgets its install, without `auth.revoke` (Slack can hand the same bot token to
+  the new install), and takes the workspace over.
+- Slack changed its rate limits on 29 May 2025: a new app that is not in the Marketplace may call
+  `conversations.history` and `conversations.replies` once a minute (changelog/2025/05/29). The body never calls
+  either; it keeps what each event brings.
+- Every Slack sender is a stranger to the agent, its owner included, until owners can link their own Slack account:
+  the API answers from the public card only.
+
+### Channel events (S6, S10)
+
+A message to an agent's bot, a Discord `/ask` or a Slack mention or direct message goes to `POST
+/internal/agents/channel-events` on the API (`services/api/api/channel_events.py`), from the object's alarm after
+Telegram, Discord or Slack has its answer, with the same binding, key and 15 s wait as the schedule events. Each
+channel has its own queue in the object, with the same two retries (30 s, 2 min) and the same cap of 50.
+
+| Channel | `conversation` | `message_id` | `sender_id` | `sender_name` |
+|---|---|---|---|---|
+| `telegram` | the chat id | the message id | the Telegram user id | first and last name |
+| `discord` | the interaction id | the interaction id | the Discord user id | display name, else username |
+| `slack` | `<channel id>:<thread ts, else the message's ts>` | the message's ts | the Slack user id | the profile's name when the event carries one, else the user id |
+
+The API decides whether the sender is the owner from the owner's own linked Telegram chat, never from the text;
+Discord and Slack senders are always strangers, everyone gets the public card's answers only, and approvals never
+come from a channel message. Discord and Slack take at most 30 messages a minute per agent and 5 per sender; past
+that, a Discord asker is told to wait a minute and a Slack message is dropped. A Discord question the queue drops
+(the agent stopped meanwhile, or the API refused it) edits the deferred answer to say so, so the asker is not left
+waiting for the token's 15 minutes.
 
 ### Schedule events (S9)
 
@@ -478,14 +567,20 @@ sends one of two, never both, for each mail it keeps:
 ```
 POST /internal/agents/events          {"user_id","name","kind":"mail","mail_id","from","subject","excerpt",
                                        "received_at":"<UTC ISO>"}           known mail only: one turn of the brain
-POST /internal/agents/mail-held       {"user_id","name","mail_id","from","subject","received_at"}
+POST /internal/agents/mail-held       {"user_id","name","mail_id","from","subject","received_at","unreported"?}
                                                                             held mail only: the owner's receipt
 ```
 
 - The answers are read as for schedule events: 202 taken, 200 a duplicate, and a 403, 5xx, 429, no answer or a
   timeout get one retry 60 s later (`delivery: "retrying"`), through the SDK's scheduler with `{"mailId"}` as its
-  payload. The retry of a known mail asks `guard("mail_in")` again first; refused, it is recorded as `refused` and
+  payload (`{"mailId","unreported"?}` for a held notice). The retry of a known mail asks `guard("mail_in")` again first; refused, it is recorded as `refused` and
   nothing is sent. A second failure is `failed`, a 403 on it `refused`.
+- Held notices are limited to 20 an hour per agent (`HELD_NOTICES_PER_HOUR`). Past that the mail is still kept for
+  the owner with no notice; the next notice carries `unreported`, the count that got none, and if no held mail comes
+  to carry it, one job (`onHeldNoticeFlush`) at the start of the next hour sends the newest one's notice with it.
+- One address may have 10 mails held for its sender an hour (`HELD_PER_SENDER_PER_HOUR`); the 11th gets the same
+  rejection as every refused address. Mail that passed DMARC counts only against mail from that address that passed
+  too, so forged mail cannot use up a real sender's room; a known sender's address is never refused.
 - The held notice never carries the excerpt, so a stranger's text never leaves the body except to the owner's own
   mailbox page.
 - The API checks a mail event against the mailbox by its id (`GET .../mail/:id`, never a page of the newest, which a
@@ -551,9 +646,13 @@ Authorization: Bearer <API_KEY>
   - Mail is in (above). Still to do: make and delete each agent's routing rule at create and off (by hand until
     then), and measure on Cloudflare what the tests cannot show: the real `Authentication-Results` field, a reply
     threading in a real client, the service's `E_` codes, and the account's sending quota.
-- **S6 and S10: channels.** Telegram is in (above). Add Discord and Slack on the same channel-event contract. The S1
-  placeholder table `channels` in the body is unused: channel state lives in `AgentChannels`. Measure on Telegram what
-  the fakes cannot show: a real managed bot's update, and the send rate in a busy group.
+- **S6 and S10: channels.** Telegram, Discord and Slack are in (above). The S1 placeholder table `channels` in the
+  body is unused: channel state lives in `AgentChannels`. Measure what the fakes cannot show: a real managed bot's
+  update and the send rate in a busy group on Telegram; a real interaction's token characters and the 3-second budget
+  from a cold object on Discord; a real install, event and retry on Slack. Let owners link their own Discord and Slack
+  accounts, so their own messages there can be the owner's. Make the body's switch-off forget Discord questions and
+  remove a Slack install at once (`forgetDiscordOfOffAgent`, `removeSlackOfOffAgent`, from `src/handlers.ts`); until
+  then both go at the agent's next event there.
 - **Schedules (S9).** An agent switched off keeps its schedule rows until their next fire clears them (that fire is
   refused and sends nothing). Measure on Cloudflare what the tests cannot show: the alarm firing on time after an
   eviction, and a daily cron across a UTC midnight.

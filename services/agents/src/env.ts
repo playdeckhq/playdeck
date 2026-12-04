@@ -27,12 +27,26 @@ export interface Env {
   readonly BROWSER?: BrowserWorker;
   /** One browser session keeper per agent, keyed by the agent's name. */
   readonly AGENT_BROWSER?: DurableObjectNamespace<AgentBrowser>;
-  /** One AgentChannels object per agent, keyed by its name (src/channels.ts). Without it the Telegram routes answer 503. */
+  /** One AgentChannels object per agent, keyed by its name (src/channels.ts). Without it every channel route answers 503. */
   readonly AGENT_CHANNELS?: DurableObjectNamespace<AgentChannels>;
-  /** Seals bot tokens and derives the manager webhook's secret. At least 32 characters. */
+  /** Seals bot and interaction tokens and derives the manager webhook's secret. At least 32 characters. */
   readonly CHANNEL_TOKEN_KEY?: string;
   /** The manager bot's token, with Bot Management Mode on. Entered by the owner of the account, never in a file. */
   readonly TELEGRAM_MANAGER_BOT_TOKEN?: string;
+  /**
+   * The Discord application's public key (hex), from its General Information page. A var: it is public. Unset or
+   * empty: every Discord route answers 503 not_configured.
+   */
+  readonly DISCORD_PUBLIC_KEY?: string;
+  /** The Discord application's id, from the same page. A var. Unset or empty: every Discord route answers 503. */
+  readonly DISCORD_APPLICATION_ID?: string;
+  /** The application's bot token, used once to register /ask. Unset: only that route answers 503. */
+  readonly DISCORD_BOT_TOKEN?: string;
+  /** The Slack app's client id and secret, for its OAuth v2 install. Unset: the Slack routes answer 503. */
+  readonly SLACK_CLIENT_ID?: string;
+  readonly SLACK_CLIENT_SECRET?: string;
+  /** The Slack app's signing secret, which every Events API request is signed with. Unset: the Slack routes answer 503. */
+  readonly SLACK_SIGNING_SECRET?: string;
   /**
    * The domain of agents' mailboxes (`<name>@<MAIL_DOMAIN>`, plan 4.6). The only place it is written is
    * wrangler.jsonc. Unset: every incoming mail is refused and nothing is sent.

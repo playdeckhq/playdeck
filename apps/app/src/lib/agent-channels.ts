@@ -1,6 +1,7 @@
 /**
- * The owner's channels for their agent (services/api/api/agent_channels.py): the agent's own Telegram bot today. The
- * API finds the owner's agent from the sign-in, so nothing here names an agent.
+ * The owner's channels for their agent (services/api/api/agent_channels.py): the agent's own Telegram bot, the /ask
+ * command of the shared Discord app, and the shared Slack app in one workspace. The API finds the owner's agent from
+ * the sign-in, so nothing here names an agent.
  */
 import { apiDelete, apiGet, apiPost } from "./api";
 
@@ -16,16 +17,47 @@ export interface TelegramChannel {
   pending_expires_at: number | null;
 }
 
+export interface DiscordChannel {
+  /** False when Discord for agents is not set up on this server. */
+  available: boolean;
+  /** The command people type, "/ask". */
+  command: string | null;
+  /** The link that adds the Discord app to a server. */
+  install_url: string | null;
+}
+
+export interface SlackChannel {
+  /** False when Slack for agents is not set up on this server. */
+  available: boolean;
+  linked: boolean;
+  /** The workspace's name. Only while linked. */
+  team_name: string | null;
+  linked_at: number | null;
+  /** When an open link stops working, while one is open and no workspace is linked yet. */
+  pending_expires_at: number | null;
+}
+
 export interface AgentChannels {
   name: string;
   telegram: TelegramChannel;
   /** Whether the owner connected their own Telegram on the Vault page. Only that account can make the agent's bot. */
   owner_telegram_connected: boolean;
+  /** Missing from a server that does not know Discord yet; read as not available. */
+  discord?: DiscordChannel;
+  /** Missing from a server that does not know Slack yet; read as not available. */
+  slack?: SlackChannel;
 }
 
 export interface TelegramLink {
   name: string;
   /** A t.me/newbot link: Telegram opens it and asks the owner to confirm the new bot. */
+  link: string;
+  expires_at: number;
+}
+
+export interface SlackLink {
+  name: string;
+  /** Slack's own page, where the owner picks a workspace and allows the app. */
   link: string;
   expires_at: number;
 }
@@ -40,6 +72,31 @@ export function startTelegramLink(): Promise<TelegramLink> {
 
 export function unlinkTelegram(): Promise<{ name: string; unlinked: boolean; bot_username: string | null }> {
   return apiDelete<{ name: string; unlinked: boolean; bot_username: string | null }>("/api/agent/channels/telegram");
+}
+
+export function startSlackLink(): Promise<SlackLink> {
+  return apiPost<SlackLink>("/api/agent/channels/slack/link", {});
+}
+
+export function unlinkSlack(): Promise<{ name: string; unlinked: boolean; team_name: string | null }> {
+  return apiDelete<{ name: string; unlinked: boolean; team_name: string | null }>("/api/agent/channels/slack");
+}
+
+/*
+ * Matches Slack's own OAuth v2 authorize page and nothing else: https://slack.com/oauth/v2/authorize?, then its query.
+ * The API checks the whole link; this keeps the page from ever opening anything else, whatever an answer holds.
+ */
+const SLACK_AUTHORIZE_LINK = /^https:\/\/slack\.com\/oauth\/v2\/authorize\?/;
+
+export function isSlackAuthorizeLink(link: string): boolean {
+  return SLACK_AUTHORIZE_LINK.test(link);
+}
+
+/* Matches Discord's own OAuth2 page, the one that adds an app to a server: https://discord.com/oauth2/authorize?... */
+const DISCORD_INSTALL_LINK = /^https:\/\/discord\.com\/oauth2\/authorize\?/;
+
+export function isDiscordInstallLink(link: string): boolean {
+  return DISCORD_INSTALL_LINK.test(link);
 }
 
 /*

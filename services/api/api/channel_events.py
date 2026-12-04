@@ -1,9 +1,9 @@
 """
 Messages to an agent's own channels (BUILD-PLAN-COMPUTER.md, section 4.10).
 
-    POST /internal/agents/channel-events    one message someone wrote to the agent's bot (Telegram today; Discord and
-                                            Slack later): answered at once, the agent's reply goes back through the
-                                            body (agent/channel_client.py)
+    POST /internal/agents/channel-events    one message someone wrote to the agent on Telegram, Discord or Slack:
+                                            answered at once, the agent's reply goes back through the body
+                                            (agent/channel_client.py)
 
 The body sends every message here as a channel event (the contract below) and never waits for
 the reply. It decides nothing about who wrote: this API does, from the owner's own linked account in its database,
@@ -29,14 +29,16 @@ Then, after the 202:
   door only: an answer from what the owner chose to share on their public card (agent/public_answer.py), with no tools
   at all, so no message can make the agent do anything.
 
-Discord and Slack senders are always strangers until owners can link their accounts there.
+Discord and Slack senders are always strangers, the owner included, until owners can link their accounts there.
 
 The contract (fixed; the body and this API keep to it):
 
     body -> API   POST /internal/agents/channel-events, the body's API key as bearer, no redirect, 15 s at most
                   {"user_id", "name", "channel": "telegram"|"discord"|"slack", "conversation": chat or thread id,
                    "message_id", "sender_id", "sender_name": at most 64 characters, "sender_is_bot": bool,
-                   "text": at most 4000 characters}, every id a string
+                   "text": at most 4000 characters}, every id a string, in its channel's form (_REF_RULES):
+                  Telegram chat and message ids; on Discord the interaction id as conversation and message id and the
+                  asker's user id; on Slack "<channel id>:<thread ts>", the message's ts and the user id
                   answers at once: 202 {"accepted": true}; 200 {"accepted": true, "duplicate": true} for a message
                   taken before; or 400, 401, 403, 503. The body never waits for the agent's turn.
     API -> body   POST /internal/agents/:name/<channel>/deliver with AGENTS_BODY_KEY (agent/channel_client.py)
@@ -76,12 +78,29 @@ MAX_SENDER_NAME_CHARS = 64
 # An agent's name, by the body's own rule (services/agents/src/names.ts, NAME_PATTERN), used with fullmatch: 3 to 30
 # characters (the lookahead), made of runs of a-z and 0-9 joined by single hyphens.
 _NAME = re.compile(r"(?=.{3,30}\Z)[a-z0-9]+(?:-[a-z0-9]+)*")
-# A conversation, message or sender id, used with fullmatch: letters, digits and "_ . : -", 1 to 128 characters. Telegram
-# ids are whole numbers (chats in groups are negative); Discord and Slack ids are letters and digits.
+# A Telegram conversation, message or sender id, used with fullmatch: letters, digits and "_ . : -", 1 to 128
+# characters. Telegram ids are whole numbers (chats in groups are negative); Discord and Slack have their own forms
+# below.
 _CHANNEL_REF = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 # A Telegram user id, used with fullmatch: a positive whole number with no leading zero. A private chat's id is the
 # other person's own user id; a group's is negative, so it never matches.
 _TELEGRAM_USER_ID = re.compile(r"[1-9][0-9]{0,15}")
+# A Discord id (a snowflake), used with fullmatch: a positive whole number with no leading zero, at most 20 digits. The
+# body sends an /ask's interaction id as both conversation and message id, and the asker's user id as the sender.
+_DISCORD_ID = re.compile(r"[1-9][0-9]{0,19}")
+# A Slack user id (U... or W...), used with fullmatch: capitals and digits.
+_SLACK_ID = re.compile(r"[A-Z0-9]{2,32}")
+# A Slack message timestamp, used with fullmatch: seconds, a dot, then the message's place within that second.
+_SLACK_TS = re.compile(r"[0-9]{1,12}\.[0-9]{1,8}")
+# A Slack conversation as the body writes it, used with fullmatch: a channel id, a colon, then the thread's timestamp.
+_SLACK_CONVERSATION = re.compile(r"[A-Z0-9]{2,32}:[0-9]{1,12}\.[0-9]{1,8}")
+# Each channel's form for the three ids. The reply goes back to exactly this conversation, so an id in any other form
+# is not the body's event.
+_REF_RULES: dict[str, dict[str, re.Pattern[str]]] = {
+    "telegram": {"conversation": _CHANNEL_REF, "message_id": _CHANNEL_REF, "sender_id": _CHANNEL_REF},
+    "discord": {"conversation": _DISCORD_ID, "message_id": _DISCORD_ID, "sender_id": _DISCORD_ID},
+    "slack": {"conversation": _SLACK_CONVERSATION, "message_id": _SLACK_TS, "sender_id": _SLACK_ID},
+}
 
 # A message is claimed here before its checks, so the body's retry of one it is still checking is a duplicate. Kept for
 # an hour, longer than the body's retries (30 s and then 2 minutes after the first try). At most this many are kept.
@@ -103,6 +122,7 @@ _COULD_NOT_ANSWER = "I can't answer just now. Try again later."
 _OWNER_TURN_FAILED = "I could not finish that just now. Try again in a minute."
 _TOO_LONG = f"That is too long for me to answer. Ask in {public_persona.MAX_QUESTION} characters or fewer."
 _ANSWERED_ALL_TODAY = "This agent has answered all it can today. Try again tomorrow."
+_MANY_THIS_HOUR = "This agent has had a lot of questions this hour. Try again later."
 
 # The conversations of the owner's channel chats, each a fixed id from (owner, channel, chat), so the agent keeps the
 # history of one chat and no other: never the app's chats, never another channel's.
@@ -215,11 +235,11 @@ def read_event(payload: Any) -> ChannelEvent:
     if not isinstance(name, str) or not _NAME.fullmatch(name):
         raise _bad("name")
     channel = payload.get("channel")
-    if channel not in channel_client.CHANNELS:
+    if channel not in channel_client.CHANNELS or channel not in _REF_RULES:
         raise _bad("channel")
     refs = {key: payload.get(key) for key in ("conversation", "message_id", "sender_id")}
     for key, value in refs.items():
-        if not isinstance(value, str) or not _CHANNEL_REF.fullmatch(value):
+        if not isinstance(value, str) or not _REF_RULES[channel][key].fullmatch(value):
             raise _bad(key)
     sender_name = payload.get("sender_name")
     if not isinstance(sender_name, str) or len(sender_name) > MAX_SENDER_NAME_CHARS or "\x00" in sender_name:
@@ -338,6 +358,10 @@ async def _public_turn(event: ChannelEvent) -> None:
     sender_key = f"{event.name}|{event.channel}|{event.sender_id}"
     if not _per_sender.allows(sender_key, now) or not _per_agent.allows(event.name, now):
         logger.info("[channel_events] %s: a %s message past the hourly limit got no answer", event.user_id[:8], event.channel)
+        # A Discord asker watches a deferred answer that stays loading until it is edited, for up to 15 minutes; on the
+        # other channels silence costs nothing and sends nobody a line to trade back and forth.
+        if event.channel == "discord":
+            await _tell_person(event, _MANY_THIS_HOUR)
         return
     opened = await asyncio.to_thread(public_share.open_persona, event.user_id)
     if opened is None:

@@ -83,7 +83,7 @@ function toRow(receipt: Receipt): Row {
 }
 
 // The apps a receipt can name, which are the ones with a logo in /public/apps.
-const APP_LOGOS = new Set(["calendar", "drive", "github", "gmail", "linkedin", "notion", "telegram", "x"]);
+const APP_LOGOS = new Set(["calendar", "drive", "github", "gmail", "linkedin", "notion", "slack", "telegram", "x"]);
 
 // The shield is for a caller Concordium vouches for, and for nobody else. Every other door has a mark of its own,
 // so a row never borrows that standing by its picture.

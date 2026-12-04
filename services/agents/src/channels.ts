@@ -1,7 +1,8 @@
 /**
- * The agent's channels (plan 4.10, stage S6): `AgentChannels`, one Durable Object per agent keyed by the agent's name,
- * keeps that agent's own Telegram bot. One more object of the same class, keyed MANAGER_OBJECT, keeps the manager
- * bot's index: which agent each new bot was made for.
+ * The agent's channels (plan 4.10, stages S6 and S10): `AgentChannels`, one Durable Object per agent keyed by the
+ * agent's name, keeps that agent's own Telegram bot, its open Discord questions (src/discord-channel.ts) and its Slack
+ * install (src/slack-channel.ts). Two more objects of the same class keep indexes: MANAGER_OBJECT, which agent each
+ * new Telegram bot was made for, and SLACK_INDEX_OBJECT, which agent each Slack workspace belongs to.
  *
  * How a bot comes to be (core.telegram.org/bots/features, "Managed Bots"; Bot API 9.6): the owner opens
  * `https://t.me/newbot/<manager>/<suggested username>?name=<name>` and confirms in Telegram; the manager bot then gets a
@@ -14,8 +15,9 @@
  * chats the bot heard from, and the events waiting to reach the API. The token never leaves this object except to
  * Telegram, and nothing here logs it.
  *
- * Every message is handed to the API as a channel event (the channel event contract, services/api/api/channel_events.py) from this object's alarm, so the
- * webhook answers Telegram at once and an API that is waking or deploying is tried again.
+ * Every message is handed to the API as a channel event (the contract in services/api/api/channel_events.py) from this
+ * object's alarm, so a webhook answers Telegram, Discord or Slack at once and an API that is waking or deploying is
+ * tried again.
  */
 
 import { getAgentByName } from "agents";
@@ -25,6 +27,7 @@ import {
   channelKeysFor,
   openToken,
   randomSecret,
+  readSealedToken,
   sealToken,
   secretDigest,
   secretMatches,
@@ -37,14 +40,49 @@ import { DEFAULT_TIMEOUT_MS, type ApiBinding } from "./level-source";
 import type { Power } from "./levels";
 import { logInfo, logWarning } from "./log";
 import { deliveryOf, type Delivery } from "./schedules";
+import {
+  DISCORD_LIMITS_KEY,
+  DISCORD_OUTBOX_PREFIX,
+  DISCORD_OUTBOX_SEQ_KEY,
+  DISCORD_PER_AGENT_PER_MINUTE,
+  DISCORD_PER_USER_PER_MINUTE,
+  DiscordCore,
+  type DiscordAcceptInput,
+  type DiscordAcceptOutcome,
+  type DiscordChannelApi,
+  type DiscordDeliverInput,
+  type DiscordDeliverOutcome,
+} from "./discord-channel";
+import { fetchDiscordApi } from "./discord-api";
+import {
+  SLACK_LIMITS_KEY,
+  SLACK_OUTBOX_PREFIX,
+  SLACK_OUTBOX_SEQ_KEY,
+  SLACK_PER_AGENT_PER_MINUTE,
+  SLACK_PER_USER_PER_MINUTE,
+  SlackCore,
+  SlackIndex,
+  type SlackAcceptInput,
+  type SlackAcceptOutcome,
+  type SlackChannelApi,
+  type SlackClaim,
+  type SlackDeliverInput,
+  type SlackDeliverOutcome,
+  type SlackForgetInput,
+  type SlackIndexApi,
+  type SlackInstallInput,
+  type SlackStartLinkInput,
+  type SlackStartLinkOutcome,
+  type SlackTakeStateInput,
+  type SlackTakeStateOutcome,
+  type SlackUnlinkOutcome,
+  type SlackView,
+} from "./slack-channel";
+import { fetchSlackApi } from "./slack-api";
 import { BOT_TOKEN_PATTERN, fetchTelegramApi, own, type TelegramApi, type TelegramReply } from "./telegram-api";
-import { randomCode, splitForTelegram, suggestedUsername } from "./telegram-text";
+import { randomCode, senderName, splitForTelegram, suggestedUsername } from "./telegram-text";
 
-/*
- * Channels are a level 1 power: a verified owner's agent may have Telegram, Discord and Slack (plan 2.2, 4.10).
- * src/levels.ts has no channel power yet; schedule_wake needs the same level, so the guard decides exactly as a
- * channel power would. Once POWERS holds `channel_in: "verified"`, this names it instead (stage S6 wiring).
- */
+/* Channels are a level 1 power: a verified owner's agent may have Telegram, Discord and Slack (plan 2.2, 4.10). */
 export const CHANNEL_POWER: Power = "channel_in";
 
 /*
@@ -52,18 +90,22 @@ export const CHANNEL_POWER: Power = "channel_in";
  * (src/names.ts), so no agent's own object can ever be this one.
  */
 export const MANAGER_OBJECT = "~telegram-manager";
+/* The key of the one AgentChannels object that maps each Slack workspace to its agent. "~" is never in a name. */
+export const SLACK_INDEX_OBJECT = "~slack-index";
 
 /** The bindings the channels need beside the body's (src/env.ts). Optional: a missing one answers 503 not_configured. */
 export interface ChannelEnv {
   readonly AGENT_BODY: Env["AGENT_BODY"];
   readonly API: Env["API"];
   readonly API_KEY?: string;
-  /** One AgentChannels object per agent, keyed by the agent's name, plus MANAGER_OBJECT. */
+  /** One AgentChannels object per agent, keyed by the agent's name, plus MANAGER_OBJECT and SLACK_INDEX_OBJECT. */
   readonly AGENT_CHANNELS?: DurableObjectNamespace<AgentChannels>;
   /** Seals bot tokens and derives the manager webhook's secret (src/channels-crypto.ts). At least 32 characters. */
   readonly CHANNEL_TOKEN_KEY?: string;
   /** The manager bot's own token, from BotFather, with Bot Management Mode on. */
   readonly TELEGRAM_MANAGER_BOT_TOKEN?: string;
+  /** The Discord application's id: open questions are answered through its interaction webhooks. */
+  readonly DISCORD_APPLICATION_ID?: string;
 }
 
 // ---- Limits ----
@@ -171,11 +213,14 @@ interface StoredPending {
 
 // ---- What the routes and the API exchange with an agent's channels (also the RPC surface) ----
 
+export const CHANNEL_NAMES = ["telegram", "discord", "slack"] as const;
+export type ChannelName = (typeof CHANNEL_NAMES)[number];
+
 /** An event for the API's channel event route (the channel event contract, services/api/api/channel_events.py). The contract is fixed; do not add fields. */
 export interface ChannelEvent {
   readonly user_id: string;
   readonly name: string;
-  readonly channel: "telegram";
+  readonly channel: ChannelName;
   readonly conversation: string;
   readonly message_id: string;
   readonly sender_id: string;
@@ -364,12 +409,171 @@ export class HttpChannelEvents implements ChannelEvents {
   }
 }
 
-// ---- One agent's channels ----
+// ---- The queue of events waiting for the API, one per channel in each agent's object ----
 
 export interface Clock {
   now(): number;
   sleep(ms: number): Promise<void>;
 }
+
+/** What a channel's intake needs from its outbox. Discord and Slack get theirs from AgentChannels. */
+export interface EventQueue {
+  isFull(): Promise<boolean>;
+  /**
+   * Counts one message from `senderId` against the per-minute limits, or says it is past them (and counts nothing).
+   * Always true for an outbox with no limits.
+   */
+  admit(senderId: string, now: number): Promise<boolean>;
+  enqueue(event: ChannelEvent, now: number): Promise<void>;
+  /** Forgets every waiting event and the limits' counts. */
+  clear(): Promise<void>;
+}
+
+/** Messages handed to the API per minute: for the whole agent on this channel, and for one sender. */
+export interface IntakeLimits {
+  /** Where the counts are kept. Must not start with the outbox's prefix. */
+  readonly key: string;
+  readonly perMinute: number;
+  readonly perSenderPerMinute: number;
+}
+
+/* Why an event never reached the API: the body's guard refused it, or the API did not take it and the tries ran out. */
+export type DropReason = "guard" | "undelivered";
+
+export interface EventOutboxDeps {
+  readonly store: ChannelStore;
+  readonly channel: ChannelName;
+  /** Its events' storage keys start with this. Each channel has its own, so one channel's unlink never empties another's. */
+  readonly prefix: string;
+  readonly seqKey: string;
+  readonly events: ChannelEvents;
+  readonly mayReceive: (agent: string) => Promise<boolean>;
+  readonly clock: Clock;
+  /** Told of every event dropped for good, so a sender kept waiting (a deferred Discord answer) hears why. */
+  readonly onDropped?: (event: ChannelEvent, reason: DropReason) => Promise<void>;
+  readonly limits?: IntakeLimits;
+}
+
+/* Senders whose counts are kept per channel and agent; the oldest go first, and a minute later they count for nothing. */
+const SENDERS_KEPT = 500;
+
+/**
+ * The events one channel of one agent has waiting for the API. Handed on from the object's alarm, so a webhook answers
+ * its channel at once and an API that is waking or deploying is tried again.
+ */
+export class EventOutbox implements EventQueue {
+  constructor(private readonly deps: EventOutboxDeps) {}
+
+  async isFull(): Promise<boolean> {
+    return (await this.deps.store.list(this.deps.prefix, OUTBOX_MAX)).size >= OUTBOX_MAX;
+  }
+
+  async admit(senderId: string, now: number): Promise<boolean> {
+    const limits = this.deps.limits;
+    if (limits === undefined) return true;
+    const stored = await this.deps.store.get(limits.key);
+    const all = readWindow(isObject(stored) ? own(stored, "all") : undefined, now);
+    const senders = readSenderWindows(isObject(stored) ? own(stored, "senders") : undefined, now);
+    const sender = senders.get(senderId) ?? { start: now, count: 0 };
+    if (all.count >= limits.perMinute || sender.count >= limits.perSenderPerMinute) return false;
+    senders.delete(senderId);
+    senders.set(senderId, { start: sender.start, count: sender.count + 1 });
+    const counts = { all: { start: all.start, count: all.count + 1 }, senders: [...senders].slice(-SENDERS_KEPT) };
+    await this.deps.store.put(limits.key, counts);
+    return true;
+  }
+
+  async enqueue(event: ChannelEvent, now: number): Promise<void> {
+    const { store } = this.deps;
+    const seq = readCount(await store.get(this.deps.seqKey)) + 1;
+    await store.put(this.deps.seqKey, seq);
+    const item: OutboxItem = { event, attempts: 0, nextAt: now };
+    await store.put(`${this.deps.prefix}${String(seq).padStart(12, "0")}`, item);
+    const alarm = await store.getAlarm();
+    if (alarm === null || alarm > now) await store.setAlarm(now);
+  }
+
+  async clear(): Promise<void> {
+    for (const key of (await this.deps.store.list(this.deps.prefix, OUTBOX_MAX)).keys()) await this.deps.store.delete(key);
+    if (this.deps.limits !== undefined) await this.deps.store.delete(this.deps.limits.key);
+  }
+
+  /**
+   * Hands every waiting event that is due to the API. Returns when to run again, or null when nothing waits. Called by
+   * the object's alarm; the body's guard is asked again first, so a Stop now or an off that came after the message
+   * arrived still stops it.
+   *
+   * Each event is read again from storage before it is sent and before a retry is written back. Sending is a call out
+   * of this object, and while it waits other calls run here: an unlink or a new link then forgets every waiting event
+   * (clear), and an event it forgot must neither be sent nor written back. Outbox keys come from a counter that is
+   * never reset, so a key that is still there is still the same event.
+   */
+  async drain(): Promise<number | null> {
+    const { store } = this.deps;
+    const now = this.deps.clock.now();
+    let next: number | null = null;
+    for (const key of (await store.list(this.deps.prefix, OUTBOX_MAX)).keys()) {
+      const value = await store.get(key);
+      if (value === undefined) continue;
+      const item = readOutboxItem(value, this.deps.channel);
+      if (item === null) {
+        await store.delete(key);
+        logWarning("channel_event_unreadable", { channel: this.deps.channel });
+        continue;
+      }
+      if (item.nextAt > now) {
+        next = next === null ? item.nextAt : Math.min(next, item.nextAt);
+        continue;
+      }
+      const retryAt = await this.#deliverEvent(item, now);
+      if ((await store.get(key)) === undefined) continue;
+      if (retryAt === null) {
+        await store.delete(key);
+        continue;
+      }
+      await store.put(key, { event: item.event, attempts: item.attempts + 1, nextAt: retryAt });
+      next = next === null ? retryAt : Math.min(next, retryAt);
+    }
+    return next;
+  }
+
+  /** One event to the API. Null when it is done with (taken, or given up on); otherwise when to try again. */
+  async #deliverEvent(item: OutboxItem, now: number): Promise<number | null> {
+    const agent = item.event.name;
+    const channel = this.deps.channel;
+    if (!(await this.deps.mayReceive(agent))) {
+      logInfo("channel_event_dropped", { agent, channel, reason: "guard" });
+      await this.#dropped(item.event, "guard");
+      return null;
+    }
+    const delivery = await this.deps.events.send(item.event);
+    if (delivery.ok) return null;
+    const delay = OUTBOX_RETRY_DELAYS_MS[item.attempts];
+    if (delivery.retryable && delay !== undefined) {
+      logWarning("channel_event_retrying", { agent, channel, reason: delivery.reason, attempt: item.attempts + 1 });
+      return now + delay;
+    }
+    logWarning("channel_event_dropped", { agent, channel, reason: delivery.reason });
+    await this.#dropped(item.event, "undelivered");
+    return null;
+  }
+
+  async #dropped(event: ChannelEvent, reason: DropReason): Promise<void> {
+    if (this.deps.onDropped === undefined) return;
+    try {
+      await this.deps.onDropped(event, reason);
+    } catch (error) {
+      // Telling the sender is a courtesy: the event is dropped either way, and the events after it must still go.
+      logWarning("channel_event_drop_notice_failed", {
+        agent: event.name,
+        channel: event.channel,
+        reason: error instanceof Error ? error.name : "unknown",
+      });
+    }
+  }
+}
+
+// ---- One agent's Telegram bot ----
 
 export interface ChannelCoreDeps {
   readonly store: ChannelStore;
@@ -387,8 +591,19 @@ export class ChannelCore implements ChannelApi {
   #nextSendAt = 0;
   /* One managed_bot update at a time, so two deliveries of it never set two webhook secrets. */
   #linking = false;
+  readonly #outbox: EventOutbox;
 
-  constructor(private readonly deps: ChannelCoreDeps) {}
+  constructor(private readonly deps: ChannelCoreDeps) {
+    this.#outbox = new EventOutbox({
+      store: deps.store,
+      channel: "telegram",
+      prefix: OUTBOX_PREFIX,
+      seqKey: OUTBOX_SEQ_KEY,
+      events: deps.events,
+      mayReceive: deps.mayReceive,
+      clock: deps.clock,
+    });
+  }
 
   async view(): Promise<TelegramView> {
     const bot = readBot(await this.deps.store.get(BOT_KEY));
@@ -559,10 +774,10 @@ export class ChannelCore implements ChannelApi {
     if (!(await this.#passesDepth(message, now))) return { accepted: false, reason: "bot_depth" };
     const window = readWindow(await store.get(INBOUND_KEY), now);
     if (window.count >= INBOUND_PER_MINUTE) return { accepted: false, reason: "too_many" };
-    if ((await store.list(OUTBOX_PREFIX, OUTBOX_MAX)).size >= OUTBOX_MAX) return { accepted: false, reason: "outbox_full" };
+    if (await this.#outbox.isFull()) return { accepted: false, reason: "outbox_full" };
     await store.put(INBOUND_KEY, { start: window.start, count: window.count + 1 });
     await this.#rememberChat(message.chatId, now);
-    await this.#enqueue(eventFor(input), now);
+    await this.#outbox.enqueue(eventFor(input), now);
     return { accepted: true };
   }
 
@@ -591,70 +806,9 @@ export class ChannelCore implements ChannelApi {
     await this.deps.store.put(CHATS_KEY, kept);
   }
 
-  async #enqueue(event: ChannelEvent, now: number): Promise<void> {
-    const seq = readCount(await this.deps.store.get(OUTBOX_SEQ_KEY)) + 1;
-    await this.deps.store.put(OUTBOX_SEQ_KEY, seq);
-    const item: OutboxItem = { event, attempts: 0, nextAt: now };
-    await this.deps.store.put(`${OUTBOX_PREFIX}${String(seq).padStart(12, "0")}`, item);
-    const alarm = await this.deps.store.getAlarm();
-    if (alarm === null || alarm > now) await this.deps.store.setAlarm(now);
-  }
-
-  /**
-   * Hands every waiting event that is due to the API. Returns when to run again, or null when nothing waits. Called by
-   * the object's alarm; the body's guard is asked again first, so a Stop now or an off that came after the message
-   * arrived still stops it.
-   *
-   * Each event is read again from storage before it is sent and before a retry is written back. Sending is a call out
-   * of this object, and while it waits other calls run here: an unlink or a new link then forgets every waiting event
-   * (#forgetChats), and an event it forgot must neither be sent nor written back. Outbox keys come from a counter that
-   * is never reset, so a key that is still there is still the same event.
-   */
-  async drainOutbox(): Promise<number | null> {
-    const store = this.deps.store;
-    const now = this.deps.clock.now();
-    let next: number | null = null;
-    for (const key of (await store.list(OUTBOX_PREFIX, OUTBOX_MAX)).keys()) {
-      const value = await store.get(key);
-      if (value === undefined) continue;
-      const item = readOutboxItem(value);
-      if (item === null) {
-        await store.delete(key);
-        logWarning("channel_event_unreadable", {});
-        continue;
-      }
-      if (item.nextAt > now) {
-        next = next === null ? item.nextAt : Math.min(next, item.nextAt);
-        continue;
-      }
-      const retryAt = await this.#deliverEvent(item, now);
-      if ((await store.get(key)) === undefined) continue;
-      if (retryAt === null) {
-        await store.delete(key);
-        continue;
-      }
-      await store.put(key, { event: item.event, attempts: item.attempts + 1, nextAt: retryAt });
-      next = next === null ? retryAt : Math.min(next, retryAt);
-    }
-    return next;
-  }
-
-  /** One event to the API. Null when it is done with (taken, or given up on); otherwise when to try again. */
-  async #deliverEvent(item: OutboxItem, now: number): Promise<number | null> {
-    const agent = item.event.name;
-    if (!(await this.deps.mayReceive(agent))) {
-      logInfo("channel_event_dropped", { agent, reason: "guard" });
-      return null;
-    }
-    const delivery = await this.deps.events.send(item.event);
-    if (delivery.ok) return null;
-    const delay = OUTBOX_RETRY_DELAYS_MS[item.attempts];
-    if (delivery.retryable && delay !== undefined) {
-      logWarning("channel_event_retrying", { agent, reason: delivery.reason, attempt: item.attempts + 1 });
-      return now + delay;
-    }
-    logWarning("channel_event_dropped", { agent, reason: delivery.reason });
-    return null;
+  /** Hands every waiting Telegram event that is due to the API (EventOutbox.drain). */
+  drainOutbox(): Promise<number | null> {
+    return this.#outbox.drain();
   }
 
   async deliver(input: DeliverInput): Promise<DeliverOutcome> {
@@ -727,7 +881,7 @@ export class ChannelCore implements ChannelApi {
     for (const key of PER_AGENT_KEYS) {
       if (key !== BOT_KEY && key !== PENDING_KEY) await this.deps.store.delete(key);
     }
-    for (const key of (await this.deps.store.list(OUTBOX_PREFIX, OUTBOX_MAX)).keys()) await this.deps.store.delete(key);
+    await this.#outbox.clear();
   }
 }
 
@@ -850,38 +1004,107 @@ export class ManagerIndex implements ManagerApi {
   }
 }
 
+/**
+ * One run of an AgentChannels alarm: each step (a channel's drain, the Discord token prune) in turn, then the alarm
+ * for the soonest moment any of them is due again.
+ *
+ * An alarm set while the steps ran is never pushed back. The steps wait on calls out of the object (the API, the
+ * agent's body), and meanwhile a new message can be taken; its outbox sets the alarm to now, and a drain that listed
+ * its keys before it arrived does not send it. While the handler runs, getAlarm() answers null until something sets
+ * an alarm (Durable Object Storage API, getAlarm), so whatever it answers here was set during this run.
+ */
+export async function runChannelAlarm(store: ChannelStore, steps: readonly (() => Promise<number | null>)[]): Promise<void> {
+  let next: number | null = null;
+  for (const step of steps) {
+    const at = await step();
+    if (at !== null && (next === null || at < next)) next = at;
+  }
+  if (next === null) return;
+  const current = await store.getAlarm();
+  if (current === null || current > next) await store.setAlarm(next);
+}
+
 // ---- The Durable Object ----
 
 /**
- * One agent's channels, keyed by the agent's name (and the manager's index, keyed MANAGER_OBJECT). Reached only from
- * the Telegram routes (src/telegram.ts), over RPC. It decides nothing about levels: the routes ask the agent's body
- * first, and the alarm asks it again before each event goes to the API.
+ * One agent's channels, keyed by the agent's name (and the two indexes, keyed MANAGER_OBJECT and SLACK_INDEX_OBJECT).
+ * Reached only from the channel routes (src/telegram.ts, src/discord.ts, src/slack.ts), over RPC. It decides nothing
+ * about levels: the routes ask the agent's body first, and the alarm asks it again before each event goes to the API.
  */
-export class AgentChannels extends DurableObject<ChannelEnv> implements ChannelApi, ManagerApi {
+export class AgentChannels
+  extends DurableObject<ChannelEnv>
+  implements ChannelApi, ManagerApi, DiscordChannelApi, SlackChannelApi, SlackIndexApi
+{
   readonly core: ChannelCore;
   readonly index: ManagerIndex;
+  readonly discord: DiscordCore;
+  readonly slack: SlackCore;
+  readonly slackIndex: SlackIndex;
+  readonly #store: ChannelStore;
+  readonly #outboxes: readonly EventOutbox[];
 
   constructor(ctx: DurableObjectState, env: ChannelEnv) {
     super(ctx, env);
     const store = durableStore(ctx.storage);
+    this.#store = store;
+    const events = new HttpChannelEvents({ api: env.API, apiKey: env.API_KEY });
+    const keys = (): Promise<ChannelKeys | null> => channelKeysFor(env.CHANNEL_TOKEN_KEY);
+    const mayReceive = async (agent: string): Promise<boolean> => {
+      const body = await getAgentByName<Env, AgentBody>(env.AGENT_BODY, agent);
+      return (await body.guard(CHANNEL_POWER, { recheck: false })).allowed;
+    };
+    const clock: Clock = { now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
     this.core = new ChannelCore({
       store,
       telegram: fetchTelegramApi,
-      events: new HttpChannelEvents({ api: env.API, apiKey: env.API_KEY }),
-      keys: () => channelKeysFor(env.CHANNEL_TOKEN_KEY),
+      events,
+      keys,
       managerToken: () => (env.TELEGRAM_MANAGER_BOT_TOKEN === "" ? undefined : env.TELEGRAM_MANAGER_BOT_TOKEN),
-      mayReceive: async (agent) => {
-        const body = await getAgentByName<Env, AgentBody>(env.AGENT_BODY, agent);
-        return (await body.guard(CHANNEL_POWER, { recheck: false })).allowed;
-      },
-      clock: { now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) },
+      mayReceive,
+      clock,
     });
     this.index = new ManagerIndex(store);
+
+    const discordOutbox = new EventOutbox({
+      store,
+      channel: "discord",
+      prefix: DISCORD_OUTBOX_PREFIX,
+      seqKey: DISCORD_OUTBOX_SEQ_KEY,
+      events,
+      mayReceive,
+      clock,
+      limits: { key: DISCORD_LIMITS_KEY, perMinute: DISCORD_PER_AGENT_PER_MINUTE, perSenderPerMinute: DISCORD_PER_USER_PER_MINUTE },
+      onDropped: (event, reason) => this.discord.tellDropped(event, reason, Date.now()),
+    });
+    this.discord = new DiscordCore({
+      store,
+      discord: fetchDiscordApi,
+      outbox: discordOutbox,
+      keys,
+      applicationId: () => nonEmpty(env.DISCORD_APPLICATION_ID),
+    });
+    const slackOutbox = new EventOutbox({
+      store,
+      channel: "slack",
+      prefix: SLACK_OUTBOX_PREFIX,
+      seqKey: SLACK_OUTBOX_SEQ_KEY,
+      events,
+      mayReceive,
+      clock,
+      limits: { key: SLACK_LIMITS_KEY, perMinute: SLACK_PER_AGENT_PER_MINUTE, perSenderPerMinute: SLACK_PER_USER_PER_MINUTE },
+    });
+    this.slack = new SlackCore({ store, slack: fetchSlackApi, outbox: slackOutbox, keys, clock });
+    this.slackIndex = new SlackIndex(store);
+    this.#outboxes = [discordOutbox, slackOutbox];
   }
 
+  /** Hands every channel's waiting events to the API, forgets Discord tokens that ran out, and comes back when due. */
   override async alarm(): Promise<void> {
-    const next = await this.core.drainOutbox();
-    if (next !== null) await this.ctx.storage.setAlarm(next);
+    await runChannelAlarm(this.#store, [
+      () => this.core.drainOutbox(),
+      () => this.discord.prune(Date.now()),
+      ...this.#outboxes.map((outbox) => () => outbox.drain()),
+    ]);
   }
 
   view(): Promise<TelegramView> {
@@ -939,6 +1162,72 @@ export class AgentChannels extends DurableObject<ChannelEnv> implements ChannelA
   forgetBot(botId: string, agent: string): Promise<void> {
     return this.index.forgetBot(botId, agent);
   }
+
+  discordAccept(input: DiscordAcceptInput): Promise<DiscordAcceptOutcome> {
+    return this.discord.discordAccept(input);
+  }
+
+  discordDeliver(input: DiscordDeliverInput): Promise<DiscordDeliverOutcome> {
+    return this.discord.discordDeliver(input);
+  }
+
+  discordForget(input: { readonly agent: string }): Promise<{ readonly forgotten: number }> {
+    return this.discord.discordForget(input);
+  }
+
+  slackView(now: number): Promise<SlackView> {
+    return this.slack.slackView(now);
+  }
+
+  slackStartLink(input: SlackStartLinkInput): Promise<SlackStartLinkOutcome> {
+    return this.slack.slackStartLink(input);
+  }
+
+  slackTakeState(input: SlackTakeStateInput): Promise<SlackTakeStateOutcome> {
+    return this.slack.slackTakeState(input);
+  }
+
+  slackSaveInstall(input: SlackInstallInput): Promise<{ readonly ok: boolean; readonly replacedTeamId: string | null }> {
+    return this.slack.slackSaveInstall(input);
+  }
+
+  slackAccept(input: SlackAcceptInput): Promise<SlackAcceptOutcome> {
+    return this.slack.slackAccept(input);
+  }
+
+  slackDeliver(input: SlackDeliverInput): Promise<SlackDeliverOutcome> {
+    return this.slack.slackDeliver(input);
+  }
+
+  slackUnlink(input: { readonly agent: string }): Promise<SlackUnlinkOutcome> {
+    return this.slack.slackUnlink(input);
+  }
+
+  slackForget(input: SlackForgetInput): Promise<{ readonly forgotten: boolean }> {
+    return this.slack.slackForget(input);
+  }
+
+  slackTeamAgent(teamId: string): Promise<string | null> {
+    return this.slackIndex.slackTeamAgent(teamId);
+  }
+
+  slackClaimTeam(input: { readonly teamId: string; readonly agent: string; readonly takeFrom: string | null }): Promise<SlackClaim> {
+    return this.slackIndex.slackClaimTeam(input);
+  }
+
+  slackReleaseTeam(input: { readonly teamId: string; readonly agent: string }): Promise<void> {
+    return this.slackIndex.slackReleaseTeam(input);
+  }
+}
+
+/** A setting's value, or undefined when it is unset or empty (wrangler.jsonc writes an unfilled var as ""). */
+export function nonEmpty(value: string | undefined): string | undefined {
+  return value === undefined || value.trim().length === 0 ? undefined : value.trim();
+}
+
+/** A display name for a channel event: invisible characters out, at most 64 code points, by Telegram's own rule. */
+export function cleanDisplayName(name: string): string {
+  return senderName({ id: "0", isBot: false, firstName: name, lastName: null, username: null });
 }
 
 // ---- Reading what storage holds: every value is checked, so a bad row is treated as absent, never trusted ----
@@ -963,19 +1252,12 @@ function num(value: object, key: string): number | null {
   return typeof found === "number" && Number.isFinite(found) ? found : null;
 }
 
-function readSealed(value: unknown): SealedToken | null {
-  if (!isObject(value) || own(value, "v") !== 1) return null;
-  const iv = str(value, "iv");
-  const data = str(value, "data");
-  return iv === null || data === null ? null : { v: 1, iv, data };
-}
-
 function readBot(value: unknown): StoredBot | null {
   if (!isObject(value)) return null;
   const botId = str(value, "botId");
   const username = str(value, "username");
   const ownerTelegramId = str(value, "ownerTelegramId");
-  const token = readSealed(own(value, "token"));
+  const token = readSealedToken(own(value, "token"));
   const digest = str(value, "secretDigest");
   const linkedAt = num(value, "linkedAt");
   if (botId === null || username === null || ownerTelegramId === null || token === null || digest === null || linkedAt === null) {
@@ -1016,6 +1298,20 @@ function readWindow(value: unknown, now: number): { readonly start: number; read
   return { start, count };
 }
 
+/** Each sender's one-minute window, oldest first; a window that has run out is dropped. */
+function readSenderWindows(value: unknown, now: number): Map<string, { readonly start: number; readonly count: number }> {
+  const windows = new Map<string, { readonly start: number; readonly count: number }>();
+  if (!Array.isArray(value)) return windows;
+  for (const entry of value) {
+    if (!Array.isArray(entry)) continue;
+    const [sender, state] = entry;
+    if (typeof sender !== "string") continue;
+    const window = readWindow(state, now);
+    if (window.count > 0) windows.set(sender, window);
+  }
+  return windows;
+}
+
 function readDepths(value: unknown): Map<string, { readonly depth: number; readonly at: number }> {
   const depths = new Map<string, { readonly depth: number; readonly at: number }>();
   if (!Array.isArray(value)) return depths;
@@ -1041,8 +1337,8 @@ function readChats(value: unknown): Map<string, number> {
   return chats;
 }
 
-function readEvent(value: unknown): ChannelEvent | null {
-  if (!isObject(value) || own(value, "channel") !== "telegram") return null;
+function readEvent(value: unknown, channel: ChannelName): ChannelEvent | null {
+  if (!isObject(value) || own(value, "channel") !== channel) return null;
   const userId = str(value, "user_id");
   const name = str(value, "name");
   const conversation = str(value, "conversation");
@@ -1056,7 +1352,7 @@ function readEvent(value: unknown): ChannelEvent | null {
   return {
     user_id: userId,
     name,
-    channel: "telegram",
+    channel,
     conversation,
     message_id: messageId,
     sender_id: senderId,
@@ -1066,9 +1362,9 @@ function readEvent(value: unknown): ChannelEvent | null {
   };
 }
 
-function readOutboxItem(value: unknown): OutboxItem | null {
+function readOutboxItem(value: unknown, channel: ChannelName): OutboxItem | null {
   if (!isObject(value)) return null;
-  const event = readEvent(own(value, "event"));
+  const event = readEvent(own(value, "event"), channel);
   const attempts = num(value, "attempts");
   const nextAt = num(value, "nextAt");
   return event === null || attempts === null || nextAt === null ? null : { event, attempts, nextAt };

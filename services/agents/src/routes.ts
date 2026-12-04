@@ -24,12 +24,16 @@ import { browserAct, browserClose, browserHandoff, browserOpen } from "./browser
 import { publicPage } from "./page";
 import { getKnownSenders, getMail, listMail, putKnownSenders, sendMail, setMailState } from "./mail-handlers";
 import { createSchedule, deleteSchedule, listSchedules } from "./schedules-handlers";
+import { discordHandlers } from "./discord";
+import { slackHandlers } from "./slack";
 import { telegramHandlers } from "./telegram";
 
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 /**
- * public: anyone; read-only, except the two Telegram webhooks, which check their own secret before reading anything.
+ * public: anyone; read-only, except the channel webhooks (two for Telegram, Discord's interactions, Slack's events),
+ * which check their own secret or signature before reading anything, and Slack's OAuth callback, which does nothing
+ * without the single-use state its owner was given.
  * internal: the API only, with a BODY_KEYS key.
  */
 export type Access = "public" | "internal";
@@ -88,6 +92,17 @@ export const ROUTES: readonly Route[] = [
   route("POST", "/internal/telegram/manager/webhook", "internal", "telegram_manager_setup", telegramHandlers.telegramManagerSetup),
   route("POST", "/tg/:name", "public", "telegram_webhook", telegramHandlers.telegramWebhook),
   route("POST", "/tg-manager", "public", "telegram_manager_webhook", telegramHandlers.telegramManagerWebhook),
+  // Discord and Slack for every agent (S10, plan 4.10), kept by the same AgentChannels (src/discord.ts, src/slack.ts).
+  route("GET", "/internal/agents/:name/discord", "internal", "discord_status", discordHandlers.discordStatus),
+  route("POST", "/internal/agents/:name/discord/deliver", "internal", "discord_deliver", discordHandlers.discordDeliver),
+  route("POST", "/internal/discord/commands", "internal", "discord_commands", discordHandlers.discordCommands),
+  route("POST", "/discord/interactions", "public", "discord_interactions", discordHandlers.discordInteractions),
+  route("GET", "/internal/agents/:name/slack", "internal", "slack_status", slackHandlers.slackStatus),
+  route("POST", "/internal/agents/:name/slack/link", "internal", "slack_link", slackHandlers.slackLink),
+  route("DELETE", "/internal/agents/:name/slack", "internal", "slack_unlink", slackHandlers.slackUnlink),
+  route("POST", "/internal/agents/:name/slack/deliver", "internal", "slack_deliver", slackHandlers.slackDeliver),
+  route("GET", "/slack/oauth/callback", "public", "slack_oauth_callback", slackHandlers.slackCallback),
+  route("POST", "/slack/events", "public", "slack_events", slackHandlers.slackEvents),
   // The agent's remote browser (S8, plan 4.7). Every call but close passes its body's guard("browser") first.
   route("POST", "/internal/agents/:name/browser/open", "internal", "browser_open", browserOpen),
   route("POST", "/internal/agents/:name/browser/act", "internal", "browser_act", browserAct),

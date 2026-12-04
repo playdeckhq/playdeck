@@ -10,11 +10,18 @@ import { getAgent, type AgentOverview } from "@/lib/agent-console";
 import {
   botChatLink,
   getChannels,
+  isDiscordInstallLink,
   isNewbotLink,
+  isSlackAuthorizeLink,
   momentWords,
+  startSlackLink,
   startTelegramLink,
+  unlinkSlack,
   unlinkTelegram,
   type AgentChannels,
+  type DiscordChannel,
+  type SlackChannel,
+  type SlackLink,
   type TelegramChannel,
   type TelegramLink,
 } from "@/lib/agent-channels";
@@ -24,14 +31,14 @@ import { AgentFrame, LoadFailed, Seal, SwitchedOff } from "../AgentFrame";
 
 const TITLE = "Channels";
 const INTRO =
-  "Places people can reach your agent outside this app. Each one is your agent's own: its own Telegram bot, with " +
-  "its own name, that you can remove at any time.";
+  "Places people can reach your agent outside this app: its own Telegram bot, the /ask command in Discord servers " +
+  "that added the Playdeck app, and one Slack workspace you add it to.";
 
 // The username of the Telegram bot this server runs, the one the Vault page connects. Empty until one is set up.
 // The pattern drops a leading @, so the name can be pasted the way Telegram shows it.
 const SHARED_BOT = (process.env.NEXT_PUBLIC_TELEGRAM_BOT ?? "").trim().replace(/^@/, "");
 
-/** /dashboard/agent/channels: the agent's own Telegram bot, a way to make one, and a way to remove it. */
+/** /dashboard/agent/channels: the agent's own Telegram bot, how people ask it on Discord, and its Slack workspace. */
 export default function ChannelsRoute() {
   if (!CHAIN_UI) return <SwitchedOff title={TITLE} />;
   return <ChannelsPage />;
@@ -143,15 +150,306 @@ function PageBody({ data, loading, onChanged }: { data: PageData; loading: boole
   }
   const verified = overview.level === "verified" || overview.level === "facts";
   return (
-    <TelegramCard
-      name={channels.name}
-      telegram={channels.telegram}
-      ownerConnected={channels.owner_telegram_connected}
-      verified={verified}
-      stopped={agent.stopped}
-      loading={loading}
-      onChanged={onChanged}
-    />
+    <>
+      <TelegramCard
+        name={channels.name}
+        telegram={channels.telegram}
+        ownerConnected={channels.owner_telegram_connected}
+        verified={verified}
+        stopped={agent.stopped}
+        loading={loading}
+        onChanged={onChanged}
+      />
+      <DiscordCard name={channels.name} discord={channels.discord ?? null} verified={verified} stopped={agent.stopped} />
+      <SlackCard
+        slack={channels.slack ?? null}
+        verified={verified}
+        stopped={agent.stopped}
+        loading={loading}
+        onChanged={onChanged}
+      />
+    </>
+  );
+}
+
+/** Why the agent takes no questions on Discord or Slack just now, or null when it does. */
+function notAnsweringYet(verified: boolean, stopped: boolean): string | null {
+  if (!verified) return "Your agent answers there once you are a verified owner.";
+  if (stopped) return "Your agent is stopped, so it answers nothing there until you resume it.";
+  return null;
+}
+
+/** What the agent answers on Discord and Slack. Every line is what the server does today (channel_events.py). */
+function PublicAnswersOnly({ place }: { place: string }) {
+  return (
+    <ul className="agt-list">
+      <li className="agt-row">
+        <div className="agt-row-text">
+          <b>Everyone, you too</b>
+          <span className="sm-meta">
+            Everyone in {place}, you included, gets answers only from what you share on your public card, until you
+            can link your own account there. Nothing anyone writes can make your agent do anything.
+          </span>
+        </div>
+      </li>
+      <li className="agt-row">
+        <div className="agt-row-text">
+          <b>Your yes</b>
+          <span className="sm-meta">Nothing written there can give your yes to anything. That stays here in the app.</span>
+        </div>
+      </li>
+    </ul>
+  );
+}
+
+function DiscordCard({
+  name,
+  discord,
+  verified,
+  stopped,
+}: {
+  name: string;
+  discord: DiscordChannel | null;
+  verified: boolean;
+  stopped: boolean;
+}) {
+  const installUrl = discord?.install_url ?? null;
+  const install = installUrl !== null && isDiscordInstallLink(installUrl) ? installUrl : null;
+  const waiting = notAnsweringYet(verified, stopped);
+  return (
+    <section className="you-sec">
+      <div>
+        <h2 className="you-h">Discord</h2>
+        <p className="you-sub">
+          Anyone in a Discord server that added the Playdeck app can ask your agent a question. The answer shows where
+          they asked, so everyone there can read it.
+        </p>
+      </div>
+      {discord === null || !discord.available ? (
+        <p className="sm-none">Discord for agents is not switched on here yet.</p>
+      ) : (
+        <>
+          <ul className="agt-list">
+            <li className="agt-row">
+              <div className="agt-row-text">
+                <b>
+                  {discord.command ?? "/ask"} agent:{name} question:...
+                </b>
+                <span className="sm-meta">What people type in a server that has the app.</span>
+              </div>
+            </li>
+          </ul>
+          <PublicAnswersOnly place="a Discord server" />
+          {waiting && <p className="agt-quiet">{waiting}</p>}
+          {install && (
+            <div className="agt-actions">
+              <a className="pd-btn pd-btn--primary" href={install} target="_blank" rel="noopener noreferrer">
+                Add the app to a server
+              </a>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+interface SlackCardProps {
+  slack: SlackChannel | null;
+  verified: boolean;
+  stopped: boolean;
+  loading: boolean;
+  onChanged: () => void;
+}
+
+function SlackCard(props: SlackCardProps) {
+  const { slack } = props;
+  return (
+    <section className="you-sec">
+      <div>
+        <h2 className="you-h">Slack</h2>
+        <p className="you-sub">
+          Add your agent to one Slack workspace. People there can mention the Playdeck app in a channel it is in, or
+          write to it directly, and the answer comes in the same thread.
+        </p>
+      </div>
+      {slack === null || !slack.available ? (
+        <p className="sm-none">Slack for agents is not switched on here yet.</p>
+      ) : slack.linked ? (
+        <LinkedWorkspace
+          slack={slack}
+          verified={props.verified}
+          stopped={props.stopped}
+          loading={props.loading}
+          onChanged={props.onChanged}
+        />
+      ) : (
+        <AddToSlack {...props} slack={slack} />
+      )}
+    </section>
+  );
+}
+
+function LinkedWorkspace({
+  slack,
+  verified,
+  stopped,
+  loading,
+  onChanged,
+}: {
+  slack: SlackChannel;
+  verified: boolean;
+  stopped: boolean;
+  loading: boolean;
+  onChanged: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const team = slack.team_name ?? "your workspace";
+  const waiting = notAnsweringYet(verified, stopped);
+
+  async function remove() {
+    if (busy || loading) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await unlinkSlack();
+      setConfirming(false);
+    } catch (cause) {
+      console.error("Removing your agent from Slack failed", cause);
+      setError(`Nothing was removed. ${messageOf(cause)}`);
+    } finally {
+      setBusy(false);
+      onChanged();
+    }
+  }
+
+  return (
+    <>
+      <ul className="agt-list">
+        <li className="agt-row">
+          <div className="agt-row-text">
+            <b>{team}</b>
+            <span className="sm-meta">
+              <span className="pd-pill pd-pill--ok">Linked</span>
+              {slack.linked_at !== null && <span>Since {momentWords(slack.linked_at)}</span>}
+            </span>
+          </div>
+        </li>
+      </ul>
+      <PublicAnswersOnly place={team} />
+      {waiting && <p className="agt-quiet">{waiting}</p>}
+      <div className="agt-actions">
+        {confirming ? (
+          <>
+            <button type="button" className="pd-btn you-btn-danger" onClick={() => void remove()} disabled={busy || loading}>
+              {busy ? "Removing" : "Yes, remove it"}
+            </button>
+            <button type="button" className="pd-btn" onClick={() => setConfirming(false)} disabled={busy}>
+              Keep it
+            </button>
+          </>
+        ) : (
+          <button type="button" className="pd-btn you-btn-danger" onClick={() => setConfirming(true)} disabled={loading}>
+            Remove
+          </button>
+        )}
+      </div>
+      {confirming && (
+        <p className="you-line">
+          Your agent stops answering in {team} at once, and its access there is revoked. A workspace admin can also
+          remove the app from the workspace in Slack.
+        </p>
+      )}
+      {error && (
+        <p className="sm-error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+function AddToSlack({ slack, verified, stopped, loading, onChanged }: SlackCardProps & { slack: SlackChannel }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [link, setLink] = useState<SlackLink | null>(null);
+
+  async function getLink() {
+    if (busy || loading) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const made = await startSlackLink();
+      if (!isSlackAuthorizeLink(made.link)) throw new Error("The link that came back is not a Slack link.");
+      setLink(made);
+    } catch (cause) {
+      console.error("Starting a Slack link failed", cause);
+      setError(messageOf(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!verified) {
+    return (
+      <p className="agt-quiet">
+        Adding your agent to Slack needs a verified owner.{" "}
+        <Link className="text-link" href="/dashboard/settings/identity">
+          Verify as the owner
+        </Link>{" "}
+        first.
+      </p>
+    );
+  }
+  if (stopped) {
+    return (
+      <p className="agt-quiet">
+        Your agent is stopped, so it cannot be added to Slack now.{" "}
+        <Link className="text-link" href="/dashboard/agent">
+          Resume it
+        </Link>{" "}
+        first.
+      </p>
+    );
+  }
+
+  const openUntil = link?.expires_at ?? slack.pending_expires_at;
+  return (
+    <>
+      <p className="you-line">
+        Slack opens and asks you to pick a workspace and allow the app. A workspace can have only one agent. Once you
+        allow it, this page shows the workspace.
+      </p>
+      <PublicAnswersOnly place="the workspace" />
+      <div className="agt-actions">
+        {link ? (
+          <>
+            <a className="pd-btn pd-btn--primary" href={link.link} target="_blank" rel="noopener noreferrer">
+              Open Slack
+            </a>
+            <button type="button" className="pd-btn" onClick={onChanged} disabled={loading}>
+              {loading ? "Checking" : "I added it"}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="pd-btn pd-btn--primary" onClick={() => void getLink()} disabled={busy || loading}>
+            {busy ? "Getting the link" : openUntil !== null ? "Get a new link" : "Add to Slack"}
+          </button>
+        )}
+      </div>
+      {openUntil !== null && (
+        <p className="you-sub">
+          {link ? "This link" : "The link you opened before"} works once, until {momentWords(openUntil)}.
+        </p>
+      )}
+      {error && (
+        <p className="sm-error" role="alert">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
 

@@ -213,3 +213,119 @@ def test_a_delivery_the_body_did_not_confirm_is_not_trusted(body):
     body.answers.append(httpx.Response(200, json={"sent": False}))
     with pytest.raises(body_client.BodyUnavailable):
         channel_client.deliver("ada", "telegram", "5550002", "Hello!")
+
+
+# ── Discord and Slack ────────────────────────────────────────────────
+
+DISCORD_INSTALL = "https://discord.com/oauth2/authorize?client_id=1300000000000000001&scope=applications.commands&integration_type=0"
+SLACK_LINK = (
+    "https://slack.com/oauth/v2/authorize?client_id=1111111111.2222222222&scope=app_mentions%3Aread%2Cim%3Ahistory"
+    "%2Cchat%3Awrite&redirect_uri=https%3A%2F%2Fagents.example%2Fslack%2Foauth%2Fcallback&state=ada.abc_DEF-123"
+)
+
+
+def test_discord_status_gives_the_command_and_discords_own_install_link(body):
+    body.answers.append(httpx.Response(200, json={"name": "ada", "available": True, "command": "/ask", "install_url": DISCORD_INSTALL}))
+    assert channel_client.discord_status("ada") == {"command": "/ask", "install_url": DISCORD_INSTALL}
+    [sent] = body.sent
+    assert sent["method"] == "GET" and sent["path"] == "/internal/agents/ada/discord"
+    assert sent["headers"] == {"Authorization": f"Bearer {BODY_KEY}"} and sent["follow"] is False
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"available": True, "command": "/ask", "install_url": "https://discord.com.evil.example/oauth2/authorize?client_id=1"},
+        {"available": True, "command": "/ask", "install_url": f"{DISCORD_INSTALL}&permissions=8"},
+        {"available": True, "command": "/admin", "install_url": DISCORD_INSTALL},
+        {"available": False, "command": "/ask", "install_url": DISCORD_INSTALL},
+    ],
+)
+def test_a_discord_status_not_in_the_agreed_form_is_not_trusted(body, answer):
+    body.answers.append(httpx.Response(200, json=answer))
+    with pytest.raises(body_client.BodyUnavailable):
+        channel_client.discord_status("ada")
+
+
+def test_slack_status_names_the_workspace_and_never_passes_on_a_token(body):
+    body.answers.append(
+        httpx.Response(
+            200,
+            json={
+                "name": "ada",
+                "linked": True,
+                "team_id": "T0TEAM0001",
+                "team_name": "Ada's Lab",
+                "linked_at": 1764720000000,
+                "pending_expires_at": None,
+                "token": "xoxb-not-to-be-passed-on",
+            },
+        )
+    )
+    assert channel_client.slack_status("ada") == {
+        "linked": True,
+        "team_name": "Ada's Lab",
+        "linked_at": 1764720000000,
+        "pending_expires_at": None,
+    }
+    assert body.sent[0]["path"] == "/internal/agents/ada/slack"
+    body.answers.append(httpx.Response(200, json={"linked": False, "team_id": None, "pending_expires_at": 1764721800000}))
+    assert channel_client.slack_status("ada") == {
+        "linked": False,
+        "team_name": None,
+        "linked_at": None,
+        "pending_expires_at": 1764721800000,
+    }
+
+
+@pytest.mark.parametrize("answer", [{"linked": "yes"}, {"linked": True, "team_id": "../t"}, {"linked": True}])
+def test_a_slack_status_not_in_the_agreed_form_is_not_trusted(body, answer):
+    body.answers.append(httpx.Response(200, json=answer))
+    with pytest.raises(body_client.BodyUnavailable):
+        channel_client.slack_status("ada")
+
+
+def test_a_workspace_name_not_in_the_bodys_form_is_dropped(body):
+    body.answers.append(httpx.Response(200, json={"linked": True, "team_id": "T0TEAM0001", "team_name": "x" * 65}))
+    assert channel_client.slack_status("ada")["team_name"] is None
+
+
+def test_a_slack_link_comes_back_only_when_it_is_slacks_own_page(body):
+    body.answers.append(httpx.Response(200, json={"name": "ada", "link": SLACK_LINK, "expires_at": 1764721800000}))
+    assert channel_client.start_slack_link("ada") == {"link": SLACK_LINK, "expires_at": 1764721800000}
+    assert body.sent[0]["method"] == "POST" and body.sent[0]["path"] == "/internal/agents/ada/slack/link"
+    for link in ["https://slack.com.evil.example/oauth/v2/authorize?x=1", "https://slack.com/oauth/v2/authorize?a=<b>", "javascript:alert(1)"]:
+        body.answers.append(httpx.Response(200, json={"link": link, "expires_at": 1764721800000}))
+        with pytest.raises(body_client.BodyUnavailable):
+            channel_client.start_slack_link("ada")
+
+
+@pytest.mark.parametrize("code", ["not_configured", "already_linked", "origin_not_https"])
+def test_a_refused_slack_link_keeps_the_bodys_reason(body, code):
+    body.answers.append(httpx.Response(503 if code == "not_configured" else 409, json={"error": code}))
+    with pytest.raises(body_client.BodyRefused) as raised:
+        channel_client.start_slack_link("ada")
+    assert raised.value.code == code
+
+
+def test_unlink_slack(body):
+    body.answers.append(httpx.Response(200, json={"name": "ada", "unlinked": True, "team_name": "Ada's Lab", "revoked": True}))
+    assert channel_client.unlink_slack("ada") == {"unlinked": True, "team_name": "Ada's Lab", "revoked": True}
+    assert body.sent[0]["method"] == "DELETE" and body.sent[0]["path"] == "/internal/agents/ada/slack"
+
+
+def test_deliver_cuts_a_discord_answer_to_one_message(body, slept):
+    body.answers.append(httpx.Response(200, json={"name": "ada", "sent": True, "parts": 1}))
+    channel_client.deliver("ada", "discord", "1310000000000000001", "word " * 1000, "1310000000000000001")
+    [sent] = body.sent
+    assert sent["path"] == "/internal/agents/ada/discord/deliver"
+    assert len(sent["json"]["text"].encode("utf-16-le")) // 2 <= 2000
+    assert sent["json"]["text"].endswith("…")
+
+
+@pytest.mark.parametrize("channel, code", [("discord", "discord_rate_limited"), ("slack", "slack_rate_limited")])
+def test_deliver_waits_once_for_discord_and_slack_rate_limits(body, slept, channel, code):
+    body.answers.append(httpx.Response(429, json={"error": code, "retry_after_ms": 2000, "parts_sent": 0}))
+    body.answers.append(httpx.Response(200, json={"sent": True, "parts": 1}))
+    assert channel_client.deliver("ada", channel, "C0CHANNEL1:1765000000.000100", "Hello!")["sent"] is True
+    assert slept == [2.0]

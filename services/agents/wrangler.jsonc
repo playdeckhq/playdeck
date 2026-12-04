@@ -76,9 +76,15 @@
     "AGENT_DOMAIN": "playdeck.co",
     // Agents' mailboxes are <name>@mail.playdeck.co. Not the apex: playdeck.co's own MX records must not change.
     // The one place the mail domain is written.
-    "MAIL_DOMAIN": "mail.playdeck.co"
+    "MAIL_DOMAIN": "mail.playdeck.co",
+    // The Discord application's public key and id (Developer Portal > General Information). Public values, so vars.
+    // The owner fills both in; left empty, every Discord route answers 503 not_configured.
+    "DISCORD_PUBLIC_KEY": "",
+    "DISCORD_APPLICATION_ID": ""
   },
   // Values are set with `wrangler secret put`, never in a file. Listing them here makes a deploy fail while one is
-  // missing, instead of a body that refuses every internal call.
+  // missing, instead of a body that refuses every internal call. The channel secrets (CHANNEL_TOKEN_KEY,
+  // TELEGRAM_MANAGER_BOT_TOKEN, DISCORD_BOT_TOKEN, SLACK_CLIENT_ID, SLACK_CLIENT_SECRET, SLACK_SIGNING_SECRET) are
+  // optional and not listed: without them their routes answer 503 not_configured (README, "Discord" and "Slack").
   "secrets": { "required": ["BODY_KEYS", "API_KEY"] }
 }

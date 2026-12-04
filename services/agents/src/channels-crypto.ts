@@ -1,8 +1,10 @@
 /**
- * Secrets of the agents' channels (plan 4.10): each agent's Telegram bot token is kept sealed in its own
- * AgentChannels object, under a key derived from the Worker secret CHANNEL_TOKEN_KEY, and the manager bot's webhook
- * secret is derived from the same secret. WebCrypto only. Nothing here logs, and nothing returns a token except
- * `openToken`, whose only callers hand it straight to Telegram.
+ * Secrets of the agents' channels (plan 4.10): each agent's Telegram bot token, its Slack bot token and its open
+ * Discord interaction tokens are kept sealed in its own AgentChannels object, under a key derived from the Worker
+ * secret CHANNEL_TOKEN_KEY, and the manager bot's webhook secret is derived from the same secret. WebCrypto only.
+ * Nothing here logs, and nothing returns a token except `openToken`, whose only callers hand it straight to the
+ * channel it belongs to. Each kind of token is sealed under its own context (AES-GCM additional data), so one kind
+ * never opens as another, though all share the one AES key.
  */
 
 /*
@@ -104,6 +106,26 @@ export async function openToken(key: CryptoKey, sealed: SealedToken, context: st
 /** The sealing context of one agent's bot token. */
 export function tokenContext(agent: string, botId: string): string {
   return `telegram-bot-token|${agent}|${botId}`;
+}
+
+/** A sealed token as storage gave it back, or null for anything that is not one (a bad row is never trusted). */
+export function readSealedToken(value: unknown): SealedToken | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  if (!Object.hasOwn(value, "v") || Reflect.get(value, "v") !== 1) return null;
+  const iv = Object.hasOwn(value, "iv") ? Reflect.get(value, "iv") : undefined;
+  const data = Object.hasOwn(value, "data") ? Reflect.get(value, "data") : undefined;
+  return typeof iv === "string" && typeof data === "string" ? { v: 1, iv, data } : null;
+}
+
+/* Matches a non-empty run of hex digit pairs, either case. */
+const HEX_PATTERN = /^(?:[0-9a-fA-F]{2})+$/;
+
+/** The bytes of a hex string, or null when it is not whole bytes of hex. */
+export function hexToBytes(text: string): Uint8Array<ArrayBuffer> | null {
+  if (!HEX_PATTERN.test(text)) return null;
+  const bytes = new Uint8Array(text.length / 2);
+  for (let index = 0; index < bytes.length; index += 1) bytes[index] = Number.parseInt(text.slice(index * 2, index * 2 + 2), 16);
+  return bytes;
 }
 
 /** A fresh webhook secret_token: 43 base64url characters. */
