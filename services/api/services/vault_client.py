@@ -35,6 +35,8 @@ _CHECK_TTL_SECONDS = 10 * 60
 # the vault comes back, never grant it: a remembered "no answer" is still "not trusted", and `force` asks again.
 _UNREACHABLE_TTL_SECONDS = 60
 _TIMEOUT = 20
+# What a person is told when the vault could not be reached. No error class in it: this text reaches the screen.
+_NO_ANSWER = "the vault did not answer"
 
 
 class VaultUnavailable(RuntimeError):
@@ -107,7 +109,10 @@ def _check_now() -> VaultStatus:
         answer.raise_for_status()
         att = answer.json()
     except (httpx.HTTPError, ValueError) as error:
-        return VaultStatus(configured=True, problem=f"the vault did not answer: {type(error).__name__}")
+        # `problem` is shown to people as it is (the Spending page, a 503's detail), so it says what happened in plain
+        # words. Which error it was is for whoever reads the log.
+        logger.warning("[vault] no answer to the attestation check: %s: %s", type(error).__name__, error)
+        return VaultStatus(configured=True, problem=_NO_ANSWER)
 
     status = VaultStatus(
         configured=True,
@@ -173,7 +178,8 @@ def _call(method: str, path: str, **kwargs) -> dict:
     try:
         answer = httpx.request(method, f"{config.VAULT_URL}{path}", headers=_headers(), timeout=_TIMEOUT, **kwargs)
     except httpx.HTTPError as error:
-        raise VaultUnavailable(f"the vault did not answer: {type(error).__name__}") from error
+        logger.warning("[vault] no answer to %s %s: %s: %s", method, path, type(error).__name__, error)
+        raise VaultUnavailable(_NO_ANSWER) from error
     if answer.status_code >= 400:
         detail = answer.json().get("detail") if answer.headers.get("content-type", "").startswith("application/json") else answer.text
         if answer.status_code == 410:

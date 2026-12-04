@@ -94,7 +94,7 @@ def test_no_persona_wallet_or_vault_down_keeps_the_owner_account(world, monkeypa
     assert prepare()["status"] == "unavailable"
 
     def down(persona):
-        raise vault_client.VaultUnavailable("the vault did not answer: ConnectError")
+        raise vault_client.VaultUnavailable("the vault did not answer")
 
     monkeypatch.setattr(vault_client, "wallet_address", down)
     assert prepare()["status"] == "unavailable"

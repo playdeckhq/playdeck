@@ -221,7 +221,7 @@ class _World:
     def wallet_address(self, _user_id):
         self.vault_runs += 1
         if "vault" in self.failing:
-            raise vault_client.VaultUnavailable("the vault did not answer: ConnectError")
+            raise vault_client.VaultUnavailable("the vault did not answer")
         return self.agent_account
 
 

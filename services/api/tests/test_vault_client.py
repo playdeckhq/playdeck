@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 
 import httpx
 import pytest
@@ -91,7 +92,7 @@ def test_unconfigured_vault_reports_so_without_calling_anything(monkeypatch):
     assert (status.configured, status.reachable, "VAULT_URL" in status.problem) == (False, False, True)
 
 
-def test_a_vault_that_does_not_answer_is_reported_not_raised(monkeypatch):
+def test_a_vault_that_does_not_answer_is_reported_not_raised(monkeypatch, caplog):
     monkeypatch.setattr(config, "VAULT_URL", "https://vault.test")
     monkeypatch.setattr(config, "VAULT_API_SECRET", "s")
     monkeypatch.setattr(vault_client, "_cache", None)
@@ -100,8 +101,30 @@ def test_a_vault_that_does_not_answer_is_reported_not_raised(monkeypatch):
         raise httpx.ConnectError("down", request=httpx.Request("GET", url))
 
     monkeypatch.setattr(vault_client.httpx, "get", down)
-    status = vault_client.check(force=True)
-    assert not status.reachable and "ConnectError" in status.problem
+    with caplog.at_level(logging.WARNING, logger=vault_client.__name__):
+        status = vault_client.check(force=True)
+    # then people are told what happened in plain words, and the log keeps which error it was
+    assert (status.reachable, status.problem) == (False, "the vault did not answer")
+    assert "ConnectError" in caplog.text
+
+
+def test_a_call_the_vault_does_not_answer_says_so_in_plain_words(monkeypatch, caplog):
+    # given a vault that passed its check and then drops the connection
+    monkeypatch.setattr(config, "VAULT_URL", "https://vault.test")
+    monkeypatch.setattr(config, "VAULT_API_SECRET", "s")
+    monkeypatch.setattr(vault_client, "check", lambda force=False: vault_client.VaultStatus(configured=True, reachable=True, quote_verified=True, bound_to_key=True, code_matches=True))
+
+    def down(method, url, **kwargs):
+        raise httpx.ReadTimeout("slow", request=httpx.Request(method, url))
+
+    monkeypatch.setattr(vault_client.httpx, "request", down)
+    # when a guarded call is made
+    with caplog.at_level(logging.WARNING, logger=vault_client.__name__), pytest.raises(vault_client.VaultUnavailable) as raised:
+        vault_client.wallet("p1")
+    # then the message that travels to the screen names no error class; the log and the cause do
+    assert str(raised.value) == "the vault did not answer"
+    assert isinstance(raised.value.__cause__, httpx.ReadTimeout)
+    assert "ReadTimeout" in caplog.text and "/wallet/p1" in caplog.text
 
 
 def test_a_vault_that_does_not_answer_is_not_asked_again_for_a_minute(monkeypatch):

@@ -152,7 +152,7 @@ def test_every_check_passes_for_a_persona_whose_proofs_all_hold(world):
 
 
 def test_a_vault_that_is_not_running_is_not_available_rather_than_failed(world):
-    world.vault = vault_client.VaultStatus(configured=True, problem="the vault did not answer: ConnectError")
+    world.vault = vault_client.VaultStatus(configured=True, problem="the vault did not answer")
     vault = _by_id(_verify())["vault"]
     assert vault["status"] == "unavailable"
     assert vault["evidence"] == "The sealed vault is not running right now."
