@@ -72,11 +72,12 @@ const HEADS: [string, (counts: DashboardActivityCounts) => PageHead][] = [
   ],
   ["/dashboard/learned", () => ({ title: "What I learned", note: "From your edits and chats, encrypted with your key" })],
   ["/dashboard/wallet", () => ({ title: "Spending", note: "What your replica may spend, and every spend it asked for" })],
+  ["/dashboard/agent", () => ({ title: "Your agent", note: "Its own page, mail, computer and channels" })],
   ["/dashboard/settings", () => ({ title: "Settings", note: "" })],
 ];
 
 // The chain's own pages show the plain "Playdeck" head while the chain screens are off.
-const CHAIN_ROUTES = new Set(["/dashboard/bring", "/dashboard/wallet"]);
+const CHAIN_ROUTES = new Set(["/dashboard/bring", "/dashboard/wallet", "/dashboard/agent"]);
 const SHOWN_HEADS = CHAIN_UI ? HEADS : HEADS.filter(([route]) => !CHAIN_ROUTES.has(route));
 
 // The sidebar's row for each page, so the header wears the same icon and colour (as the replica's header does).

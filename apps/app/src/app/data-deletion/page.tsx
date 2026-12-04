@@ -45,8 +45,9 @@ export default function DataDeletionPage() {
         {CHAIN_UI ? (
           <>
             <p>
-              Hashes on Concordium. The newest hash of that record is written to a public chain every hour. A hash
-              cannot be removed, and it says nothing about you or about what was decided.
+              Hashes on Concordium. The newest hash of that record is written to a public chain when the gate starts
+              and every hour while it is awake. A hash cannot be removed, and it says nothing about you or about what
+              was decided.
             </p>
             <p>
               Your replica&rsquo;s registration on Concordium. Your own Concordium account made it, and only that
@@ -56,8 +57,9 @@ export default function DataDeletionPage() {
         ) : (
           <>
             <p>
-              Hashes on a public record. The newest hash of that record is written there every hour. A hash cannot be
-              removed, and it says nothing about you or about what was decided.
+              Hashes on a public record. The newest hash of that record is written there when the gate starts and every
+              hour while it is awake. A hash cannot be removed, and it says nothing about you or about what was
+              decided.
             </p>
             <p>
               Your replica&rsquo;s public registration, if you made one. Your own account made it, and only that account

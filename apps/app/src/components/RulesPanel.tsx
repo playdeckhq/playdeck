@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AtSign, CalendarClock, CalendarPlus, Coins, Globe, Mail, Megaphone, Terminal, type LucideIcon } from "lucide-react";
+import { AtSign, CalendarClock, CalendarPlus, Coins, Globe, Lock, Mail, Megaphone, Terminal, type LucideIcon } from "lucide-react";
 
 import { apiGet, apiPut } from "@/lib/api";
 import { CHAIN_UI } from "@/lib/chainUi";
@@ -23,13 +23,29 @@ const OWN_SENDS_LABEL: Record<OwnSends, string> = {
   send: "Send at once",
 };
 
+/** A level of proof the owner reaches on Concordium: a verified owner, or one who also proved the fact "adult". */
+type Proof = "verified" | "facts";
+
 interface AbilityWords {
   icon: LucideIcon;
   name: string;
   does: string;
   /** The most this page ever offers for the ability. It narrows what the server offers and can never widen it. */
   modes?: readonly Mode[];
+  /**
+   * The proof the act needs before any rule counts. The tool behind it asks the owner's level first and refuses below
+   * it (services/api/agent/power.py decides the level). Absent for an act that is open at every level.
+   */
+  needs?: Proof;
 }
+
+const PROOF_WORDS: Record<Proof, string> = {
+  verified: "Needs a verified owner",
+  facts: "Needs a proved fact",
+};
+
+// Settings, Verified owner: where the owner verifies and where they prove a fact.
+const PROOF_HREF = "/dashboard/settings/identity";
 
 // The server says which abilities exist and which answers each allows. This is how each one is shown.
 // An ability the server adds later and this list does not know is left out until it has words.
@@ -58,16 +74,22 @@ const WORDS: Record<string, AbilityWords> = {
     icon: Coins,
     name: "Pay another agent",
     does: "Pay for something another agent sells, inside your limit for one payment.",
+    // services/api/agent/concordium/payments.py, check_may_buy.
+    needs: "facts",
   },
   run_command: {
     icon: Terminal,
     name: "Run a command",
     does: "Run a command on your agent's own computer.",
+    // services/api/mcp/tools/computer.py, _LEVELS_THAT_RUN.
+    needs: "verified",
   },
   send_as_agent: {
     icon: AtSign,
     name: "Send mail as your agent",
     does: "Send an email from your agent's own address.",
+    // services/api/mcp/tools/mail.py, _LEVELS_THAT_SEND.
+    needs: "facts",
     // The API allows only these two (services/api/agent/rules.py): a mail the agent received could otherwise talk it
     // into sending data out on its own. Kept here too, so this page never offers more even if a server did.
     modes: ["ask", "never"],
@@ -76,6 +98,8 @@ const WORDS: Record<string, AbilityWords> = {
     icon: Globe,
     name: "Use the remote browser",
     does: "Open and use web pages in a remote browser.",
+    // services/api/mcp/tools/browser.py, _LEVELS_THAT_BROWSE.
+    needs: "facts",
   },
 };
 
@@ -198,6 +222,15 @@ export default function RulesPanel({ compact = false }: { compact?: boolean } = 
               <div className="rule-words">
                 <b>{words.name}</b>
                 <span>{words.does}</span>
+                {/* Not in the first steps, where the link would lead out of them, nor with the chain screens off,
+                    when there is no Verified owner page to open. */}
+                {words.needs && !compact && CHAIN_UI && (
+                  <Link className="proof-lock" href={PROOF_HREF}>
+                    <Lock size={12} aria-hidden="true" />
+                    {PROOF_WORDS[words.needs]}
+                    <span className="sr-only">. Open Settings, Verified owner</span>
+                  </Link>
+                )}
               </div>
               <div className="pd-seg rule-modes" role="radiogroup" aria-label={words.name}>
                 {modes.map((mode) => (

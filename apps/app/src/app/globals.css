@@ -18165,32 +18165,30 @@ button .dot-grid { color: inherit; }
 
 /* Proof locks, and the owner line on the public card */
 /* What an act needs before it opens: a verified owner, or a proved fact (services/api/agent/power.py decides). One
-   note stands above the rules on Playbook and one above the setup steps on Spending. The owner line on the public
+   note stands under each locked rule on Playbook and one above the setup steps on Spending. The owner line on the public
    card is styled with the rest of that page, in app/p/[userId]/card.module.css. */
 .wal-proof {
   max-width: 640px;
   margin: 0 0 10px;
 }
-/* In the same column as the rules under it (.rules), and no wider than their own opening line (.rules-intro). */
-.proof-note {
-  box-sizing: content-box;
-  max-width: 64ch;
-  margin: 0;
-  padding: 20px 32px 0;
+/* Under a rule's own words on Playbook (.rule-words). */
+.proof-lock {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 5px;
+  margin-top: 3px;
+  /* Secondary ink, not the muted grey of the line above it: at this size the muted grey is under 4.5:1 on white. */
   color: var(--v2-ink-secondary);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-.proof-note a {
-  color: var(--v2-ink);
+  font-size: 12px;
+  line-height: 1.4;
   text-decoration: underline;
+  text-decoration-color: var(--v2-border-default);
   text-underline-offset: 3px;
 }
-.wal-proof svg,
-.proof-note svg {
+.proof-lock:hover { color: var(--v2-ink); }
+.proof-lock svg { flex: none; }
+.wal-proof svg {
   margin-right: 5px;
   vertical-align: -1px;
-}
-@media (max-width: 760px) {
-  .proof-note { padding: 16px 16px 0; }
 }
