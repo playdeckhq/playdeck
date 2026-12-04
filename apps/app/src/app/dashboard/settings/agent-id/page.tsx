@@ -158,7 +158,7 @@ function AgentIdSettings() {
           ) : status === null ? (
             <WaitLine className="agt-quiet" label="Loading" />
           ) : !status.lane_on ? (
-            <p className="agt-quiet">Agent ID is not switched on on this server yet.</p>
+            <p className="agt-quiet">This is not available yet.</p>
           ) : (
             <div className="agt-actions">
               <span className={status.bound ? "agt-trust agt-trust--verified" : "agt-trust agt-trust--public"}>

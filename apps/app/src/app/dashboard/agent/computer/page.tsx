@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Bot, Globe, Moon, Package, PowerOff, Sun, Sunrise, Sunset, WifiOff, type LucideIcon } from "lucide-react";
 
+import { AgentPreview } from "@/components/agent/AgentPreview";
 import { WaitLine } from "@/components/ui/DotGrid";
 import { useDashboard } from "@/contexts/DashboardContext";
 import {
@@ -144,22 +145,7 @@ function PageBody({ data, loading, onChanged }: { data: PageData; loading: boole
     );
   }
   if (agent === null) {
-    return (
-      <section className="you-sec">
-        <p className="sm-none">You have no agent yet, so there is no computer to show.</p>
-        <div className="agt-actions">
-          {overview.level === "visitor" ? (
-            <Link className="pd-btn pd-btn--primary" href="/dashboard/settings/identity">
-              Verify as the owner
-            </Link>
-          ) : (
-            <Link className="pd-btn pd-btn--primary" href="/dashboard/agent">
-              Choose a name
-            </Link>
-          )}
-        </div>
-      </section>
-    );
+    return <AgentPreview level={overview.level} tab="computer" />;
   }
   // Asked about only for a live agent (loadPage), so here the agent is half made. Nothing finishes it by itself; the
   // overview is where its owner finishes it.

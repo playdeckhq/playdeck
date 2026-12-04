@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Bot } from "lucide-react";
 
+import { AgentPreview } from "@/components/agent/AgentPreview";
 import { WaitLine } from "@/components/ui/DotGrid";
 import { useDashboard } from "@/contexts/DashboardContext";
 import {
@@ -95,7 +96,10 @@ interface BodyProps {
   onChanged: () => void;
 }
 
-/** The states, in the order they win: not switched on here, switched off, not verified, no agent, being set up, live. */
+/**
+ * The states, in the order they win: not switched on here, switched off, no agent (the preview of its parts until the
+ * owner is verified, then the name form), being set up, live.
+ */
 function OverviewBody({ overview, loadedAt, loading, onChanged }: BodyProps) {
   const { configured, level, agent } = overview;
   if (!configured) {
@@ -108,13 +112,14 @@ function OverviewBody({ overview, loadedAt, loading, onChanged }: BodyProps) {
       </p>
     );
   }
+  if (agent === null) {
+    return level === "visitor" ? <AgentPreview level={level} /> : <NameForm loading={loading} onDone={onChanged} />;
+  }
   return (
     <>
       {/* A half-made agent has nothing to stop, so the visitor is not told they can still stop it. */}
-      {level === "visitor" && <VerifyFirst hasAgent={agent !== null && agent.state !== "creating"} />}
-      {agent === null ? (
-        level !== "visitor" && <NameForm loading={loading} onDone={onChanged} />
-      ) : agent.state === "creating" ? (
+      {level === "visitor" && <VerifyFirst hasAgent={agent.state !== "creating"} />}
+      {agent.state === "creating" ? (
         <BeingSetUp name={agent.name} canFinish={level !== "visitor"} loading={loading} onChanged={onChanged} />
       ) : (
         <LiveAgent agent={agent} level={level} loadedAt={loadedAt} loading={loading} onChanged={onChanged} />

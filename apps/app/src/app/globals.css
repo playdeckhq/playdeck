@@ -18017,3 +18017,180 @@ button .dot-grid { color: inherit; }
   .bring-row { grid-template-columns: minmax(0, 1fr) auto; }
   .bring-row .bring-off { grid-column: 1 / -1; justify-self: start; }
 }
+
+/* Your agent: preview of the parts, and the steps to verify */
+
+/* The nine parts an agent gets, shown before there is one (components/agent/AgentPreview.tsx). Two groups, each set
+   apart by a soft fill; the parts inside carry no fill of their own. It has to fit one screen at the design size
+   under a three-line page intro, which leaves about 360px: so the first group sits two parts abreast, and the line
+   that explains the button stands beside it while there is room. */
+.agp {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.agp-lead {
+  margin: 0;
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.agp-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.agp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--v2-group);
+}
+.agp-group-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--v2-ink-muted);
+}
+.agp-group-head .you-h {
+  flex: 1;
+  min-width: 0;
+}
+.agp-group-head svg {
+  flex: none;
+  /* Centres the 12px lock on the first line of the heading, which is 17.5px tall. */
+  margin-top: 3px;
+}
+.agp-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agp-group--wide .agp-parts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.agp-part {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: start;
+  min-width: 0;
+}
+.agp-part svg {
+  margin-top: 2px;
+  color: var(--v2-ink-muted);
+}
+/* Not yours yet: the name is a step quieter than a heading. The line under it keeps the secondary ink, because it
+   is the part a newcomer reads. */
+.agp-part b {
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.agp-part span {
+  grid-column: 2;
+  color: var(--v2-ink-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+/* The part the open tab stands for. */
+.agp-part[aria-current="true"] svg { color: var(--v2-accent); }
+.agp-part[aria-current="true"] b,
+.agp-part[aria-current="true"] span { color: var(--v2-ink); }
+.agp-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.agp-next p {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+  color: var(--v2-ink-secondary);
+  font-size: 12.5px;
+}
+
+@media (max-width: 640px) {
+  .agp-groups,
+  .agp-group--wide .agp-parts { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Settings, Verified owner: what a newcomer needs before the three approvals (settings/identity/page.tsx). One soft
+   fill, numbered by the list itself. */
+.identity-before {
+  margin: 0;
+  /* The left padding leaves room for the list's own numbers. */
+  padding: 14px 16px 14px 36px;
+  border-radius: var(--r-md);
+  background: var(--v2-group);
+  color: var(--ink-secondary);
+  font-family: var(--font-geist), system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  list-style: decimal;
+}
+.identity-before li + li { margin-top: 6px; }
+.identity-before li::marker {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+.identity-before a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--ink-muted);
+  text-underline-offset: 2px;
+}
+.identity-before a:hover { text-decoration-color: currentColor; }
+.identity-before a:focus-visible {
+  outline: 2px solid var(--v2-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+.identity-before a svg {
+  display: inline;
+  vertical-align: -1px;
+}
+/* The registry's own name after each approval's plain sentence. */
+.identity-step p small {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+/* Proof locks, and the owner line on the public card */
+/* What an act needs before it opens: a verified owner, or a proved fact (services/api/agent/power.py decides). One
+   note stands above the rules on Playbook and one above the setup steps on Spending. The owner line on the public
+   card is styled with the rest of that page, in app/p/[userId]/card.module.css. */
+.wal-proof {
+  max-width: 640px;
+  margin: 0 0 10px;
+}
+/* In the same column as the rules under it (.rules), and no wider than their own opening line (.rules-intro). */
+.proof-note {
+  box-sizing: content-box;
+  max-width: 64ch;
+  margin: 0;
+  padding: 20px 32px 0;
+  color: var(--v2-ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.proof-note a {
+  color: var(--v2-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.wal-proof svg,
+.proof-note svg {
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+@media (max-width: 760px) {
+  .proof-note { padding: 16px 16px 0; }
+}

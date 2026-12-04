@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Bot, ExternalLink, MonitorSmartphone } from "lucide-react";
 
+import { AgentPreview } from "@/components/agent/AgentPreview";
 import { WaitLine } from "@/components/ui/DotGrid";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { getAgent, minutesWords, type AgentOverview } from "@/lib/agent-console";
@@ -84,16 +85,7 @@ function PageBody({ overview }: { overview: AgentOverview }) {
     return <p className="sm-none">Your agent is switched off on Concordium, and its browser with it. That is for good.</p>;
   }
   if (agent === null) {
-    return (
-      <section className="you-sec">
-        <p className="sm-none">You have no agent yet, so there is no browser to show.</p>
-        <div className="agt-actions">
-          <Link className="pd-btn pd-btn--primary" href="/dashboard/agent">
-            Go to your agent
-          </Link>
-        </div>
-      </section>
-    );
+    return <AgentPreview level={overview.level} tab="browser" />;
   }
   if (agent.state === "creating") {
     return (

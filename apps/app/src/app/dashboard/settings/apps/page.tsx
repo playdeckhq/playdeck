@@ -87,11 +87,10 @@ export default function ConnectPage() {
           <span className="pd-rec-ico" aria-hidden="true">
             <PlugZap size={16} />
           </span>
-          <b>Not switched on for this server yet</b>
+          <b>This is not available yet.</b>
           <p>
-            MCP lets the assistant in another app, such as your code editor or your chat app, use your replica:
-            its memory, your calendar, the people it knows. It runs on the memory service, which this server
-            does not have yet. Nothing to set up until it does.
+            When it is, the assistant in another app, such as your code editor or your chat app, can use your
+            agent: its memory, your calendar, the people it knows.
           </p>
         </div>
         <ul className="mcp-brings mcp-brings--row" aria-label="What your replica brings to an app you connect">

@@ -9,7 +9,7 @@ import DoorPanel from "@/components/DoorPanel";
 import { Banner, Button, Card, EmptyState, StatusPill } from "@/components/ui";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { CHAIN_UI } from "@/lib/chainUi";
-import { TEST_IDENTITY_NOTE, isTestNetwork, verifiedOwnerLabel } from "@/lib/owner-words";
+import { verifiedOwnerLabel } from "@/lib/owner-words";
 import { AgentWallet } from "./AgentWallet";
 import { CallPrice } from "./CallPrice";
 import { OffSwitch } from "./OffSwitch";
@@ -33,20 +33,27 @@ import {
   type StepId,
 } from "@/lib/concordium";
 
-const STEP_COPY: Record<StepId, { title: string; body: string }> = {
+// What each approval does, in plain words. `standard` is the registry's own name, shown small after the sentence for
+// a reader who wants to look it up.
+const STEP_COPY: Record<StepId, { title: string; body: string; standard: string }> = {
   bind_key: {
-    title: "Bind your replica's key to your account",
-    body: "Key Registry (CIS-8). The replica's key signs a statement naming your account, so nobody can bind a key they do not hold.",
+    title: "Tie your agent's key to your account",
+    body: "From then on anyone can check which account answers for what your agent signs.",
+    standard: "Key Registry, CIS-8",
   },
   register: {
-    title: "Register your replica as an agent",
-    body: "Agent Registry (CIS-8004). The agent's token address becomes its badge.",
+    title: "Register your agent",
+    body: "Your agent goes into Concordium's public register of agents and gets a badge that anyone can check.",
+    standard: "Agent Registry, CIS-8004",
   },
   pin_card: {
-    title: "Pin the Agent Card",
-    body: "The card's address and fingerprint go on chain, so the card cannot be swapped later.",
+    title: "Pin your agent's card",
+    body: "The address and fingerprint of your agent's card, the public file that describes it, go on record, so the card cannot be swapped later.",
+    standard: "Agent Registry, CIS-8004",
   },
 };
+
+const WALLET_STORE_URL = "https://chromewebstore.google.com/detail/concordium-wallet/mnnkpffndmickbiakofclnpoiajlegmg";
 
 // The checks Concordium's service runs on a badge, in the order they build on each other,
 // each said in plain words. Checks the service adds later are not shown until named here.
@@ -235,9 +242,13 @@ function IdentitySettings() {
       <div className="settings-header">
         <h1 className="display-s">Verified owner</h1>
         <p className="body secondary">
-          Your replica acts for you, so anyone it talks to should be able to check that an accountable
-          person stands behind it. Concordium records that: your account owns the replica, and its badge
-          lets anyone check it without learning who you are.{isTestNetwork(network) && ` ${TEST_IDENTITY_NOTE}`}
+          Your agent acts for you, so anyone it talks to should be able to check that an accountable
+          person stands behind it. Concordium records that: your account owns the agent, and its badge
+          lets anyone check it without learning who you are.
+        </p>
+        <p className="body secondary">
+          What a verified owner means today: on the test network the identity behind an account is a test
+          identity, and on the main network it is an identity that an identity provider has checked.
         </p>
       </div>
 
@@ -278,7 +289,7 @@ function IdentitySettings() {
             )}
             {state.key && (
               <>
-                <dt>Replica key</dt>
+                <dt>Your agent&rsquo;s key</dt>
                 <dd>
                   {state.key.address}
                   <small>{KEY_CHAINS[state.key.namespace] ?? state.key.namespace}</small>
@@ -300,43 +311,75 @@ function IdentitySettings() {
       )}
 
       {state && !verified && state.status !== "revoked" && config && (
-        <section className="identity-section">
-          <h2>Three steps, each signed by your own account</h2>
-          <ol className="identity-steps">
-            {state.steps.map((step, position) => (
-              <li
-                key={step.id}
-                className={`identity-step${step.done ? " is-done" : ""}${step.id === nextStep ? " is-next" : ""}`}
-              >
-                <span className="identity-step-mark" aria-hidden="true">
-                  {step.done ? <Check size={14} strokeWidth={2.5} /> : position + 1}
-                </span>
-                <div>
-                  <h3>{STEP_COPY[step.id].title}</h3>
-                  <p>{STEP_COPY[step.id].body}</p>
-                </div>
+        <>
+          <section className="identity-section">
+            <h2>Before you start</h2>
+            <ol className="identity-before">
+              <li>
+                <a href={WALLET_STORE_URL} target="_blank" rel="noreferrer">
+                  Install the Concordium Wallet <ExternalLink size={12} strokeWidth={1.75} aria-hidden="true" />
+                </a>
+                , a browser extension from the Chrome Web Store.
               </li>
-            ))}
-          </ol>
+              <li>
+                In the wallet, choose Testnet and make an identity. It is a test identity and takes a couple of
+                minutes.
+              </li>
+              <li>
+                Press Request CCD in the wallet to get free test CCD. You need it only when Playdeck cannot pay a fee
+                for you.
+              </li>
+              <li>
+                Come back here and press the button below. Your wallet asks to connect, then asks you to approve
+                three times. All of it takes about five minutes.
+              </li>
+            </ol>
+          </section>
 
-          <div className="identity-actions">
-            <Button onClick={verifyWithWallet} disabled={busy} leftIcon={<ShieldCheck size={16} strokeWidth={1.75} />}>
-              Verify with your Concordium wallet
-            </Button>
-            {config.dev_signer && (
-              <Button variant="secondary" onClick={verifyWithTestKey} disabled={busy}>
-                Use this machine&rsquo;s test key
+          <section className="identity-section">
+            <h2>Three approvals, each signed by your own account</h2>
+            <ol className="identity-steps">
+              {state.steps.map((step, position) => {
+                const copy = STEP_COPY[step.id];
+                return (
+                  <li
+                    key={step.id}
+                    className={`identity-step${step.done ? " is-done" : ""}${step.id === nextStep ? " is-next" : ""}`}
+                  >
+                    <span className="identity-step-mark" aria-hidden="true">
+                      {step.done ? <Check size={14} strokeWidth={2.5} /> : position + 1}
+                    </span>
+                    <div>
+                      <h3>{copy.title}</h3>
+                      <p>
+                        {copy.body} <small>({copy.standard})</small>
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+
+            <div className="identity-actions">
+              <Button onClick={verifyWithWallet} disabled={busy} leftIcon={<ShieldCheck size={16} strokeWidth={1.75} />}>
+                Verify with your Concordium wallet
               </Button>
-            )}
-          </div>
-          <p className="field-hint">
-            Your wallet asks you to approve each step. They run on Concordium {network}, so the account
-            needs a little test CCD for the fees.
-            {config.dev_signer && config.dev_owner_account
-              ? ` The test key signs as ${config.dev_owner_account} and exists for local development only.`
-              : ""}
-          </p>
-        </section>
+              {config.dev_signer && (
+                <Button variant="secondary" onClick={verifyWithTestKey} disabled={busy}>
+                  Use this machine&rsquo;s test key
+                </Button>
+              )}
+            </div>
+            <p className="field-hint">
+              Your wallet asks you to approve each step. They run on Concordium {network}. Playdeck pays the fee for
+              a step when it can. When it cannot, your account pays it, a fraction of a test CCD. After each step
+              this page says who paid.
+              {config.dev_signer && config.dev_owner_account
+                ? ` The test key signs as ${config.dev_owner_account} and exists for local development only.`
+                : ""}
+            </p>
+          </section>
+        </>
       )}
 
       {progress && (

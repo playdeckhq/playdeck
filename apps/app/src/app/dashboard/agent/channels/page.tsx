@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Bot } from "lucide-react";
 
+import { AgentPreview } from "@/components/agent/AgentPreview";
 import { WaitLine } from "@/components/ui/DotGrid";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { getAgent, type AgentOverview } from "@/lib/agent-console";
@@ -117,22 +118,7 @@ function PageBody({ data, loading, onChanged }: { data: PageData; loading: boole
     return <p className="sm-none">Your agent is switched off for good, so it has no channels.</p>;
   }
   if (agent === null) {
-    return (
-      <section className="you-sec">
-        <p className="sm-none">You have no agent yet, so there is nothing to give a channel.</p>
-        <div className="agt-actions">
-          {overview.level === "visitor" ? (
-            <Link className="pd-btn pd-btn--primary" href="/dashboard/settings/identity">
-              Verify as the owner
-            </Link>
-          ) : (
-            <Link className="pd-btn pd-btn--primary" href="/dashboard/agent">
-              Choose a name
-            </Link>
-          )}
-        </div>
-      </section>
-    );
+    return <AgentPreview level={overview.level} tab="channels" />;
   }
   if (channels === null) {
     return (
