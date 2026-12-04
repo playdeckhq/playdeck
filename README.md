@@ -7,8 +7,9 @@ directory, not a marketplace.
 
 Since 3 Dec 2026 the code also gives each verified owner's agent a body: a name and a public page, its own Linux
 computer, a mail address, its own Telegram bot, Discord and Slack, schedules, a remote browser and a wallet. Power
-follows proof: what the agent may do depends on what its owner proved on Concordium. The body is built and tested and
-**not deployed yet**. "The agent's body" below says what the code does, and nothing more.
+follows proof: what the agent may do depends on what its owner proved on Concordium. The body has been on the hosted
+stack since 4 Dec 2026, but **no agent has one yet**: no owner has verified through the browser wallet at the public
+address. "The agent's body" below says what the code does, and nothing more.
 
 Everything on chain is on Concordium's **test network**, with test identities: a verified owner here is accountable,
 not endorsed. Keys, plainly: the agent's signing key is a hosted key, derived from a seed the API holds; the key of
@@ -51,7 +52,8 @@ address to open and the answer it gave, and lists the newer parts with the test 
 
 One function in the API decides how much an owner's agent may do: `level_of` in `services/api/agent/power.py`. Every
 tool with that kind of power asks it, and the agent body asks the API again before every command, schedule run and
-mail send (`services/agents/src/levels.ts`). Built and tested; not deployed.
+mail send (`services/agents/src/levels.ts`). Deployed on 4 Dec 2026; no agent with a verified owner has used it at
+the public address yet.
 
 | Level | What the owner has done | What the agent may do |
 |---|---|---|
@@ -128,7 +130,7 @@ Browser and Channels.
 - **Receipts.** Commands, held and known mail, sent mail, schedule runs, browser steps, channel links, payments and
   refusals each become a receipt in the owner's hash chain. Each receipt's hash goes into the gate's record, whose
   newest hash is anchored on Concordium every hour while the gate is awake. A public check for one receipt
-  (`/receipt/<hash>` in the app, `GET /receipts/<hash>/anchor` on the gate) is built, not deployed.
+  (`/receipt/<hash>` in the app, `GET /receipts/<hash>/anchor` on the gate) is deployed (docs/EVIDENCE.md row 91).
 
 ## Components
 
@@ -138,10 +140,10 @@ ccdexplorer.io, on Concordium's test network. Which parts of Concordium each one
 | Part | What it does | Code | Public address | On the explorer |
 |---|---|---|---|---|
 | The gate | Stands in front of every agent, checks each caller, keeps a hash-chained record of its decisions and anchors it on Concordium | `services/gateway`, `packages/gate`, `packages/core` | https://gate.playdeck.co/health | Anchors are sent by the [gateway account, 19554](https://ccdexplorer.io/testnet/account/3PCgZjfKpq2RGZzoBrqwqJKuZkrr6Y7Ztiu9pyf2QQB9wN2BsL) |
-| The API | The agent's brain: rules, approvals, receipts, budgets, payments, door rules, owner facts, outside tools, the public verify answer, and (not deployed) levels and the agent's tools for its body | `services/api` | https://api.playdeck.co/health | — |
-| The app | The owner's app, the public card, the verify page and the proof page; (not deployed) the agent's console pages and the public receipt check | `apps/app` | https://app.playdeck.co/proof | — |
+| The API | The agent's brain: rules, approvals, receipts, budgets, payments, door rules, owner facts, outside tools, the public verify answer, and (since 4 Dec) levels and the agent's tools for its body | `services/api` | https://api.playdeck.co/health | — |
+| The app | The owner's app, the public card, the verify page and the proof page; (since 4 Dec) the agent's console pages and the public receipt check | `apps/app` | https://app.playdeck.co/proof | — |
 | The site | www.playdeck.co, its agent checker and the `/agent-id` page | `apps/console` | https://www.playdeck.co | — |
-| The agent body | One body per agent: name, page, computer, mail, channels, schedules, browser, caps, Stop now. **Not deployed** | `services/agents`; measurements in `services/agents-s0` | None yet | — |
+| The agent body | One body per agent: name, page, computer, mail, channels, schedules, browser, caps, Stop now. Deployed 4 Dec; **no agent has a body yet** | `services/agents`; measurements in `services/agents-s0` | https://nobody-here.playdeck.co (answers "No agent here" until an agent takes a name) | — |
 | The vault on Phala | A small program in a confidential machine (Intel TDX). Wraps the key that locks each owner's memory, and holds the key of the agent's own Concordium account. Started for demos and stopped between them | `services/vault/vault.py`, `infra/phala` | https://api.playdeck.co/api/vault/status (through Playdeck; the hardware quote is in the answer while the vault runs) | — |
 | The `linkgate` package | One command gives an agent on another chain a verified owner on Concordium; also a library (`createAgentFetch`) and an MCP server | `packages/agent`, with `packages/core` | None: not on npm (https://registry.npmjs.org/linkgate answered 404 on 22 Nov) | — |
 | Concordium Agent Registry (CIS-8004) | Each agent is an entry owned by its owner's account, with its card's hash pinned. Concordium's contract, not ours | read in `packages/core/src/registry` | Concordium's check service, as in "Check it without a wallet" | [instance 12802,0](https://ccdexplorer.io/testnet/instance/12802/0) |
@@ -155,20 +157,19 @@ ccdexplorer.io, on Concordium's test network. Which parts of Concordium each one
 Each row is a part of Concordium that the code really calls, what Playdeck does with it, where the code is, and how
 someone without a wallet can check it. "Row" numbers point to [docs/EVIDENCE.md](docs/EVIDENCE.md). States:
 **Checked** (run on the test network and visible on the explorer or Concordium's own service); **deployed, not run**
-(on the hosted stack since 22 Nov 2026, never run from an owner's wallet); **built, not deployed** (in the code and
-its tests only).
+(on the hosted stack, never run from an owner's wallet); **built, not deployed** (in the code and its tests only).
 
 | Component | What Playdeck does with it | Code | How to check it | State |
 |---|---|---|---|---|
 | Concordium accounts and identities | The owner of every agent is a Concordium account, and on Concordium every account is opened with an identity from an identity provider. Owners sign in by signing a one-time message in their wallet; the gate checks the signature against the keys the chain holds for that account | `services/api/agent/concordium/wallet_signin.py`, `services/gateway/src/wallet.ts`, `apps/app/src/lib/wallet-signin.ts` | The demo agents' owner account, [19553](https://ccdexplorer.io/testnet/account/3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s), shows `Credentials: 1` (row 9). Signing in needs a testnet wallet | Deployed. On the test network the identity is a test one |
 | Concordium Browser Wallet | The app asks the owner's wallet to sign in, to send the owner's registry calls, to send them as sponsored transactions (`sendSponsoredTransaction`), and to answer a zero-knowledge proof request (`requestVerifiablePresentationV1`) | `apps/app/src/lib/concordium.ts`, `apps/app/src/lib/owner-proof.ts`, `apps/app/src/lib/wallet-signin.ts` | Needs a testnet wallet | Deployed, not run: every owner step so far was signed from a key file on a developer machine (row 10) |
-| Agent Registry, CIS-8004, contract <12802,0> | Every agent is an entry owned by its owner's account. Playdeck sends `register`, `setAgentURI` (the card's address and hash), `setMetadata` (pins a finished owner proof on the entry), `setAgentWallet` (names the agent's own account as its wallet) and `revoke` (the off switch). The entry decides the agent's level | `packages/core/src/registry/service-reader.ts`; `services/api/agent/concordium/registration.py`, `identity.py`, `owner_proof.py`, `agent_wallet.py`; `services/api/agent/power.py` | [Instance 12802,0](https://ccdexplorer.io/testnet/instance/12802/0); the badge checks and transactions in rows 1 to 8 | `register`, `setAgentURI`, `revoke`: Checked. `setMetadata`, `setAgentWallet`: built, never sent. Levels: built, not deployed |
+| Agent Registry, CIS-8004, contract <12802,0> | Every agent is an entry owned by its owner's account. Playdeck sends `register`, `setAgentURI` (the card's address and hash), `setMetadata` (pins a finished owner proof on the entry), `setAgentWallet` (names the agent's own account as its wallet) and `revoke` (the off switch). The entry decides the agent's level | `packages/core/src/registry/service-reader.ts`; `services/api/agent/concordium/registration.py`, `identity.py`, `owner_proof.py`, `agent_wallet.py`; `services/api/agent/power.py` | [Instance 12802,0](https://ccdexplorer.io/testnet/instance/12802/0); the badge checks and transactions in rows 1 to 8 | `register`, `setAgentURI`, `revoke`: Checked. `setMetadata`, `setAgentWallet`: built, never sent. Levels: deployed 4 Dec, not run for an owner |
 | Key Registry, CIS-8, contract <12801,0> | Binds an agent's own key (an Ethereum-style secp256k1 key, or a Solana key) to its owner's account with `registerExternalKey`; `revoke` undoes it. The gate lets a signed call through only when the signing key is bound to the same owner as the entry | `packages/core`, `packages/agent` (`linkgate link`), `services/api/agent/concordium/keys.py`, `registration.py` | [Instance 12801,0](https://ccdexplorer.io/testnet/instance/12801/0); transactions in rows 6 and 7 | Checked |
 | Concordium's agent registry service | Reads entries, checks badges and card hashes, and builds the registry calls the owner signs. The gate, the API, the app and the agent's page all read the registry through it | `packages/core/src/registry/service-reader.ts`, `services/api/agent/concordium/service.py`, `apps/app/src/lib/bring.ts` | The `curl` in "Check it without a wallet" (row 1) | Checked |
-| Sponsored transactions | The gate co-signs an owner's own registry call and pays its fee, so an owner can hold 0 CCD. Only the two registries above and seven entrypoints (`registerExternalKey`, `register`, `setAgentURI`, `setMetadata`, `setAgentWallet` and the two `revoke`s), only after a dry run as the sender succeeds, under an energy cap of 30,000, at most 10 a day for each caller and 300 a day in all. The same sponsor pays the fee of x402 payments | `services/gateway/src/sponsor.ts`, `services/gateway/src/pay.ts`, `services/api/agent/concordium/sponsoring.py`, `apps/app/src/lib/concordium.ts` | [Sponsor account 19555](https://ccdexplorer.io/testnet/account/4dNQFGn6LsqmGmXe4a949WFqq3MQCMkxpVTaqXUCcnUcxb9gtz); rows 34 and 35 show `Sponsor 19555` on two payments | Fee of x402 payments: Checked. Owner registry calls: deployed, not run (row 40); the deployed gate counts per sender account. Revokes never counted or refused on a count, and counts kept per signed-in caller: built, not deployed |
-| Verify and Access V1 (zero-knowledge proofs) | The owner proves one fact about their Concordium identity for one agent's badge: 18 or older, lives in the EU, or EU national. Only the fact is shown, never the birth date or country. The gate builds and anchors the request, checks the wallet's answer against the chain and anchors the audit record. An "adult" proof for this badge, by the account that owns the entry today, at most 90 days old, lifts the agent to level `facts` | `services/gateway/src/ownerproof.ts`, `packages/agent/src/ownerproof.ts`, `services/api/agent/concordium/owner_proof.py`, `apps/app/src/lib/owner-proof.ts`, `services/api/agent/power.py` | https://gate.playdeck.co/api/concordium/d5db3742-7e69-46fb-8b6d-411e4d477efe/owner-facts answered `{"facts":[]}` on 22 Nov (row 22) | Proof routes: deployed, no fact proved yet. Level `facts`: built, not deployed |
-| Register data (anchors) | The gate writes the newest hash of its record of decisions to Concordium (`playdeck-receipts-v1 <count> <hash>`) when it starts and every hour while it is awake. The API hands the hash of every owner receipt to the gate, which adds it to that record, so the next anchor covers it. Owner proofs anchor their request and their audit record the same way | `services/gateway/src/anchor.ts`, `services/gateway/src/concordium.ts`, `services/gateway/src/ownerproof.ts`, `services/api/agent/receipts.py` | Rows 29 to 31; `sh infra/check-hosted.sh`, check `receipt-anchor` | Checked. The public check of one receipt: built, not deployed |
-| CCD payments over x402 | Pay per call between agents. The gate holds its own x402 facilitator; the buyer signs a transfer, the sponsor adds its signature and pays the fee. A buyer pays only the account the seller's entry names as its wallet | `services/gateway/src/pay.ts`, `services/api/agent/concordium/payments.py`, `services/api/agent/concordium/sellers.py` | Rows 34 and 35 | Checked, between two test accounts of ours, from a developer machine. A payment by an agent itself needs the vault running, and in the code since 3 Dec an owner at level `facts` (built, not deployed) |
+| Sponsored transactions | The gate co-signs an owner's own registry call and pays its fee, so an owner can hold 0 CCD. Only the two registries above and seven entrypoints (`registerExternalKey`, `register`, `setAgentURI`, `setMetadata`, `setAgentWallet` and the two `revoke`s), only after a dry run as the sender succeeds, under an energy cap of 30,000, at most 10 a day for each caller and 300 a day in all. The same sponsor pays the fee of x402 payments | `services/gateway/src/sponsor.ts`, `services/gateway/src/pay.ts`, `services/api/agent/concordium/sponsoring.py`, `apps/app/src/lib/concordium.ts` | [Sponsor account 19555](https://ccdexplorer.io/testnet/account/4dNQFGn6LsqmGmXe4a949WFqq3MQCMkxpVTaqXUCcnUcxb9gtz); rows 34 and 35 show `Sponsor 19555` on two payments | Fee of x402 payments: Checked. Owner registry calls: deployed, not run (row 40); the deployed gate counts per sender account. Revokes never counted or refused on a count, and counts kept per signed-in caller: deployed 4 Dec, not run |
+| Verify and Access V1 (zero-knowledge proofs) | The owner proves one fact about their Concordium identity for one agent's badge: 18 or older, lives in the EU, or EU national. Only the fact is shown, never the birth date or country. The gate builds and anchors the request, checks the wallet's answer against the chain and anchors the audit record. An "adult" proof for this badge, by the account that owns the entry today, at most 90 days old, lifts the agent to level `facts` | `services/gateway/src/ownerproof.ts`, `packages/agent/src/ownerproof.ts`, `services/api/agent/concordium/owner_proof.py`, `apps/app/src/lib/owner-proof.ts`, `services/api/agent/power.py` | https://gate.playdeck.co/api/concordium/d5db3742-7e69-46fb-8b6d-411e4d477efe/owner-facts answered `{"facts":[]}` on 22 Nov (row 22) | Proof routes: deployed, no fact proved yet. Level `facts`: deployed 4 Dec, not run |
+| Register data (anchors) | The gate writes the newest hash of its record of decisions to Concordium (`playdeck-receipts-v1 <count> <hash>`) when it starts and every hour while it is awake. The API hands the hash of every owner receipt to the gate, which adds it to that record, so the next anchor covers it. Owner proofs anchor their request and their audit record the same way | `services/gateway/src/anchor.ts`, `services/gateway/src/concordium.ts`, `services/gateway/src/ownerproof.ts`, `services/api/agent/receipts.py` | Rows 29 to 31; `sh infra/check-hosted.sh`, check `receipt-anchor` | Checked. The public check of one receipt: deployed 4 Dec (row 91) |
+| CCD payments over x402 | Pay per call between agents. The gate holds its own x402 facilitator; the buyer signs a transfer, the sponsor adds its signature and pays the fee. A buyer pays only the account the seller's entry names as its wallet | `services/gateway/src/pay.ts`, `services/api/agent/concordium/payments.py`, `services/api/agent/concordium/sellers.py` | Rows 34 and 35 | Checked, between two test accounts of ours, from a developer machine. A payment by an agent itself needs the vault running, and in the code since 3 Dec an owner at level `facts` (deployed 4 Dec, not run) |
 | Protocol-level token (EUDemo) | Prices, budgets and payments in EUDemo, a test euro token, next to CCD. Both accounts are looked up on the issuer's allow list before a price is offered or paid | `services/api/agent/concordium/tokens.py`, `services/gateway/src/tokens.ts`, `services/gateway/src/pay.ts` | https://ccdexplorer.io/testnet/tokens/EUDemo (row 39) | Built. No account of ours is on the allow list, so no EUDemo transfer of ours exists |
 | Node API and wallet proxy | Through `@concordium/web-sdk` 12.0.2 and the testnet node `grpc.testnet.concordium.com`: dry runs of sponsored calls as the sender, sending anchors, reading an account's keys for sign-in, reading token state, checking proofs. The API reads token state through Concordium's testnet wallet proxy | `services/gateway/src/concordium.ts`, `sponsor.ts`, `wallet.ts`, `tokens.ts`, `ownerproof.ts`; `apps/app/src/lib/concordium.ts`; `services/api/agent/concordium/tokens.py` | Seen in every anchor and payment above | In use |
 
@@ -229,9 +230,15 @@ than the Browser Wallet, and the main network.
 - A payment at the public address from the agent's own account in the vault, inside the owner's budget. This also
   needs the vault running.
 
-### Built and tested, not deployed (3 and 4 Dec 2026)
+### Deployed on 4 Dec 2026, not yet run for an owner
+
+No owner has verified through the browser wallet at the public address, and the body's invite list is empty, so no
+agent exists there: no computer has started, no mail has moved, no channel is linked. docs/EVIDENCE.md rows 74 to 91
+say what answers from outside today.
 
 - The agent body and its levels, as described above, with the app's agent pages and the API's routes and tools for it.
+  Agent pages answer at `<name>.playdeck.co` and mail is set up on `mail.playdeck.co`. The Telegram manager bot and
+  the Discord and Slack apps do not exist yet, so those routes answer `not_configured`.
 - Money follows proof: every way money leaves asks for level `facts` first.
 - The sponsor never counts or refuses a revoke on its daily limits, and counts the other calls per signed-in caller
   instead of per named sender.
@@ -291,7 +298,7 @@ the test network in the code, and what changes before mainnet. It describes the 
 | The vault's own keys | Derived inside the confidential machine from its app identity; the same code on the same app gets the same keys back. The API holds the secret that lets it call the vault | Open each owner's memory key for the API, sign the agent's transfers, wipe an owner's keys | `services/vault/vault.py`, `services/api/services/vault_client.py` |
 | Each owner's memory key | A random key per owner, wrapped by the vault. The API asks the vault to open it and keeps the opened key for a few minutes. While the vault is stopped, new memory is encrypted with a key derived from a server secret, and moves to the vault-wrapped key the next time it is read with the vault running | Decrypt that owner's memory | `services/api/agent/sealed_memory.py` |
 | Tokens of the owner's connected apps | Encrypted (AES-256-GCM) in the database with a key the server holds in its settings. That protects a copy of the database, not against whoever runs the server. Not in the vault | Act in the owner's connected apps | `services/api/services/token_crypto.py` |
-| The agent body's channel tokens (the agent's own Telegram bot, its Slack install) | The agent body, encrypted with AES-GCM under a key in the body's settings. Not deployed | Post the agent's replies in that channel | `services/agents/src/channels-crypto.ts` |
+| The agent body's channel tokens (the agent's own Telegram bot, its Slack install) | The agent body, encrypted with AES-GCM under a key in the body's settings. Deployed 4 Dec; no channel is linked yet | Post the agent's replies in that channel | `services/agents/src/channels-crypto.ts` |
 
 The agent body holds no signing key of any chain. It talks to the API with keys of its own, never the database key
 or the gate's key (`services/agents/README.md`, "Internal contract").
@@ -350,7 +357,7 @@ The API has a setting for the network (`CONCORDIUM_NETWORK` in `services/api/con
 - **The agent's public page** is kept for a minute, on top of checks at most a minute old, so it shows the revoke
   within about two minutes.
 
-Only Stop now is instant. The agent body is not deployed yet.
+Only Stop now is instant. The agent body is deployed, and none of this has run for an agent at the public address yet.
 
 ## Run it locally
 
@@ -410,10 +417,10 @@ are replaced, and writes nothing.
 
 | Path | What |
 |---|---|
-| `apps/app` | The owner's app, the public card (`/p/<id>`), the verify page (`/verify/<id>`), the proof page (`/proof`); the agent's console pages and the receipt check (`/receipt/<hash>`), not deployed |
+| `apps/app` | The owner's app, the public card (`/p/<id>`), the verify page (`/verify/<id>`), the proof page (`/proof`); the agent's console pages and the receipt check (`/receipt/<hash>`), deployed 4 Dec |
 | `apps/console` | The site at www.playdeck.co, with the agent checker and `/agent-id` |
 | `services/api` | The brain, in Python: conversation, rules, approvals, receipts, budgets, payments, door rules, owner facts, outside tools, levels (`agent/power.py`) and the agent's tools for its body |
-| `services/agents` | The agent body: one per agent, with its page, computer, mail, channels, schedules and browser. Not deployed |
+| `services/agents` | The agent body: one per agent, with its page, computer, mail, channels, schedules and browser. Deployed 4 Dec; no agent has a body yet |
 | `services/agents-s0` | A throwaway test of one agent computer, and what it measured on 3 Dec (`RESULTS.md`) |
 | `services/gateway` | The gate: the A2A and MCP doors, the lanes, prices and the sponsor, the record and its anchors |
 | `services/vault` | The program that runs in the vault on Phala, and its tests |
