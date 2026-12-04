@@ -13,7 +13,7 @@ export function reaches(level: ProofLevel, needs: ProofLevel): boolean {
 export interface BodyPart {
     id: string;
     name: string;
-    /** Where the part is reached, or its shortest description. `ada` is a made-up agent name. */
+    /** Where the part is reached, or its shortest description. `alex` is the first agent; see FIRST_AGENT_URL. */
     address: string;
     does: string;
     needs: Exclude<ProofLevel, 'none'>;
@@ -22,29 +22,30 @@ export interface BodyPart {
     step?: string;
 }
 
-// The body runs at the public address and is tested, but no owner has verified through the browser wallet there
-// yet. Until one has, a part says In build and names that step; change the state here and nowhere else.
-const FIRST_OWNER = 'It goes live with the first verified owner.';
+// One agent runs at the public address since 4 Dec 2026: alex, agent 1259, whose owner is a test account of ours
+// (its owner steps were signed from a key file, not a browser wallet). A part says Live once it has run for that
+// agent; change the state here and nowhere else.
+export const FIRST_AGENT_URL = 'https://alex.playdeck.co';
+// The agent's owner has proved no fact, and on 4 Dec 2026 the body refused it all three of these parts.
+const FIRST_FACT = 'It opens with the first owner who proves a fact. The live agent is refused it today, as it should be.';
 
 // Which level opens which part is decided in one place in the API (services/api/agent/power.py); this list follows it.
 export const BODY_PARTS: BodyPart[] = [
     {
         id: 'page',
         name: 'Name and page',
-        address: 'ada.playdeck.co',
+        address: 'alex.playdeck.co',
         does: 'A name you pick and a public page that reads Concordium live: its badge, its verified owner, the facts proved and the last receipt anchor. No sign-in and no cookies.',
         needs: 'verified',
-        state: 'In build',
-        step: FIRST_OWNER,
+        state: 'Live',
     },
     {
         id: 'mail-in',
         name: 'Mail in',
-        address: 'ada@mail.playdeck.co',
+        address: 'alex@mail.playdeck.co',
         does: 'An address of its own. Mail from senders you listed, with a passing sender check, reaches the agent. Everything else is held for you and never acted on.',
         needs: 'verified',
-        state: 'In build',
-        step: FIRST_OWNER,
+        state: 'Live',
     },
     {
         id: 'computer',
@@ -52,8 +53,7 @@ export const BODY_PARTS: BodyPart[] = [
         address: 'Linux, asleep when idle',
         does: 'A Linux machine of its own that holds none of your keys. It is set to sleep ten minutes after the last command, and its files come back when it wakes. At this level it reaches package sites only.',
         needs: 'verified',
-        state: 'In build',
-        step: FIRST_OWNER,
+        state: 'Live',
     },
     {
         id: 'schedules',
@@ -61,8 +61,7 @@ export const BODY_PARTS: BodyPart[] = [
         address: 'Every weekday at 9',
         does: 'Tasks you set run on time, also while the computer sleeps. Each run leaves a receipt.',
         needs: 'verified',
-        state: 'In build',
-        step: FIRST_OWNER,
+        state: 'Live',
     },
     {
         id: 'channels',
@@ -71,7 +70,7 @@ export const BODY_PARTS: BodyPart[] = [
         does: 'A Telegram bot of its own, a command on Discord and mentions on Slack. A stranger is answered from your public facts only, and approvals happen in your own chat.',
         needs: 'verified',
         state: 'In build',
-        step: FIRST_OWNER,
+        step: 'It goes live when the three bots are set up.',
     },
     {
         id: 'memory',
@@ -88,7 +87,7 @@ export const BODY_PARTS: BodyPart[] = [
         does: 'It sends only one-to-one mail that you approved, and a daily limit caps it. Nothing is sent on its own.',
         needs: 'facts',
         state: 'In build',
-        step: FIRST_OWNER,
+        step: FIRST_FACT,
     },
     {
         id: 'web',
@@ -97,7 +96,7 @@ export const BODY_PARTS: BodyPart[] = [
         does: 'The computer may reach the open web, and a remote browser reads pages for it. You take over for a sign-in, and forms and purchases ask you first.',
         needs: 'facts',
         state: 'In build',
-        step: FIRST_OWNER,
+        step: FIRST_FACT,
     },
     {
         id: 'wallet',
@@ -106,6 +105,6 @@ export const BODY_PARTS: BodyPart[] = [
         does: 'A low-balance Concordium account of its own with a budget you set. Above your limit a payment waits for your passkey.',
         needs: 'facts',
         state: 'In build',
-        step: 'It goes live with its first payment.',
+        step: FIRST_FACT,
     },
 ];

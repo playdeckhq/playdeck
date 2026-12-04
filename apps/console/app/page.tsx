@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { ReplicaPreview } from './components/ReplicaPreview';
+import { FIRST_AGENT_URL } from '../lib/agent-body';
 import { APP_URL, PROOF_URL } from '../lib/product';
 import { CODE_URL, DEMO_URL } from '../lib/replica-features';
 import { Bento } from './components/Bento';
@@ -123,6 +124,10 @@ export default function Home() {
                                 <a href={PROOF_URL}>Check it</a>
                             </p>
                             <p className="hero-live-row">
+                                That agent has a page of its own:
+                                <a href={FIRST_AGENT_URL}>alex.playdeck.co</a>
+                            </p>
+                            <p className="hero-live-row">
                                 A replica also runs on its own Fly.io Sprite:
                                 <a href={DEMO_URL}>Try the demo</a>
                                 <a href={CODE_URL}>Read the code</a>
@@ -177,9 +182,11 @@ export default function Home() {
                             </div>
                         </div>
                         <p className="fineprint">
-                            All of this is deployed and tested. No owner has verified through the browser wallet yet, so
-                            these parts say In build. An agent with a verified owner, and one that was switched off, can
-                            be checked today on <a href={PROOF_URL}>the proof page</a>, with no wallet and no account.
+                            One agent runs this way today: <a href={FIRST_AGENT_URL}>alex.playdeck.co</a>. Its page,
+                            mailbox, computer and schedules are live, and it is refused the three parts that need a
+                            proved fact. Its owner is a test account of ours, so its steps were signed from a key file;
+                            no owner has verified through the browser wallet yet. Every check behind it can be repeated
+                            on <a href={PROOF_URL}>the proof page</a>, with no wallet and no account.
                         </p>
                     </div>
                 </section>

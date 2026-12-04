@@ -29,8 +29,8 @@ const LEVELS: { id: ProofLevel; name: string; did: string; told: Told }[] = [
         did: 'A Concordium account, proved once',
         told: {
             name: 'Verified owner',
-            text: 'You prove a Concordium account once and register the agent, with the fees sponsored. It gets a name and page, a mailbox that receives, schedules, chat channels and a computer that reaches package sites only. It goes live with the first owner who verifies through the browser wallet.',
-            state: 'In build',
+            text: 'You prove a Concordium account once and register the agent. It gets a name and page, a mailbox that receives, schedules, chat channels and a computer that reaches package sites only. One agent runs at this level today, alex.playdeck.co; its owner is a test account of ours.',
+            state: 'Live',
         },
     },
     {
@@ -39,7 +39,7 @@ const LEVELS: { id: ProofLevel; name: string; did: string; told: Told }[] = [
         did: 'Adult, by zero-knowledge proof',
         told: {
             name: 'Facts proved',
-            text: 'You also prove a fact about yourself, such as being an adult. Concordium confirms the fact and the document stays with you. Now the agent may send mail you approved, use the open web and a browser, and hold a wallet with a budget. It goes live with that same first owner.',
+            text: 'You also prove a fact about yourself, such as being an adult. Concordium confirms the fact and the document stays with you. Now the agent may send mail you approved, use the open web and a browser, and hold a wallet with a budget. It opens with the first owner who proves a fact.',
             state: 'In build',
         },
     },
@@ -47,7 +47,7 @@ const LEVELS: { id: ProofLevel; name: string; did: string; told: Told }[] = [
 
 const OFF: Told = {
     name: 'Switched off',
-    text: 'You revoke the agent on Concordium, or press Stop now in the app. Its computer is destroyed, its mail is refused, its channels and its page say it is switched off, and the gate turns every caller away. The revoke on chain is live. The agent’s side of it goes live with the first owner.',
+    text: 'You revoke the agent on Concordium, or press Stop now in the app. Its computer is destroyed, its mail is refused, its channels and its page say it is switched off, and the gate turns every caller away. The revoke on chain is live. The agent’s side of it has not been run on a live agent yet.',
     state: 'In build',
 };
 

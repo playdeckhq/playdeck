@@ -176,8 +176,9 @@ export default function Concordium() {
                         </div>
                     </div>
                     <p className="fineprint">
-                        One function in the API decides the level, and every part asks it. All of this is deployed and
-                        tested; no owner has verified through the browser wallet yet, so these parts say In build.
+                        One function in the API decides the level, and every part asks it. One agent runs this way
+                        today, alex.playdeck.co, owned by a test account of ours; no owner has verified through the
+                        browser wallet yet.
                     </p>
                 </div>
             </section>
