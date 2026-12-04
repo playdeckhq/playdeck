@@ -10,8 +10,9 @@
  *   - WebSockets (the Fetch domain sees HTTP only): each one the tab opens is checked by its creation event, and a
  *     refused host makes the tab leave the page, which closes its sockets.
  * The last two act after the fact, so a popup's first requests, or a socket's handshake, can leave before they are
- * stopped; and a service worker or a worker can still fetch on its own. The checks bound a page that tries; a session-
- * wide egress rule (Browser Run's outboundByHost) is what would close the gap.
+ * stopped; and a service worker or a worker can still fetch on its own. The checks bound a page that tries. Browser
+ * Run's outboundByHost does not close the gap: it routes only plain-HTTP requests to hosts named exactly in its map
+ * (developers.cloudflare.com/browser-run/features/outbound-workers/), so HTTPS and every other host pass it by.
  */
 
 import puppeteer, { type Browser, type BrowserWorker, type HTTPRequest, type Page } from "@cloudflare/puppeteer";
