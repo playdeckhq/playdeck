@@ -7,7 +7,6 @@ import {
     DAILY_PER_SENDER,
     MAX_SPONSORED_ENERGY,
     REVOKE_CALLS,
-    REVOKES_PER_SENDER,
     SPONSORED_CALLS,
     Sponsor,
     parseSponsorCall,
@@ -281,8 +280,9 @@ describe('the sponsor of owner transactions', () => {
             expect(json.header.sender).toBe(OWNER);
             expect(json.header.sponsor.account).toBe(SPONSOR);
             expect(json.payload.receiveName).toBe('CIS-8004.revoke');
+            // Neither revoke is written down: the day's log holds the owner calls alone.
+            expect(lines(store)).toEqual(calls(store));
             expect(calls(store)).toHaveLength(DAILY_PER_SENDER);
-            expect(revokes(store)).toHaveLength(2);
         });
 
         it('is co-signed after all senders together have spent the day\'s total, while other calls are refused', async () => {
@@ -300,93 +300,72 @@ describe('the sponsor of owner transactions', () => {
             expect(calls(store)).toHaveLength(2);
         });
 
-        it('is counted on its own budget: the sixth revoke of one sender in a day is refused, other senders and the next day go on', async () => {
-            const { sponsor: s, store, clock, asked } = sponsor();
-            expect(REVOKES_PER_SENDER).toBe(5);
-            for (let i = 0; i < REVOKES_PER_SENDER; i += 1) expect((await s.sponsor(i % 2 === 0 ? revokeAgent() : revokeKey())).ok).toBe(true);
-            const sixth = await s.sponsor(revokeAgent());
-            expect(sixth).toMatchObject({ ok: false, status: 429 });
-            if (!sixth.ok) expect(sixth.reason).toContain(`${REVOKES_PER_SENDER} free revokes today`);
-            // Refused on the count alone: the node is not asked for a sender over its revoke budget.
-            expect(asked).toHaveLength(REVOKES_PER_SENDER);
-            expect(revokes(store)).toHaveLength(REVOKES_PER_SENDER);
-            expect((await s.sponsor(revokeAgent({ sender: OTHER }))).ok).toBe(true);
-            clock.now += DAY;
-            expect((await s.sponsor(revokeAgent())).ok).toBe(true);
+        it('is never refused on a count: every revoke of one sender in a day is co-signed, and none is written down', async () => {
+            const { sponsor: s, store, asked } = sponsor();
+            for (let i = 0; i < 3 * DAILY_PER_SENDER; i += 1) expect((await s.sponsor(i % 2 === 0 ? revokeAgent() : revokeKey())).ok).toBe(true);
+            // Each one was still dry-run as its sender.
+            expect(asked).toHaveLength(3 * DAILY_PER_SENDER);
+            expect(lines(store)).toEqual([]);
         });
 
-        it('writes a revoke\'s line apart from the others, and reads both back after a restart', async () => {
-            const store = new MemoryLogStore();
-            const limits = { perSender: 1, total: 1, revokes: { perSender: 2, total: 10 } };
-            const { stub } = node();
-            const first = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), limits, record(store));
-            expect((await first.sponsor(revokeAgent())).ok).toBe(true);
-            expect((await first.sponsor(revokeKey())).ok).toBe(true);
-            expect(store.logs.get('gate-sponsored-2026-11-22.jsonl')?.map((line) => JSON.parse(line) as unknown)).toEqual([
-                { day: '2026-11-22', sender: OWNER, taken: 1, at: '2026-11-22T09:00:00.000Z', budget: 'revoke' },
-                { day: '2026-11-22', sender: OWNER, taken: 1, at: '2026-11-22T09:00:00.000Z', budget: 'revoke' },
-            ]);
-            const second = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 20), limits, record(store));
-            await second.load();
-            expect(await second.sponsor(revokeAgent())).toMatchObject({ ok: false, status: 429 });
-            // Two revokes used none of the day's one free call.
-            expect((await second.sponsor(call())).ok).toBe(true);
-            expect(await second.sponsor(call({ sender: OTHER }))).toMatchObject({ ok: false, status: 429 });
-        });
-
-        it('stops for everyone once the day\'s revoke total is reached, and leaves owner calls alone', async () => {
-            const store = new MemoryLogStore();
-            const { stub } = node();
-            const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), { perSender: 5, total: 5, revokes: { perSender: 5, total: 2 } }, record(store));
-            expect((await s.sponsor(revokeAgent())).ok).toBe(true);
-            expect((await s.sponsor(revokeAgent({ sender: OTHER }))).ok).toBe(true);
-            const refused = await s.sponsor(revokeKey({ sender: OTHER }));
-            expect(refused).toMatchObject({ ok: false, status: 429 });
-            if (!refused.ok) expect(refused.reason).toContain('Playdeck has paid for all the revokes');
-            expect((await s.sponsor(call())).ok).toBe(true);
-            expect((await s.sponsor(call({ sender: OTHER }))).ok).toBe(true);
-        });
-
-        it('with its budget spent, blocks no owner call: revokes never use up the other budget', async () => {
+        it('cannot be spent for its owner by anyone asking for revokes that name the owner as sender', async () => {
+            // The API passes on a revoke naming any sender before that sender's key is bound, and the co-signed call
+            // waits for the sender's own signature; so a stranger can ask as often as they like, naming the owner.
             const { sponsor: s, store } = sponsor();
-            for (let i = 0; i < REVOKES_PER_SENDER; i += 1) expect((await s.sponsor(revokeAgent())).ok).toBe(true);
-            expect(await s.sponsor(revokeAgent())).toMatchObject({ ok: false, status: 429 });
+            for (let i = 0; i < 100; i += 1) expect((await s.sponsor(revokeAgent())).ok).toBe(true);
+            const owners = await s.sponsor(revokeAgent());
+            expect(owners.ok).toBe(true);
+            // Nor did they spend any of the owner's free calls.
             for (let i = 0; i < DAILY_PER_SENDER; i += 1) expect((await s.sponsor(call())).ok).toBe(true);
             expect(await s.sponsor(call())).toMatchObject({ ok: false, status: 429 });
-            expect(calls(store)).toHaveLength(DAILY_PER_SENDER);
-            expect(revokes(store)).toHaveLength(REVOKES_PER_SENDER);
+            expect(revokes(store)).toEqual([]);
         });
 
-        it('lets only one of two revokes racing for the last revoke slot through', async () => {
+        it('reads lines written while revokes were counted on a budget of their own, and counts them for nothing', async () => {
+            const store = new MemoryLogStore();
+            const old = (sender: string) => JSON.stringify({ day: '2026-11-22', sender, taken: 1, at: '2026-11-22T08:00:00.000Z', budget: 'revoke' });
+            for (let i = 0; i < 5; i += 1) await store.append('gate-sponsored-2026-11-22.jsonl', old(OWNER));
+            await store.append('gate-sponsored-2026-11-22.jsonl', old(OTHER));
+            const { stub } = node();
+            const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), { perSender: 1, total: 2 }, record(store));
+            await s.load();
+            expect((await s.sponsor(revokeAgent())).ok).toBe(true);
+            expect((await s.sponsor(call())).ok).toBe(true);
+            expect((await s.sponsor(call({ sender: OTHER }))).ok).toBe(true);
+            expect(await s.sponsor(call({ sender: OTHER }))).toMatchObject({ ok: false, status: 429 });
+        });
+
+        it('goes through while calls race for the day\'s last slot', async () => {
             const store = new MemoryLogStore();
             const slow: SponsorNode = {
                 nextNonce: async () => 7n,
                 dryRun: () => new Promise((done) => setTimeout(() => done({ ok: true, usedEnergy: 3_100n }), 20)),
             };
-            const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), slow, () => Date.UTC(2026, 10, 22, 9), { ...LIMITS, revokes: { perSender: 3, total: 1 } }, record(store));
-            const answers = await Promise.all([s.sponsor(revokeAgent()), s.sponsor(revokeAgent({ sender: OTHER }))]);
-            expect(answers.filter((answer) => answer.ok)).toHaveLength(1);
-            expect(answers.filter((answer) => !answer.ok)).toEqual([expect.objectContaining({ status: 429 })]);
-            expect(revokes(store)).toHaveLength(1);
+            const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), slow, () => Date.UTC(2026, 10, 22, 9), { perSender: 3, total: 1 }, record(store));
+            const [first, revoke, second] = await Promise.all([s.sponsor(call()), s.sponsor(revokeAgent({ sender: OTHER })), s.sponsor(call({ sender: OTHER }))]);
+            expect(first.ok).toBe(true);
+            expect(revoke.ok).toBe(true);
+            expect(second).toMatchObject({ ok: false, status: 429 });
+            expect(calls(store)).toHaveLength(1);
         });
 
-        it('is co-signed uncounted while the day\'s log cannot be read, when every other call is refused', async () => {
+        it('is co-signed while the day\'s log cannot be read, when every other call is refused', async () => {
             const { sponsor: s, store } = sponsor();
             store.failReads = true;
             expect(await s.sponsor(call())).toMatchObject({ ok: false, status: 503 });
-            for (let i = 0; i <= REVOKES_PER_SENDER; i += 1) expect((await s.sponsor(revokeAgent())).ok).toBe(true);
+            for (let i = 0; i <= DAILY_PER_SENDER; i += 1) expect((await s.sponsor(revokeAgent())).ok).toBe(true);
             expect((await s.sponsor(revokeKey())).ok).toBe(true);
             expect(lines(store)).toEqual([]);
         });
 
-        it('is co-signed uncounted while its slot cannot be written down, when every other call is refused', async () => {
+        it('is co-signed while the day\'s log cannot be written to, when every other call is refused', async () => {
             const { sponsor: s, store } = sponsor();
             store.failAppends = true;
             expect(await s.sponsor(call())).toMatchObject({ ok: false, status: 503 });
             expect((await s.sponsor(revokeAgent())).ok).toBe(true);
             store.failAppends = false;
             expect((await s.sponsor(revokeAgent())).ok).toBe(true);
-            expect(revokes(store)).toHaveLength(1);
+            expect(lines(store)).toEqual([]);
         });
 
         it('is co-signed while a line of the day\'s log is not a count, when every other call is refused', async () => {
@@ -424,7 +403,7 @@ describe('the sponsor of owner transactions', () => {
             expect(lines(store)).toEqual([]);
         });
 
-        it('gives its slot back when signing fails', async () => {
+        it('takes no slot, so a signing that fails writes nothing', async () => {
             const store = new MemoryLogStore();
             const failing: AccountSigner = {
                 getSignatureCount: () => 1n,
@@ -434,8 +413,7 @@ describe('the sponsor of owner transactions', () => {
             };
             const s = new Sponsor(SPONSOR, failing, node().stub, () => Date.UTC(2026, 10, 22, 9), LIMITS, record(store));
             await expect(s.sponsor(revokeAgent())).rejects.toThrow('the key could not sign');
-            expect(revokes(store).map((line) => line.taken)).toEqual([1, -1]);
-            expect(calls(store)).toEqual([]);
+            expect(lines(store)).toEqual([]);
         });
     });
 
