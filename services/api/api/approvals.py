@@ -29,6 +29,19 @@ def _sb():
     return config.get_supabase()
 
 
+# Security: the release key is what lets the decide path run a staged mail or browser action, and nothing else may
+# hold it. A list for a browser carries what the owner reads on the card, so the key is left on the server.
+_SERVER_ONLY_ARGS = frozenset({"release_key"})
+
+
+def shown_to_owner(row: dict) -> dict:
+    """An approval as the owner's browser gets it: the row as stored, without the args only the server may hold."""
+    args = row.get("tool_args")
+    if not isinstance(args, dict) or _SERVER_ONLY_ARGS.isdisjoint(args):
+        return row
+    return {**row, "tool_args": {key: value for key, value in args.items() if key not in _SERVER_ONLY_ARGS}}
+
+
 class DecideRequest(BaseModel):
     decision: str  # "approve" or "decline"
     # The owner's own wording for a drafted mail, post or message, sent in place of the draft. Only its text may
@@ -103,7 +116,7 @@ def list_approvals(user: dict = Depends(get_current_user)):
             fresh.append(row)
     if expired_ids:
         sb.table("pending_approvals").update({"status": "expired"}).in_("id", expired_ids).execute()
-    return {"approvals": fresh}
+    return {"approvals": [shown_to_owner(row) for row in fresh]}
 
 
 @router.post("/{approval_id}/decide")
