@@ -205,6 +205,32 @@ class TestFailsClosed:
         database.failing["persona_concordium"] = APIError({"code": "08006", "message": "connection failure"})
         assert _level(database, _entry("revoked"), _proof()) == power.VISITOR
 
+    def test_read_level_says_an_unreadable_registry_record_could_not_be_read(self, database):
+        database.failing["persona_concordium"] = APIError({"code": "08006", "message": "connection failure"})
+        with pytest.raises(power.LevelUnreadable, match="APIError"):
+            power.read_level(USER, now=NOW)
+
+    @pytest.mark.parametrize(
+        ("entry", "proofs", "expected"),
+        [(None, [], power.VISITOR), (_entry("revoked"), [_proof()], power.OFF), (_entry(), [], power.VERIFIED), (_entry(), [_proof()], power.FACTS)],
+    )
+    def test_read_level_answers_as_level_of_whenever_the_record_can_be_read(self, database, entry, proofs, expected):
+        assert _level(database, entry, *proofs) == expected
+        assert power.read_level(USER, now=NOW) == expected
+
+    def test_read_level_says_unreadable_proofs_could_not_be_read_where_level_of_answers_verified(self, database):
+        # given a live entry with a fresh adult proof, and a proofs read that fails (not a missing table)
+        database.failing["owner_proofs"] = APIError({"code": "08006", "message": "connection failure"})
+        # then the body is told the read failed, never a verified it would store and act on
+        assert _level(database, _entry(), _proof()) == power.VERIFIED
+        with pytest.raises(power.LevelUnreadable, match="APIError"):
+            power.read_level(USER, now=NOW)
+
+    def test_read_level_reads_a_missing_proofs_table_as_no_proof(self, database):
+        database.failing["owner_proofs"] = APIError({"code": "PGRST205", "message": "Could not find the table 'public.owner_proofs'"})
+        assert _level(database, _entry(), _proof()) == power.VERIFIED
+        assert power.read_level(USER, now=NOW) == power.VERIFIED
+
     def test_unreadable_proofs_leave_the_agent_verified(self, database):
         database.failing["owner_proofs"] = APIError({"code": "08006", "message": "connection failure"})
         assert _level(database, _entry(), _proof()) == power.VERIFIED
@@ -329,6 +355,28 @@ class TestCurrentLevel:
         self._stored(database, _entry(updated_at=self._read(600)), _proof())
         database.failing["persona_concordium"] = APIError({"code": "08006", "message": "connection failure"})
         assert power.current_level(USER, now=NOW) == power.VISITOR and chain["refreshed"] == []
+
+    def test_for_the_body_an_unreadable_record_raises_and_reads_no_chain(self, database, chain):
+        self._stored(database, _entry(updated_at=self._read(600)), _proof())
+        database.failing["persona_concordium"] = APIError({"code": "08006", "message": "connection failure"})
+        with pytest.raises(power.LevelUnreadable):
+            power.read_current_level(USER, now=NOW)
+        assert chain["refreshed"] == []
+
+    def test_for_the_body_unreadable_proofs_raise_where_current_level_answers_verified(self, database, chain):
+        # given a fresh record of a live entry with an adult proof, so no chain read is needed
+        self._stored(database, _entry(updated_at=self._read(30)), _proof())
+        database.failing["owner_proofs"] = APIError({"code": "57014", "message": "canceling statement due to statement timeout"})
+        # then every other caller gets the fail-closed verified, and the body is told the read failed
+        assert power.current_level(USER, now=NOW) == power.VERIFIED
+        with pytest.raises(power.LevelUnreadable):
+            power.read_current_level(USER, now=NOW)
+        assert chain["refreshed"] == []
+
+    def test_for_the_body_a_chain_that_cannot_be_read_still_holds_back_facts(self, database, chain):
+        self._stored(database, _entry(updated_at=self._read(600)), _proof())
+        chain["fails"] = service.RegistryError("the registry service is down")
+        assert power.read_current_level(USER, now=NOW) == power.VERIFIED and chain["refreshed"] == [USER]
 
     def test_a_chain_slower_than_the_body_waits_is_not_waited_for(self, database, chain, quick_body):
         # given a record that leads to level 2, read ten minutes ago, and a chain that now says revoked but is slow

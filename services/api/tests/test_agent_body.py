@@ -6,6 +6,7 @@ The routes that join the agents' body to the brain (api/agent_body.py): the leve
 from __future__ import annotations
 
 import inspect
+from datetime import datetime, timezone
 
 import httpx
 import pytest
@@ -14,6 +15,7 @@ from fastapi.testclient import TestClient
 
 import config
 from agent import body_client, power, receipts
+from agent.concordium.identity import OnChainIdentity
 from api import agent_body
 from api.auth import get_current_user
 
@@ -44,11 +46,11 @@ def levels(monkeypatch, keys) -> list[str]:
     """The user ids the route asked power.py about. Every one of them is verified."""
     asked: list[str] = []
 
-    def current_level(user_id):
+    def read_current_level(user_id):
         asked.append(user_id)
         return power.VERIFIED
 
-    monkeypatch.setattr(power, "current_level", current_level)
+    monkeypatch.setattr(power, "read_current_level", read_current_level)
     return asked
 
 
@@ -100,6 +102,53 @@ def test_an_id_written_another_way_asks_about_the_same_user_and_is_answered_in_t
     answer = _level(TestClient(_app()), user_id=USER.upper())
     assert answer.status_code == 200 and answer.json()["user_id"] == USER
     assert levels == [USER]
+
+
+def test_a_level_that_could_not_be_read_is_a_503_never_visitor(keys, monkeypatch):
+    # given a database that cannot be reached just now
+    def unreachable(_user_id):
+        raise RuntimeError("connection failure")
+
+    monkeypatch.setattr(power.identity, "of_user", unreachable)
+    monkeypatch.setattr(power.registration, "load_record", unreachable)
+    # when the body asks for the level
+    answer = _level(TestClient(_app()))
+    # then it is told the read failed, which it takes as a failed read and keeps the level it stored, not "visitor"
+    assert answer.status_code == 503
+    assert "level" not in answer.json()
+    assert answer.headers["Cache-Control"] == "no-store"
+    # and every other caller still gets the fail-closed visitor from the same failure
+    assert power.level_of(USER) == power.VISITOR
+    assert power.current_level(USER) == power.VISITOR
+
+
+def test_proofs_that_could_not_be_read_are_a_503_never_verified(keys, monkeypatch):
+    # given a live entry read a moment ago, so no chain read is needed, and a proofs read that fails just now
+    entry = OnChainIdentity(
+        agent_id=1259,
+        badge="JyP9YKdMU6vqcwZE7jxPm",
+        owner_account="3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s",
+        key_namespace="eip155",
+        key_address="0x3fa1c6b5d2e4a7b8c9d0e1f2a3b4c5d6e7f8a9b0",
+        network="testnet",
+        revoked=False,
+    )
+
+    def unreachable(*_args, **_kwargs):
+        raise RuntimeError("connection failure")
+
+    monkeypatch.setattr(power.identity, "of_user", lambda _user_id: entry)
+    monkeypatch.setattr(power.registration, "load_record", lambda _user_id: {"updated_at": datetime.now(timezone.utc).isoformat()})
+    monkeypatch.setattr(power.owner_proof, "newest_checked_for", unreachable)
+    # when the body asks for the level
+    answer = _level(TestClient(_app()))
+    # then it is told the read failed: a verified it stored would move an open computer back to packages for good
+    assert answer.status_code == 503
+    assert "level" not in answer.json()
+    assert answer.headers["Cache-Control"] == "no-store"
+    # and every other caller still gets the fail-closed verified from the same failure
+    assert power.level_of(USER) == power.VERIFIED
+    assert power.current_level(USER) == power.VERIFIED
 
 
 def test_the_level_is_read_off_the_event_loop():

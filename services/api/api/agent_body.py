@@ -48,7 +48,9 @@ T = TypeVar("T")
 def agent_level(response: Response, user_id: str = "", caller: Caller = Depends(agents_body)) -> dict:
     """
     How much this user's agent may do right now: visitor, verified, facts or off. The answer names the user it is
-    about, and the body refuses one that names anyone else (services/agents/src/level-source.ts).
+    about, and the body refuses one that names anyone else (services/agents/src/level-source.ts). A 503 when the
+    registry record or the owner's proofs could not be read: that is not visitor or verified, and the body takes any
+    5xx as a failed read.
     """
     try:
         # The one form the database keeps a user id in, so an id written another way finds the same record. It is also
@@ -56,7 +58,12 @@ def agent_level(response: Response, user_id: str = "", caller: Caller = Depends(
         canonical = str(uuid.UUID(user_id))
     except ValueError:
         raise HTTPException(status_code=400, detail="user_id must be a user's id.")
-    level = power.current_level(canonical)
+    try:
+        level = power.read_current_level(canonical)
+    except power.LevelUnreadable as error:
+        # The body then keeps the level it stored and refuses the powers of level 2 (power.read_current_level says why).
+        logger.warning("[agent_body] %s: the level could not be read: %s", canonical[:8], error)
+        raise HTTPException(status_code=503, detail="The level could not be read just now.", headers={"Cache-Control": "no-store"}) from error
     # A level is true only now: a revoke a minute later must not be hidden behind a copy kept anywhere on the way.
     response.headers["Cache-Control"] = "no-store"
     return {"user_id": canonical, "level": level}

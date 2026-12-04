@@ -19,12 +19,16 @@ acts on the answer at once, such as the agents' body: it first reads the chain a
 two minutes, and waits at most 6 seconds for that read.
 
 Fails closed. A fact that cannot be read counts as not there, so the answer is a lower level, never a higher one.
+`read_level` and `read_current_level` are the same, except that they raise LevelUnreadable where the others answer
+from a read that failed: visitor for a registry record that cannot be read, verified for owner's proofs that cannot be
+read. That is for the agents' body, which must tell "could not read" from a level it would store and act on.
 """
 
 from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from datetime import datetime, timedelta, timezone
 from typing import Literal
@@ -70,6 +74,14 @@ _reads_in_flight: dict[str, Future] = {}
 _reads_in_flight_lock = threading.Lock()
 
 
+class LevelUnreadable(Exception):
+    """A fact the level rests on could not be read, so the level is not known. `level_of` answers visitor for it."""
+
+
+class _ProofsUnreadable(LevelUnreadable):
+    """The owner's proofs could not be read, though the live entry could. `level_of` answers verified for it."""
+
+
 def current_level(user_id: str, *, now: datetime | None = None) -> Level:
     """
     `level_of`, after bringing a registry record older than two minutes in step with the chain.
@@ -78,9 +90,24 @@ def current_level(user_id: str, *, now: datetime | None = None) -> Level:
     record leads to may already be undone on chain, so the powers of level 2 wait until the chain has been read.
     Off stays off.
     """
+    return _in_step_level(level_of, user_id, now)
+
+
+def read_current_level(user_id: str, *, now: datetime | None = None) -> Level:
+    """
+    `current_level` for the agents' body (api/agent_body.py): raises LevelUnreadable where `current_level` answers
+    visitor because the registry record could not be read, or verified because the owner's proofs could not be. Given
+    either, the body would store it as the owner's level and act on it on a database blip: a level below facts moves
+    an open computer back to packages, and nothing moves it back when the next read says facts again. Told the read
+    failed, it keeps the level it stored and refuses the powers of level 2 (services/agents/src/levels.ts, levelFor).
+    """
+    return _in_step_level(read_level, user_id, now)
+
+
+def _in_step_level(read: Callable[..., Level], user_id: str, now: datetime | None) -> Level:
     moment = now or datetime.now(timezone.utc)
     in_step = _bring_in_step(user_id, moment)
-    level = level_of(user_id, now=moment)
+    level = read(user_id, now=moment)
     return VERIFIED if level == FACTS and not in_step else level
 
 
@@ -146,12 +173,27 @@ def _forget_read(user_id: str, finished: Future) -> None:
 def level_of(user_id: str, *, now: datetime | None = None) -> Level:
     """The level of this user's persona right now. `now` must carry a time zone; tests pass their own."""
     try:
-        entry = identity.of_user(user_id)
-    except Exception as error:
+        return read_level(user_id, now=now)
+    except _ProofsUnreadable as error:
+        # The live entry was read, so verified holds; only the proof that would lift it to facts is unknown.
+        logger.warning("[power] %s: the owner's proofs could not be read, so the level stays verified: %s", user_id[:8], error)
+        return VERIFIED
+    except LevelUnreadable as error:
         # Visitor and not off: off destroys the agent's computer, and a database that is briefly unreachable must
         # never do that. Visitor grants nothing either, and the next read decides again.
-        logger.warning("[power] %s: the registry record could not be read, so the level is visitor: %s", user_id[:8], type(error).__name__)
+        logger.warning("[power] %s: the registry record could not be read, so the level is visitor: %s", user_id[:8], error)
         return VISITOR
+
+
+def read_level(user_id: str, *, now: datetime | None = None) -> Level:
+    """
+    `level_of`, raising LevelUnreadable where `level_of` answers visitor because the registry record could not be
+    read, or verified because the owner's proofs could not be.
+    """
+    try:
+        entry = identity.of_user(user_id)
+    except Exception as error:
+        raise LevelUnreadable(type(error).__name__) from error
     if entry is None:
         return VERIFIED if _has_agent_id_bind(user_id) else VISITOR
     if entry.revoked:
@@ -172,16 +214,19 @@ def _has_agent_id_bind(user_id: str) -> bool:
 
 
 def _facts_hold(user_id: str, entry: OnChainIdentity, now: datetime) -> bool:
-    """True when the owner's newest checked adult proof for this entry still carries its agent to level 2."""
+    """
+    True when the owner's newest checked adult proof for this entry still carries its agent to level 2. Raises
+    _ProofsUnreadable when the proofs cannot be read, so `level_of` and `read_level` each decide what that means.
+    """
     # A proof made for another agent, or by an account that no longer owns this one, may be perfectly valid for that
     # agent or that account. It says nothing about who stands behind this one today, so only matching proofs count.
     try:
         proof = owner_proof.newest_checked_for(
             user_id, network=entry.network, badge=entry.badge, owner_account=entry.owner_account, fact=_LEVEL_FACT
         )
+    # A missing table is already None there (nobody proved anything yet), so this is a read that really failed.
     except Exception as error:
-        logger.warning("[power] %s: the owner's proofs could not be read, so the level stays verified: %s", user_id[:8], type(error).__name__)
-        return False
+        raise _ProofsUnreadable(type(error).__name__) from error
     if proof is None:
         return False
     # The query asked for exactly these. Checked again here, so a database answer that is wrong can only ever lower
