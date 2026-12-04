@@ -10,7 +10,8 @@
  * 2. The address's form: MAIL_DOMAIN, and a well-formed name once lower-cased with any "+tag" dropped (src/names.ts).
  * 3. The message is parsed, before the directory is read: an unreadable mail gets the same answer at every address.
  * 4. The directory: an unknown, half-made or switched-off name gets the same answer as a malformed one.
- * 5. The body keeps the mail and decides known or held (AgentBody.receiveMail).
+ * 5. The body keeps the mail and decides known or held (AgentBody.receiveMail), or refuses a stranger's address that
+ *    has sent too much held mail this hour, with the same answer as an unknown name.
  *
  * Every refusal is a permanent 5xx (message.setReject). A failure that can pass (the directory or the body not
  * answering) is thrown, so the sending server tries again later (email-service/api/route-emails/email-handler, "Use
@@ -73,7 +74,9 @@ export async function handleIncomingMail(message: IncomingMessage, env: Env): Pr
 
   const incoming = readMail(email, message, message.rawSize);
   const outcome: ReceiveOutcome = await (await bodyOf(env, name)).receiveMail(incoming);
-  if (!outcome.ok) return reject(message, REJECT_NO_MAILBOX, "no_mailbox");
+  // A sender over its held-mail limit gets the same reason as every other refusal, so the bounce says nothing of the
+  // limit or of this mailbox (src/mail.ts, HELD_PER_SENDER_PER_HOUR); only the log tells the two apart.
+  if (!outcome.ok) return reject(message, REJECT_NO_MAILBOX, outcome.reason === "flood" ? "sender_flood" : "no_mailbox");
   logInfo("mail_in", { name, state: outcome.state, duplicate: outcome.duplicate, dmarc: incoming.dmarc });
   return "kept";
 }

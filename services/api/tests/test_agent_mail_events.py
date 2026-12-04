@@ -293,6 +293,28 @@ def test_a_held_mail_with_no_sender_still_gets_its_receipt(world):
     assert world.written[0]["what"] == "Held a mail from an unnamed sender: You won"
 
 
+@pytest.mark.parametrize(
+    ("unreported", "said"),
+    [
+        (1, ". 1 earlier held mail got no receipt of its own, so a flood of mail cannot fill your receipts"),
+        (37, ". 37 earlier held mails got no receipt of their own, so a flood of mail cannot fill your receipts"),
+    ],
+)
+def test_the_notice_after_held_mail_that_had_none_says_how_many_in_its_one_receipt(world, unreported, said):
+    # The body posts at most a few held notices an hour; the next one that goes out carries how many had none.
+    assert _post("mail-held", {**_held(), "unreported": unreported}).status_code == 202
+    [receipt] = world.written
+    assert receipt["what"] == f"Held a mail from {STRANGER}: You won"
+    assert receipt["detail"] == "not one of your known senders, so your agent did not read it" + said
+    assert receipt["source"] == f"mail-held:{HELD_ID}"
+
+
+@pytest.mark.parametrize("unreported", [0, -1, True, "3", 2.5, None, 1_000_001])
+def test_an_unreported_count_that_is_not_a_count_is_not_the_agreed_form(world, unreported):
+    assert _post("mail-held", {**_held(), "unreported": unreported}).status_code == 400
+    assert world.written == []
+
+
 # ── The turn ──────────────────────────────────────────────────────────
 
 

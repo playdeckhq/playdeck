@@ -26,8 +26,31 @@ export const MAX_SUBJECT_CHARS = 300;
 export const MAX_ADDRESS_CHARS = 254;
 /* The owner's known senders. A list longer than this is a contact book, which "known" is not meant to be. */
 export const MAX_KNOWN_SENDERS = 100;
-/* Mail rows kept per body; the oldest go first. */
+/*
+ * Mail rows kept per body. Anyone can send held mail, so held and done mail go first, oldest first. Mail the owner has
+ * not marked done from a known sender with DMARC passing (known, or held for the level or a Stop) goes only once the
+ * mailbox holds nothing else, so a flood of strangers' mail cannot push it out; a held mail never reaches the brain,
+ * so the mailbox is its only copy.
+ */
 export const MAILBOX_KEPT = 500;
+/*
+ * Held-mail notices posted to the API per agent per clock hour. Each one writes a receipt the owner reads, and anyone
+ * can send held mail, so without a limit a flood of it fills the owner's receipts. 20 an hour is more than strangers
+ * write to one person, and holds a flood to 480 receipts a day. Mail past the limit is still kept for the owner with
+ * no notice; the next notice that goes out carries how many had none (HeldMailNotice.unreported), and when no held
+ * mail comes, the next hour starts with the newest of them posting its own notice with that count.
+ */
+export const HELD_NOTICES_PER_HOUR = 20;
+/*
+ * Mail held for its sender (not on the owner's list) kept per sender address in the last hour. A person writing to
+ * someone they do not know sends a few mails an hour at most; 10 leaves room for a short back-and-forth and stops one
+ * address, a mail loop or an auto-reply among them, from taking the mailbox. Past it the sender's mail is refused with
+ * the same reason as every other refusal from a live body (REJECT_NO_MAILBOX). A From address is the sender's own
+ * word, so this bounds one address, not a flood from many: the trim order and the notice limit above hold for that.
+ * Mail that passed DMARC counts only the address's mail that passed too, so forged mail cannot use up a real sender's
+ * room.
+ */
+export const HELD_PER_SENDER_PER_HOUR = 10;
 export const MAX_LIST_LIMIT = 100;
 /* What one sent mail may say, in code points. A personal mail, not a newsletter. */
 export const MAX_SEND_TEXT_CHARS = 10_000;
@@ -487,6 +510,11 @@ export interface HeldMailNotice {
   readonly from: string;
   readonly subject: string;
   readonly received_at: string;
+  /**
+   * How many held mails before this one got no notice (HELD_NOTICES_PER_HOUR). Sent only when there were some, so
+   * every other notice keeps the form the API has always read.
+   */
+  readonly unreported?: number;
 }
 
 /** Where mail is reported. Replaceable on the body so tests stand in for the API. */

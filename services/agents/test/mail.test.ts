@@ -1,12 +1,15 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import type { AgentBody } from "../src/body";
+import type { AgentBody, ReceiveOutcome } from "../src/body";
 import { DAILY_CAPS } from "../src/caps";
 import type { ApiBinding } from "../src/level-source";
 import {
   BindingMailSender,
+  HELD_NOTICES_PER_HOUR,
+  HELD_PER_SENDER_PER_HOUR,
   HttpMailEvents,
+  MAILBOX_KEPT,
   MAX_MAIL_BYTES,
   REJECT_NO_MAILBOX,
   REJECT_TOO_LARGE,
@@ -16,6 +19,7 @@ import {
   parseSendRequest,
   replyHeaders,
   type HeldMailNotice,
+  type IncomingMail,
   type MailEvent,
   type MailSendOutcome,
   type OutgoingMail,
@@ -474,14 +478,217 @@ describe("mail in: known or held", () => {
   });
 });
 
+describe("mail in: a flood of held mail", () => {
+  const HOUR = 3_600_000;
+  const START = Date.UTC(2026, 11, 4, 9);
+
+  /** A mail as src/mail-in.ts reads it, from `from`, with DMARC passing for it. */
+  function incoming(from: string, overrides: Partial<IncomingMail> = {}): IncomingMail {
+    return {
+      fromAddress: from,
+      envelopeFrom: null,
+      subject: "Hello",
+      excerpt: "Hi there",
+      excerptTruncated: false,
+      messageId: null,
+      threadRefs: [],
+      dmarc: "pass",
+      size: 200,
+      ...overrides,
+    };
+  }
+
+  /** Mail from `count` strangers, each from its own address. */
+  function strangers(count: number, prefix = "s"): IncomingMail[] {
+    return Array.from({ length: count }, (_, index) => incoming(`${prefix}${index}@example.net`, { subject: `junk ${index}` }));
+  }
+
+  /** Hands the mails to the body one after another, as arriving at `now`. */
+  async function receive(name: string, mails: readonly IncomingMail[], now: number): Promise<ReceiveOutcome[]> {
+    return runInDurableObject(await bodyStub(name), async (body: AgentBody) => {
+      const outcomes: ReceiveOutcome[] = [];
+      for (const mail of mails) outcomes.push(await body.receiveMail(mail, now));
+      return outcomes;
+    });
+  }
+
+  function idOf(outcome: ReceiveOutcome | undefined): string {
+    if (outcome === undefined || !outcome.ok) throw new Error("expected a kept mail");
+    return outcome.id;
+  }
+
+  it("drops held and done mail before known mail the owner has not marked done", async () => {
+    const { name } = await mailAgent();
+    const keep = idOf((await receive(name, [incoming(KNOWN, { subject: "keep me" })], START))[0]);
+    const finished = idOf((await receive(name, [incoming(KNOWN, { subject: "done with it" })], START + 1))[0]);
+    expect((await call("POST", `/internal/agents/${name}/mail/${finished}/state`, { body: { state: "done" } })).status).toBe(200);
+    // A flood of strangers' mail, newer than both, fills the mailbox past what it keeps.
+    for (let index = 0; index < MAILBOX_KEPT; index += 1) {
+      await receive(name, [incoming(`s${index}@example.net`, { subject: `junk ${index}` })], START + 2 + index);
+    }
+    expect((await call("GET", `/internal/agents/${name}/mail/${keep}`)).status).toBe(200);
+    expect(await readJson(await call("GET", `/internal/agents/${name}/mail/${finished}`))).toEqual({ error: "mail_not_found" });
+    // The known mail and the newest held ones: the done mail and the oldest held one went.
+    expect((await listMail(name))["held"]).toBe(MAILBOX_KEPT - 1);
+    const newest = await mailRows(name);
+    expect(newest[0]?.["subject"]).toBe(`junk ${MAILBOX_KEPT - 1}`);
+  });
+
+  it("posts at most HELD_NOTICES_PER_HOUR held notices an hour, keeps the rest, and the next notice says how many had none", async () => {
+    const { name, api } = await mailAgent();
+    const over = 5;
+    const outcomes = await receive(name, strangers(HELD_NOTICES_PER_HOUR + over), START);
+    expect(outcomes.every((outcome) => outcome.ok)).toBe(true);
+    expect(api.held).toHaveLength(HELD_NOTICES_PER_HOUR);
+    expect(api.held.every((notice) => !("unreported" in notice))).toBe(true);
+    // Every one is kept for the owner; the ones past the limit were never reported.
+    expect((await listMail(name))["held"]).toBe(HELD_NOTICES_PER_HOUR + over);
+    const rows = await mailRows(name);
+    expect(rows.filter((row) => row["delivery"] === null)).toHaveLength(over);
+
+    // Within the same hour, still none.
+    await receive(name, [incoming("same-hour@example.net")], START + HOUR - 1);
+    expect(api.held).toHaveLength(HELD_NOTICES_PER_HOUR);
+    // The next hour, the first notice carries the count, and the count starts over after it.
+    await receive(name, [incoming("late@example.net")], START + HOUR);
+    expect(api.held).toHaveLength(HELD_NOTICES_PER_HOUR + 1);
+    expect(api.held.at(-1)).toMatchObject({ from: "late@example.net", unreported: over + 1 });
+    await receive(name, [incoming("later@example.net")], START + HOUR + 1);
+    expect(api.held.at(-1)?.from).toBe("later@example.net");
+    expect(api.held.at(-1)).not.toHaveProperty("unreported");
+  });
+
+  it("never holds back a known sender's mail from the brain, however much held mail came first", async () => {
+    const { name, api } = await mailAgent();
+    await receive(name, strangers(HELD_NOTICES_PER_HOUR + 1), START);
+    await receive(name, [incoming(KNOWN)], START + 1);
+    expect(api.events).toHaveLength(1);
+  });
+
+  it("carries the count on the retry, and on a later notice once the retry has failed too", async () => {
+    const { name, api } = await mailAgent();
+    await receive(name, strangers(HELD_NOTICES_PER_HOUR + 3), START);
+    api.answer = { ok: false, refused: false, retryable: true, reason: "status_503" };
+    await receive(name, [incoming("late@example.net")], START + HOUR);
+    expect(api.held.at(-1)).toMatchObject({ from: "late@example.net", unreported: 3 });
+    await runInDurableObject(await bodyStub(name), async (body: AgentBody) => {
+      const job = (await body.listSchedules()).find((item) => item.callback === "onMailRetry");
+      if (job === undefined) throw new Error("no retry job");
+      await body.onMailRetry(job.payload, job);
+    });
+    expect(api.held.at(-1)).toMatchObject({ from: "late@example.net", unreported: 3 });
+
+    api.answer = { ok: true, duplicate: false };
+    await receive(name, [incoming("later@example.net")], START + HOUR + 1);
+    expect(api.held.at(-1)).toMatchObject({ from: "later@example.net", unreported: 3 });
+  });
+
+  it("refuses one stranger's address past HELD_PER_SENDER_PER_HOUR held mails an hour, and takes it again an hour on", async () => {
+    const { name, api } = await mailAgent();
+    const burst = Array.from({ length: HELD_PER_SENDER_PER_HOUR + 1 }, (_, index) => incoming(STRANGER, { subject: `again ${index}` }));
+    const outcomes = await receive(name, burst, START);
+    expect(outcomes.slice(0, HELD_PER_SENDER_PER_HOUR).every((outcome) => outcome.ok)).toBe(true);
+    expect(outcomes.at(-1)).toEqual({ ok: false, reason: "flood" });
+    expect((await listMail(name))["held"]).toBe(HELD_PER_SENDER_PER_HOUR);
+    // Another stranger, and the owner's known sender, are still taken.
+    expect((await receive(name, [incoming("carol@example.org")], START + 1))[0]).toMatchObject({ ok: true, state: "held" });
+    expect((await receive(name, [incoming(KNOWN)], START + 1))[0]).toMatchObject({ ok: true, state: "known" });
+    expect(api.events).toHaveLength(1);
+    // An hour after the first, the address has room again.
+    expect((await receive(name, [incoming(STRANGER)], START + HOUR))[0]).toMatchObject({ ok: true, state: "held" });
+  });
+
+  it("never refuses a known sender's address, even when its mail is held for DMARC", async () => {
+    const { name } = await mailAgent();
+    const forged = Array.from({ length: HELD_PER_SENDER_PER_HOUR + 1 }, () => incoming(KNOWN, { dmarc: "fail" }));
+    const outcomes = await receive(name, forged, START);
+    expect(outcomes.every((outcome) => outcome.ok && outcome.state === "held")).toBe(true);
+  });
+
+  it("answers a refused stranger's mail with the one identical reason every refusal gets", async () => {
+    const { name } = await mailAgent();
+    const raw = rawMail({ from: STRANGER, auth: [passFor(STRANGER)] });
+    for (let index = 0; index < HELD_PER_SENDER_PER_HOUR; index += 1) expect((await deliver(`${name}@${DOMAIN}`, raw)).rejected).toBeNull();
+    expect((await deliver(`${name}@${DOMAIN}`, raw)).rejected).toBe(REJECT_NO_MAILBOX);
+    expect((await deliver(`nobody-${crypto.randomUUID().slice(0, 8)}@${DOMAIN}`, raw)).rejected).toBe(REJECT_NO_MAILBOX);
+  });
+
+  it("keeps a known sender's mail held for the level or a Stop through a flood, but not mail held for DMARC", async () => {
+    const { name } = await mailAgent();
+    await setLevelSource(name, { ok: true, level: "visitor" });
+    const belowVerified = idOf((await receive(name, [incoming(KNOWN, { subject: "below verified" })], START))[0]);
+    const forged = idOf((await receive(name, [incoming(KNOWN, { subject: "forged", dmarc: "fail" })], START + 1))[0]);
+    await setLevelSource(name, { ok: true, level: "verified" });
+    await call("POST", `/internal/agents/${name}/stop`);
+    const whileStopped = idOf((await receive(name, [incoming(KNOWN, { subject: "while stopped" })], START + 2))[0]);
+    const reasons = Object.fromEntries((await mailRows(name)).map((row) => [row["subject"], row["held_reason"]]));
+    expect(reasons).toEqual({ "below verified": "level", forged: "dmarc", "while stopped": "stopped" });
+
+    // A flood of strangers' mail, newer than all three, fills the mailbox past what it keeps.
+    await receive(name, strangers(MAILBOX_KEPT), START + 3);
+    expect((await call("GET", `/internal/agents/${name}/mail/${belowVerified}`)).status).toBe(200);
+    expect((await call("GET", `/internal/agents/${name}/mail/${whileStopped}`)).status).toBe(200);
+    expect(await readJson(await call("GET", `/internal/agents/${name}/mail/${forged}`))).toEqual({ error: "mail_not_found" });
+  });
+
+  it("posts the newest unreported mail's notice with the rest of the count the next hour, when no held mail carries it", async () => {
+    const { name, api } = await mailAgent();
+    const over = 5;
+    await receive(name, strangers(HELD_NOTICES_PER_HOUR + over), START);
+    expect(api.held).toHaveLength(HELD_NOTICES_PER_HOUR);
+    await runInDurableObject(await bodyStub(name), async (body: AgentBody) => {
+      // One job however many mails went without a notice, for the start of the next hour.
+      const jobs = (await body.listSchedules()).filter((job) => job.callback === "onHeldNoticeFlush");
+      expect(jobs.map((job) => job.payload)).toEqual([{ hour: START / HOUR + 1 }]);
+      // Within the hour, its notices are used up.
+      expect(await body.flushHeldNotices(START + HOUR - 1)).toBeNull();
+      const [job] = jobs;
+      if (job === undefined) throw new Error("no flush job");
+      await body.onHeldNoticeFlush(job.payload, job);
+    });
+    expect(api.held).toHaveLength(HELD_NOTICES_PER_HOUR + 1);
+    expect(api.held.at(-1)).toMatchObject({ from: `s${HELD_NOTICES_PER_HOUR + over - 1}@example.net`, unreported: over - 1 });
+    // The count is carried once: neither a second flush nor the next held mail says it again.
+    const again = await runInDurableObject(await bodyStub(name), (body: AgentBody) => body.flushHeldNotices(START + HOUR + 1));
+    expect(again).toBeNull();
+    await receive(name, [incoming("late@example.net")], START + HOUR + 2);
+    expect(api.held).toHaveLength(HELD_NOTICES_PER_HOUR + 2);
+    expect(api.held.at(-1)).not.toHaveProperty("unreported");
+    expect((await mailRows(name)).filter((row) => row["delivery"] === null)).toHaveLength(over - 1);
+  });
+
+  it("posts no flush once a later held mail's notice has carried the count", async () => {
+    const { name, api } = await mailAgent();
+    await receive(name, strangers(HELD_NOTICES_PER_HOUR + 2), START);
+    await receive(name, [incoming("late@example.net")], START + HOUR);
+    expect(api.held.at(-1)).toMatchObject({ from: "late@example.net", unreported: 2 });
+    const flushed = await runInDurableObject(await bodyStub(name), (body: AgentBody) => body.flushHeldNotices(START + HOUR + 1));
+    expect(flushed).toBeNull();
+    expect(api.held).toHaveLength(HELD_NOTICES_PER_HOUR + 1);
+  });
+
+  it("counts a stranger's mail that passed DMARC apart from forged mail under the same address", async () => {
+    const { name } = await mailAgent();
+    const forged = Array.from({ length: HELD_PER_SENDER_PER_HOUR }, (_, index) => incoming(STRANGER, { dmarc: "fail", subject: `forged ${index}` }));
+    expect((await receive(name, forged, START)).every((outcome) => outcome.ok)).toBe(true);
+    expect((await receive(name, [incoming(STRANGER, { dmarc: "fail" })], START + 1))[0]).toEqual({ ok: false, reason: "flood" });
+    // The real sender, whose mail passes DMARC, still has all of its own room, and no more.
+    const real = Array.from({ length: HELD_PER_SENDER_PER_HOUR }, (_, index) => incoming(STRANGER, { subject: `real ${index}` }));
+    expect((await receive(name, real, START + 2)).every((outcome) => outcome.ok && outcome.state === "held")).toBe(true);
+    expect((await receive(name, [incoming(STRANGER)], START + 3))[0]).toEqual({ ok: false, reason: "flood" });
+  });
+});
+
 describe("the mailbox routes", () => {
   it("reads one mail by its id however many came after it, held ones too", async () => {
     const { name } = await mailAgent();
     await deliver(`${name}@${DOMAIN}`, rawMail({ subject: "the known one" }));
     const knownId = String((await mailRows(name))[0]?.["id"]);
-    // More strangers' mail than the largest page the list route gives.
+    // More strangers' mail than the largest page the list route gives, each from its own address (one address alone
+    // is refused past HELD_PER_SENDER_PER_HOUR).
     for (let index = 0; index < 101; index += 1) {
-      await deliver(`${name}@${DOMAIN}`, rawMail({ from: STRANGER, auth: [passFor(STRANGER)], subject: `junk ${index}` }));
+      const stranger = `junk${index}@example.net`;
+      await deliver(`${name}@${DOMAIN}`, rawMail({ from: stranger, auth: [passFor(stranger)], subject: `junk ${index}` }));
     }
     const page = await listMail(name, "?limit=100");
     expect(JSON.stringify(page["mail"])).not.toContain(knownId);

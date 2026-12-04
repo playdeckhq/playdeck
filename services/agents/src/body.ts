@@ -20,6 +20,8 @@ import {
   BindingMailSender,
   DELIVERIES,
   DMARC_RESULTS,
+  HELD_NOTICES_PER_HOUR,
+  HELD_PER_SENDER_PER_HOUR,
   HELD_REASONS,
   HttpMailEvents,
   MAILBOX_KEPT,
@@ -187,11 +189,25 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        error_code TEXT
      )`,
   ],
+  [
+    // Held-mail notices to the API, counted per clock hour so a flood of held mail cannot fill the owner's receipts
+    // (src/mail.ts, HELD_NOTICES_PER_HOUR). One row: the hour counted (ms / HOUR_MS), the notices posted in it, the
+    // held mails since the last notice that got none, which the next notice carries, and the newest of those, whose
+    // own notice the next hour's flush posts when no held mail comes to carry the count (flushHeldNotices).
+    `CREATE TABLE mail_held_notices (
+       id INTEGER PRIMARY KEY CHECK (id = 1),
+       hour INTEGER NOT NULL,
+       posted INTEGER NOT NULL CHECK (posted >= 0),
+       unreported INTEGER NOT NULL CHECK (unreported >= 0),
+       unreported_mail TEXT
+     )`,
+  ],
 ];
 
 /* Usage rows older than this are deleted on the next write; caps only ever read today's row. */
 const CAPS_KEPT_DAYS = 31;
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 /* Command rows kept per body; the sessions route reads at most SESSIONS_MAX_LIMIT of them. */
 const COMMANDS_KEPT = 200;
 /* Send rows kept per body: well over a month at the daily cap of mail_sent. */
@@ -387,7 +403,25 @@ export type DeleteScheduleOutcome =
 
 export type ReceiveOutcome =
   | { readonly ok: true; readonly id: string; readonly state: MailState; readonly duplicate: boolean }
-  | { readonly ok: false; readonly reason: "missing" | "off" };
+  /** flood: the sender has had HELD_PER_SENDER_PER_HOUR mails held for who they are in the last hour. */
+  | { readonly ok: false; readonly reason: "missing" | "off" | "flood" };
+
+/**
+ * Whether a kept mail is reported to the API, and for a held one how many held mails before it got no notice. A mail
+ * that is not reported names the hour whose start flushes the count, when it is the first since the last notice.
+ */
+type MailReport =
+  | { readonly post: true; readonly unreported: number }
+  | { readonly post: false; readonly flushHour: number | null };
+
+/** The mail_held_notices row as of one clock hour. */
+interface HeldNoticeCount {
+  readonly hour: number;
+  readonly posted: number;
+  readonly unreported: number;
+  /** The newest held mail counted in `unreported`; null once a notice or a flush has carried the count. */
+  readonly unreportedMail: string | null;
+}
 
 export type MailListOutcome =
   | {
@@ -439,6 +473,8 @@ export type SendMailOutcome =
 
 /* The scheduler callback for the one retry of a mail's delivery to the API. */
 const MAIL_RETRY_CALLBACK = "onMailRetry";
+/* The scheduler callback that flushes the held-notice count at the start of the hour after held mail got no notice. */
+const HELD_FLUSH_CALLBACK = "onHeldNoticeFlush";
 
 /* The two scheduler callbacks below. Every SDK job of an owner's schedule names one of them. */
 const DUE_CALLBACK = "onOwnerScheduleDue";
@@ -956,8 +992,9 @@ export class AgentBody extends Agent<Env> {
    * Keeps one incoming mail and decides known or held. Known needs all three: DMARC passed by Email Routing's own
    * result, the From address on the owner's list, and guard("mail_in") passing (verified, not stopped, re-checked with
    * the API). Known mail goes to the brain as an event; held mail never does, and only its receipt notice (from and
-   * subject) reaches the API. Refused only when there is no live body, which the handler answers like an unknown name.
-   * The same Message-ID from the same sender is kept once, so a sending server that retries adds nothing.
+   * subject) reaches the API, at most HELD_NOTICES_PER_HOUR an hour. Refused when there is no live body, or when a
+   * stranger's address has had HELD_PER_SENDER_PER_HOUR mails held in the last hour; the handler answers both like an
+   * unknown name. The same Message-ID from the same sender is kept once, so a sending server that retries adds nothing.
    */
   async receiveMail(incoming: IncomingMail, now: number = Date.now()): Promise<ReceiveOutcome> {
     const before = this.#readState();
@@ -980,23 +1017,33 @@ export class AgentBody extends Agent<Env> {
     }
     const id = crypto.randomUUID();
     const decided = heldReason;
-    const stored = this.ctx.storage.transactionSync((): ReceiveOutcome => {
+    const noReport: MailReport = { post: false, flushHour: null };
+    const stored = this.ctx.storage.transactionSync((): { readonly outcome: ReceiveOutcome; readonly report: MailReport } => {
       const state = this.#readState();
-      if (state === null) return { ok: false, reason: "missing" };
-      if (state.off) return { ok: false, reason: "off" };
+      if (state === null) return { outcome: { ok: false, reason: "missing" }, report: noReport };
+      if (state.off) return { outcome: { ok: false, reason: "off" }, report: noReport };
       // Asked again here: the object takes other calls while the re-check waits on the API, and Email Routing hands
       // one message to the Worker once per recipient (ada@ and ada+work@), so the same mail can be inside this method
       // twice. Only the first to reach this transaction keeps it, and only that one reports it to the API.
       const raced = this.#duplicateMail(incoming);
-      if (raced !== null) return { ok: true, id: raced.id, state: raced.state, duplicate: true };
+      if (raced !== null) return { outcome: { ok: true, id: raced.id, state: raced.state, duplicate: true }, report: noReport };
       // Read again after the re-check's wait: a Stop now that landed meanwhile still holds the mail.
       const reason: HeldReason | null = decided ?? (state.stopped ? "stopped" : null);
       const arrivedAs = reason === null ? "known" : "held";
+      if (reason === "sender" && this.#senderFlooding(incoming, now)) return { outcome: { ok: false, reason: "flood" }, report: noReport };
       this.#insertMail(id, incoming, arrivedAs, reason, now);
-      return { ok: true, id, state: arrivedAs, duplicate: false };
+      const report: MailReport = arrivedAs === "known" ? { post: true, unreported: 0 } : this.#claimHeldNotice(id, now);
+      return { outcome: { ok: true, id, state: arrivedAs, duplicate: false }, report };
     });
-    if (stored.ok && !stored.duplicate) await this.#deliverMail(id, 1);
-    return stored;
+    const { outcome, report } = stored;
+    if (outcome.ok && !outcome.duplicate) {
+      if (report.post) await this.#deliverMail(id, 1, report.unreported);
+      else {
+        logInfo("mail_held_unreported", { name: before.name, mail: mailTag(id) });
+        if (report.flushHour !== null) await this.#setHeldNoticeFlush(report.flushHour, before.name, now);
+      }
+    }
+    return outcome;
   }
 
   /** The mailbox, newest first, `state` alone when given. Answers in every state, stopped and off included. */
@@ -1123,7 +1170,43 @@ export class AgentBody extends Agent<Env> {
       logWarning("mail_job_malformed", { job: schedule.id });
       return;
     }
-    await this.#deliverMail(mailId, 2);
+    // A job set before notices carried a count has none.
+    const unreported = payloadField(payload, "unreported");
+    await this.#deliverMail(mailId, 2, typeof unreported === "number" && Number.isSafeInteger(unreported) && unreported > 0 ? unreported : 0);
+  }
+
+  /** Called by the Agents SDK's scheduler at the start of the hour after held mail got no notice. Nothing else calls it. */
+  async onHeldNoticeFlush(payload: unknown, schedule: Schedule<unknown>): Promise<void> {
+    const hour = payloadField(payload, "hour");
+    if (typeof hour !== "number" || !Number.isSafeInteger(hour)) {
+      // A one-time job: it is gone once this returns, and the count rides the next held mail's notice.
+      logWarning("mail_job_malformed", { job: schedule.id });
+      return;
+    }
+    // Its delay was counted on the clock that kept the mail, so the alarm can run a moment before the hour it is for.
+    await this.flushHeldNotices(Math.max(Date.now(), hour * HOUR_MS));
+  }
+
+  /**
+   * Posts the notice of the newest held mail that got none, carrying how many others had none, so held mail past an
+   * hour's HELD_NOTICES_PER_HOUR reaches the owner's receipts in the hour after even when no held mail comes later to
+   * carry the count. Posts nothing when a notice since has carried it, or when this hour's notices are used up: the
+   * flood is still going, and this hour's first mail without a notice set the next flush. A count that a failed
+   * notice gave back rides the next held mail's notice instead, so an API that keeps refusing is not asked every hour.
+   * Public for the callback above and for tests. Returns what the notice came to, or null when none was posted.
+   */
+  async flushHeldNotices(now: number): Promise<MailDelivery | null> {
+    const claimed = this.ctx.storage.transactionSync((): { readonly mailId: string; readonly unreported: number } | null => {
+      if (this.#readState() === null) return null;
+      const counted = this.#readHeldNotices(now);
+      if (counted.unreported === 0 || counted.unreportedMail === null || counted.posted >= HELD_NOTICES_PER_HOUR) return null;
+      const mail = this.#readMail(counted.unreportedMail);
+      // Gone only when MAILBOX_KEPT newer mails pushed it out; the count still rides the next notice.
+      if (mail === null || mail.delivery !== null) return null;
+      this.#writeHeldNotices({ hour: counted.hour, posted: counted.posted + 1, unreported: 0, unreportedMail: null });
+      return { mailId: mail.id, unreported: counted.unreported - 1 };
+    });
+    return claimed === null ? null : this.#deliverMail(claimed.mailId, 1, claimed.unreported);
   }
 
   // ---- Mail internals ----
@@ -1136,6 +1219,86 @@ export class AgentBody extends Agent<Env> {
   #mailAddress(name: string): string | null {
     const domain = this.#mailDomain();
     return domain === null ? null : agentAddress(name, domain);
+  }
+
+  /**
+   * Whether this mail's sender has had HELD_PER_SENDER_PER_HOUR mails held for who they are in the last hour. Only mail
+   * held for its sender is counted and refused: a known sender's mail is never refused, even when it is held for a
+   * failing DMARC result (which a stranger forging that address could otherwise use up), the level or a Stop. Mail
+   * that passed DMARC counts only the mail from its address that passed too, so a forger claiming a stranger's address
+   * cannot spend that stranger's room; mail that did not pass proves no address, so it counts all of that address's.
+   */
+  #senderFlooding(incoming: IncomingMail, now: number): boolean {
+    const passedOnly = incoming.dmarc === "pass" ? " AND dmarc = 'pass'" : "";
+    const count = this.ctx.storage.sql
+      .exec(
+        `SELECT COUNT(*) AS count FROM mailbox WHERE held_reason = 'sender' AND from_address = ? AND received_at > ?${passedOnly}`,
+        shownFrom(incoming),
+        now - HOUR_MS,
+      )
+      .toArray()[0]?.["count"];
+    if (typeof count !== "number") throw new Error("counting a sender's held mail returned no number");
+    return count >= HELD_PER_SENDER_PER_HOUR;
+  }
+
+  /**
+   * Whether a held mail's notice goes out, and how many held mails before it got none. At most HELD_NOTICES_PER_HOUR
+   * go out per clock hour; past that the mail is kept for the owner and only counted, and the next notice that goes
+   * out carries the count, or the next hour's flush does (flushHeldNotices). Called inside the transaction that keeps
+   * the mail, so two mails cannot take the last notice.
+   */
+  #claimHeldNotice(id: string, now: number): MailReport {
+    const counted = this.#readHeldNotices(now);
+    if (counted.posted < HELD_NOTICES_PER_HOUR) {
+      this.#writeHeldNotices({ hour: counted.hour, posted: counted.posted + 1, unreported: 0, unreportedMail: null });
+      return { post: true, unreported: counted.unreported };
+    }
+    this.#writeHeldNotices({ ...counted, unreported: counted.unreported + 1, unreportedMail: id });
+    // Only the first mail without a notice since the last notice sets the flush, so a flood sets one job an hour.
+    return { post: false, flushHour: counted.unreportedMail === null ? counted.hour + 1 : null };
+  }
+
+  /** The held-notice count as of `now`'s clock hour: an hour after the one counted starts with no notice posted. */
+  #readHeldNotices(now: number): HeldNoticeCount {
+    const hour = Math.floor(now / HOUR_MS);
+    const row = this.ctx.storage.sql
+      .exec("SELECT hour, posted, unreported, unreported_mail FROM mail_held_notices WHERE id = 1")
+      .toArray()[0];
+    if (row === undefined) return { hour, posted: 0, unreported: 0, unreportedMail: null };
+    const counted = parseHeldNoticeRow(row);
+    // A clock that went back keeps the hour already counted, so it never frees notices early.
+    return hour > counted.hour ? { ...counted, hour, posted: 0 } : counted;
+  }
+
+  #writeHeldNotices(count: HeldNoticeCount): void {
+    this.#sql(
+      `INSERT INTO mail_held_notices (id, hour, posted, unreported, unreported_mail) VALUES (1, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET hour = excluded.hour, posted = excluded.posted, unreported = excluded.unreported,
+         unreported_mail = excluded.unreported_mail`,
+      count.hour,
+      count.posted,
+      count.unreported,
+      count.unreportedMail,
+    );
+  }
+
+  /**
+   * Sets the job that flushes the held-notice count at the start of `flushHour`, counted from `now`, the clock that
+   * counted the hour. When it cannot be set, the count still rides the next held mail's notice.
+   */
+  async #setHeldNoticeFlush(flushHour: number, name: string, now: number): Promise<void> {
+    const delaySeconds = Math.max(1, Math.ceil((flushHour * HOUR_MS - now) / 1000));
+    try {
+      await this.schedule(delaySeconds, HELD_FLUSH_CALLBACK, { hour: flushHour }, ONE_ATTEMPT);
+    } catch (error) {
+      logError("mail_held_flush_not_set", error, { name });
+    }
+  }
+
+  /** A count a notice carried that never reached the API goes back, so the next notice still says it. */
+  #returnUnreported(count: number): void {
+    if (count === 0) return;
+    this.#sql("UPDATE mail_held_notices SET unreported = unreported + ? WHERE id = 1", count);
   }
 
   /** Why a mail is held before the level is asked: its sender. Null when the sender is known and DMARC passed. */
@@ -1177,8 +1340,15 @@ export class AgentBody extends Agent<Env> {
       reason,
       incoming.size,
     );
+    // Mail not yet done from a known sender with DMARC passing is kept before any other (MAILBOX_KEPT says why), then
+    // the newest of the rest. Held for the level or a Stop is only ever such mail (#senderHeldReason decides first);
+    // held for DMARC is not, since anyone can claim a known address.
     this.#sql(
-      "DELETE FROM mailbox WHERE id IN (SELECT id FROM mailbox ORDER BY received_at DESC, rowid DESC LIMIT -1 OFFSET ?)",
+      `DELETE FROM mailbox WHERE id IN (
+         SELECT id FROM mailbox
+         ORDER BY (state = 'known' OR (state = 'held' AND held_reason IN ('level', 'stopped'))) DESC,
+           received_at DESC, rowid DESC
+         LIMIT -1 OFFSET ?)`,
       MAILBOX_KEPT,
     );
   }
@@ -1200,14 +1370,17 @@ export class AgentBody extends Agent<Env> {
   }
 
   /**
-   * Reports one mail to the API: a known one as the brain's event, a held one as its receipt notice. A delivery that
-   * can work later gets one retry a minute on; the retry of a known mail asks the guard again first, since it is a
-   * new wake (plan section 7).
+   * Reports one mail to the API: a known one as the brain's event, a held one as its receipt notice, carrying
+   * `unreported` when held mail before it got no notice. A delivery that can work later gets one retry a minute on;
+   * the retry of a known mail asks the guard again first, since it is a new wake (plan section 7).
    */
-  async #deliverMail(id: string, attempt: 1 | 2): Promise<MailDelivery | null> {
+  async #deliverMail(id: string, attempt: 1 | 2, unreported: number): Promise<MailDelivery | null> {
     const row = this.#readMail(id);
     const state = this.#readState();
-    if (row === null || state === null) return null;
+    if (row === null || state === null) {
+      this.#returnUnreported(unreported);
+      return null;
+    }
     const receivedAt = new Date(row.receivedAt).toISOString();
     let delivery: Delivery;
     if (row.arrivedAs === "known") {
@@ -1233,13 +1406,15 @@ export class AgentBody extends Agent<Env> {
         from: row.from,
         subject: row.subject,
         received_at: receivedAt,
+        ...(unreported > 0 ? { unreported } : {}),
       });
     }
     if (delivery.ok) return this.#settleDelivery(id, state.name, "sent", attempt, null);
     const final: MailDelivery = delivery.refused ? "refused" : "failed";
-    if (delivery.retryable && attempt === 1 && (await this.#setMailRetry(id, state.name))) {
+    if (delivery.retryable && attempt === 1 && (await this.#setMailRetry(id, state.name, unreported))) {
       return this.#settleDelivery(id, state.name, "retrying", attempt, delivery.reason);
     }
+    this.#returnUnreported(unreported);
     return this.#settleDelivery(id, state.name, final, attempt, delivery.reason);
   }
 
@@ -1251,9 +1426,9 @@ export class AgentBody extends Agent<Env> {
     return outcome;
   }
 
-  async #setMailRetry(id: string, name: string): Promise<boolean> {
+  async #setMailRetry(id: string, name: string, unreported: number): Promise<boolean> {
     try {
-      await this.schedule(RETRY_DELAY_SECONDS, MAIL_RETRY_CALLBACK, { mailId: id }, ONE_ATTEMPT);
+      await this.schedule(RETRY_DELAY_SECONDS, MAIL_RETRY_CALLBACK, { mailId: id, unreported }, ONE_ATTEMPT);
       return true;
     } catch (error) {
       logError("mail_retry_not_set", error, { name, mail: mailTag(id) });
@@ -1797,6 +1972,19 @@ function retryPayload(payload: unknown): { readonly scheduleId: string; readonly
 }
 
 // ---- Mail rows ----
+
+function parseHeldNoticeRow(row: Record<string, SqlStorageValue>): HeldNoticeCount {
+  const { hour, posted, unreported, unreported_mail: unreportedMail } = row;
+  if (
+    typeof hour !== "number" ||
+    typeof posted !== "number" ||
+    typeof unreported !== "number" ||
+    (unreportedMail !== null && typeof unreportedMail !== "string")
+  ) {
+    throw new Error("mail_held_notices row has an unexpected shape");
+  }
+  return { hour, posted, unreported, unreportedMail };
+}
 
 const MAIL_COLUMNS =
   "id, received_at, from_address, subject, excerpt, excerpt_truncated, message_id, thread_refs, dmarc, arrived_as, state, " +

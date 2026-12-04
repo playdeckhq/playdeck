@@ -4,7 +4,8 @@ sends it (services/agents/README.md, "Mail events"):
 
     known mail   {"user_id","name","kind":"mail","mail_id","from","subject","excerpt","received_at"}
                  a known sender's mail, with DMARC passing: one turn of the owner's agent reads it
-    held mail    {"user_id","name","mail_id","from","subject","received_at"}
+    held mail    {"user_id","name","mail_id","from","subject","received_at"}, and "unreported" when held mail before it
+                 got no notice of its own (the body posts at most HELD_NOTICES_PER_HOUR an hour, src/mail.ts)
                  anyone else's: only a receipt for the owner, from and subject, and the brain never sees it
 
 The routes are in api/agent_events.py. This module reads the two forms, says how a known mail is put to the agent, and
@@ -42,6 +43,12 @@ _LATEST_BEHIND = timedelta(days=1)
 
 # How much of a subject a receipt or a Telegram heading shows; the whole mail is on the mailbox page.
 _SUBJECT_PREVIEW_CHARS = 80
+
+_HELD_KEYS = ("user_id", "name", "mail_id", "from", "subject", "received_at")
+# A sanity bound on a held notice's "unreported" count, far above any flood between two notices: one notice may go
+# out an hour, and Email Routing hands a Worker nowhere near this many mails to one address in that time. A bigger
+# number is not the body's message.
+_MAX_UNREPORTED = 1_000_000
 
 # Why the body held a mail (its held_reason), after "Rule:" on the receipts page.
 _HELD_WHY = {
@@ -93,6 +100,8 @@ class HeldMail:
     sender: str
     subject: str
     received_at: datetime
+    # Held mails before this one that got no notice, so a flood of them cannot fill the owner's receipts.
+    unreported: int = 0
 
     @property
     def source(self) -> str:
@@ -123,7 +132,9 @@ def known_mail(payload: object) -> KnownMail:
 
 def held_mail(payload: object) -> HeldMail:
     """A held mail's notice, or NotTheForm. Its sender may be empty: a held mail need not name one."""
-    fields = _fields(payload, ("user_id", "name", "mail_id", "from", "subject", "received_at"))
+    # "unreported" comes only on a notice after held mail that had none, so every other notice keeps the first form.
+    counted = isinstance(payload, dict) and "unreported" in payload
+    fields = _fields(payload, (*_HELD_KEYS, "unreported") if counted else _HELD_KEYS)
     sender = fields["from"]
     if not isinstance(sender, str) or (sender != "" and _plain_address(sender) != sender):
         raise NotTheForm("from")
@@ -134,6 +145,7 @@ def held_mail(payload: object) -> HeldMail:
         sender=sender,
         subject=_subject(fields["subject"]),
         received_at=_received_at(fields["received_at"]),
+        unreported=_unreported(fields["unreported"]) if counted else 0,
     )
 
 
@@ -179,12 +191,16 @@ def held_receipt(mail: HeldMail, held_reason: object) -> dict:
     """The receipt of a held mail: from and subject only. The rule that held it is the owner's own known senders."""
     sender = mail.sender or "an unnamed sender"
     why = _HELD_WHY.get(held_reason) if isinstance(held_reason, str) else None
+    detail = why or "held for you, so your agent did not read it"
+    if mail.unreported:
+        earlier, own = ("1 earlier held mail", "its") if mail.unreported == 1 else (f"{mail.unreported} earlier held mails", "their")
+        detail += f". {earlier} got no receipt of {own} own, so a flood of mail cannot fill your receipts"
     return {
         "kind": "action",
         "decided_by": "rule",
         "outcome": "done",
         "what": f"Held a mail from {sender}: {preview(mail.subject)}",
-        "detail": why or "held for you, so your agent did not read it",
+        "detail": detail,
         "source": mail.source,
     }
 
@@ -247,6 +263,13 @@ def _plain_address(value: str) -> str | None:
         return body_client.mail_address(value)
     except ValueError:
         return None
+
+
+def _unreported(value: object) -> int:
+    # bool is an int in Python, and True is no count. Sent only when there were some, so 0 is not the form either.
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= _MAX_UNREPORTED:
+        raise NotTheForm("unreported")
+    return value
 
 
 def _subject(value: object) -> str:
