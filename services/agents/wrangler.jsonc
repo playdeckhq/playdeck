@@ -8,8 +8,12 @@
   "compatibility_date": "2026-11-29",
   // The Agents SDK keeps per-call context in AsyncLocalStorage, which needs Node.js compatibility.
   "compatibility_flags": ["nodejs_compat"],
-  // Until the agent domain exists (stage S4) the body is reached on its workers.dev address only. No routes yet.
+  // The API, the mail rules and the channel webhooks reach the body on its workers.dev address.
   "workers_dev": true,
+  // Agent pages live at <name>.playdeck.co. The zone also has routes with no Worker for app, api, gate and www
+  // (dashboard, Workers Routes); the more specific pattern wins, so this wildcard never runs for them. Add such a
+  // route before giving any new host of ours a Worker or a site.
+  "routes": [{ "pattern": "*.playdeck.co/*", "zone_name": "playdeck.co" }],
   "observability": { "enabled": true },
   "durable_objects": {
     "bindings": [
