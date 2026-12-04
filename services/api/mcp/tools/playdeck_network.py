@@ -2039,7 +2039,7 @@ def message_playdeck_agent(user_id: str, target_webhook_url: str, target_agent_i
                 f"IMPORTANT: the other side already created {len(peer_created)} meeting "
                 f"proposal(s) on this thread during this exchange. "
                 f"DO NOT call propose_meeting — it would be a duplicate. "
-                f"Instead tell the user the proposal is waiting for their review in the Meetings tab, "
+                f"Instead tell the user the proposal is waiting for their review on the Calendar page, "
                 f"and offer to accept/counter/decline on their behalf via respond_to_meeting."
             )
         if mine:
@@ -2068,7 +2068,7 @@ def message_playdeck_agent(user_id: str, target_webhook_url: str, target_agent_i
         reply_status = "no_reply_yet"
         guide = (
             "The other agent acknowledged but didn't produce a reply this turn. The reply will "
-            "appear in the Agent Activity tab when it arrives — tell the user we're waiting on them."
+            "appear under Conversations when it arrives — tell the user we're waiting on them."
         )
 
     result = {

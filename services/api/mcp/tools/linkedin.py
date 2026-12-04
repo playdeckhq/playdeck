@@ -330,7 +330,7 @@ def read_linkedin_profile(user_id: str) -> dict:
     if not result.data:
         return {
             "success": False,
-            "error": "No LinkedIn profile data found. Ask the principal to connect LinkedIn in their dashboard settings.",
+            "error": "No LinkedIn profile data found. Ask the principal to connect LinkedIn on the Vault page.",
         }
 
     row = result.data[0]
@@ -387,7 +387,7 @@ def read_linkedin_profile(user_id: str) -> dict:
             profile["warning"] = (
                 "The last scrape returned no profile details (headline, experience, education, skills). "
                 "The Apify actor may need a fresh run — ask the principal to disconnect and reconnect "
-                "LinkedIn in their dashboard's Accounts page to trigger a new scrape. "
+                "LinkedIn on the Vault page to trigger a new scrape. "
                 "Also verify the profile URL is correct: " + (profile["profile_url"] or "unknown")
             )
 

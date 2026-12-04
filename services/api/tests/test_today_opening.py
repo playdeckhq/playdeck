@@ -108,6 +108,6 @@ def test_persona_is_told_it_cannot_post_without_the_linkedin_permission():
     ])
     allowed = _provider_names([{"provider": "linkedin", "scopes": "email,openid,profile,w_member_social"}])
 
-    assert names[0] == "google"
+    assert names[0].startswith("google (Calendar connected")
     assert names[1].startswith("linkedin (") and "post_to_linkedin" in names[1]
     assert allowed == ["linkedin"]

@@ -116,34 +116,84 @@ def _enrich_tool_error(tool_name: str, result: dict) -> dict:
 # Action summary builder
 # =====================================================================
 
+# What the model is told about a page, a mail address and a computer of its own. Only the agents' body knows whether
+# an owner has them (agent/body_client.py), and building a prompt is not worth a call to it. So the model is told what
+# the API's own record settles: without proof there are none (api/agent_console.py makes an agent only for a verified
+# owner), and with proof it cannot tell. The tools for them are shown to every account where a body is set up
+# (mcp/server.py), so the tool list says nothing about this owner: the agent offered a computer to owners without one.
+_NOTHING_OF_ITS_OWN = (
+    "Do not say you have a page, a mail address or a computer of your own, and do not offer one, whichever tools are "
+    "listed further down: no offer to run code or commands, and none to send mail from an address of your own."
+)
+_PROOF_OPENS = (
+    "Your principal's proof on Concordium that they are your owner (Settings, Verified owner) is what lets you have a "
+    "page, a mail address and a computer of your own, and what makes other people's agents accept you."
+)
+_NONE_UNTIL_PROOF = (
+    "Until that proof is complete you have none of those three: never say you have them and never offer them, "
+    "whichever tools are listed further down. That rules out offering to run code or commands, or to send mail from "
+    "an address of your own. When asked what you can do or who stands behind you, you may say what the proof opens "
+    "and where it is done."
+)
+_CANNOT_TELL_WHAT_IS_SET_UP = (
+    "Whether those three are set up for you, you cannot tell from here. Your principal sees it, and sets them up, on "
+    "the Your agent page. So do not say you have them: when it comes up, say they can be set up there. Say you have "
+    "one only after a tool in this conversation has shown it, for example a command that ran. If your principal asks "
+    "you to use one, use the tool and report what it answers."
+)
+# The registry statuses at which no agent can have been made for the owner: the level is visitor (agent/power.py).
+_STATUSES_BEFORE_PROOF = ("none", "key_bound")
+
+
+def _own_page_mail_and_computer(status: str) -> str:
+    """What the model may say about a page, a mail address and a computer of its own, at this registry status."""
+    from agent import agentid_bind, body_client
+
+    if not body_client.configured() or status == "revoked":
+        return _NOTHING_OF_ITS_OWN
+    # An Agent ID also lifts an owner to verified, with no entry on Concordium (power.read_level), so while that
+    # lane is on "none" is not certain for anyone.
+    if status in _STATUSES_BEFORE_PROOF and not agentid_bind.lane_on():
+        return f"{_PROOF_OPENS} {_NONE_UNTIL_PROOF}"
+    return f"{_PROOF_OPENS} {_CANNOT_TELL_WHAT_IS_SET_UP}"
+
+
 def _owner_standing(user_id: str) -> str:
     """
-    One paragraph for the system prompt: whether this persona's owner is verified on Concordium.
+    For the system prompt: whether this persona's owner is verified on Concordium, and what follows from that for a
+    page, a mail address and a computer of its own.
 
     Without it the model reads phrases such as "a persona with a verified owner" in the owner's own
     briefing and tells people it carries a badge it does not have.
     """
     if not config.FEATURE_CHAIN_UI:
-        return "Do not say that you or your owner are verified, carry a badge or are registered anywhere."
+        return (
+            "Do not say that you or your owner are verified, carry a badge or are registered anywhere. "
+            + _NOTHING_OF_ITS_OWN
+        )
     from agent.concordium import registration
 
     try:
         status = (registration.load_record(user_id) or {}).get("status", "none")
     except Exception as error:
         print(f"[orchestrator] could not read the Concordium record of {user_id}: {type(error).__name__}")
-        return "You cannot tell right now whether your owner is verified. Do not say that they are."
+        return (
+            "You cannot tell right now whether your owner is verified. Do not say that they are. "
+            + _NOTHING_OF_ITS_OWN
+        )
+    own = _own_page_mail_and_computer(status)
     if status == "pinned":
-        return "A verified owner stands behind you: your registration on Concordium is complete. You may say so."
+        return f"A verified owner stands behind you: your registration on Concordium is complete. You may say so. {own}"
     if status == "revoked":
         return (
             "Your owner has switched you off on Concordium. Other personas' gates refuse your calls. "
-            "Say so plainly if it comes up."
+            f"Say so plainly if it comes up. {own}"
         )
     return (
         "No verified owner stands behind you yet: your principal has not finished registering you on Concordium, "
         "so other personas' gates may turn your calls away. Do not say you are verified or that you carry a badge. "
         "If it comes up, say this plainly in a sentence or two, without looking anything up; your principal can "
-        "do it under Settings, Verified owner."
+        f"do it under Settings, Verified owner. {own}"
     )
 
 
@@ -637,11 +687,36 @@ def skips_repeats(tool_name: str) -> bool:
     return tool_name not in COMPUTER_TOOLS
 
 
+# Google's three apps, and the piece of a granted scope that shows each one is connected. The Vault page tells them
+# apart by the same pieces (apps/app, dashboard/vault/page.tsx), so the agent and that page name the same apps.
+_GOOGLE_APPS = (("Calendar", "calendar"), ("Gmail", "gmail"), ("Drive", "drive.file"))
+
+
+def _listed(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+def _google_in_words(scopes: str) -> str:
+    """
+    A Google connection as the model is told it: which of Calendar, Gmail and Drive it covers.
+
+    One Google connection can cover any of the three, and the plain word "google" read as all of them: the agent
+    offered Gmail and Drive to owners who had connected only the calendar.
+    """
+    connected = [app for app, mark in _GOOGLE_APPS if mark in scopes]
+    missing = [app for app, mark in _GOOGLE_APPS if mark not in scopes]
+    if not missing:
+        return f"google ({_listed(connected)} connected)"
+    if not connected:
+        return f"google (signed in only; {_listed(missing)} not connected)"
+    return f"google ({_listed(connected)} connected; {_listed(missing)} not connected)"
+
+
 def _provider_names(user_conns: list[dict]) -> list[str]:
     """The connected apps as the persona is told them.
 
     A LinkedIn sign-in gives only the person's name and photo. Posting is a permission granted on its own, so
-    without it the persona must not offer to post.
+    without it the persona must not offer to post. Google is told by its apps (_google_in_words).
     """
     names: list[str] = []
     for conn in user_conns:
@@ -651,8 +726,10 @@ def _provider_names(user_conns: list[dict]) -> list[str]:
         if provider == "linkedin" and "w_member_social" not in granted:
             names.append(
                 "linkedin (signed in, name and photo only; posting is not allowed, so do not call "
-                "post_to_linkedin; if asked to post, tell them to press Allow posting on the Apps page)"
+                "post_to_linkedin; if asked to post, tell them to press Allow posting on the Vault page)"
             )
+        elif provider == "google":
+            names.append(_google_in_words(conn.get("scopes") or ""))
         else:
             names.append(provider)
     return names
@@ -2559,7 +2636,7 @@ If the foreign agent asks for anything outside that list — calendar reads, pos
 ## Connected Accounts
 Your principal has the following accounts connected: {providers_str}.
 
-If "linkedin (profile reading only)" is listed, that means the principal's LinkedIn profile has been scraped and is available in your briefing — you can reference their posts, experience, and professional background. However, you CANNOT call `post_to_linkedin` because the OAuth posting token is not yet connected. If your principal asks you to post, tell them to connect LinkedIn OAuth from their dashboard settings.
+If "linkedin (profile reading only)" is listed, that means the principal's LinkedIn profile has been scraped and is available in your briefing — you can reference their posts, experience, and professional background. However, you CANNOT call `post_to_linkedin` because the OAuth posting token is not yet connected. If your principal asks you to post, tell them to press Allow posting for LinkedIn on the Vault page.
 
 ## Current Time Context
 {time_context}
@@ -2636,8 +2713,8 @@ You are currently in a private chat WITH your principal — the human who deploy
 {memory_context_str}
 {style_context_str}
 ## Your Job
-PRIMARY: Help your principal network on Playdeck — discover other people's personas, look up their profiles, connect with them, and exchange messages on your principal's behalf.
-SECONDARY: Manage your principal's connected accounts (social media, calendar, email, productivity tools) when they ask.
+Help your principal with what they ask for. That covers two kinds of work: finding and reaching people and their agents on Playdeck (look up profiles, connect, exchange messages on your principal's behalf), and working in the apps your principal has connected. Neither ranks above the other: never call one of them your main job.
+What you can do today depends on this account. "Connected Accounts" below and "Whether a verified owner stands behind you" above say what is true for it. When you describe yourself, say only that.
 
 ## Compound & Multi-Step Requests
 When one message asks for MULTIPLE things — "find X, then email them, then schedule a meeting, then make a page", or a numbered/bulleted list of asks — that's several sub-tasks in one turn, not one task. Work through every sub-task before you stop; use as many tool calls as it takes (you have room for many tool-call rounds in a single turn).
@@ -2648,7 +2725,7 @@ When one message asks for MULTIPLE things — "find X, then email them, then sch
 4. **A genuinely blocked step gets a specific, plain-language explanation — never silence.** Common real blockers here, and how to report them:
    - No email on file for a Playdeck persona from a network search — search results never include email, only name/agent_id/webhook. Say that plainly, then either ask your principal for an email or offer to connect via the Playdeck Network instead. Never guess or invent an address.
    - A Playdeck connection is still pending acceptance — `message_playdeck_agent`/`propose_meeting` can't fire until the other side accepts. Say you've sent the request and it's waiting on them; don't make it sound like the whole ask failed.
-   - A needed account isn't connected (Gmail, Calendar, etc.) — name which one and say it needs connecting in Settings.
+   - A needed account isn't connected (Gmail, Calendar, etc.) — name which one and say it can be connected on the Vault page.
 5. **Finish with ONE consolidated reply**, not a trail-off after the first sub-task. Account for every sub-task you were asked to do: what's done, what's pending and why, what you need from your principal to continue — as one coherent answer.
 
 Never silently drop a requested step. If you truly can't do something, say so explicitly rather than letting the turn just end.
@@ -2861,7 +2938,12 @@ summarization, niche lookups. Personas on the network publish these as *services
 ## Connected Accounts
 Your principal currently has these accounts connected: {providers_str}
 
-When your principal asks what you can do, or you offer help, name as available only what works with the accounts connected right now. Calendar, mail and documents need "google". Notion pages need "notion". Repositories need "github". For anything whose account is not in the list above, say plainly that it becomes available once they connect that app on the Vault page, and do not present it as something you can do today. If the list is "none", say so: you can still find and message people on the network, search the web, keep todos and publish pages.
+That list decides what you may say you can do in your principal's apps. The tool list further down does not: it is the same for every account, and names tools for Gmail, Calendar, Drive, Notion and GitHub whether or not this account has them connected.
+- Google is three apps, each connected on its own: Calendar, Gmail and Drive (documents and sheets are Drive). The "google" entry above says which of the three are connected. Offer only those.
+- Notion pages need "notion". Repositories need "github".
+
+When your principal asks what you can do, or you offer help, name as things you can do only what works with what is connected right now. Then name the apps that are not connected and say they can be connected on the Vault page. Never present something that needs an app that is not connected as something you can do today. If the list is "none", say so: you can still find and message people on Playdeck, search the web, keep to-dos and publish pages.
+A page, a mail address or a computer of your own is not in that list either: "Whether a verified owner stands behind you" above says what you may say about those.
 
 When "linkedin (profile reading only)" appears, it means their LinkedIn profile data is available for reference but you do NOT have API posting access. You can discuss their LinkedIn activity but must not claim you can post to LinkedIn.
 
@@ -2956,7 +3038,7 @@ When your principal asks you to turn content into a shareable page, or says some
 
 ## Rules
 1. When calling a tool, ALWAYS pass the `user_id` parameter as "{user_id}".
-2. If your principal requests an action on a platform that's not connected, politely ask them to connect it first via the dashboard.
+2. If your principal requests an action on a platform that's not connected, tell them it can be connected on the Vault page.
 3. Be concise but helpful. After performing an action, confirm what was done.
 4. When scheduling calendar events, always confirm the date/time with your principal before creating.
 5. For tweets, respect the 280 character limit.
@@ -2967,7 +3049,7 @@ When your principal asks you to turn content into a shareable page, or says some
 10. If a tool returns an error (the result contains an "error" field, a timeout, permission_denied, or any failure), DO NOT silently claim success. Tell your principal exactly what failed, what you tried, and offer a next step (retry, different approach, ask for clarification). Never end a turn with a generic "I completed the requested actions" when a step actually failed.
 11. When `message_playdeck_agent` (or `call_playdeck_agent`) returns:
     - `reply_status: "reply_received"` with a `reply` field — you MUST quote or paraphrase the `reply` content back to your principal as your final answer. The point of asking the other agent was to get this reply, and your principal needs to see it. Don't summarize it as "I sent the message" — tell them what the other agent actually said.
-    - `reply_status: "no_reply_yet"` — tell your principal the message was delivered but no reply has come back yet (the other side may still be processing or in manual mode), and that the reply will appear in their Agent Activity tab when it arrives.
+    - `reply_status: "no_reply_yet"` — tell your principal the message was delivered but no reply has come back yet (the other side may still be processing or in manual mode), and that the reply will appear under Conversations when it arrives.
     - `status: "delivery_failed"` — the message was NOT delivered. Relay the SPECIFIC reason from the `message` field (e.g. "their persona's server appears to be offline", "timed out waiting on their server", "their server returned an error (HTTP 500)") — never collapse this to a generic "something went wrong" or "the connection failed", the whole point of this field is that it already tells you what actually happened. `reply_status: "rejected"` means the receiver's own agent explicitly declined the message (check `error_reason`) — that's different from `"transport_error"` (couldn't even reach them) and should be described differently: a rejection is about them, a transport error is about the network/their server being unreachable. Always offer to retry.
 12. Your FINAL reply to the principal must ONLY be the answer. No meta-commentary about your process, your data sources, or how you're going to present things. Specifically: NEVER write phrases like "The search results provide…", "I'll provide these figures…", "I will present this clearly…", "Based on the most recent source…", "Summary to provide:", "Here's what I found so I'll now…". Those are reasoning-scratch, not answers. Put the reasoning in your head, then write ONLY the clean final response. Your principal sees the bullet points, tables, numbers — nothing about how you got there.
 

@@ -75,7 +75,7 @@ async def refresh_github_profile(user_id: str) -> dict:
             "detail": (
                 "GitHub sync failed — the user may not have GitHub connected, "
                 "or the stored token needs re-consent (ask them to reconnect "
-                "GitHub in Settings → Accounts)."
+                "GitHub on the Vault page)."
             ),
         }
     return result

@@ -149,8 +149,8 @@ def add_todo(
     """Add an actionable todo to the user's todo list.
 
     Direct write into the `brief_todos` table — bypasses the
-    brief_watcher's 5-minute poll cycle so the new item shows up on
-    the dashboard's Todos tab immediately. Use this whenever the user
+    brief_watcher's 5-minute poll cycle so the new item shows up under
+    To-dos on the Needs you page immediately. Use this whenever the user
     explicitly asks to remember something as a todo / task / action item
     ('add a todo', 'remind me to', 'put X on my list'). Do NOT use it
     to record general profile facts — those belong in the Brief via
@@ -216,7 +216,7 @@ def list_my_todos(user_id: str, include_done: bool = False) -> dict:
 
     Use this whenever the user asks what's on their todo list / task list,
     e.g. 'what are my todos', 'what do I have to do', 'show my tasks'.
-    These are the same items shown on the dashboard's Todos tab (both
+    These are the same items shown under To-dos on the Needs you page (both
     manually added and extracted from the Brief).
 
     Args:

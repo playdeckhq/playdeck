@@ -35,7 +35,7 @@ class PersistentCredentials(Credentials):
         except RefreshError:
             raise ValueError(
                 "Google token has expired or been revoked. "
-                "Please reconnect your Google account in Settings → Connected Accounts."
+                "Please reconnect your Google account on the Vault page."
             ) from None
 
         # Best-effort persist — a save failure shouldn't crash the caller
@@ -81,7 +81,7 @@ def get_google_creds(user_id: str) -> PersistentCredentials:
     """
     tokens = get_tokens(user_id=user_id, provider="google")
     if not tokens:
-        raise ValueError("Google not connected. Please connect your Google account in settings.")
+        raise ValueError("Google not connected. Please connect your Google account on the Vault page.")
 
     creds = PersistentCredentials(
         token=tokens.get("access_token"),

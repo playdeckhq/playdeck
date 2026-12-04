@@ -169,7 +169,7 @@ _BULK_PRECEDENCE = {"bulk", "list", "junk"}
 # A thread for a reply is read back this far, each message cut to this length: enough for the context of a reply.
 _MESSAGES_READ = 6
 _MESSAGE_CHARS = 3000
-_INSUFFICIENT_SCOPE_HINT = "Reconnect Gmail on the Apps page and allow Playdeck to manage drafts."
+_INSUFFICIENT_SCOPE_HINT = "Reconnect Gmail on the Vault page and allow Playdeck to manage drafts."
 
 
 def _header(headers: list[dict], name: str) -> str:

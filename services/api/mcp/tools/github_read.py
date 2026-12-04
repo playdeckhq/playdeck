@@ -39,7 +39,7 @@ def _err(operation: str, status: int | None, payload) -> dict:
         return friendly_error_message(
             operation,
             "no token stored — GitHub not connected or token revoked",
-            hint="Connect GitHub in Settings → Accounts and try again.",
+            hint="Connect GitHub on the Vault page and try again.",
         )
     detail = ""
     if isinstance(payload, dict):
@@ -372,7 +372,7 @@ async def get_my_recent_activity(user_id: str, days: int = 7, limit: int = 50) -
         return friendly_error_message(
             "summarize your GitHub activity",
             "couldn't determine the GitHub username",
-            hint="Connect GitHub in Settings → Accounts and try again.",
+            hint="Connect GitHub on the Vault page and try again.",
         )
 
     status, payload = await api_get(

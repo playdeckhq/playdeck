@@ -50,14 +50,14 @@ def _classify(raw: str, operation: str) -> tuple[str, str, str]:
         return (
             f"{provider} isn't connected yet",
             "I can't reach it because it hasn't been linked to your account.",
-            f"Connect {provider} in Settings → Accounts and try again.",
+            f"Connect {provider} on the Vault page and try again.",
         )
 
     if any(tok in lowered for tok in ("token", "credentials", "unauthorized", "revoked", "expired")) or "401" in lowered:
         return (
             f"Your {provider} connection expired",
             "The stored login for this account is no longer valid.",
-            f"Reconnect {provider} in Settings → Accounts and try again.",
+            f"Reconnect {provider} on the Vault page and try again.",
         )
 
     if "rate limit" in lowered or "too many requests" in lowered or "429" in lowered:

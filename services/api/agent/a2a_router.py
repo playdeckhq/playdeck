@@ -2365,6 +2365,7 @@ async def _autonomous_chat_reply(
         _conversations,
         _get_provider,
         _persist_chat_message,
+        _provider_names,
         strip_think_tags,
     )
     from services.token_store import list_connected_providers, is_linkedin_scraped
@@ -2423,7 +2424,9 @@ async def _autonomous_chat_reply(
 
     try:
         user_conns = list_connected_providers(user_id)
-        connected = [c["provider"] for c in user_conns]
+        # In the same words as an ordinary turn (which of Google's apps, whether LinkedIn may post): the prompt tells
+        # the model to offer only what this list names.
+        connected = _provider_names(user_conns)
         linkedin_read = is_linkedin_scraped(user_id)
         system_msg = {"role": "system", "content": _build_system_prompt(user_id, connected, linkedin_scraped=linkedin_read)}
         messages = [system_msg] + history
