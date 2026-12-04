@@ -74,9 +74,9 @@ _MAX_ACCOUNT_LENGTH = 60
 # The same explorer as api/public_verify.py and the app (apps/app/src/lib/explorer.ts): one page per account.
 _ACCOUNT_EXPLORER = "https://ccdexplorer.io/{network}/account/{account}"
 
-# api/public_verify.py tells a revoked entry from the other failed owner checks only by these words. The tests run its
-# real check against a revoked entry, so a change to its words fails them instead of hiding a revoke.
-_REVOKED_EVIDENCE = "The owner switched this persona off on Concordium."
+# api/public_verify.py tells a revoked entry from the other failed owner checks only by its words, which it keeps
+# in one place. The tests run its real check against a revoked entry, so a change there cannot hide a revoke.
+_REVOKED_EVIDENCE = public_verify.REVOKED_EVIDENCE
 
 # What the page reads of a proved row: what agent/power.py checks, and the two transactions it links to.
 _PROOF_COLUMNS = "network, badge, owner_account, proves, proved_at, record_tx, pin_tx"

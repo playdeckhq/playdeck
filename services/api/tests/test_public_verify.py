@@ -170,7 +170,7 @@ def test_a_persona_with_no_badge_is_not_available_with_the_reason_said_plainly(w
     world.record = {"status": "key_bound", "badge": None}
     owner = _by_id(_verify())["owner"]
     assert owner["status"] == "unavailable"
-    assert owner["evidence"] == "This persona is not registered on Concordium yet."
+    assert owner["evidence"] == "This agent is not registered on Concordium yet."
 
 
 def test_a_badge_whose_key_is_bound_to_someone_else_fails(world):

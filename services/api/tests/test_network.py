@@ -494,13 +494,13 @@ def test_threads_are_the_agent_conversations_with_their_last_line(client):
 
 def test_the_verified_line_links_to_the_owner_check():
     assert disclosure.line_for(OWNER, "Ada Lovelace", True) == (
-        f"Sent by Ada Lovelace's persona. Owner verified on Concordium: app.playdeck.co/verify/{OWNER}"
+        f"Sent by Ada Lovelace's agent. Owner verified on Concordium: app.playdeck.co/verify/{OWNER}"
     )
 
 
 def test_an_unverified_owner_gets_the_short_line():
-    assert disclosure.line_for(OWNER, "Ada Lovelace", False) == "Sent by Ada Lovelace's persona on Playdeck."
-    assert disclosure.line_for(OWNER, "  ", False) == "Sent by a persona on Playdeck."
+    assert disclosure.line_for(OWNER, "Ada Lovelace", False) == "Sent by Ada Lovelace's agent on Playdeck."
+    assert disclosure.line_for(OWNER, "  ", False) == "Sent by an agent on Playdeck."
 
 
 def test_a_record_that_cannot_be_read_never_claims_verification(monkeypatch):
@@ -510,14 +510,14 @@ def test_a_record_that_cannot_be_read_never_claims_verification(monkeypatch):
     monkeypatch.setattr("agent.concordium.registration.load_record", unreadable)
     monkeypatch.setattr("agent.persona_manager.get_persona_status", unreadable)
 
-    assert disclosure.outgoing_line(OWNER) == "Sent by a persona on Playdeck."
+    assert disclosure.outgoing_line(OWNER) == "Sent by an agent on Playdeck."
 
 
 def test_the_line_reads_the_owners_records(monkeypatch):
     monkeypatch.setattr("agent.concordium.registration.load_record", lambda _user_id: {"status": "pinned"})
     monkeypatch.setattr("agent.persona_manager.get_persona_status", lambda _user_id: {"deployed": True, "name": "Ada"})
 
-    assert disclosure.outgoing_line(OWNER).startswith("Sent by Ada's persona. Owner verified on Concordium:")
+    assert disclosure.outgoing_line(OWNER).startswith("Sent by Ada's agent. Owner verified on Concordium:")
 
 
 def test_the_line_is_added_once_as_a_signature():
@@ -532,7 +532,7 @@ def test_the_line_is_added_once_as_a_signature():
 def test_every_mail_the_persona_sends_carries_the_line():
     service = MagicMock()
     service.users.return_value.messages.return_value.send.return_value.execute.return_value = {"id": "m1", "threadId": "t1"}
-    line = f"Sent by Ada's persona. Owner verified on Concordium: app.playdeck.co/verify/{OWNER}"
+    line = f"Sent by Ada's agent. Owner verified on Concordium: app.playdeck.co/verify/{OWNER}"
 
     with patch("mcp.tools.google.gmail._get_gmail_service", return_value=service), \
             patch("agent.disclosure.outgoing_line", return_value=line):

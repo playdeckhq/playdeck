@@ -2,8 +2,8 @@
 The line a message the persona sends outside the app ends with, so whoever reads it knows a persona wrote it and
 whose persona it is.
 
-    Sent by Ada Lovelace's persona. Owner verified on Concordium: app.playdeck.co/verify/<user id>
-    Sent by Ada Lovelace's persona on Playdeck.
+    Sent by Ada Lovelace's agent. Owner verified on Concordium: app.playdeck.co/verify/<user id>
+    Sent by Ada Lovelace's agent on Playdeck.
 
 The first form is used only when the owner's Concordium record says they are verified, the same reading the public
 card gives. When that record cannot be read the shorter line is used: a recipient is never told the owner is
@@ -24,7 +24,7 @@ _SIGNATURE_SEPARATOR = "-- "
 
 
 def line_for(user_id: str, name: str | None, verified: bool) -> str:
-    who = f"{name.strip()}'s persona" if name and name.strip() else "a persona"
+    who = f"{name.strip()}'s agent" if name and name.strip() else "an agent"
     if verified:
         return f"Sent by {who}. Owner verified on Concordium: {VERIFY_BASE}/{user_id}"
     return f"Sent by {who} on Playdeck."

@@ -95,6 +95,11 @@ def explorer_url(transaction: str, network: str | None = None) -> str:
     return _EXPLORER.format(network=network or config.CONCORDIUM_NETWORK, transaction=transaction)
 
 
+# What a failed owner check says when the entry was revoked. The agent's public page (api/agent_public.py) tells a
+# revoke from the other failures by this sentence, so both read it from here and cannot drift apart.
+REVOKED_EVIDENCE = "The owner switched this agent off on Concordium."
+
+
 def _result(check: str, status: str, evidence: str, *, details: dict | None = None, link: dict | None = None) -> dict:
     return {
         "id": check,
@@ -209,7 +214,7 @@ def _check_owner(user_id: str) -> dict:
     record = registration.load_record(user_id) or {}
     badge = record.get("badge")
     if not badge:
-        return _result("owner", UNAVAILABLE, "This persona is not registered on Concordium yet.")
+        return _result("owner", UNAVAILABLE, "This agent is not registered on Concordium yet.")
 
     network = config.CONCORDIUM_NETWORK
     link = {
@@ -239,11 +244,11 @@ def _check_owner(user_id: str) -> dict:
     # with belongs to that same owner, so the badge cannot be borrowed by another agent.
     key_bound = bound.owner is not None and bound.owner == owner and bound.badge == badge
     if bound.revoked:
-        return _result("owner", FAIL, "The owner switched this persona off on Concordium.", details=details, link=link)
+        return _result("owner", FAIL, REVOKED_EVIDENCE, details=details, link=link)
     if verdict.get("badge_valid") is not True:
         return _result("owner", FAIL, f"Concordium's check did not pass: {issues[0] if issues else 'the badge is not valid'}.", details=details, link=link)
     if not key_bound:
-        return _result("owner", FAIL, "The persona's key is not bound to the badge's owner in the Key Registry.", details=details, link=link)
+        return _result("owner", FAIL, "The agent's key is not bound to the badge's owner in the Key Registry.", details=details, link=link)
     return _result(
         "owner",
         PASS,
@@ -297,14 +302,14 @@ def _check_card(user_id: str) -> dict:
     header = _v1_header(document)
     details = {"url": url, "key": expected_key, "jku": header.get("jku"), "algorithm": header.get("alg")}
     if expected_key is None:
-        return _result("card", UNAVAILABLE, "This persona has no signing key published.", details=details, link=link)
+        return _result("card", UNAVAILABLE, "This agent has no signing key published.", details=details, link=link)
     # Pinned to the persona's own key, so a card re-signed with any other key does not pass.
     if not card_signature.verify_card(document, expected_key):
-        return _result("card", FAIL, "The card's signature does not match its contents or the persona's key.", details=details, link=link)
+        return _result("card", FAIL, "The card's signature does not match its contents or the agent's key.", details=details, link=link)
     return _result(
         "card",
         PASS,
-        f"A2A v1.0 signature by the persona's key {_short(expected_key, 14)} holds over the card.",
+        f"A2A v1.0 signature by the agent's key {_short(expected_key, 14)} holds over the card.",
         details=details,
         link=link,
     )
@@ -339,9 +344,9 @@ def _check_registration(user_id: str) -> dict:
     if document.get("type") != erc8004.REGISTRATION_TYPE:
         return _result("registration", FAIL, "The file does not declare itself an ERC-8004 registration.", details=details, link=link)
     if not names_card:
-        return _result("registration", FAIL, "The file does not name this persona's Agent Card as its A2A endpoint.", details=details, link=link)
+        return _result("registration", FAIL, "The file does not name this agent's Agent Card as its A2A endpoint.", details=details, link=link)
     if expected_entry is not None and expected_entry not in details["registrations"]:
-        return _result("registration", FAIL, "The file does not name the persona's entry in Concordium's Agent Registry.", details=details, link=link)
+        return _result("registration", FAIL, "The file does not name the agent's entry in Concordium's Agent Registry.", details=details, link=link)
     on_registry = " and its Concordium registry entry" if expected_entry is not None else ""
     return _result("registration", PASS, f"Names the signed Agent Card as its A2A endpoint{on_registry}.", details=details, link=link)
 
@@ -400,13 +405,13 @@ async def verify_persona(user_id: str, request: Request):
     links to where it can be repeated without this server.
     """
     if not _USER_ID.match(user_id):
-        raise HTTPException(status_code=404, detail="No persona here.")
+        raise HTTPException(status_code=404, detail="No agent here.")
     answer = _cached(user_id)
     if answer is None:
         if _rate_limited(_client_ip(request), _HITS, _WINDOW_SECONDS, _MAX_FRESH_PER_WINDOW):
             raise HTTPException(status_code=429, detail="Too many checks. Wait a minute and try again.")
         if await asyncio.to_thread(card.active_persona, user_id) is None:
-            raise HTTPException(status_code=404, detail="No persona here.")
+            raise HTTPException(status_code=404, detail="No agent here.")
         answer = await _verify(user_id)
         _remember(user_id, answer)
     return JSONResponse(answer, headers={"Cache-Control": f"public, max-age={int(_CACHE_SECONDS)}"})

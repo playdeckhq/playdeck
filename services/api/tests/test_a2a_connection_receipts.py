@@ -25,14 +25,14 @@ OURS = {"receiptHash": "c" * 64, "prevHash": "d" * 64, "verifyUrl": "https://app
 
 
 def _blocks() -> dict:
-    return {a2a_open.RECEIPT_EXTENSION_URI: dict(OURS), a2a_open.DISCLOSURE_EXTENSION_URI: {"sentBy": "Sent by Sam's persona"}}
+    return {a2a_open.RECEIPT_EXTENSION_URI: dict(OURS), a2a_open.DISCLOSURE_EXTENSION_URI: {"sentBy": "Sent by Sam's agent"}}
 
 
 def test_the_blocks_are_inside_what_is_signed():
     message = A2AClient(KEYS, AGENT)._build_signed_message(text="Is Tuesday free?", data=None, context_id="ctx-1", task_id=None, extensions=_blocks())
 
     assert message["metadata"][a2a_open.RECEIPT_EXTENSION_URI] == OURS
-    assert message["metadata"][a2a_open.DISCLOSURE_EXTENSION_URI] == {"sentBy": "Sent by Sam's persona"}
+    assert message["metadata"][a2a_open.DISCLOSURE_EXTENSION_URI] == {"sentBy": "Sent by Sam's agent"}
     assert message["extensions"] == [a2a_open.RECEIPT_EXTENSION_URI, a2a_open.DISCLOSURE_EXTENSION_URI]
     assert verify_message(copy.deepcopy(message), mode="strict", verify_developer_proof=False)["signed"]
 
@@ -145,7 +145,7 @@ def test_a_message_to_another_playdeck_is_recorded_before_it_leaves_and_carries_
     blocks = sent["extensions"]
     assert blocks[a2a_open.RECEIPT_EXTENSION_URI] == {"receiptHash": "a" * 64, "prevHash": "b" * 64, "verifyUrl": blocks[a2a_open.RECEIPT_EXTENSION_URI]["verifyUrl"]}
     assert blocks[a2a_open.RECEIPT_EXTENSION_URI]["verifyUrl"].endswith(f"/verify/{SENDER}")
-    assert blocks[a2a_open.DISCLOSURE_EXTENSION_URI] == {"sentBy": "Sent by Sam's persona"}
+    assert blocks[a2a_open.DISCLOSURE_EXTENSION_URI] == {"sentBy": "Sent by Sam's agent"}
 
 
 def test_nothing_leaves_when_its_receipt_cannot_be_written(sender, monkeypatch):

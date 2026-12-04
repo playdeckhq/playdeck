@@ -218,8 +218,9 @@ def receipt_extension(row: Optional[dict], user_id: str, trust_level: Optional[s
 def disclosure(owner_name: str) -> dict[str, str]:
     """Said on every message this persona sends: whose persona it is."""
     name = " ".join(owner_name.split()) or "its owner"
-    # A persona's card name is the owner's name, but some are already written as "Alex's persona".
-    said = f"Sent by {name}" if name.lower().endswith("persona") else f"Sent by {name}'s persona"
+    # A card's name is the owner's name, but some are already written as "Alex's agent", or "Alex's persona" on
+    # cards made before the word changed.
+    said = f"Sent by {name}" if name.lower().endswith(("agent", "persona")) else f"Sent by {name}'s agent"
     return {"sentBy": said}
 
 

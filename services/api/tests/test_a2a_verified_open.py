@@ -124,7 +124,7 @@ def test_the_exchange_is_written_down_naming_the_badge_the_owner_and_the_request
     metadata = task["metadata"]
     assert metadata[a2a_open.RECEIPT_EXTENSION_URI]["trustLevel"] == "verified"
     assert metadata[a2a_open.RECEIPT_EXTENSION_URI]["receiptHash"] == row["hash"]
-    assert metadata[a2a_open.DISCLOSURE_EXTENSION_URI] == {"sentBy": "Sent by Alex's persona"}
+    assert metadata[a2a_open.DISCLOSURE_EXTENSION_URI] == {"sentBy": "Sent by Alex's agent"}
 
 
 def test_the_caller_has_its_own_thread_named_by_its_badge(client, db, written, turns):

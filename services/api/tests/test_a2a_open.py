@@ -306,7 +306,7 @@ def test_a_public_caller_is_answered_from_the_public_card_only(client, db, writt
     assert ours["trustLevel"] == "public"
     assert ours["receiptHash"] == written[-1]["hash"]
     assert ours["verifyUrl"] == f"https://app.example/verify/{USER}"
-    assert task["metadata"][a2a_open.DISCLOSURE_EXTENSION_URI] == {"sentBy": "Sent by Alex's persona"}
+    assert task["metadata"][a2a_open.DISCLOSURE_EXTENSION_URI] == {"sentBy": "Sent by Alex's agent"}
     assert public_card == ["What does Alex work on?"]
 
     # Our receipt names theirs, so the two chains point at each other.
@@ -538,7 +538,7 @@ def test_a_playdeck_on_a_connection_names_the_senders_receipt_in_its_own(client,
     monkeypatch.setattr(config, "CONCORDIUM_GATE_KEY", GATE_KEY)
     thread = {"id": str(uuid.uuid4()), "initiator_id": PEER_AGENT, "receiver_id": AGENT, "status": "accepted", "permissions": {}}
     db.tables["dm_threads"] = [thread]
-    blocks = {a2a_open.RECEIPT_EXTENSION_URI: {"receiptHash": THEIR_RECEIPT}, a2a_open.DISCLOSURE_EXTENSION_URI: {"sentBy": "Sent by Sam's persona"}}
+    blocks = {a2a_open.RECEIPT_EXTENSION_URI: {"receiptHash": THEIR_RECEIPT}, a2a_open.DISCLOSURE_EXTENSION_URI: {"sentBy": "Sent by Sam's agent"}}
     signed = A2AClient(PEER_KEYS, PEER_AGENT)._build_signed_message(text="Is Alex free Tuesday?", data=None, context_id=thread["id"], task_id=None, extensions=blocks)
     headers = {"X-Gate-Key": GATE_KEY, "X-Caller-Lane": "verified", "X-Verified-Agent-Badge": "b", "X-Verified-Agent-Owner": "o"}
     task = _rpc(client, "message/send", {"message": signed}, headers).json()["result"]
@@ -767,7 +767,7 @@ def test_the_owner_messages_an_agent_and_both_receipts_point_at_each_other(clien
     assert body["method"] == "SendMessage"
     message = body["params"]["message"]
     assert message["role"] == "ROLE_USER" and message["parts"] == [{"text": "A café near the venue in Lisbon?"}]
-    assert message["metadata"][a2a_open.DISCLOSURE_EXTENSION_URI] == {"sentBy": "Sent by Alex's persona"}
+    assert message["metadata"][a2a_open.DISCLOSURE_EXTENSION_URI] == {"sentBy": "Sent by Alex's agent"}
     assert message["metadata"][a2a_open.RECEIPT_EXTENSION_URI]["receiptHash"] == sent["hash"]
     assert "trustLevel" not in message["metadata"][a2a_open.RECEIPT_EXTENSION_URI]
     assert request.headers["a2a-version"] == "1.0" and "authorization" not in request.headers

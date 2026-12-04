@@ -186,12 +186,12 @@ def _owner_standing(user_id: str) -> str:
         return f"A verified owner stands behind you: your registration on Concordium is complete. You may say so. {own}"
     if status == "revoked":
         return (
-            "Your owner has switched you off on Concordium. Other personas' gates refuse your calls. "
+            "Your owner has switched you off on Concordium. Other people's gates refuse your calls. "
             f"Say so plainly if it comes up. {own}"
         )
     return (
         "No verified owner stands behind you yet: your principal has not finished registering you on Concordium, "
-        "so other personas' gates may turn your calls away. Do not say you are verified or that you carry a badge. "
+        "so other people's gates may turn your calls away. Do not say you are verified or that you carry a badge. "
         "If it comes up, say this plainly in a sentence or two, without looking anything up; your principal can "
         f"do it under Settings, Verified owner. {own}"
     )

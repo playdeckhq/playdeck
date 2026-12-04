@@ -77,7 +77,7 @@ def _assert_carries_the_receipt_written(metadata: dict, row: dict) -> None:
         "prevHash": row["prev_hash"],
         "verifyUrl": f"https://app.example/verify/{USER}",
     }
-    assert metadata[a2a_open.DISCLOSURE_EXTENSION_URI] == {"sentBy": "Sent by Alex's persona"}
+    assert metadata[a2a_open.DISCLOSURE_EXTENSION_URI] == {"sentBy": "Sent by Alex's agent"}
 
 
 def test_a_verified_answer_carries_its_receipt_and_who_sent_it(client, connection, written, answers):

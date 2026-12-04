@@ -384,7 +384,7 @@ def test_a_user_with_nothing_on_concordium_is_shown_as_not_registered(world):
 
 def test_a_revoked_badge_shows_revoked_and_nothing_to_pay(world):
     world.record["status"] = "revoked"
-    world.owner = _result("owner", public_verify.FAIL, "The owner switched this persona off on Concordium.", {**world.owner["details"], "badge_valid": False})
+    world.owner = _result("owner", public_verify.FAIL, public_verify.REVOKED_EVIDENCE, {**world.owner["details"], "badge_valid": False})
     world.price = Price(micro_ccd=1_000_000, pay_to=AGENT_ACCOUNT, badge=BADGE)
     body = _ask().json()
     assert body["badge"]["status"] == "revoked"

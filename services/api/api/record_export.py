@@ -49,7 +49,7 @@ LEGAL_NOTE = (
 HOW_TO_CHECK = (
     "Each event's hash is SHA-256 of the previous hash followed by the JSON list "
     "[owner, at, kind, decided_by, outcome, what, detail, app] written without spaces; the first event's "
-    "previous hash is 64 zeros. The newest hash is anchored on Concordium every hour, and each event "
+    "previous hash is 64 zeros. The newest hash is anchored on Concordium when the gate starts and every hour while it is awake, and each event "
     "names the transaction that covers it."
 )
 CALLS_NOTE = (
