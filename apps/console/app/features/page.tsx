@@ -1,3 +1,4 @@
+import { BODY_PARTS } from '@/lib/agent-body';
 import { pageMetadata } from '@/lib/metadata';
 import { CODE_URL, DEMO_URL, REPLICA_GROUPS, REPLICA_URL } from '@/lib/replica-features';
 
@@ -7,9 +8,9 @@ import { PageShell } from '../components/PageShell';
 import { StateLegend } from '../components/State';
 
 export const metadata = pageMetadata({
-    title: 'Every part of the Playdeck replica, with its true state',
+    title: 'Every part of Playdeck, with its true state',
     description:
-        'What the Playdeck replica does, what it knows, where it talks and how it keeps your keys. Each part is marked Live, In build or Designed, and an In build part names the one step left.',
+        'What a verified owner’s agent gets, what the replica does, what it knows, where it talks and how it keeps your keys. Each part is marked Live, In build or Designed, and an In build part names the one step left.',
     path: '/features',
 });
 
@@ -17,12 +18,25 @@ export default function Features() {
     return (
         <PageShell
             current="features"
-            title={['Every part of the replica,', 'with its true state.']}
-            lede="The replica runs on a small computer of its own and works while you are away. Here is every part of it, each marked with how far along it is today."
+            title={['Every part of it,', 'with its true state.']}
+            lede="A verified owner’s agent gets a body in the app, and the open replica runs on a small computer of its own. Here is every part of both, each marked with how far along it is today."
         >
             <div className="container page-legend">
                 <StateLegend />
             </div>
+
+            <section className="container split" id="body">
+                <div className="split-head">
+                    <h2>The agent’s body</h2>
+                    <p>
+                        What a verified owner’s agent gets in the app. The first six parts need a verified owner on
+                        Concordium; the last three also need a fact proved, such as being an adult.
+                    </p>
+                </div>
+                <div>
+                    <FeatureRows items={BODY_PARTS} />
+                </div>
+            </section>
 
             {REPLICA_GROUPS.map((group) => (
                 <section key={group.id} className="container split" id={group.id}>

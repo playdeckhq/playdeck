@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { ReplicaPreview } from './components/ReplicaPreview';
-import { APP_URL } from '../lib/product';
+import { APP_URL, PROOF_URL, VERIFY_URL } from '../lib/product';
 import { CODE_URL, DEMO_URL } from '../lib/replica-features';
 import { Bento } from './components/Bento';
 import { HeroDrift } from './components/HeroDrift';
@@ -13,6 +13,7 @@ import { FamilyDinner } from './components/panels/FamilyDinner';
 import { GoogleData } from './components/panels/GoogleData';
 import { Knows } from './components/panels/Knows';
 import { OtherReplicas } from './components/panels/OtherReplicas';
+import { Proof } from './components/panels/Proof';
 import { Receipts } from './components/panels/Receipts';
 import { Rules } from './components/panels/Rules';
 import { Runs } from './components/panels/Runs';
@@ -24,9 +25,6 @@ import { Title } from './components/Parts';
 import { AppMark, Portrait, type AppId } from './components/Pictures';
 import { SiteFooter } from './components/SiteFooter';
 import { SiteNav } from './components/SiteNav';
-
-// The owner's own accounts the replica reads for its head start (services/sprite/src/profiles.js); a web page is the fourth.
-const HEAD_START: AppId[] = ['github', 'linkedin', 'x'];
 
 // The apps a stranger can connect at the app's public address today. Gmail is left out: it opens to every account
 // only after Google's review (features page, "Mail").
@@ -75,7 +73,7 @@ export default function Home() {
                             <span className="float float--face">
                                 <Portrait who="clara" size={84} />
                             </span>
-                            <em className="float-note">Left you a note</em>
+                            <em className="float-note">Verified on Concordium</em>
                         </span>
                         <span className="drift-down-left" style={{ left: 'max(40px, calc(50% - 560px))', top: '78%' }}>
                             <span className="float" style={{ rotate: '7deg' }}>
@@ -103,34 +101,30 @@ export default function Home() {
 
                     <div className="hero-copy">
                         <h1 className="hero-title">
-                            <span className="hero-title-serif">A replica of you</span>
-                            <span className="hero-title-sans">that works by your rules.</span>
+                            <span className="hero-title-serif">An agent of your own,</span>
+                            <span className="hero-title-sans">with a real person behind it.</span>
                         </h1>
                         <p className="hero-sub">
-                            It answers people and agents for you, drafts in your words and learns from every draft you change.
-                            You decide what it does alone, what it asks you first and what it never does.
-                            Every act leaves a receipt.
+                            It gets its own page, mail address, computer and chat channels, and works by your rules.
+                            Who stands behind it is proved on Concordium, and that proof decides what it may do.
+                            One transaction switches it off.
                         </p>
                         <div className="hero-cta">
                             <a className="button button--dark" href={APP_URL}>
                                 Open the app
                             </a>
-                            <a className="button button--line" href="#replica">
-                                See how it works for you
+                            <a className="button button--line" href="#body">
+                                See what it gets
                             </a>
                         </div>
                         <div className="hero-live">
                             <p className="hero-live-pill">
-                                <span className="live">A replica is running now on its own Fly.io Sprite, awake day and night.</span>
-                                <a href={DEMO_URL}>Try the demo</a>
+                                <span className="live">Live on Concordium&apos;s test network: agent 1259 has a verified owner.</span>
+                                <a href={VERIFY_URL}>Check it</a>
                             </p>
                             <p className="hero-live-row">
-                                Starts from your own
-                                <span className="hero-live-marks" role="img" aria-label="GitHub, LinkedIn and X">
-                                    {HEAD_START.map((app) => (
-                                        <AppMark key={app} app={app} size={22} />
-                                    ))}
-                                </span>
+                                A replica also runs on its own Fly.io Sprite:
+                                <a href={DEMO_URL}>Try the demo</a>
                                 <a href={CODE_URL}>Read the code</a>
                             </p>
                         </div>
@@ -166,6 +160,28 @@ export default function Home() {
                             <span className="serif">in four cards.</span>
                         </h2>
                         <Bento />
+                    </div>
+                </section>
+
+                <section className="section" id="body">
+                    <div className="container container--wide">
+                        <Title lines={['What it may do', 'follows what you proved.']} />
+                        <p className="lede">
+                            An agent gets a body only when a person stands behind it. That proof is on Concordium, where
+                            anyone can check it, and the more you prove, the more the agent may do. Press a level, or a
+                            part.
+                        </p>
+                        <div className="panels">
+                            <div className="pn pn--proof">
+                                <Proof />
+                            </div>
+                        </div>
+                        <p className="fineprint">
+                            The body runs at the public address and is tested. No owner has verified through the browser
+                            wallet there yet, so its parts say In build. An agent with a verified owner, and one that was
+                            switched off, can be checked today on <a href={PROOF_URL}>the proof page</a>, with no wallet
+                            and no account.
+                        </p>
                     </div>
                 </section>
 
@@ -309,8 +325,8 @@ export default function Home() {
 
                 <section className="final">
                     <h2>
-                        <span>A replica of you</span>
-                        <span className="serif">that works by your rules.</span>
+                        <span>An agent of your own,</span>
+                        <span className="serif">with a real person behind it.</span>
                     </h2>
                     <a className="button button--dark" href={APP_URL}>
                         Open the app

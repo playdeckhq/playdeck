@@ -2847,3 +2847,286 @@
 .pn-google-never svg { flex: none; margin-top: 2px; color: #b4ec5c; }
 .pn-google-never span { overflow-wrap: anywhere; }
 .pn-google-never a { color: #d8f59a; text-decoration: underline; }
+
+/* ---- power follows proof ------------------------------------------------------------------------------------------ */
+
+.pn--proof {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 34px;
+    align-content: start;
+    background: #cde6ff;
+}
+
+.pn-proof {
+    display: grid;
+    gap: 30px;
+}
+
+/* A switchboard: the proof on the left decides which lamps on the right are lit. */
+.pn-board {
+    display: grid;
+    grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+    gap: 28px;
+    width: min(1000px, 100%);
+    margin-inline: auto;
+    padding: 28px;
+    border: 4px solid #101114;
+    border-radius: 30px;
+    background: #fffdf6;
+}
+
+.pn-levels,
+.pn-body {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+}
+
+.pn-levels > p,
+.pn-body > p {
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+}
+
+.pn-levels ul {
+    display: grid;
+    gap: 10px;
+}
+
+.pn-level,
+.pn-kill {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 14px;
+    align-items: center;
+    width: 100%;
+    min-height: 68px;
+    padding: 10px 16px;
+    border: 3px solid #101114;
+    border-radius: 16px;
+    background: #fffdf6;
+    color: var(--ink);
+    text-align: left;
+}
+
+.pn-level b,
+.pn-kill b,
+.pn-lamp b {
+    display: block;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+}
+
+.pn-level small,
+.pn-kill small,
+.pn-lamp small {
+    display: block;
+    margin-top: 3px;
+    color: rgb(16 17 20 / 0.66);
+    font-size: 0.86rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+}
+
+/* The knob of a level: filled when that level is the one chosen. */
+.pn-level i {
+    width: 24px;
+    height: 24px;
+    border: 3px solid #101114;
+    border-radius: 50%;
+    background: #e8e4d2;
+}
+
+.pn-level[aria-pressed='true'] {
+    background: #101114;
+    color: #fff;
+}
+
+.pn-level[aria-pressed='true'] small {
+    color: rgb(255 255 255 / 0.72);
+}
+
+.pn-level[aria-pressed='true'] i {
+    border-color: #fffdf6;
+    background: #c3ef5c;
+}
+
+.pn-kill {
+    margin-top: 8px;
+    background: #ffd9d6;
+}
+
+.pn-kill svg {
+    color: var(--stop);
+}
+
+.pn-kill[aria-pressed='true'] {
+    background: var(--stop);
+    color: #fff;
+}
+
+.pn-kill[aria-pressed='true'] small {
+    color: rgb(255 255 255 / 0.82);
+}
+
+.pn-kill[aria-pressed='true'] svg {
+    color: #fff;
+}
+
+.pn-lamps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.pn-lamp {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 104px;
+    padding: 40px 14px 14px;
+    border: 3px solid #101114;
+    border-radius: 16px;
+    background: #ece8d8;
+    color: rgb(16 17 20 / 0.6);
+    text-align: left;
+    transition: background-color 0.28s ease, color 0.28s ease;
+}
+
+.pn-lamp small {
+    color: inherit;
+    overflow-wrap: anywhere;
+}
+
+/* The lamp itself, top left of its tile. */
+.pn-lamp i {
+    position: absolute;
+    left: 14px;
+    top: 14px;
+    width: 16px;
+    height: 16px;
+    border: 3px solid currentColor;
+    border-radius: 50%;
+    transition: background-color 0.28s ease;
+    transition-delay: inherit;
+}
+
+.pn-lamp.is-lit {
+    background: #c3ef5c;
+    color: #101114;
+}
+
+.pn-lamp.is-lit small {
+    color: rgb(16 17 20 / 0.72);
+}
+
+.pn-lamp.is-lit i {
+    background: #101114;
+}
+
+.pn-lamp[aria-pressed='true'] {
+    box-shadow: 0 0 0 4px #101114;
+}
+
+.pn-board.is-off .pn-lamp {
+    background: #d9d5c6;
+}
+
+.pn-level:focus-visible,
+.pn-kill:focus-visible,
+.pn-lamp:focus-visible {
+    outline: 3px solid #1d4ed8;
+    outline-offset: 3px;
+    border-radius: 16px;
+}
+
+.pn-lamp .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.pn-proof .pn-told {
+    grid-template-columns: 170px minmax(0, 1fr) auto;
+    min-height: 132px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pn-lamp,
+    .pn-lamp i {
+        transition: none;
+    }
+}
+
+@media (max-width: 1120px) {
+    .pn--proof {
+        padding: 44px 28px;
+    }
+}
+
+@media (max-width: 940px) {
+    .pn-board {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 20px;
+    }
+
+    .pn-levels ul {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .pn-level {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+        align-content: start;
+        height: 100%;
+    }
+}
+
+@media (max-width: 700px) {
+    .pn--proof {
+        padding: 28px 14px;
+    }
+
+    .pn-board {
+        padding: 14px;
+        border-radius: 24px;
+    }
+
+    .pn-levels ul {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pn-level {
+        grid-template-columns: 24px minmax(0, 1fr);
+        gap: 14px;
+        align-content: center;
+    }
+
+    /* On a phone the lamps become a list of switches, so an address is never broken in the middle. */
+    .pn-lamps {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+    }
+
+    .pn-lamp {
+        min-height: 0;
+        padding: 12px 14px 12px 46px;
+    }
+
+    .pn-lamp i {
+        top: 50%;
+        translate: 0 -50%;
+    }
+
+    .pn-proof .pn-told {
+        grid-template-columns: minmax(0, 1fr);
+        min-height: 0;
+    }
+}

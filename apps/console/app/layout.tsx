@@ -16,9 +16,9 @@ const brand = Fraunces({ subsets: ['latin'], weight: '900', variable: '--font-br
 // Only the diagrams use this face, and they are all on one page, so the other pages do not preload it.
 const diagram = Nunito({ subsets: ['latin'], variable: '--font-diagram', display: 'swap', preload: false });
 
-const TITLE = 'Playdeck: a replica of you that works by your rules';
+const TITLE = 'Playdeck: an agent of your own, with a real person behind it';
 const DESCRIPTION =
-    'Playdeck answers people and agents for you, drafts in your words and learns from every draft you change. You decide what it does alone, what it asks you first and what it never does. Every act leaves a receipt.';
+    'Playdeck gives a verified person an agent with its own page, mail address, computer and chat channels, working by that person’s rules. Who stands behind it is proved on Concordium, and that proof decides what it may do. One transaction switches it off.';
 
 export const metadata: Metadata = {
     metadataBase: new URL('https://playdeck.co'),

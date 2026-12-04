@@ -2,6 +2,7 @@ import { pageMetadata } from '@/lib/metadata';
 import { AGENT_REGISTRY_ON_EXPLORER, APP_URL, CHECK_1275, CHECK_1276, EXPLORER_NAME, KEY_REGISTRY_ON_EXPLORER, OWNER_ON_EXPLORER, VERIFY_URL } from '@/lib/product';
 
 import { Checker } from '../components/Checker';
+import { Proof } from '../components/panels/Proof';
 import { Closing } from '../components/Closing';
 import { PageShell } from '../components/PageShell';
 import { Parts, Title, type Part } from '../components/Parts';
@@ -157,6 +158,27 @@ export default function Concordium() {
                     <p className="fineprint">
                         This reads the registry. It does not prove that whoever showed you a badge controls its key. The
                         gate checks that on every call, from the signature on the request.
+                    </p>
+                </div>
+            </section>
+
+            <section className="section" id="body">
+                <div className="container container--wide">
+                    <Title lines={['What an agent may do', 'follows what its owner proved.']} />
+                    <p className="lede">
+                        A verified owner&apos;s agent gets a body: a name and page, a mailbox, a computer, schedules and chat
+                        channels. The parts that can do more harm open only when the owner has also proved a fact about
+                        themselves, and one revoke on Concordium turns all of it off. Press a level, or a part.
+                    </p>
+                    <div className="panels">
+                        <div className="pn pn--proof">
+                            <Proof />
+                        </div>
+                    </div>
+                    <p className="fineprint">
+                        One function in the API decides the level, and every part asks it. The body runs at the public
+                        address and is tested; no owner has verified through the browser wallet there yet, so its parts
+                        say In build.
                     </p>
                 </div>
             </section>

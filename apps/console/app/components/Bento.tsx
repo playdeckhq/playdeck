@@ -1,12 +1,12 @@
-import { Brain, CircleHelp, Fingerprint, KeyRound, LockKeyhole, ReceiptText, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, Brain, CircleHelp, Fingerprint, KeyRound, LockKeyhole, Power, ReceiptText, type LucideIcon } from 'lucide-react';
 
 import { AppMark, Portrait, type AppId } from './Pictures';
 
 const DOES = [
-    'Looks up people and news on the web, with sources',
+    'Its own page and mail address, under a name you pick',
+    'A Linux computer of its own that sleeps when idle',
+    'Answers on Telegram, Discord and Slack',
     'Drafts your replies in your own voice',
-    'Answers people for you, with only what you opened',
-    'Learns from every draft you change',
     'Asks first before anything leaves your account',
 ];
 
@@ -21,9 +21,9 @@ const VAULT_KEYS: { label: string; Icon: LucideIcon }[] = [
 ];
 
 const KEYS: { label: string; Icon: LucideIcon }[] = [
-    { label: 'Your rules', Icon: ShieldCheck },
+    { label: 'Verified owner', Icon: BadgeCheck },
     { label: 'On record', Icon: ReceiptText },
-    { label: 'Your key', Icon: LockKeyhole },
+    { label: 'Off switch', Icon: Power },
 ];
 
 /** The idea of the product in four cards, each with a small picture of the thing it describes. */
@@ -31,7 +31,7 @@ export function Bento() {
     return (
         <div className="bento">
             <article className="bento-card bento-does">
-                <h3>A replica of you, on your rules</h3>
+                <h3>An agent of your own, on your rules</h3>
                 <ul className="bento-list">
                     {DOES.map((line) => (
                         <li key={line}>{line}</li>
@@ -95,10 +95,10 @@ export function Bento() {
             </article>
 
             <article className="bento-card bento-human">
-                <h3>You answer for it.</h3>
+                <h3>A verified person answers for it.</h3>
                 <p>
-                    It acts only inside your rules, every act leaves a receipt that nobody can quietly rewrite, and its
-                    memory opens only with your passkey.
+                    You prove who you are once on Concordium and the agent carries that proof. The more you prove, the
+                    more it may do, every act leaves a receipt, and one transaction switches it off.
                 </p>
                 <ul className="keys" aria-hidden="true">
                     {KEYS.map(({ label, Icon }) => (
