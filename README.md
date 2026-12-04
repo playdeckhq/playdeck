@@ -8,8 +8,9 @@ directory, not a marketplace.
 Since 3 Dec 2026 the code also gives each verified owner's agent a body: a name and a public page, its own Linux
 computer, a mail address, its own Telegram bot, Discord and Slack, schedules, a remote browser and a wallet. Power
 follows proof: what the agent may do depends on what its owner proved on Concordium. The body has been on the hosted
-stack since 4 Dec 2026, but **no agent has one yet**: no owner has verified through the browser wallet at the public
-address. "The agent's body" below says what the code does, and nothing more.
+stack since 4 Dec 2026, and **one agent has one**: `alex` (https://alex.playdeck.co), whose owner is a test account
+of ours with a made-up identity. No owner has verified through the browser wallet at the public address. "The agent's
+body" below says what the code does; docs/EVIDENCE.md rows 74 to 91 say what that agent has done.
 
 Everything on chain is on Concordium's **test network**, with test identities: a verified owner here is accountable,
 not endorsed. Keys, plainly: the agent's signing key is a hosted key, derived from a seed the API holds; the key of
@@ -52,8 +53,9 @@ address to open and the answer it gave, and lists the newer parts with the test 
 
 One function in the API decides how much an owner's agent may do: `level_of` in `services/api/agent/power.py`. Every
 tool with that kind of power asks it, and the agent body asks the API again before every command, schedule run and
-mail send (`services/agents/src/levels.ts`). Deployed on 4 Dec 2026; no agent with a verified owner has used it at
-the public address yet.
+mail send (`services/agents/src/levels.ts`). Deployed on 4 Dec 2026. The first agent ran at `verified` and was
+refused mail out, the open web and the browser; after its owner's "18 or older" proof it ran at `facts` and used all
+three (docs/EVIDENCE.md rows 74, 81, 85 and 89).
 
 | Level | What the owner has done | What the agent may do |
 |---|---|---|
@@ -143,7 +145,7 @@ ccdexplorer.io, on Concordium's test network. Which parts of Concordium each one
 | The API | The agent's brain: rules, approvals, receipts, budgets, payments, door rules, owner facts, outside tools, the public verify answer, and (since 4 Dec) levels and the agent's tools for its body | `services/api` | https://api.playdeck.co/health | — |
 | The app | The owner's app, the public card, the verify page and the proof page; (since 4 Dec) the agent's console pages and the public receipt check | `apps/app` | https://app.playdeck.co/proof | — |
 | The site | www.playdeck.co, its agent checker and the `/agent-id` page | `apps/console` | https://www.playdeck.co | — |
-| The agent body | One body per agent: name, page, computer, mail, channels, schedules, browser, caps, Stop now. Deployed 4 Dec; **no agent has a body yet** | `services/agents`; measurements in `services/agents-s0` | https://nobody-here.playdeck.co (answers "No agent here" until an agent takes a name) | — |
+| The agent body | One body per agent: name, page, computer, mail, channels, schedules, browser, caps, Stop now. Deployed 4 Dec; **one agent has a body**, a test account's | `services/agents`; measurements in `services/agents-s0` | https://alex.playdeck.co (https://nobody-here.playdeck.co answers "No agent here") | — |
 | The vault on Phala | A small program in a confidential machine (Intel TDX). Wraps the key that locks each owner's memory, and holds the key of the agent's own Concordium account. Started for demos and stopped between them | `services/vault/vault.py`, `infra/phala` | https://api.playdeck.co/api/vault/status (through Playdeck; the hardware quote is in the answer while the vault runs) | — |
 | The `linkgate` package | One command gives an agent on another chain a verified owner on Concordium; also a library (`createAgentFetch`) and an MCP server | `packages/agent`, with `packages/core` | None: not on npm (https://registry.npmjs.org/linkgate answered 404 on 22 Nov) | — |
 | Concordium Agent Registry (CIS-8004) | Each agent is an entry owned by its owner's account, with its card's hash pinned. Concordium's contract, not ours | read in `packages/core/src/registry` | Concordium's check service, as in "Check it without a wallet" | [instance 12802,0](https://ccdexplorer.io/testnet/instance/12802/0) |
@@ -230,11 +232,12 @@ than the Browser Wallet, and the main network.
 - A payment at the public address from the agent's own account in the vault, inside the owner's budget. This also
   needs the vault running.
 
-### Deployed on 4 Dec 2026, not yet run for an owner
+### Deployed on 4 Dec 2026, run for one test owner
 
-No owner has verified through the browser wallet at the public address, and the body's invite list is empty, so no
-agent exists there: no computer has started, no mail has moved, no channel is linked. docs/EVIDENCE.md rows 74 to 91
-say what answers from outside today.
+One agent exists at the public address: `alex`, made for agent 1259's owner, a test account of ours with a made-up
+identity. Its page, computer, schedules and mail in ran on 4 Dec, and mail out, the open web and the browser ran after
+its owner's proof. Not run: channels, its own wallet, Stop now and a revoke. No owner has verified through the browser
+wallet. docs/EVIDENCE.md rows 74 to 91 say what was seen.
 
 - The agent body and its levels, as described above, with the app's agent pages and the API's routes and tools for it.
   Agent pages answer at `<name>.playdeck.co` and mail is set up on `mail.playdeck.co`. The Telegram manager bot and
@@ -408,7 +411,7 @@ README: they send test-network transactions). Their keys are written to `infra/l
   `python3 infra/phala/build-compose.py` writes `infra/phala/vault.compose.yml` with that file inside it, so the
   machine's compose hash covers the code, and the API refuses a vault whose hash is not the one it was given
   (`VAULT_EXPECTED_COMPOSE_HASH`).
-- **The agent body:** [services/agents/README.md](services/agents/README.md), "Deploy". Not run yet.
+- **The agent body:** [services/agents/README.md](services/agents/README.md), "Deploy".
 
 After a deploy: `sh infra/check-hosted.sh --after-deploy`, which retries for the first minute while containers
 are replaced, and writes nothing.
@@ -420,7 +423,7 @@ are replaced, and writes nothing.
 | `apps/app` | The owner's app, the public card (`/p/<id>`), the verify page (`/verify/<id>`), the proof page (`/proof`); the agent's console pages and the receipt check (`/receipt/<hash>`), deployed 4 Dec |
 | `apps/console` | The site at www.playdeck.co, with the agent checker and `/agent-id` |
 | `services/api` | The brain, in Python: conversation, rules, approvals, receipts, budgets, payments, door rules, owner facts, outside tools, levels (`agent/power.py`) and the agent's tools for its body |
-| `services/agents` | The agent body: one per agent, with its page, computer, mail, channels, schedules and browser. Deployed 4 Dec; no agent has a body yet |
+| `services/agents` | The agent body: one per agent, with its page, computer, mail, channels, schedules and browser. Deployed 4 Dec; one agent, a test account's, has a body |
 | `services/agents-s0` | A throwaway test of one agent computer, and what it measured on 3 Dec (`RESULTS.md`) |
 | `services/gateway` | The gate: the A2A and MCP doors, the lanes, prices and the sponsor, the record and its anchors |
 | `services/vault` | The program that runs in the vault on Phala, and its tests |
