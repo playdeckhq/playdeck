@@ -171,6 +171,54 @@ describe("the agent's public page", () => {
     expect(free).not.toContain("Price for a call");
   });
 
+  it("shows the owner's spending limit in each unit, and nothing when there is none", async () => {
+    const { name } = await makeAgent();
+    const limited = answering({
+      spending: [
+        { unit: "CCD", per_payment: "50000" },
+        { unit: "EUDemo", per_payment: "0" },
+      ],
+    });
+    const { response, html } = await render(name, limited.api);
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=60");
+    expect(html).toContain("Spending limit");
+    expect(html).toContain("Pays up to 0.05 CCD at a time on its own. A bigger payment waits for its owner&#39;s approval.");
+    expect(html).toContain("Asks its owner to approve every payment in EUDemo.");
+    for (const none of [answering({ spending: [] }), answering()]) {
+      const { response: plain, html: without } = await render(name, none.api);
+      expect(without).not.toContain("Spending limit");
+      expect(plain.headers.get("Cache-Control")).toBe("public, max-age=60");
+    }
+  });
+
+  const brokenLimits: readonly (readonly [string, unknown])[] = [
+    ["a number, not digits", [{ unit: "CCD", per_payment: 50000 }]],
+    ["a leading zero", [{ unit: "CCD", per_payment: "050000" }]],
+    ["a negative amount", [{ unit: "CCD", per_payment: "-1" }]],
+    ["more than the cap on a budget", [{ unit: "CCD", per_payment: "1000000001" }]],
+    ["an unknown unit", [{ unit: "USD", per_payment: "50000" }]],
+    ["a second limit for one unit", [{ unit: "CCD", per_payment: "10" }, { unit: "CCD", per_payment: "500000" }]],
+    ["one good limit beside a bad one", [{ unit: "CCD", per_payment: "10" }, { unit: "EUDemo", per_payment: "lots" }]],
+    ["not a list", { unit: "CCD", per_payment: "10" }],
+    ["null", null],
+  ];
+
+  it.each(brokenLimits)("says the spending limit could not be read when it comes with %s, never a lower one", async (_what, spending) => {
+    const { name } = await makeAgent();
+    const { response, html } = await render(name, answering({ spending }).api);
+    expect(response.status).toBe(200);
+    // The spending section, then the words in it.
+    expect(html).toMatch(/<h2>Spending limit<\/h2><p>Could not be read just now\.<\/p>/);
+    expect(html).not.toContain("Pays up to");
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=10");
+  });
+
+  it("says the spending limit could not be read when the API could not read it", async () => {
+    const { name } = await makeAgent();
+    const { html } = await render(name, answering({ spending: [], unread: ["spending"] }).api);
+    expect(html).toMatch(/<h2>Spending limit<\/h2><p>Could not be read just now\.<\/p>/);
+  });
+
   it("shows a stopped agent as paused by its owner", async () => {
     const { name } = await makeAgent();
     expect((await call("POST", `/internal/agents/${name}/stop`)).status).toBe(200);
@@ -323,6 +371,7 @@ describe("the agent's public page", () => {
       wallet: { account: script, whose: "agent" },
       last_anchor: { hash: script, at: script, transaction: script, verdict: "matches" },
       price: { amounts: [{ unit: script, amount: script }], pay_to: { account: script } },
+      spending: [{ unit: script, per_payment: script }],
       unread: [script],
       checked_at: script,
     });

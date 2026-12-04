@@ -8,6 +8,7 @@ import type {
   ProvedFact,
   PublicFacts,
   ReceiptVerdict,
+  SpendingLimit,
   TransactionHash,
   Unit,
   WalletFacts,
@@ -249,6 +250,18 @@ function priceSection(network: Network, price: PriceFacts | null, unread: boolea
   return `<section><h2>Price for a call</h2><p>${escapeHtml(amounts)} for each call from another agent.</p><div class="row"><span class="label">Paid to</span>${accountLink(network, price.payTo)}</div>${readAt(price.checkedAt)}</section>`;
 }
 
+function limitLine({ unit, perPayment }: SpendingLimit): string {
+  // The vault refuses a payment above this limit without the owner's passkey (services/api/agent/budgets.py).
+  if (perPayment === 0n) return `Asks its owner to approve every payment in ${UNIT_WORDS[unit]}.`;
+  return `Pays up to ${amountText(perPayment)} ${UNIT_WORDS[unit]} at a time on its own. A bigger payment waits for its owner's approval.`;
+}
+
+function spendingSection(spending: readonly SpendingLimit[], unread: boolean): string {
+  // An agent whose limit could not be read must never look like one without a budget, nor show a limit too low.
+  if (spending.length === 0) return unread ? `<section><h2>Spending limit</h2><p>${UNREAD}</p></section>` : "";
+  return `<section><h2>Spending limit</h2>${spending.map((limit) => `<p>${escapeHtml(limitLine(limit))}</p>`).join("")}</section>`;
+}
+
 function checks(facts: PublicFacts | null): string {
   if (facts === null) {
     return "<section class=\"notice\"><p>Checks could not be read just now. Try again in a minute.</p></section>";
@@ -259,6 +272,7 @@ function checks(facts: PublicFacts | null): string {
     walletSection(facts.network, facts.wallet, facts.unread.has("wallet")),
     receiptSection(facts.network, facts.lastAnchor, facts.checkedAt, facts.unread.has("checks")),
     priceSection(facts.network, facts.price, facts.unread.has("price")),
+    spendingSection(facts.spending, facts.unread.has("spending")),
   ].join("\n");
 }
 

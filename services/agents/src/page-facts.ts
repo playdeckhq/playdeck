@@ -40,8 +40,13 @@ const AGENT_ID_PATTERN = /^[0-9]{1,20}$/;
 const TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 /* A price in the smallest part of its unit, as digits: 1 to 10 of them, so at most the API's own cap below. */
 const AMOUNT_PATTERN = /^[1-9][0-9]{0,9}$/;
+/* A spending limit in the smallest part of its unit: "0", or 1 to 10 digits without a leading zero. */
+const LIMIT_PATTERN = /^(?:0|[1-9][0-9]{0,9})$/;
 
-/* The API's cap on a price in either unit: 1,000 CCD or 1,000 EUDemo, in millionths (pricing.MAX_PRICE_MICRO_CCD). */
+/*
+ * The API's cap on a price in either unit, and on a budget: 1,000 CCD or 1,000 EUDemo, in millionths
+ * (pricing.MAX_PRICE_MICRO_CCD, budgets.MAX_CAP_MICRO_CCD).
+ */
 const MAX_AMOUNT = 1_000_000_000n;
 
 export function isTransactionHash(value: unknown): value is TransactionHash {
@@ -75,7 +80,7 @@ export type WalletOwner = (typeof WALLET_OWNERS)[number];
 const RECEIPT_VERDICTS = ["matches", "not_on_chain", "record_differs", "chain_broken", "not_matched"] as const;
 export type ReceiptVerdict = (typeof RECEIPT_VERDICTS)[number];
 /** The parts of the answer the API can name as "could not be read just now". */
-const PARTS = ["checks", "badge", "owner", "facts", "wallet", "price"] as const;
+const PARTS = ["checks", "badge", "owner", "facts", "wallet", "price", "spending"] as const;
 export type Part = (typeof PARTS)[number];
 
 function oneOf<T extends string>(allowed: readonly T[], value: unknown): T | null {
@@ -122,6 +127,16 @@ export interface PriceFacts {
   readonly checkedAt: Date | null;
 }
 
+/**
+ * Per unit the owner budgeted in, the most one payment may be without the owner's passkey (agent_public._spending).
+ * 0n when every payment waits for it.
+ */
+export interface SpendingLimit {
+  readonly unit: Unit;
+  /** Millionths of the unit. A bigint: money is never a float. */
+  readonly perPayment: bigint;
+}
+
 export interface PublicFacts {
   readonly network: Network;
   readonly registered: boolean;
@@ -131,6 +146,8 @@ export interface PublicFacts {
   readonly wallet: WalletFacts | null;
   readonly lastAnchor: AnchoredReceipt | null;
   readonly price: PriceFacts | null;
+  /** Empty when the owner has no live budget, or when the limits did not check out ("spending" is then unread). */
+  readonly spending: readonly SpendingLimit[];
   readonly unread: ReadonlySet<Part>;
   /** When the chain checks (badge, owner, receipt) were read. */
   readonly checkedAt: Date | null;
@@ -215,7 +232,10 @@ export function parsePublicFacts(body: unknown, userId: string): PublicFacts | n
   if (root === null || field(root, "user_id") !== userId) return null;
   const network = oneOf(NETWORKS, field(root, "network"));
   if (network === null) return null;
-  const unread = field(root, "unread");
+  const listed = field(root, "unread");
+  const unread = new Set(Array.isArray(listed) ? listed.flatMap((part) => oneOf(PARTS, part) ?? []) : []);
+  const spending = parseSpending(field(root, "spending"));
+  if (spending === null) unread.add("spending");
   return {
     network,
     registered: field(root, "registered") === true,
@@ -225,7 +245,8 @@ export function parsePublicFacts(body: unknown, userId: string): PublicFacts | n
     wallet: parseWallet(field(root, "wallet")),
     lastAnchor: parseAnchor(field(root, "last_anchor")),
     price: parsePrice(field(root, "price")),
-    unread: new Set(Array.isArray(unread) ? unread.flatMap((part) => oneOf(PARTS, part) ?? []) : []),
+    spending: spending ?? [],
+    unread,
     checkedAt: timeOf(field(root, "checked_at")),
   };
 }
@@ -313,4 +334,32 @@ function parsePrice(value: unknown): PriceFacts | null {
   // A price is shown only when it is whole: what is asked and whom it pays.
   if (payTo === null || amounts.length === 0) return null;
   return { amounts, payTo, checkedAt: timeOf(field(price, "checked_at")) };
+}
+
+function parseLimit(value: unknown): SpendingLimit | null {
+  const entry = objectOf(value);
+  if (entry === null) return null;
+  const unit = oneOf(UNITS, field(entry, "unit"));
+  const digits = field(entry, "per_payment");
+  if (unit === null || typeof digits !== "string" || !LIMIT_PATTERN.test(digits)) return null;
+  const perPayment = BigInt(digits);
+  return perPayment <= MAX_AMOUNT ? { unit, perPayment } : null;
+}
+
+/**
+ * The spending limits, or null when they do not check out. Unlike the other parts, one entry that does not check out
+ * fails them all rather than being dropped alone: a limit left out, or a second one for the same unit, could show
+ * less than the agent may really pay, and a limit shown too low is a promise the agent does not keep. An answer
+ * without the field (an API from before it) has no limit to show.
+ */
+function parseSpending(value: unknown): SpendingLimit[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return null;
+  const limits: SpendingLimit[] = [];
+  for (const entry of value) {
+    const limit = parseLimit(entry);
+    if (limit === null || limits.some((seen) => seen.unit === limit.unit)) return null;
+    limits.push(limit);
+  }
+  return limits;
 }

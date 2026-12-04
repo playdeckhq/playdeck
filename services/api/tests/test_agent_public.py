@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 
 import config
+from agent import budgets
 from agent.concordium import pricing, registration, sellers, service
 from agent.concordium.pricing import Price
 from agent.concordium.registration import ChainState
@@ -166,6 +167,8 @@ class _World:
         self.wallet: str | None = AGENT_ACCOUNT
         self.agent_account: str | None = AGENT_ACCOUNT
         self.price: Price | None = None
+        self.budgets: list[dict] = []
+        self.budget_queries: list[_Query] = []
         self.verify_runs = 0
         self.vault_runs = 0
         self.failing: set[str] = set()
@@ -186,6 +189,11 @@ class _World:
         return (("vault", vault), ("owner", owner), ("receipts", lambda _user_id: self.receipts))
 
     def table(self, name):
+        if name == "persona_budgets":
+            failure = APIError({"message": "the database is down", "code": "57P01"}) if "spending" in self.failing else None
+            query = _Query(self.budgets, failure)
+            self.budget_queries.append(query)
+            return query
         assert name == "owner_proofs"
         failure = APIError({"message": "the database is down", "code": "57P01"}) if "facts" in self.failing else None
         return _Query(self.proofs, failure)
@@ -244,6 +252,24 @@ def _proof(
         "pin_tx": pin,
         "proved_at": proved_at,
         "created_at": created_at or proved_at or "2026-11-01T00:00:00+00:00",
+    }
+
+
+def _budget(no_tap: object, *, asset: str | None = "CCD", status: str = "active", ends_at: object = "2099-01-01T00:00:00+00:00") -> dict:
+    """A row of the persona_budgets table, as agent/budgets.create_budget writes it. Only its unit and limit are public."""
+    return {
+        "id": "0b1d4c2e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+        "user_id": USER,
+        "name": PRIVATE_WORDS,
+        "task_id": None,
+        "cap_micro_ccd": 7_654_321,
+        "asset": asset,
+        "payees": ["acme.example", OTHER_OWNER],
+        "verified_only": True,
+        "ask_above_micro_ccd": no_tap,
+        "ends_at": ends_at,
+        "status": status,
+        "hash": "9" * 64,
     }
 
 
@@ -442,6 +468,75 @@ def test_a_wallet_still_at_the_owners_account_is_the_owners(world):
     assert _ask().json()["wallet"]["whose"] == "owner"
 
 
+# ── The spending limit ────────────────────────────────────────────────
+
+
+def test_without_a_live_budget_no_spending_limit_is_shown(world):
+    assert _ask().json()["spending"] == []
+    world.budgets = [_budget(50_000, status="paused"), _budget(60_000, status="revoked"), _budget(70_000, ends_at="2020-01-01T00:00:00+00:00")]
+    body = _ask().json()
+    assert body["spending"] == [] and body["unread"] == []
+
+
+def test_the_spending_limit_is_the_most_one_payment_may_be_without_the_owners_passkey_in_each_unit(world):
+    world.budgets = [
+        _budget(20_000),
+        _budget(50_000),
+        # Rows written before EUDemo carry no unit, and are CCD (budgets.unit_of_row).
+        _budget(30_000, asset=None),
+        _budget(0, asset="EUDemo"),
+        _budget(900_000, status="paused"),
+        _budget(800_000, ends_at="2020-01-01T00:00:00+00:00"),
+    ]
+    assert _ask().json()["spending"] == [{"unit": "CCD", "per_payment": "50000"}, {"unit": "EUDemo", "per_payment": "0"}]
+
+
+def test_nothing_of_a_budget_but_its_unit_and_limit_goes_out(world):
+    world.budgets = [_budget(50_000)]
+    text = _ask().text
+    body = json.loads(text)
+    assert body["spending"] == [{"unit": "CCD", "per_payment": "50000"}]
+    for private in (PRIVATE_WORDS, "acme.example", OTHER_OWNER, "7654321", "9" * 64, "2099"):
+        assert private not in text
+    # Only what the limit needs is read at all: never what was spent, whom it pays or what it is for.
+    assert [query._columns for query in world.budget_queries] == [["asset", "ask_above_micro_ccd", "status", "ends_at"]]
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [_budget("lots"), _budget(True), _budget(-1), _budget(budgets.MAX_CAP_MICRO_CCD + 1), _budget(1.5), _budget(10, ends_at="soon"), _budget(10, ends_at=None)],
+)
+def test_a_live_budget_that_cannot_be_read_makes_the_limit_unread_never_lower(world, broken):
+    # given a readable budget with a small limit, and one beside it whose limit or end cannot be read
+    world.budgets = [_budget(10), broken]
+    # when the page asks
+    body = _ask().json()
+    # then no limit is shown, since the one it cannot read may be higher, and the page says it could not be read
+    assert body["spending"] == [] and body["unread"] == ["spending"]
+
+
+def test_a_revoked_or_unregistered_agent_shows_no_spending_limit(world):
+    world.budgets = [_budget(50_000)]
+    world.record["status"] = "revoked"
+    assert _ask().json()["spending"] == []
+    # A new read of the chain, as a minute later.
+    agent_public._kept.clear()
+    world.record = None
+    world.owner = _result("owner", public_verify.UNAVAILABLE, "This persona is not registered on Concordium yet.")
+    assert _ask().json()["spending"] == []
+
+
+def test_before_the_budgets_table_exists_nobody_has_a_spending_limit(world, monkeypatch):
+    def missing(name):
+        if name == "persona_budgets":
+            return _Query([], APIError({"message": "Could not find the table 'public.persona_budgets'", "code": "PGRST205"}))
+        return _Query(world.proofs, None)
+
+    monkeypatch.setattr(world, "table", missing)
+    body = _ask().json()
+    assert body["spending"] == [] and body["unread"] == []
+
+
 def test_another_account_the_owner_named_is_not_called_the_agents_own(world):
     # CIS-8004 lets the owner name any account that signs for it. Only the account the agent's vault holds is its own.
     world.wallet = SECOND_OWNER_ACCOUNT
@@ -498,9 +593,10 @@ def test_values_without_the_right_shape_are_left_out(world):
 # ── Each part on its own ──────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("part", ["wallet", "price", "facts"])
+@pytest.mark.parametrize("part", ["wallet", "price", "facts", "spending"])
 def test_a_part_that_cannot_be_read_is_named_and_the_others_still_answer(world, part):
     world.price = Price(micro_ccd=1_000_000, pay_to=AGENT_ACCOUNT, badge=BADGE)
+    world.budgets = [_budget(50_000)]
     world.failing = {part}
     answer = _ask()
     assert answer.status_code == 200
@@ -549,6 +645,24 @@ def test_when_the_record_is_down_an_owner_check_without_a_badge_does_not_mean_no
     world.owner = _result("owner", public_verify.UNAVAILABLE, "This could not be checked right now.")
     body = _ask().json()
     assert body["registered"] is False and "badge" in body["unread"]
+
+
+@pytest.mark.parametrize("chain_answers", [False, True])
+def test_when_registration_cannot_be_read_the_spending_limit_is_unread_never_absent(world, monkeypatch, chain_answers):
+    # given a registered agent with a live budget, whose record cannot be read just now, nor told by the owner check
+    world.budgets = [_budget(50_000)]
+    world.failing = {"record"}
+    if chain_answers:
+        world.owner = _result("owner", public_verify.UNAVAILABLE, "This could not be checked right now.")
+    else:
+        _no_outside_reads(monkeypatch)
+    # when the page asks
+    body = _ask().json()
+    # then the page says the limit could not be read, rather than showing an agent with no budget
+    assert "badge" in body["unread"] and "spending" in body["unread"]
+    assert body["spending"] == []
+    # and no budget is read: a limit shown for an agent that may be revoked is a promise it does not keep
+    assert world.budget_queries == []
 
 
 # ── Reading the outside: once per agent, within a cap and a time limit ──

@@ -15,8 +15,11 @@ Where each part comes from:
   wallet                      the agentWallet of the Agent Registry entry (agent/concordium/sellers.py), and the
                               agent's own account as its vault holds it, so "its own account" is said only when checked
   price                       agent/concordium/pricing.py, only when a call really costs something
+  spending                    the owner's live budgets (agent/budgets.py): per unit, the most one payment may be
+                              without the owner's passkey, and nothing else of them: never what was spent, whom a
+                              budget pays, its name or its history
 
-Two kinds of reads. This API's database (the registry record, the proofs, whether a price is set) is read for every
+Two kinds of reads. This API's database (the registry record, the proofs, whether a price is set, the budgets) is read for every
 answer. Everything outside it (Concordium's registry service, the gate, the vault) is read by one read per agent that
 every answer about that agent shares, kept for a minute, on threads of its own, a few at a time and a few dozen a
 minute in all. An answer waits for that read at most 6 s. A read that takes longer finishes for the next answer, and
@@ -44,7 +47,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from postgrest.exceptions import APIError
 
 import config
-from agent.concordium import owner_proof, pricing, registration, sellers
+from agent import budgets
+from agent.concordium import owner_proof, pricing, registration, sellers, tokens
 from api import public_verify
 from api.guards import Caller, agents_body
 from api.public_search import _rate_limited
@@ -76,6 +80,9 @@ _REVOKED_EVIDENCE = "The owner switched this persona off on Concordium."
 
 # What the page reads of a proved row: what agent/power.py checks, and the two transactions it links to.
 _PROOF_COLUMNS = "network, badge, owner_account, proves, proved_at, record_tx, pin_tx"
+# What the page reads of a budget: its unit, its no-tap limit, and what says whether it is live. Nothing else of it is
+# public, so nothing else is read.
+_BUDGET_COLUMNS = "asset, ask_above_micro_ccd, status, ends_at"
 
 # What is read from outside this API is kept this long per agent, the same minute as the Verify page's own answer
 # (public_verify._CACHE_SECONDS). With the page's own max-age on top, a revoke shows within about two minutes.
@@ -295,6 +302,7 @@ def _assemble(user_id: str, outside: _Outside | None) -> dict:
     facts = _facts_part(user_id, badge, owner_account, network, unread)
     wallet = _wallet_part(badge, owner_account, outside, network, unread)
     price = _price_part(user_id, badge, outside, network, unread)
+    spending = _spending_part(user_id, badge, unread)
     return {
         "user_id": user_id,
         "network": network,
@@ -305,6 +313,7 @@ def _assemble(user_id: str, outside: _Outside | None) -> dict:
         "wallet": wallet,
         "last_anchor": _last_anchor(outside.receipts_check if outside is not None else None, network),
         "price": price,
+        "spending": spending,
         "unread": unread,
         # When the chain checks above were made: up to a minute ago, since every view of the agent shares one read.
         "checked_at": outside.checked_at if outside is not None else None,
@@ -563,6 +572,57 @@ def _price(price: pricing.Price | None, network: str, checked_at: str | None) ->
     if pay_to is None or not amounts:
         return None
     return {"amounts": amounts, "pay_to": _account_link(pay_to, network), "checked_at": checked_at}
+
+
+def _spending_part(user_id: str, badge: dict | None, unread: list[str]) -> list[dict]:
+    # Whether the agent is registered could not be read, so neither can whether it pays: an agent whose limit could
+    # not be read must never look like one without a budget. Its budgets are not shown either, since it may be revoked.
+    if badge is None and "badge" in unread:
+        unread.append("spending")
+        return []
+    # A revoked or unregistered agent pays nothing (paying needs level 2, agent/power.py), so it has no limit to show.
+    if not _may_charge(badge):
+        return []
+    return _part("spending", user_id, unread, lambda: _spending(user_id), [])
+
+
+def _spending(user_id: str) -> list[dict]:
+    """
+    Per unit the owner has a live budget in, the most one payment may be without the owner's passkey: the highest
+    no-tap limit of those budgets, the limit agent/budgets.push_no_tap_limit gives the vault, which refuses a bigger
+    payment without the passkey whatever this API says. "0" when every payment waits for it. A unit with no live budget
+    is left out, since nothing is paid in it at all; no live budget at all is an empty list.
+
+    A live row whose limit or end cannot be read fails the whole part rather than being left out: leaving it out could
+    show a lower limit than the real one, and a limit shown too low is a promise the agent does not keep.
+    """
+    try:
+        rows = budgets._table("persona_budgets").select(_BUDGET_COLUMNS).eq("user_id", user_id).eq("status", "active").execute().data or []
+    except APIError as error:
+        # Before the budgets table exists nobody has a budget, as agent/budgets.py itself answers.
+        if budgets._missing(error):
+            return []
+        raise
+    now = _now()
+    limits: dict[str, int] = {}
+    for row in rows:
+        # The query asked for live budgets only. Checked again, so a wrong database answer cannot add a limit.
+        if row.get("status") != "active":
+            continue
+        ends_at = _moment(row.get("ends_at"))
+        if ends_at is None:
+            raise ValueError("a live budget's end is not a time")
+        # Both are UTC written the same fixed-width way, so they compare as text. An ended budget pays nothing.
+        if ends_at <= now:
+            continue
+        no_tap = row.get("ask_above_micro_ccd")
+        # bool is an int in Python, and True is no amount.
+        if isinstance(no_tap, bool) or not isinstance(no_tap, int) or not 0 <= no_tap <= budgets.MAX_CAP_MICRO_CCD:
+            raise ValueError("a live budget's no-tap limit is not an amount")
+        unit = budgets.unit_of_row(row)
+        limits[unit] = max(limits.get(unit, 0), no_tap)
+    # Digits, never a number, as for the price.
+    return [{"unit": unit, "per_payment": str(limits[unit])} for unit in tokens.DECIMALS if unit in limits]
 
 
 def _receipt_verdict(receipts_check: dict) -> str:
