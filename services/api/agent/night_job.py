@@ -7,7 +7,7 @@ In the owner's night window (agent/brief_settings.py, 01:00 to 05:00 local unles
   - drafts a reply to each email waiting on the owner, into their Gmail Drafts (agent/inbox_drafts.py),
   - writes short prep notes for the meetings of the day they wake into, from what the persona remembers and the
     last mail on the subject,
-  - lists follow-ups the owner may owe, from what the persona remembers.
+  - lists follow-ups the owner may owe, from what the persona remembers, each on one night only.
 
 Each prepared item leaves a receipt, and the run leaves one more. What was prepared is kept as the night's report,
 and the next morning brief opens with it as "While you slept". A night with nothing prepared keeps no report and
@@ -37,6 +37,9 @@ MAX_FOLLOW_UPS = 3
 # merely about work is not a promise.
 FOLLOW_UP_QUERY = "promised to send, said I would follow up, owe a reply, will get back to them"
 FOLLOW_UP_THRESHOLD = 0.35
+# A follow-up's receipt is written under "night:<day>:follow-up:<memory id>". What comes after this mark is the id
+# the job knows a follow-up by on later nights (api/network.py builds the same source to find the receipt).
+_FOLLOW_UP_MARK = ":follow-up:"
 NOTE_CHARS = 160
 
 GMAIL_DRAFTS_URL = "https://mail.google.com/mail/u/0/#drafts"
@@ -165,9 +168,30 @@ async def _prep_meetings(user_id: str, time_zone: str | None, day: date) -> list
     return prepared
 
 
+def _told_before(user_id: str) -> set[str]:
+    """
+    The memory ids of the follow-ups an earlier night already told the owner, from the receipts those nights left.
+
+    Memory answers the same question with the same best matches every night, so without this the same promises were
+    told again every morning. Raises when the receipts cannot be read: that night then lists no follow-ups (_step)
+    rather than repeat old ones.
+    """
+    rows = (
+        config.get_supabase().table("persona_receipts").select("source")
+        .eq("user_id", user_id).like("source", f"night:%{_FOLLOW_UP_MARK}%").execute().data
+        or []
+    )
+    return {str(row.get("source") or "").partition(_FOLLOW_UP_MARK)[2] for row in rows}
+
+
 async def _find_follow_ups(user_id: str) -> list[dict]:
-    facts = await daily_brief._recall(user_id, FOLLOW_UP_QUERY, MAX_FOLLOW_UPS, FOLLOW_UP_THRESHOLD)
-    return [{"id": fact.get("id"), "text": _clip(fact["fact"])} for fact in facts if fact.get("fact")]
+    told = await asyncio.to_thread(_told_before, user_id)
+    # A promise told on an earlier night stays among memory's best matches for good. Room is asked for those as well,
+    # or three old ones would shut out every new one.
+    facts = await daily_brief._recall(user_id, FOLLOW_UP_QUERY, MAX_FOLLOW_UPS + len(told), FOLLOW_UP_THRESHOLD)
+    # A fact without an id cannot be known again, so it is listed as before.
+    new = [fact for fact in facts if fact.get("fact") and (fact.get("id") is None or str(fact["id"]) not in told)]
+    return [{"id": fact.get("id"), "text": _clip(fact["fact"])} for fact in new[:MAX_FOLLOW_UPS]]
 
 
 def _record_items(user_id: str, day: str, meetings: list[dict], follow_ups: list[dict]) -> None:
@@ -191,7 +215,7 @@ def _record_items(user_id: str, day: str, meetings: list[dict], follow_ups: list
             outcome="done",
             what="Found a follow-up you may owe",
             detail="a suggestion in your morning brief; nothing was sent",
-            source=f"night:{day}:follow-up:{follow_up['id'] or index}",
+            source=f"night:{day}{_FOLLOW_UP_MARK}{follow_up['id'] or index}",
         )
 
 

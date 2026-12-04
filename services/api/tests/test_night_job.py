@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date, datetime, timezone
+from fnmatch import fnmatchcase
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -114,10 +115,46 @@ def test_saving_the_schedule_from_the_app_keeps_the_night_window_and_report(stor
 # ── One night's work ──────────────────────────────────────────────────
 
 
+class _ReceiptSources:
+    """The owner's receipts as the night job reads them: the sources that match one pattern."""
+
+    def __init__(self, state: dict):
+        self._state, self._pattern = state, ""
+
+    def table(self, name):
+        assert name == "persona_receipts"
+        return self
+
+    def select(self, columns):
+        assert columns == "source"
+        return self
+
+    def eq(self, column, value):
+        assert (column, value) == ("user_id", USER)
+        return self
+
+    def like(self, column, pattern):
+        assert column == "source"
+        self._pattern = pattern
+        return self
+
+    def execute(self):
+        if self._state["receipts_down"]:
+            raise ConnectionError("database down")
+        # In SQL's LIKE a % stands for any run of characters, as * does for fnmatch.
+        sources = [row["source"] for row in self._state["receipts"]]
+        found = [{"source": source} for source in sources if fnmatchcase(source, self._pattern.replace("%", "*"))]
+        return type("Result", (), {"data": found})()
+
+
 @pytest.fixture
 def night(monkeypatch):
     """Last night's world: two emails waiting, three events on the day after, a few memories, nothing sent."""
-    state: dict = {"receipts": [], "reports": [], "drafted": [], "calendar_asked": {}, "mail_rule": owner_rules.ASK}
+    state: dict = {
+        "receipts": [], "reports": [], "drafted": [], "calendar_asked": {}, "mail_rule": owner_rules.ASK,
+        "receipts_down": False, "follow_ups_asked": [],
+        "promises": [{"id": "m9", "fact": "Told Ana the deck would be sent by Monday"}],
+    }
 
     async def draft_replies(user_id, max_threads):
         state["drafted"].append(max_threads)
@@ -137,7 +174,8 @@ def night(monkeypatch):
 
     async def recall(user_id, query, limit, threshold=0.1):
         if query == night_job.FOLLOW_UP_QUERY:
-            return [{"id": "m9", "fact": "Told Ana the deck would be sent by Monday"}]
+            state["follow_ups_asked"].append(limit)
+            return state["promises"][:limit]
         return [{"id": "m1", "fact": "Clara is the cofounder of Lumen"}] if query == "Pilot review" else []
 
     def search_emails(user_id, query, max_results):
@@ -155,12 +193,13 @@ def night(monkeypatch):
     monkeypatch.setattr(calendar, "create_event", never)
     monkeypatch.setattr(owner_rules, "mode_for_tool", lambda _user, _tool: state["mail_rule"])
     monkeypatch.setattr(receipts, "record", lambda user_id, **fields: state["receipts"].append(fields))
+    monkeypatch.setattr(night_job.config, "get_supabase", lambda: _ReceiptSources(state))
     monkeypatch.setattr(brief_settings, "save_night_report", lambda user_id, report: state["reports"].append(report))
     return state
 
 
-def _run(time_zone: str = "Asia/Kolkata") -> dict | None:
-    return asyncio.run(night_job.run(USER, time_zone, _at(1, 0), NIGHT))
+def _run(time_zone: str = "Asia/Kolkata", day: int = 22) -> dict | None:
+    return asyncio.run(night_job.run(USER, time_zone, _at(1, 0, day=day), NIGHT))
 
 
 def test_a_night_drafts_replies_preps_meetings_and_lists_follow_ups(night):
@@ -224,6 +263,64 @@ def test_a_night_with_nothing_to_prepare_keeps_no_report_and_no_receipt(night, m
 
     assert _run() is None
     assert night["reports"] == [] and night["receipts"] == []
+
+
+# ── A follow-up is told once ──────────────────────────────────────────
+
+
+def _only_follow_ups(monkeypatch) -> None:
+    """An owner with no mail and no calendar: the night can find follow-ups and nothing else."""
+    monkeypatch.setattr(inbox_drafts, "draft_replies", lambda *_a: asyncio.sleep(0, {"success": False, "error": "no Gmail"}))
+    monkeypatch.setattr(calendar, "list_events", lambda **_kwargs: {"success": False, "error": "no calendar"})
+
+
+def test_a_follow_up_is_told_on_one_night_and_not_again_on_the_next(night, monkeypatch):
+    # given a promise in memory, which memory names again every time it is asked
+    _only_follow_ups(monkeypatch)
+    first = _run(day=22)
+    assert first["follow_ups"] == [{"id": "m9", "text": "Told Ana the deck would be sent by Monday"}]
+
+    # when the next two nights ask the same question
+    second, third = _run(day=23), _run(day=24)
+
+    # then the owner is told nothing again: no report, no receipt, no "Worked overnight" line
+    assert second is None and third is None
+    assert [row["source"] for row in night["receipts"]] == ["night:2026-11-22:follow-up:m9", "night:2026-11-22:run"]
+    assert night["reports"] == [first]
+
+
+def test_a_new_follow_up_is_found_behind_the_ones_already_told(night, monkeypatch):
+    # given five promises, best match first, of which a night tells three
+    _only_follow_ups(monkeypatch)
+    night["promises"] = [{"id": f"m{number}", "fact": f"Promised Ana document {number}"} for number in range(1, 6)]
+    assert [item["id"] for item in _run(day=22)["follow_ups"]] == ["m1", "m2", "m3"]
+
+    # when the next night comes
+    second = _run(day=23)
+
+    # then memory is asked for enough to see past the three told, and only the new two are listed
+    assert night["follow_ups_asked"] == [night_job.MAX_FOLLOW_UPS, night_job.MAX_FOLLOW_UPS + 3]
+    assert [item["id"] for item in second["follow_ups"]] == ["m4", "m5"]
+    assert night["receipts"][-1]["what"] == "Worked overnight: 0 replies drafted, 0 meetings prepared, 2 follow-ups found"
+
+
+def test_a_night_that_cannot_read_what_was_told_lists_no_follow_ups(night, caplog):
+    # given the receipts cannot be read
+    night["receipts_down"] = True
+
+    report = _run()
+
+    # then the rest of the night's work stands, and no follow-up is listed that may have been told before
+    assert report["drafts"] and report["meetings"]
+    assert report["follow_ups"] == []
+    assert night["follow_ups_asked"] == []
+    assert "follow-ups failed" in caplog.text
+
+
+def test_a_follow_up_memory_gave_no_id_is_still_listed(night):
+    night["promises"] = [{"id": None, "fact": "Owes Lee a reply about the invoice"}]
+    assert _run()["follow_ups"] == [{"id": None, "text": "Owes Lee a reply about the invoice"}]
+    assert "night:2026-11-22:follow-up:0" in [row["source"] for row in night["receipts"]]
 
 
 # ── The morning report ────────────────────────────────────────────────
