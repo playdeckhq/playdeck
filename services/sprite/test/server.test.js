@@ -136,6 +136,33 @@ test('every owner route asks for a session and for this site', async () => {
   w.close();
 });
 
+test('behind the Sprites relay, this site is the address the visitor asked for', async () => {
+  const w = await serve();
+  const { cookie } = await arrive(w);
+  const relay = (forwarded) => ({ host: 'relay.sprites.dev', headers: forwarded === undefined ? {} : { 'X-Forwarded-Host': forwarded } });
+  assert.equal((await w.ask('/owner/lock', { body: {}, cookie, ...relay(RP_ID) })).status, 200);
+  assert.equal((await w.ask('/owner/lock', { body: {}, cookie, origin: 'https://evil.sprites.app', ...relay(RP_ID) })).status, 403);
+  // No forwarded address, or one that is no Sprite's: there is nothing to hold the page's origin against.
+  assert.equal((await w.ask('/owner/lock', { body: {}, cookie, ...relay() })).status, 400);
+  assert.equal((await w.ask('/owner/lock', { body: {}, cookie, origin: 'https://evil.test', ...relay('evil.test') })).status, 400);
+  // The forwarded address counts only behind the relay: asked directly, a page of another Sprite cannot name itself there.
+  assert.equal((await w.ask('/owner/lock', { body: {}, cookie, origin: 'https://evil.sprites.app', headers: { 'X-Forwarded-Host': 'evil.sprites.app' } })).status, 403);
+  assert.equal((await w.ask('/owner/lock', { body: {}, cookie, host: 'evil.test', headers: { 'X-Forwarded-Host': RP_ID } })).status, 400);
+  w.close();
+});
+
+test('a stranger is counted by the address the front door names, not by one they send', async () => {
+  const w = await serve({ model: () => ({ content: 'Hello.' }) });
+  const { cookie } = await arrive(w);
+  await w.ask('/owner/settings', { body: { door: true }, cookie });
+  // The same visitor every time, claiming a new address of their own in the header a visitor can write.
+  const visitor = (claimed) => ({ 'Sprite-Client-IP': '198.51.100.7', 'X-Forwarded-For': `203.0.113.${claimed}, 198.51.100.7` });
+  for (let i = 0; i < 12; i += 1) assert.equal((await w.ask('/ask', { body: { text: 'hi' }, headers: visitor(i) })).status, 200, String(i));
+  assert.equal((await w.ask('/ask', { body: { text: 'hi' }, headers: visitor(99) })).status, 429);
+  assert.equal((await w.ask('/ask', { body: { text: 'hi' }, headers: { 'Sprite-Client-IP': '198.51.100.8' } })).status, 200);
+  w.close();
+});
+
 test('odd bodies are refused', async () => {
   const w = await serve();
   const { cookie } = await arrive(w);

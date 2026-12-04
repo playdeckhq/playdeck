@@ -103,13 +103,24 @@ function key(value) {
   return bytes;
 }
 
+// Sprites' front door passes a request on under its relay's name and puts the address the visitor asked for in
+// X-Forwarded-Host, replacing whatever a visitor wrote there (tried on 4 Dec 2026 with a made-up value; the plain
+// Forwarded header came through untouched, so it is never read). Asked any other way, the Host header is the address.
+const RELAY_HOST = 'relay.sprites.dev';
+
 function siteOf(request) {
-  const host = request.headers.host ?? '';
+  const direct = request.headers.host ?? '';
+  const host = direct === RELAY_HOST ? request.headers['x-forwarded-host'] ?? '' : direct;
   // A Sprite's own address, or this laptop while developing.
   if (/^[a-z0-9-]+\.sprites\.app$/.test(host)) return { origin: `https://${host}`, rpId: host };
   if (/^localhost:\d+$/.test(host)) return { origin: `http://${host}`, rpId: 'localhost' };
   throw new Refused(400, 'open this page at its own address');
 }
+
+// Who a stranger's message is counted against. The front door names the visitor's address in a header of its own and
+// drops a copy a visitor sends (Fly-Client-IP on the older front door). The first entry of X-Forwarded-For is whatever
+// the visitor wrote, so it is never used: a new made-up address per message would get past the limit.
+const addressOf = (request) => request.headers['sprite-client-ip'] ?? request.headers['fly-client-ip'] ?? request.socket.remoteAddress;
 
 // A browser always names the page a POST comes from. Anything that changes something must come from this site.
 function checkSite(request) {
@@ -284,14 +295,14 @@ const OPEN_ROUTES = {
   'GET /examples': ({ examples }) => examples?.list() ?? [],
   'POST /ask': ({ agent, body, request, limits }) => {
     if (!agent.config.get().door) throw new Refused(403, 'this replica does not take messages at the moment');
-    limits.check(request.headers['fly-client-ip'] ?? request.headers['x-forwarded-for']?.split(',')[0] ?? request.socket.remoteAddress, agent.now().getTime());
+    limits.check(addressOf(request), agent.now().getTime());
     return agent.ask({ text: said(body.text), thread: body.thread, key: typeof body.key === 'string' ? body.key : null });
   },
   // Another replica asks which of its times suit, or names the one its owner took. Counted like a stranger's question,
   // and behind the same door.
   'POST /meet': ({ agent, body, request, limits }) => {
     if (!agent.config.get().door) throw new Refused(403, 'this replica does not take messages at the moment');
-    limits.check(request.headers['fly-client-ip'] ?? request.headers['x-forwarded-for']?.split(',')[0] ?? request.socket.remoteAddress, agent.now().getTime());
+    limits.check(addressOf(request), agent.now().getTime());
     return agent.meet({ from: body.from, about: body.about, minutes: body.minutes, slots: body.slots, pick: body.pick ?? null, key: typeof body.key === 'string' ? body.key : null });
   },
   // The wrapped memory key is for someone signed in. A stranger has no use for it, so a stranger is not sent it.
@@ -347,7 +358,7 @@ async function demoRoute(request, response, { url, agent, demo, limits }) {
   checkSite(request);
   const body = await readJson(request);
   try {
-    limits.check(request.headers['fly-client-ip'] ?? request.headers['x-forwarded-for']?.split(',')[0] ?? request.socket.remoteAddress, agent.now().getTime(), 'demo');
+    limits.check(addressOf(request), agent.now().getTime(), 'demo');
   } catch (error) {
     // One line for both limits, the address's and the demo's own, since either can be the one reached.
     if (error.status === 429) throw new Refused(429, 'That is a lot of questions for the demo just now. Try again in a few minutes.');
