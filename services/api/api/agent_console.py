@@ -8,6 +8,9 @@ section 4.12).
     POST /api/agent/computer/mode    how much of the internet the computer may reach: off, packages or open
     POST /api/agent/computer/save    save the computer's /workspace now
     POST /api/agent/computer/stop    put the computer to sleep after a save; the agent stays active
+    POST /api/agent/computer/run     run one command the owner typed on the computer
+    GET  /api/agent/computer/files   list one folder under /workspace
+    GET  /api/agent/computer/file    read one text file under /workspace
 
 The owner's "Stop now" and "Resume" for the whole agent are in api/agent_body.py, under the same prefix.
 
@@ -15,6 +18,11 @@ Every route acts on the signed-in owner's own agent, which the body's directory 
 the request, except the name being chosen at create. The level comes from agent/power.py alone. Input is checked here
 before the body is asked, and each refusal is answered in plain words (agent_body.ask_body). A receipt is written only
 for a change the body confirmed.
+
+The last three routes are the app's desktop using the computer without a chat turn. Each hands the request to the
+agent's own tool (mcp/tools/computer.py), which refuses on the owner's level, Stop now, off, the daily cap and the path
+just as it does in a chat turn, and writes the receipt; none of that is repeated here. They answer 200 with the tool's
+result even when it is a refusal, because the desktop already reads that same object from the chat stream.
 """
 
 from __future__ import annotations
@@ -28,6 +36,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from agent import body_client, power, receipts
 from api.agent_body import ask_body, own_agent_name, require_body
 from api.auth import get_current_user
+from mcp.tools import computer as computer_tools
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +81,12 @@ _OPEN_NOT_CONFIRMED = (
 )
 _ASLEEP = "Your agent's computer is asleep, so there is nothing new to save."
 _COMMAND_RUNNING = "A command is still running on your agent's computer. Save again when it ends."
+_COMMAND_RULE = "Give the command to run as text."
+_TIME_LIMIT_RULE = f"The time limit is a whole number of seconds, from 1 to {body_client.MAX_TIMEOUT_SEC}."
+
+# What mcp/tools/computer.py adds to a result's output for the model alone: the flag and the warning that printed text
+# is not an instruction. The owner typed the command and reads the output themselves, so the desktop is not sent them.
+_MODEL_ONLY_OUTPUT_FIELDS = ("untrusted", "note")
 
 # The body's reasons (services/agents/README.md, "Internal contract: API to body" and "The computer routes") that each
 # route can meet, beyond the ones every owner route shares (agent_body.ask_body). "user_has_agent" is answered in
@@ -217,6 +232,38 @@ def stop_computer(user: dict = Depends(get_current_user)) -> dict:
     return {"computer": computer}
 
 
+@router.post("/computer/run")
+def run_computer_command(payload: Any = Body(default=None), user: dict = Depends(get_current_user)) -> dict:
+    """
+    Run one bash command the owner typed on their agent's computer. Answers 200 with the tool's own result, a refusal
+    ({status: "error", error, error_message}) included, without the note and the flag written for the model.
+    """
+    cmd = _field(payload, "cmd")
+    if not isinstance(cmd, str) or not cmd.strip():
+        raise HTTPException(status_code=422, detail=_COMMAND_RULE)
+    return _for_owner(computer_tools.run_command(cmd, _time_limit(payload), user_id=user["id"]))
+
+
+@router.get("/computer/files")
+def list_computer_files(path: str = computer_tools.WORKSPACE, user: dict = Depends(get_current_user)) -> dict:
+    """
+    List one folder under /workspace on the owner's agent's computer; /workspace itself when no path is given. Answers
+    200 with the tool's own result and the path it listed, or its refusal, without the note and the flag written for
+    the model.
+    """
+    return _for_owner(computer_tools.list_files(path, user_id=user["id"]))
+
+
+@router.get("/computer/file")
+def read_computer_file(path: str = "", user: dict = Depends(get_current_user)) -> dict:
+    """
+    Read one text file under /workspace on the owner's agent's computer. Answers 200 with the tool's own result and the
+    path it read, or its refusal, without the note and the flag written for the model.
+    """
+    # A request without a path goes to the tool like any path it refuses, so the desktop reads one kind of answer.
+    return _for_owner(computer_tools.read_file(path, user_id=user["id"]))
+
+
 def _create(user_id: str, name: str, level: str) -> dict:
     """The body's create, with the answers that mean something else at create turned into what they mean."""
     try:
@@ -329,6 +376,26 @@ def _computer_stopping(answer: dict) -> str:
     if computer not in _COMPUTER_STOP_STATES:
         raise body_client.BodyUnavailable("The agents' body answered a computer stop in a form not agreed.")
     return computer
+
+
+def _time_limit(payload: Any) -> int:
+    """The time limit the request asked for, or the tool's own when it asked for none. The tool checks its range."""
+    timeout_sec = _field(payload, "timeout_sec")
+    if timeout_sec is None:
+        return body_client.DEFAULT_TIMEOUT_SEC
+    # bool is an int to Python, so a number of seconds must be told apart from true and false explicitly.
+    if isinstance(timeout_sec, bool) or not isinstance(timeout_sec, int):
+        raise HTTPException(status_code=422, detail=_TIME_LIMIT_RULE)
+    return timeout_sec
+
+
+def _for_owner(result: dict) -> dict:
+    """A computer tool's result as the owner's desktop gets it: the same, less what its output carries for the model."""
+    output = result.get("output")
+    if not isinstance(output, dict):
+        return result
+    shown = {field: value for field, value in output.items() if field not in _MODEL_ONLY_OUTPUT_FIELDS}
+    return {**result, "output": shown}
 
 
 def _field(payload: Any, key: str) -> Any:
