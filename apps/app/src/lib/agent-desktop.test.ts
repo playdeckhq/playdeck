@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EMPTY_DESK, deskReducer, parseListing, type DeskState, type StreamEvent } from "./agent-desktop";
+import { EMPTY_DESK, deskReducer, frontApp, inOwnerWords, parseListing, spokenSoFar, type DeskState, type StreamEvent } from "./agent-desktop";
 
 function play(events: StreamEvent[], from: DeskState = EMPTY_DESK): DeskState {
   return events.reduce((state, event) => deskReducer(state, { kind: "event", event }), from);
@@ -137,14 +137,23 @@ test("a mail the agent writes waits for the owner, and the owner's answer is wha
 });
 
 test("what the agent says before a tool call is dropped, and the final reply loses its summary tags", () => {
-  const state = play([
-    { type: "text", delta: "Let me check." },
-    { type: "text_to_thinking" },
-    { type: "text", delta: "It is " },
-    { type: "done", reply: "It is Python 3.12.<action_summary>ran one command</action_summary>" },
-  ]);
+  const state = play(
+    [
+      { type: "text", delta: "Let me check." },
+      { type: "text_to_thinking" },
+      { type: "text", delta: "It is " },
+      { type: "done", reply: "It is Python 3.12.<action_summary>ran one command</action_summary>" },
+    ],
+    deskReducer(EMPTY_DESK, { kind: "asked", message: "Which Python?" }),
+  );
   assert.equal(state.said, "It is Python 3.12.");
   assert.equal(state.busy, false);
+  assert.deepEqual(state.thread, [
+    { from: "you", text: "Which Python?" },
+    { from: "agent", text: "It is Python 3.12." },
+  ]);
+  // The stream closing after its last event sends a second `done`; the reply is not said twice.
+  assert.equal(play([{ type: "done" }], state).thread.length, 2);
 });
 
 test("a tool that has no window changes nothing on the desktop", () => {
@@ -178,4 +187,48 @@ test("the recording of the first agent plays to the end: a command ran, a folder
   // The events are in the order they came.
   const times = FIRST_AGENT_RECORDING.events.map((item) => item.at);
   assert.deepEqual(times, [...times].sort((a, b) => a - b));
+});
+
+test("a window put away in the dock stays open, and comes back to the front when the agent uses its app", () => {
+  let state = deskReducer(EMPTY_DESK, { kind: "open", app: "terminal" });
+  state = deskReducer(state, { kind: "open", app: "files" });
+  state = deskReducer(state, { kind: "minimise", app: "files" });
+  assert.deepEqual(state.open, ["terminal", "files"]);
+  assert.deepEqual(state.minimised, ["files"]);
+  assert.equal(frontApp(state), "terminal");
+
+  const used = play([{ type: "tool_call_start", id: "f1", name: "list_files" }], state);
+  assert.deepEqual(used.minimised, []);
+  assert.equal(frontApp(used), "files");
+
+  const closed = deskReducer(deskReducer(state, { kind: "close", app: "files" }), { kind: "close", app: "terminal" });
+  assert.deepEqual([closed.open, closed.minimised, frontApp(closed)], [[], [], null]);
+});
+
+test("a command the owner types is drawn by the same events, marked as theirs, and is not a turn of the agent", () => {
+  const state = play([
+    { type: "tool_call_start", id: "you-1", name: "run_command", by: "you" },
+    { type: "tool_call_end", id: "you-1", name: "run_command", arguments: { cmd: "ls" } },
+    { type: "tool_result", id: "you-1", name: "run_command", result: { status: "done", exit_code: 0, ms: 20, output: { stdout: "notes\n", stderr: "" } } },
+  ]);
+  assert.deepEqual([state.runs[0].by, state.runs[0].state, state.runs[0].stdout], ["you", "done", "notes\n"]);
+  assert.equal(state.busy, false);
+  assert.deepEqual(state.thread, []);
+});
+
+test("while a reply streams, its summary block is never shown, not even the first letters of its tag", () => {
+  assert.equal(spokenSoFar("All done."), "All done.");
+  assert.equal(spokenSoFar("All done.\n\n<act"), "All done.");
+  assert.equal(spokenSoFar("All done.\n\n<action_summary>\nWrote notes"), "All done.");
+  assert.equal(spokenSoFar("All done.\n\n<action_summary>\nWrote notes\n</action_summary>"), "All done.");
+  assert.equal(spokenSoFar("Use a < b here"), "Use a < b here", "any other use of the sign is kept");
+});
+
+test("a refusal of something the owner did themselves speaks to them, and every other answer is left as it is", () => {
+  const stopped = { status: "error", error: "stopped", error_message: "Your principal pressed Stop now, so the computer runs nothing until they press Resume." };
+  assert.equal(inOwnerWords(stopped).error_message, "You pressed Stop now, so the computer runs nothing until you press Resume.");
+  const cap = { status: "error", error: "cap", error_message: "Your agent has used today's computer time, so nothing was run." };
+  assert.equal(inOwnerWords(cap), cap);
+  const ran = { status: "done", exit_code: 0, error: "stopped" };
+  assert.equal(inOwnerWords(ran), ran, "a command that ran is never reworded, whatever it carries");
 });

@@ -14,7 +14,9 @@ import { CHAIN_UI } from "@/lib/chainUi";
 import { messageOf } from "@/lib/concordium";
 
 import { AgentFrame, LoadFailed, Seal, SwitchedOff } from "../AgentFrame";
+import "@xterm/xterm/css/xterm.css";
 import "./desktop.css";
+import "./desktop-apps.css";
 
 const TITLE = "Desktop";
 const INTRO = "Your agent's own computer as a desktop: its terminal, files, browser and mail, opening as it works.";

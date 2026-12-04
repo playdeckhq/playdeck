@@ -1,35 +1,53 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch, type FormEvent } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { ArrowUp, CalendarClock, Folder, Globe, Mail, Maximize2, Minimize2, Play, RotateCcw, ScrollText, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch, type RefObject } from "react";
+import { ContextMenu } from "radix-ui";
+import { HardDrive } from "lucide-react";
 
 import {
   MODE_WORDS,
   computerPhase,
   getComputer,
-  levelWords,
+  listFolder,
+  readFileAt,
+  runOnComputer,
+  saveComputer,
+  setNetworkMode,
+  sizeWords,
+  sleepComputer,
+  timeWords,
   type AgentLevel,
   type ComputerAnswer,
   type ComputerPhase,
+  type ComputerToolAnswer,
+  type NetworkMode,
 } from "@/lib/agent-console";
 import {
   APP_NAMES,
   DESK_APPS,
   EMPTY_DESK,
   deskReducer,
+  frontApp,
+  inOwnerWords,
   type DeskAction,
   type DeskApp,
   type DeskRecording,
   type DeskState,
   type MailDraft,
 } from "@/lib/agent-desktop";
+import { WINDOWS, keptInside, openingRect, smallest, zoomedRect, type Rect, type Size } from "@/lib/agent-desktop-layout";
 import { decideApproval, streamTurn } from "@/lib/agent-stream";
+import { ApiError } from "@/lib/api";
 import { messageOf } from "@/lib/concordium";
 
-import { BrowserApp, FilesApp, MailApp, RecordApp, SchedulesApp, TerminalApp } from "./apps";
-import { DeskWindow, type Offset } from "./DeskWindow";
+import { AboutPanel } from "./AboutPanel";
+import { BrowserApp, FilesApp, MailApp, RecordApp, SchedulesApp } from "./apps";
+import { ChatApp } from "./ChatApp";
+import { DeskWindow } from "./DeskWindow";
+import { Dock } from "./Dock";
+import { MenuBar, type MenuActions } from "./MenuBar";
+import { Notices, type Notice } from "./Notices";
+import { TerminalApp } from "./TerminalApp";
 
 interface DesktopProps {
   name: string;
@@ -39,34 +57,6 @@ interface DesktopProps {
   recording?: DeskRecording;
 }
 
-const APP_ICONS: Record<DeskApp, LucideIcon> = {
-  terminal: SquareTerminal,
-  files: Folder,
-  browser: Globe,
-  mail: Mail,
-  schedules: CalendarClock,
-  record: ScrollText,
-};
-
-// Where each window opens, as shares of the desktop, so the layout holds at any size of it.
-const FRAMES: Record<DeskApp, { left: string; top: string; width: string; height: string }> = {
-  terminal: { left: "2%", top: "4%", width: "40%", height: "50%" },
-  browser: { left: "38%", top: "2%", width: "42%", height: "60%" },
-  files: { left: "5%", top: "46%", width: "40%", height: "50%" },
-  mail: { left: "56%", top: "22%", width: "42%", height: "64%" },
-  schedules: { left: "28%", top: "14%", width: "42%", height: "58%" },
-  record: { left: "20%", top: "20%", width: "46%", height: "62%" },
-};
-
-const NO_OFFSETS: Record<DeskApp, Offset> = {
-  terminal: { x: 0, y: 0 },
-  files: { x: 0, y: 0 },
-  browser: { x: 0, y: 0 },
-  mail: { x: 0, y: 0 },
-  schedules: { x: 0, y: 0 },
-  record: { x: 0, y: 0 },
-};
-
 const PHASE_WORDS: Record<ComputerPhase, string> = {
   asleep: "Asleep",
   starting: "Waking up",
@@ -75,7 +65,7 @@ const PHASE_WORDS: Record<ComputerPhase, string> = {
   off: "Off",
 };
 
-// What the agent is doing while a tool call is open, for the line beside the ask box.
+// What the agent is doing while a tool call is open, said under the conversation.
 const WORKING_WORDS: Record<string, string> = {
   run_command: "Running a command",
   list_files: "Looking in a folder",
@@ -92,8 +82,17 @@ const WORKING_WORDS: Record<string, string> = {
 const STATUS_EVERY_MS = 10_000;
 // A recording plays at the pace it happened, except that no wait is longer than this.
 const LONGEST_WAIT_MS = 1_200;
+// A notice about something the owner just did (a save, a sleep) leaves by itself after this long.
+const NOTE_STAYS_MS = 7_000;
 // In a recording only the apps the agent's own work opens are on the dock: the rest need a live agent to ask.
-const RECORDED_APPS: readonly DeskApp[] = ["terminal", "files", "browser", "mail"];
+const RECORDED_APPS: readonly DeskApp[] = ["chat", "terminal", "files", "browser", "mail"];
+// How much of a reply a notice shows.
+const NOTICE_CHARS = 150;
+// Any run of spaces, tabs and line breaks: a notice shows a reply as one line.
+const WHITE_SPACE = /\s+/g;
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function useComputer(live: boolean, turn: number): ComputerAnswer | null {
   const [answer, setAnswer] = useState<ComputerAnswer | null>(null);
@@ -118,7 +117,7 @@ function useComputer(live: boolean, turn: number): ComputerAnswer | null {
   return answer;
 }
 
-/** The time on the agent's computer, which runs on UTC. Null until the first tick, so the server and the browser render the same. */
+/** The day and time on the agent's computer, which runs on UTC. Null until the first tick, so the server and the browser render the same. */
 function useUtcClock(): string | null {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
@@ -130,7 +129,23 @@ function useUtcClock(): string | null {
       window.clearInterval(timer);
     };
   }, []);
-  return now === null ? null : `${new Date(now).toISOString().slice(11, 16)} UTC`;
+  if (now === null) return null;
+  const date = new Date(now);
+  return `${DAYS[date.getUTCDay()]} ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}  ${date.toISOString().slice(11, 16)} UTC`;
+}
+
+/** The size of the desktop under the menu bar, kept up to date as the page or the screen changes. */
+function useArea(): [RefObject<HTMLDivElement | null>, Size | null] {
+  const surface = useRef<HTMLDivElement>(null);
+  const [area, setArea] = useState<Size | null>(null);
+  useEffect(() => {
+    const box = surface.current;
+    if (box === null) return;
+    const watcher = new ResizeObserver(() => setArea({ w: box.clientWidth, h: box.clientHeight }));
+    watcher.observe(box);
+    return () => watcher.disconnect();
+  }, []);
+  return [surface, area];
 }
 
 type Playback = "ready" | "playing" | "ended";
@@ -149,8 +164,10 @@ function useReplay(recording: DeskRecording | undefined, dispatch: Dispatch<Desk
     return () => window.clearTimeout(timer);
   }, [recording, step, total, dispatch]);
   const play = () => {
+    if (recording === undefined) return;
     dispatch({ kind: "reset" });
-    dispatch({ kind: "asked" });
+    dispatch({ kind: "open", app: "chat" });
+    dispatch({ kind: "asked", message: recording.asked });
     setStep(0);
   };
   return { playback: step === null ? "ready" : step >= total ? "ended" : "playing", play };
@@ -171,21 +188,42 @@ function afterDecision(yes: boolean, answer: unknown): Pick<MailDraft, "state" |
   return { state: "refused", note: why };
 }
 
-/** The agent's own desktop: its apps on a dock, and windows that open as it works. */
+function clipped(text: string): string {
+  const oneLine = text.replace(WHITE_SPACE, " ").trim();
+  return oneLine.length > NOTICE_CHARS ? `${oneLine.slice(0, NOTICE_CHARS)}…` : oneLine;
+}
+
+type DirectTool = "run_command" | "list_files" | "read_file";
+
+/** The agent's own desktop: a menu bar, windows that open as it works, and its apps on a dock. */
 export function Desktop({ name, level, userId, recording }: DesktopProps) {
   const live = recording === undefined;
-  const [desk, dispatch] = useReducer(deskReducer, EMPTY_DESK);
-  const [offsets, setOffsets] = useState(NO_OFFSETS);
+  const [desk, dispatch] = useReducer(deskReducer, live, (isLive): DeskState => (isLive ? { ...EMPTY_DESK, open: ["chat"] } : EMPTY_DESK));
+  // Windows the owner moved or resized. One that was never touched follows the size of the desktop.
+  const [rects, setRects] = useState<Partial<Record<DeskApp, Rect>>>({});
+  const [zoomed, setZoomed] = useState<readonly DeskApp[]>([]);
   const [full, setFull] = useState(false);
-  const [typed, setTyped] = useState("");
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [deciding, setDeciding] = useState(false);
-  // The reply the owner has put away; a new turn brings the next one back.
-  const [putAway, setPutAway] = useState<string | null>(null);
+  // The length of the conversation when its newest reply was put away as a notice.
+  const [putAwayAt, setPutAwayAt] = useState(0);
+  const [note, setNote] = useState<{ title: string; text: string } | null>(null);
+  // The point of the recording's playing at which the owner put its notice away.
+  const [recordingNoticeClosed, setRecordingNoticeClosed] = useState<Playback | null>(null);
   // Goes up after every answer and every decision, so the status and the open windows ask again.
   const [turn, setTurn] = useState(0);
+  // How many of the owner's own commands and folder openings are on their way.
+  const [onTheWay, setOnTheWay] = useState(0);
+  // Menus and panels are drawn inside the desktop's own element, where its colours are set.
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
 
   const conversation = useRef<string | null>(null);
   const sending = useRef<AbortController | null>(null);
+  // Whether this API lets the owner use the computer directly. Not known until the first try answers.
+  const direct = useRef<"unknown" | "there" | "missing">("unknown");
+  const directCount = useRef(0);
+
+  const [surface, area] = useArea();
   const computer = useComputer(live, turn);
   const clock = useUtcClock();
   const { playback, play } = useReplay(recording, dispatch);
@@ -197,18 +235,25 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
   useEffect(() => {
     if (!full) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setFull(false);
+      // An open menu takes the key for itself (it marks the event as handled); only a free Escape leaves.
+      if (event.key === "Escape" && !event.defaultPrevented) setFull(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [full]);
+
+  useEffect(() => {
+    if (note === null) return;
+    const timer = window.setTimeout(() => setNote(null), NOTE_STAYS_MS);
+    return () => window.clearTimeout(timer);
+  }, [note]);
 
   const ask = useCallback((message: string) => {
     // One turn at a time: the agent's computer is one machine.
     if (sending.current !== null) return;
     const controller = new AbortController();
     sending.current = controller;
-    dispatch({ kind: "asked" });
+    dispatch({ kind: "asked", message });
     streamTurn({
       message,
       conversationId: conversation.current,
@@ -231,6 +276,55 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
       });
   }, []);
 
+  /**
+   * Something the owner does on the computer themselves: a command typed at the prompt, a folder or a file opened.
+   * It goes straight to the computer and is drawn by the same events as the agent's own tool calls. An API without
+   * the direct routes answers 404, and from then on the agent is asked to do it instead (`viaAgent`).
+   */
+  const onComputer = useCallback(
+    (tool: DirectTool, args: Record<string, string>, call: () => Promise<ComputerToolAnswer>, viaAgent: string) => {
+      if (direct.current === "missing") return ask(viaAgent);
+      directCount.current += 1;
+      const id = `you-${directCount.current}`;
+      const begin = () => {
+        dispatch({ kind: "event", event: { type: "tool_call_start", id, name: tool, by: "you" } });
+        dispatch({ kind: "event", event: { type: "tool_call_end", id, name: tool, arguments: args } });
+      };
+      // Until the first answer nothing is drawn: if the routes are missing, the agent's own call draws it.
+      const isKnown = direct.current === "there";
+      if (isKnown) begin();
+      setOnTheWay((count) => count + 1);
+      call()
+        .then((result) => {
+          direct.current = "there";
+          if (!isKnown) begin();
+          dispatch({ kind: "event", event: { type: "tool_result", id, name: tool, result: inOwnerWords(result) } });
+        })
+        .catch((cause: unknown) => {
+          if (!isKnown && cause instanceof ApiError && (cause.status === 404 || cause.status === 405)) {
+            direct.current = "missing";
+            ask(viaAgent);
+            return;
+          }
+          console.error(`Using the agent's computer directly (${tool}) failed`, cause);
+          if (!isKnown) begin();
+          const result = { status: "error", error: "not_reached", error_message: messageOf(cause) };
+          dispatch({ kind: "event", event: { type: "tool_result", id, name: tool, result } });
+        })
+        .finally(() => {
+          setOnTheWay((count) => count - 1);
+          setTurn((count) => count + 1);
+        });
+    },
+    [ask],
+  );
+
+  const runCommand = (cmd: string) =>
+    onComputer("run_command", { cmd }, () => runOnComputer(cmd), `Run this command on your computer and show me what it printed:\n\n${cmd}`);
+  const openFolder = (path: string) => onComputer("list_files", { path }, () => listFolder(path), `List the folder ${path} on your computer.`);
+  const openFile = (path: string) =>
+    onComputer("read_file", { path }, () => readFileAt(path), `Read the file ${path} on your computer and tell me in one line what it is.`);
+
   const decide = (draft: MailDraft, yes: boolean) => {
     if (draft.approvalId === null || deciding) return;
     setDeciding(true);
@@ -249,28 +343,73 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
       });
   };
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const message = typed.trim();
-    if (message === "" || desk.busy) return;
-    ask(message);
-    setTyped("");
+  /** Something the owner chose in the menu that changes the computer; what came of it is told in a notice. */
+  const system = (title: string, work: () => Promise<string>, failed: string) => {
+    work()
+      .then((text) => setNote({ title, text }))
+      .catch((cause: unknown) => {
+        console.error(`${title} from the desktop's menu failed`, cause);
+        setNote({ title, text: `${failed} ${messageOf(cause)}` });
+      })
+      .finally(() => setTurn((count) => count + 1));
   };
 
   const status = computer?.status ?? null;
   const phase = status === null ? null : status.state === "stopped" ? "Paused by you" : PHASE_WORDS[computerPhase(status.computer)];
   const earlier = (computer?.sessions ?? []).slice(0, 5).reverse();
   const dockApps = live ? DESK_APPS : RECORDED_APPS;
-  const askFn = live ? ask : null;
+  const front = frontApp(desk);
+  const dockBase = area !== null && area.w < 720 ? 36 : full ? 50 : 42;
+  // The strip at the bottom the dock stands on: its icons, its own padding and the gap under it.
+  const dockHeight = dockBase + 26;
+  const isShown = (app: DeskApp) => desk.open.includes(app) && !desk.minimised.includes(app);
 
+  const openApp = (app: DeskApp) => {
+    dispatch({ kind: "open", app });
+    // Opening the workspace by its icon or the menu means: show me what is in it.
+    if (app === "files" && live && desk.files.state === "idle" && onTheWay === 0) openFolder("/workspace");
+  };
+  const toggleZoom = (app: DeskApp) => setZoomed((held) => (held.includes(app) ? held.filter((item) => item !== app) : [...held, app]));
+  const closeApp = (app: DeskApp) => {
+    dispatch({ kind: "close", app });
+    setZoomed((held) => held.filter((item) => item !== app));
+  };
+
+  const actions: MenuActions = {
+    about: () => setAboutOpen(true),
+    open: openApp,
+    close: closeApp,
+    minimise: (app) => dispatch({ kind: "minimise", app }),
+    zoom: toggleZoom,
+    fill: () => setFull(!full),
+    mode: (mode: NetworkMode) =>
+      system("Network", () => setNetworkMode(mode).then(() => `Internet access is now ${MODE_WORDS[mode].name}.`), "Internet access did not change."),
+    save: () =>
+      system("Workspace", () => saveComputer().then(({ saved }) => `Saved at ${timeWords(saved.at)}, ${sizeWords(saved.bytes)}.`), "Nothing was saved."),
+    sleep: () =>
+      system(
+        "Computer",
+        () => sleepComputer().then((answer) => (answer.computer === "not_running" ? "It was already asleep." : "It is going to sleep.")),
+        "It was not put to sleep.",
+      ),
+  };
+
+  const filesBusy = desk.busy || onTheWay > 0;
   const body = (app: DeskApp) => {
     switch (app) {
+      case "chat":
+        return (
+          <ChatApp name={name} thread={desk.thread} saying={desk.said} busy={desk.busy} working={workingWords(desk)} error={desk.error} onSend={live ? ask : null} />
+        );
       case "terminal":
-        return <TerminalApp name={name} runs={desk.runs} earlier={earlier} ask={askFn} busy={desk.busy} />;
+        return <TerminalApp name={name} runs={desk.runs} earlier={earlier} onRun={live ? runCommand : null} busy={desk.busy} />;
       case "files":
-        return <FilesApp name={name} files={desk.files} ask={askFn} busy={desk.busy} />;
-      case "browser":
-        return <BrowserApp name={name} browser={desk.browser} canTakeOver={live && level === "facts"} />;
+        return <FilesApp name={name} files={desk.files} onOpenFolder={live ? openFolder : null} onOpenFile={live ? openFile : null} busy={filesBusy} />;
+      case "browser": {
+        const url = desk.browser?.url ?? "";
+        const reload = live && url !== "" ? () => ask(`Open ${url} in your browser again.`) : null;
+        return <BrowserApp name={name} browser={desk.browser} canTakeOver={live && level === "facts"} onReload={reload} />;
+      }
       case "mail":
         return <MailApp name={name} drafts={desk.drafts} live={live} turn={turn} onDecide={live ? decide : null} deciding={deciding} />;
       case "schedules":
@@ -280,119 +419,132 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
     }
   };
 
-  const detail = (app: DeskApp): string | undefined => {
-    if (app === "files") return desk.files.path;
-    if (app === "browser") return desk.browser?.title || undefined;
-    if (app === "terminal") return "/workspace";
-    return undefined;
+  const replay = () => {
+    setRecordingNoticeClosed(null);
+    play();
   };
 
+  const notices: Notice[] = [];
+  // While the recording plays its notice is out of the way; the menu bar says that it plays.
+  if (recording !== undefined && playback !== "playing" && recordingNoticeClosed !== playback) {
+    notices.push({
+      id: "recording",
+      app: "record",
+      title: `A recording of ${recording.agent}`,
+      text:
+        playback === "ended"
+          ? `One real job from ${recording.recordedOn}. Its owner said no to the mail afterwards, so it was never sent.`
+          : `One real job from ${recording.recordedOn}, shown as it happened. Nothing here is live.`,
+      actions: [{ label: playback === "ready" ? "Play" : "Play again", onPress: replay, isMain: true }],
+      onClose: () => setRecordingNoticeClosed(playback),
+    });
+  }
+  if (note !== null) notices.push({ id: `note-${note.title}`, app: "terminal", title: note.title, text: note.text, onClose: () => setNote(null) });
+  const lastLine = desk.thread[desk.thread.length - 1];
+  const hasNews = desk.error !== null || lastLine?.from === "agent";
+  if (!desk.busy && hasNews && !isShown("chat") && putAwayAt !== desk.thread.length) {
+    notices.push({
+      id: `reply-${desk.thread.length}`,
+      app: "chat",
+      title: name,
+      text: clipped(desk.error ?? lastLine?.text ?? ""),
+      actions: [{ label: "Open", onPress: () => dispatch({ kind: "open", app: "chat" }) }],
+      onClose: () => setPutAwayAt(desk.thread.length),
+    });
+  }
+
+  const title = (app: DeskApp) => (app === "terminal" ? `${name} — bash` : APP_NAMES[app]);
+
   return (
-    <div className={full ? "dk is-full" : "dk"} data-busy={desk.busy ? "yes" : "no"}>
-      <header className="dk-menu">
-        <b>{name}</b>
-        {phase && <span className="dk-phase">{phase}</span>}
-        {!live && <span className="dk-phase">Recording</span>}
-        <span className="dk-menu-gap" />
-        <span>{levelWords(level)}</span>
-        {status && <span>{MODE_WORDS[status.mode].name}</span>}
-        {clock && <time>{clock}</time>}
-        <button type="button" onClick={() => setFull(!full)} aria-label={full ? "Leave the full screen" : "Fill the screen"} title={full ? "Leave the full screen" : "Fill the screen"}>
-          {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-        </button>
-      </header>
+    <div ref={setRoot} className={full ? "dk is-full" : "dk"} data-busy={desk.busy ? "yes" : "no"}>
+      <MenuBar
+        name={name}
+        live={live}
+        replay={recording === undefined ? null : { state: playback, play: replay }}
+        level={level}
+        front={front}
+        open={desk.open}
+        full={full}
+        status={status}
+        phase={phase}
+        clock={clock}
+        container={root}
+        actions={actions}
+      />
 
-      <div className="dk-surface">
-        {desk.open.length === 0 && (
-          <p className="dk-hint">
-            {live
-              ? `This is ${name}'s desktop. Ask for a job below and its apps open as it works, or open one from the dock.`
-              : `This is a recording of ${recording.agent}'s desktop. Press Play to watch it do one job.`}
-          </p>
-        )}
-        {desk.open.map((app, depth) => {
-          const Icon = APP_ICONS[app];
-          return (
-            <DeskWindow
-              key={app}
-              app={app}
-              title={APP_NAMES[app]}
-              detail={detail(app)}
-              icon={<Icon size={14} />}
-              frame={FRAMES[app]}
-              offset={offsets[app]}
-              depth={depth}
-              isFront={depth === desk.open.length - 1}
-              onFocus={() => dispatch({ kind: "open", app })}
-              onMove={(offset) => setOffsets((held) => ({ ...held, [app]: offset }))}
-              onClose={() => dispatch({ kind: "close", app })}
-            >
-              {body(app)}
-            </DeskWindow>
-          );
-        })}
-        {(desk.busy || desk.error !== null || (desk.said !== "" && desk.said !== putAway)) && (
-          <div className="dk-said" aria-live="polite">
-            {!desk.busy && (
-              <button type="button" className="dk-said-close" onClick={() => setPutAway(desk.said)} aria-label="Put the reply away">
-                <X size={13} />
+      <div className="dk-surface" ref={surface}>
+        <ContextMenu.Root>
+          <ContextMenu.Trigger asChild>
+            <div className="dk-wall">
+              <button
+                type="button"
+                className="dk-drive"
+                onDoubleClick={() => openApp("files")}
+                onKeyDown={(event) => event.key === "Enter" && openApp("files")}
+                title="Open the workspace"
+              >
+                <HardDrive size={30} strokeWidth={1.5} aria-hidden />
+                <span>workspace</span>
               </button>
-            )}
-            {desk.busy && <p className="dk-working">{workingWords(desk)}</p>}
-            {desk.said !== "" && (
-              <div className="dk-said-text">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{desk.said}</ReactMarkdown>
-              </div>
-            )}
-            {desk.error !== null && <p className="dk-problem">{desk.error}</p>}
-          </div>
-        )}
-      </div>
+            </div>
+          </ContextMenu.Trigger>
+          <ContextMenu.Portal container={root}>
+            <ContextMenu.Content className="dk-pop">
+              <ContextMenu.Item className="dk-pop-item" onSelect={() => openApp("chat")}>
+                New Message to {name}
+              </ContextMenu.Item>
+              <ContextMenu.Item className="dk-pop-item" onSelect={() => openApp("files")}>
+                Open Workspace
+              </ContextMenu.Item>
+              <ContextMenu.Item className="dk-pop-item" onSelect={() => openApp("terminal")}>
+                New Terminal Window
+              </ContextMenu.Item>
+              <ContextMenu.Separator className="dk-pop-line" />
+              <ContextMenu.Item className="dk-pop-item" onSelect={() => setFull(!full)}>
+                {full ? "Leave Full Screen" : "Enter Full Screen"}
+              </ContextMenu.Item>
+              <ContextMenu.Item className="dk-pop-item" onSelect={() => setAboutOpen(true)}>
+                About {name}
+              </ContextMenu.Item>
+            </ContextMenu.Content>
+          </ContextMenu.Portal>
+        </ContextMenu.Root>
 
-      <footer className="dk-bottom">
-        <nav className="dk-dock" aria-label={`${name}'s apps`}>
-          {dockApps.map((app) => {
-            const Icon = APP_ICONS[app];
-            const isOpen = desk.open.includes(app);
+        {area !== null &&
+          desk.open.map((app, depth) => {
+            const isZoomed = zoomed.includes(app);
+            const held = rects[app];
+            const rect = isZoomed ? zoomedRect(area, dockHeight) : held === undefined ? openingRect(app, area, dockHeight) : keptInside(held, area);
             return (
-              <button key={app} type="button" data-app={app} className={isOpen ? "is-open" : undefined} onClick={() => dispatch({ kind: "open", app })} title={APP_NAMES[app]}>
-                <span className="dk-tile" aria-hidden="true">
-                  <Icon size={18} />
-                </span>
-                <span className="dk-dock-name">{APP_NAMES[app]}</span>
-              </button>
+              <DeskWindow
+                key={app}
+                app={app}
+                title={title(app)}
+                showTitle={WINDOWS[app].showTitle}
+                tall={WINDOWS[app].tall}
+                rect={rect}
+                min={smallest(app, area)}
+                depth={depth}
+                isFront={app === front}
+                isZoomed={isZoomed}
+                isMinimised={desk.minimised.includes(app)}
+                onFocus={() => app !== front && dispatch({ kind: "open", app })}
+                onRect={(next) => setRects((all) => ({ ...all, [app]: next }))}
+                onClose={() => closeApp(app)}
+                onMinimise={() => dispatch({ kind: "minimise", app })}
+                onZoom={() => toggleZoom(app)}
+              >
+                {body(app)}
+              </DeskWindow>
             );
           })}
-        </nav>
-        {live ? (
-          <form className="dk-ask" onSubmit={submit}>
-            <input
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-              placeholder={`Ask ${name} to do something on its computer`}
-              aria-label={`Ask ${name} to do something`}
-              disabled={desk.busy}
-            />
-            <button type="submit" className="dk-send" disabled={desk.busy || typed.trim() === ""} aria-label="Send">
-              <ArrowUp size={16} />
-            </button>
-          </form>
-        ) : (
-          <div className="dk-player">
-            <p>
-              <b>&ldquo;{recording.asked}&rdquo;</b>
-              <span>
-                Recorded on {recording.recordedOn} with {recording.agent}, the first agent. Nothing here is live
-                {playback === "ended" ? ", and its owner said no to the mail afterwards, so it was never sent" : ""}.
-              </span>
-            </p>
-            <button type="button" className="pd-btn pd-btn--primary" onClick={play} disabled={playback === "playing"}>
-              {playback === "ended" ? <RotateCcw size={14} /> : <Play size={14} />}
-              {playback === "ready" ? "Play" : playback === "playing" ? "Playing" : "Play again"}
-            </button>
-          </div>
+
+        {aboutOpen && (
+          <AboutPanel name={name} level={level} status={status} phase={phase} recordedOn={recording?.recordedOn ?? null} onClose={() => setAboutOpen(false)} />
         )}
-      </footer>
+        <Notices notices={notices} />
+        <Dock name={name} apps={dockApps} open={desk.open} base={dockBase} onOpen={openApp} />
+      </div>
     </div>
   );
 }

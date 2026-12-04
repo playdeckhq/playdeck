@@ -146,6 +146,25 @@ export function sleepComputer(): Promise<{ computer: "stopping" | "not_running" 
   return apiPost<{ computer: "stopping" | "not_running" }>("/api/agent/computer/stop", {});
 }
 
+/**
+ * What the computer answered when the owner used it directly from the desktop: the same object the agent's own
+ * tools get (`status` is "done" with the output, or "error" with `error_message`), so one reader shows both.
+ */
+export type ComputerToolAnswer = Record<string, unknown>;
+
+/** Runs one command the owner typed, on their own agent's computer. It wakes the computer and uses its time. */
+export function runOnComputer(cmd: string): Promise<ComputerToolAnswer> {
+  return apiPost<ComputerToolAnswer>("/api/agent/computer/run", { cmd });
+}
+
+export function listFolder(path: string): Promise<ComputerToolAnswer> {
+  return apiGet<ComputerToolAnswer>(`/api/agent/computer/files?path=${encodeURIComponent(path)}`, { noCache: true });
+}
+
+export function readFileAt(path: string): Promise<ComputerToolAnswer> {
+  return apiGet<ComputerToolAnswer>(`/api/agent/computer/file?path=${encodeURIComponent(path)}`, { noCache: true });
+}
+
 // ── Names ───────────────────────────────────────────────────────────
 
 export const NAME_MIN = 3;

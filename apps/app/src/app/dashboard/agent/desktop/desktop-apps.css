@@ -1,0 +1,1042 @@
+/*
+ * The insides of the desktop's app windows ("dka-"): Files, Browser, Mail, Schedules and Record.
+ *
+ * Every colour, font and control radius is one of the desktop's --dk-* tokens, so a window follows the desktop into
+ * light and dark with nothing said here. Panes are told apart by the sidebar material and by hairlines; nothing has
+ * an outline or a box of its own. Sizes are the ones a desktop app uses: 13px text, 11px small text, 24px list
+ * rows, 28px sidebar rows and toolbar buttons, 22px push buttons.
+ *
+ * Each app is drawn inside the window's body, which is a size container: the @container rules with no name below
+ * measure that body. The one named container, dka-files-list, measures the file list itself.
+ */
+
+/* ── The five windows ── */
+.dka-files,
+.dka-browser,
+.dka-mail,
+.dka-sched,
+.dka-record {
+  position: relative;
+  display: flex;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  font-family: var(--dk-font);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--dk-text);
+}
+.dka-browser,
+.dka-sched,
+.dka-record {
+  flex-direction: column;
+}
+
+/* ── Shared: quiet lines, dots, banners, spinner ── */
+.dka-quiet {
+  margin: 0;
+  color: var(--dk-text-2);
+}
+.dka-center {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 24px;
+  text-align: center;
+}
+.dka-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dk-text-3);
+}
+.dka-dot[data-tone="good"] { background: var(--dk-good); }
+.dka-dot[data-tone="warn"] { background: var(--dk-warn); }
+.dka-dot[data-tone="bad"] { background: var(--dk-bad); }
+
+.dka-banner {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 11px;
+  line-height: 15px;
+  overflow-wrap: anywhere;
+  background: var(--dk-control);
+}
+.dka-banner[data-tone="warn"] { background: color-mix(in srgb, var(--dk-warn) 14%, transparent); }
+.dka-banner[data-tone="bad"] { background: color-mix(in srgb, var(--dk-bad) 12%, transparent); }
+/* Centres the dot on the first line of a banner that wraps: half of what the line is taller than the dot. */
+.dka-banner .dka-dot { margin-top: 4px; }
+.dka-banner b { font-weight: 600; }
+
+.dka-spin {
+  flex: none;
+  color: var(--dk-text-2);
+}
+@keyframes dka-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Shared: buttons ── */
+.dka-push {
+  flex: none;
+  height: 22px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--dk-r-ctl);
+  font-family: var(--dk-font);
+  font-size: 13px;
+  line-height: 22px;
+  white-space: nowrap;
+  color: var(--dk-text);
+  background: var(--dk-control);
+  cursor: default;
+}
+.dka-push:hover:not(:disabled) { background: var(--dk-control-hover); }
+.dka-push--tall {
+  height: 28px;
+  line-height: 28px;
+}
+.dka-push--default,
+.dka-push--default:hover:not(:disabled) {
+  color: var(--dk-accent-text);
+  background: var(--dk-accent);
+}
+.dka-push--default:active:not(:disabled) { background: color-mix(in srgb, var(--dk-accent) 86%, var(--dk-text)); }
+.dka-push:disabled { opacity: 0.5; }
+
+.dka-icon-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dk-r-ctl);
+  color: var(--dk-text-2);
+  background: none;
+  cursor: default;
+}
+.dka-icon-btn:hover {
+  color: var(--dk-text);
+  background: var(--dk-control);
+}
+
+/* ── In the window's bar ── */
+.dka-tb-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dk-r-ctl);
+  color: var(--dk-text-2);
+  background: none;
+  cursor: default;
+}
+.dka-tb-btn:hover {
+  color: var(--dk-text);
+  background: var(--dk-control);
+}
+.dka-tb-btn:active { background: var(--dk-control-hover); }
+.dka-tb-btn[aria-disabled="true"],
+.dka-tb-btn[aria-disabled="true"]:hover,
+.dka-tb-btn[aria-disabled="true"]:active {
+  color: var(--dk-text-3);
+  background: none;
+}
+.dka-tb-push { margin-left: auto; }
+/* Words in the bar let a press through to the bar under them, so the window still drags and zooms from there. */
+.dka-tb-title,
+.dka-tb-note {
+  font-family: var(--dk-font);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.dka-tb-title {
+  min-width: 0;
+  margin-left: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dk-text);
+}
+.dka-tb-note {
+  flex: none;
+  font-size: 11px;
+  color: var(--dk-text-2);
+}
+
+.dka-address {
+  display: flex;
+  flex: 0 1 520px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  margin-inline: auto;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-family: var(--dk-font);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--dk-text-2);
+  background: var(--dk-control);
+  cursor: text;
+  user-select: text;
+}
+.dka-address > svg { flex: none; }
+.dka-address-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+.dka-address-host { color: var(--dk-text); }
+.dka-address-none { color: var(--dk-text-3); }
+
+/* ── Sidebars (Files, Mail) ── */
+.dka-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
+  width: 148px;
+  padding: 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  background: var(--dk-side);
+  user-select: none;
+}
+.dka-side-head {
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--dk-text-2);
+}
+.dka-side-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--dk-r-row);
+  font: inherit;
+  text-align: left;
+  color: var(--dk-text);
+  background: none;
+  cursor: default;
+}
+.dka-side-row > svg {
+  flex: none;
+  color: var(--dk-accent);
+}
+.dka-side-row[aria-current="true"] { background: var(--dk-control); }
+.dka-side-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dka-side-count {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dk-text-2);
+}
+.dka-side-foot {
+  margin: auto 0 0;
+  padding: 8px 8px 2px;
+  font-size: 11px;
+  line-height: 14px;
+  overflow-wrap: anywhere;
+  color: var(--dk-text-2);
+  user-select: text;
+}
+
+/* ── Files ── */
+.dka-files-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.dka-files-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.dka-files-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  container: dka-files-list / inline-size;
+}
+
+/* The header and every row share one set of columns: name, date, size, kind. */
+.dka-cols,
+.dka-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 64px 128px;
+  align-items: center;
+  column-gap: 12px;
+}
+.dka-cols {
+  flex: none;
+  height: 24px;
+  /* The list's own 8px and a row's 8px, so a heading stands over its column. */
+  padding: 0 16px;
+  border-bottom: 1px solid var(--dk-line);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--dk-text-2);
+  user-select: none;
+}
+.dka-rows {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+.dka-row {
+  width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--dk-r-row);
+  font: inherit;
+  text-align: left;
+  color: var(--dk-text);
+  background: none;
+  cursor: default;
+  user-select: none;
+}
+.dka-rows li:nth-child(even) > .dka-row { background: var(--dk-stripe); }
+.dka-row-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dka-row-name > span,
+.dka-col-date,
+.dka-col-size,
+.dka-col-kind {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dka-row-name > svg {
+  flex: none;
+  color: var(--dk-text-2);
+}
+.dka-row[data-kind="folder"] .dka-row-name > svg { color: var(--dk-accent); }
+.dka-row .dka-col-date,
+.dka-row .dka-col-size,
+.dka-row .dka-col-kind {
+  font-variant-numeric: tabular-nums;
+  color: var(--dk-text-2);
+}
+.dka-col-size { text-align: right; }
+/* The picked row. It stands after the stripe and the column colours above, and outweighs them. */
+.dka-rows li > .dka-row[aria-current="true"] {
+  color: var(--dk-accent-text);
+  background: var(--dk-accent);
+}
+.dka-row[aria-current="true"] .dka-row-name > svg,
+.dka-row[aria-current="true"] .dka-col-date,
+.dka-row[aria-current="true"] .dka-col-size,
+.dka-row[aria-current="true"] .dka-col-kind {
+  color: inherit;
+}
+.dka-files[data-busy="yes"] .dka-row { cursor: progress; }
+
+.dka-opening {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.dka-raw {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 16px;
+  overflow: auto;
+  scrollbar-width: thin;
+  font-family: var(--dk-mono);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dka-pathbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: 24px;
+  padding: 0 12px 0 8px;
+  border-top: 1px solid var(--dk-line);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--dk-text-2);
+  user-select: none;
+}
+.dka-crumbs-nav {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+}
+.dka-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  margin: 0;
+  /* Room for a crumb's focus ring inside the strip that cuts off a long path. */
+  padding: 0 4px;
+  overflow: hidden;
+  list-style: none;
+  white-space: nowrap;
+}
+.dka-crumbs li {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.dka-crumb-gap { color: var(--dk-text-3); }
+.dka-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 16px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  color: var(--dk-text-2);
+  background: none;
+  cursor: default;
+}
+.dka-crumb > svg {
+  flex: none;
+  color: var(--dk-accent);
+}
+.dka-crumb:hover:not([aria-disabled="true"]) { color: var(--dk-text); }
+.dka-count {
+  flex: none;
+  white-space: nowrap;
+}
+
+.dka-preview {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 42%;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--dk-line);
+}
+.dka-preview-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 8px 10px 12px;
+}
+.dka-preview-head > svg {
+  flex: none;
+  color: var(--dk-text-2);
+}
+.dka-preview-what {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.dka-preview-what b,
+.dka-preview-what span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dka-preview-what b { font-weight: 600; }
+.dka-preview-what span {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--dk-text-2);
+}
+.dka-preview-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 12px 12px;
+  overflow: auto;
+  scrollbar-width: thin;
+  font-family: var(--dk-mono);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dka-preview > .dka-quiet {
+  flex: none;
+  padding: 6px 12px 8px;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+/* ── Browser ── */
+/* Laid over the top edge of the page, so the page does not jump by its height when loading starts and ends. */
+.dka-progress {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  height: 2px;
+  overflow: hidden;
+}
+/* With motion turned down the line stands still across the whole width; otherwise a part of it runs along. */
+.dka-progress::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--dk-accent);
+  opacity: 0.55;
+}
+@keyframes dka-slide {
+  /* The part is 40% of the line wide: from just off the left end to just off the right end. */
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+.dka-start { gap: 4px; }
+.dka-start > svg {
+  margin-bottom: 6px;
+  color: var(--dk-text-3);
+}
+.dka-start-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--dk-text-2);
+}
+
+.dka-reader-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.dka-reader {
+  /* The text column is 680px; the rest is the page's own margin on both sides. */
+  max-width: 736px;
+  margin: 0 auto;
+  padding: 20px 28px 32px;
+}
+.dka-reader-tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 16px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--dk-text-2);
+}
+.dka-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+  color: var(--dk-text);
+  background: var(--dk-control);
+}
+.dka-reader-page h3 {
+  margin: 0 0 12px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+.dka-reader-page p {
+  margin: 0 0 12px;
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dka-reader[data-state="closed"] .dka-reader-page { opacity: 0.45; }
+.dka-reader-foot {
+  margin: 20px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--dk-line);
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--dk-text-2);
+}
+
+/* ── Mail ── */
+/* Wider than the Files sidebar: "Waiting for your yes" and its count have to fit on one row. */
+.dka-mail-side { width: 190px; }
+.dka-mail-list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 240px;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--dk-line);
+}
+.dka-mail-pickrow {
+  display: none;
+  flex: none;
+  padding: 8px 8px 4px;
+}
+.dka-pick {
+  position: relative;
+  display: block;
+}
+.dka-pick-select {
+  width: 100%;
+  height: 22px;
+  padding: 0 24px 0 8px;
+  border: 0;
+  border-radius: var(--dk-r-ctl);
+  font: inherit;
+  color: var(--dk-text);
+  background: var(--dk-control);
+  cursor: default;
+  appearance: none;
+}
+.dka-pick-select:hover { background: var(--dk-control-hover); }
+.dka-pick > svg {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  color: var(--dk-text-2);
+  pointer-events: none;
+}
+.dka-msgs {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 8px 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+.dka-msgs li { padding: 2px 0; }
+.dka-msgs li + li { border-top: 1px solid var(--dk-line); }
+.dka-msg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--dk-r-row);
+  font: inherit;
+  text-align: left;
+  color: var(--dk-text);
+  background: none;
+  cursor: default;
+  user-select: none;
+}
+.dka-msg-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.dka-msg-top b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.dka-msg-top time {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dk-text-2);
+}
+.dka-msg-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dka-msg-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--dk-text-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.dka-msg[aria-current="true"] {
+  color: var(--dk-accent-text);
+  background: var(--dk-accent);
+}
+.dka-msg[aria-current="true"] time,
+.dka-msg[aria-current="true"] .dka-msg-excerpt {
+  color: color-mix(in srgb, var(--dk-accent-text) 82%, transparent);
+}
+.dka-mail-foot {
+  display: none;
+  flex: none;
+  margin: 0;
+  padding: 6px 16px 8px;
+  font-size: 11px;
+  line-height: 14px;
+  overflow-wrap: anywhere;
+  color: var(--dk-text-2);
+}
+
+.dka-mail-read {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.dka-letter {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.dka-letter-head {
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--dk-line);
+}
+.dka-letter-head h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+}
+.dka-letter-head p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 14px;
+  overflow-wrap: anywhere;
+  color: var(--dk-text-2);
+}
+.dka-letter-body {
+  margin: 0;
+  padding: 12px 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dka-letter > .dka-quiet {
+  padding: 0 16px 16px;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.dka-compose {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.dka-fields {
+  flex: none;
+  margin: 0;
+  padding: 0 16px;
+}
+.dka-fields > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--dk-line);
+}
+.dka-fields dt {
+  flex: none;
+  color: var(--dk-text-2);
+}
+.dka-fields dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.dka-compose-body {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 16px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dka-compose-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px 12px;
+}
+.dka-compose-state {
+  flex: 1;
+  min-width: 96px;
+  font-size: 11px;
+  line-height: 14px;
+  overflow-wrap: anywhere;
+  color: var(--dk-text-2);
+}
+.dka-compose-state p {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+}
+/* Centres the dot or the spinner on the first line of a state that wraps. */
+.dka-compose-state .dka-dot { margin-top: 4px; }
+.dka-compose-state .dka-spin { margin-top: 1px; }
+.dka-compose-state .dka-compose-note {
+  margin-top: 2px;
+  color: var(--dk-bad);
+}
+.dka-compose-acts {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* ── Schedules ── */
+.dka-sched-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 20px 20px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.dka-sched-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px;
+  font-size: 22px;
+  line-height: 28px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dk-accent);
+}
+.dka-sched-head h3 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 700;
+  line-height: inherit;
+}
+.dka-tasks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dka-task {
+  display: flex;
+  gap: 10px;
+}
+.dka-task-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  /* Level with the first line of the task beside it. */
+  margin-top: 7px;
+  border-radius: 50%;
+  color: var(--dk-accent);
+  background: color-mix(in srgb, var(--dk-accent) 14%, transparent);
+}
+.dka-task-main {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0 9px;
+}
+/* The line between two tasks starts at the text, not under the marker. */
+.dka-task + .dka-task .dka-task-main { border-top: 1px solid var(--dk-line); }
+.dka-task-what {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dka-task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--dk-text-2);
+}
+.dka-task-last {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ── Record ── */
+.dka-log-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.dka-log {
+  width: 100%;
+  /* Under this the four columns no longer fit, and the log scrolls sideways instead of crushing them. */
+  min-width: 520px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.dka-log-col-time { width: 168px; }
+.dka-log-col-hash { width: 104px; }
+.dka-log-col-anchor { width: 124px; }
+.dka-log th,
+.dka-log td {
+  height: 24px;
+  padding: 0 12px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dka-log th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 14px;
+  color: var(--dk-text-2);
+  background: var(--dk-win);
+  /* A border on a sticky cell of a collapsed table scrolls away with the rows; an inset shadow stays. */
+  box-shadow: inset 0 -1px 0 var(--dk-line);
+}
+.dka-log tbody tr:nth-child(even) { background: var(--dk-stripe); }
+.dka-log-time { color: var(--dk-text-2); }
+.dka-log-hash {
+  font-family: var(--dk-mono);
+  font-size: 12px;
+}
+.dka-log-anchor > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dka-log-anchor[data-anchored="no"] { color: var(--dk-text-3); }
+
+/* ── Keyboard focus ── */
+.dka-push:focus-visible,
+.dka-icon-btn:focus-visible,
+.dka-tb-btn:focus-visible,
+.dka-side-row:focus-visible,
+.dka-row:focus-visible,
+.dka-crumb:focus-visible,
+.dka-pick-select:focus-visible,
+.dka-msg:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--dk-accent) 45%, transparent);
+  outline-offset: 1px;
+}
+
+/* ── Narrow windows ── */
+@container dka-files-list (max-width: 470px) {
+  .dka-cols,
+  .dka-row {
+    grid-template-columns: minmax(0, 1fr) 92px 64px;
+  }
+  .dka-col-kind { display: none; }
+}
+@container dka-files-list (max-width: 330px) {
+  .dka-cols,
+  .dka-row {
+    grid-template-columns: minmax(0, 1fr) 64px;
+  }
+  .dka-col-date { display: none; }
+}
+
+@container (max-width: 620px) {
+  .dka-mail-side { display: none; }
+  .dka-mail-pickrow,
+  .dka-mail-foot {
+    display: block;
+  }
+}
+@container (max-width: 560px) {
+  .dka-files-split { flex-direction: column; }
+  .dka-preview {
+    width: auto;
+    height: 45%;
+    border-top: 1px solid var(--dk-line);
+    border-left: 0;
+  }
+}
+@container (max-width: 440px) {
+  .dka-mail { flex-direction: column; }
+  .dka-mail-list {
+    width: auto;
+    max-height: 46%;
+    border-right: 0;
+    border-bottom: 1px solid var(--dk-line);
+  }
+}
+@container (max-width: 400px) {
+  .dka-files > .dka-side { display: none; }
+}
+
+/* ── Motion: only the two signs that something is loading ── */
+@media (prefers-reduced-motion: no-preference) {
+  .dka-spin { animation: dka-spin 0.8s linear infinite; }
+  .dka-progress::before {
+    right: auto;
+    width: 40%;
+    opacity: 1;
+    animation: dka-slide 1.1s ease-in-out infinite;
+  }
+}
