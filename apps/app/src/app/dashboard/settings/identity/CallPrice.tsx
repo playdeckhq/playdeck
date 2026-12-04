@@ -81,7 +81,7 @@ export function CallPrice({ userId, saved, ownerAccount, onSaved }: CallPricePro
     <section className="identity-section">
       <h2>Price for a call</h2>
       <p className="identity-lede">
-        You can ask outside agents to pay before their call reaches your replica. An agent is first checked on
+        You can ask outside agents to pay before their call reaches your agent. An agent is first checked on
         Concordium, then asked for your price. The money goes straight to your account, {shortOf(ownerAccount, 6)},
         and the network fee is carried by the gate, so the caller needs no CCD for fees. On testnet this is
         test CCD. You can also take EUDemo (test euro token); a caller then picks either.
@@ -145,7 +145,7 @@ export function CallPrice({ userId, saved, ownerAccount, onSaved }: CallPricePro
         </p>
       )}
       <p className="identity-price-note" role="status">
-        {asked.length === 0 ? "Calls to your replica are free." : `Agents pay ${asked.join(" or ")} for each call.`}{" "}
+        {asked.length === 0 ? "Calls to your agent are free." : `Agents pay ${asked.join(" or ")} for each call.`}{" "}
         <Link className="identity-link" href="/dashboard/receipts">
           <ReceiptText size={14} strokeWidth={1.75} /> Payments show in your receipts
         </Link>

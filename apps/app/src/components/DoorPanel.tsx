@@ -16,12 +16,12 @@ const LEVEL_TEXT: Record<DoorLevel, string> = {
 
 // Shown in this order. A kind the server adds later and this list does not know is left out until it has words.
 const KIND_TEXT: Record<string, { name: string; does: string }> = {
-  reach: { name: "Talk to your replica", does: "Send it a message at all. Checked at the gate, before anything reaches your replica." },
-  meetings: { name: "Ask for a meeting", does: "Have your replica propose a time in your name." },
-  calendar: { name: "Ask for a calendar change", does: "Have your replica add or remove an event." },
-  mail: { name: "Ask for a mail", does: "Have your replica send mail in your name." },
-  posts: { name: "Ask for a post or message", does: "Have your replica post or message on your social apps." },
-  payments: { name: "Ask for a payment", does: "Have your replica pay another agent." },
+  reach: { name: "Talk to your agent", does: "Send it a message at all. Checked at the gate, before anything reaches your agent." },
+  meetings: { name: "Ask for a meeting", does: "Have your agent propose a time in your name." },
+  calendar: { name: "Ask for a calendar change", does: "Have your agent add or remove an event." },
+  mail: { name: "Ask for a mail", does: "Have your agent send mail in your name." },
+  posts: { name: "Ask for a post or message", does: "Have your agent post or message on your social apps." },
+  payments: { name: "Ask for a payment", does: "Have your agent pay another agent." },
 };
 
 // One badge or account per line, or separated by commas or spaces.
@@ -96,7 +96,7 @@ export default function DoorPanel({ userId }: { userId: string }) {
   return (
     <div className="door">
       <p className="door-intro">
-        Choose who may ask your replica for what. A verified owner, and a fact an owner proved, are checked against
+        Choose who may ask your agent for what. A verified owner, and a fact an owner proved, are checked against
         Concordium, not taken on Playdeck&rsquo;s word. A proved fact is as of the day it was proved.
       </p>
       <ul className="door-list">

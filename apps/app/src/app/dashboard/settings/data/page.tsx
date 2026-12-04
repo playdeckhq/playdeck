@@ -17,8 +17,8 @@ const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 const IN_THE_FILE = [
   "Your card, your rules and your brief",
-  "Everything your replica remembers about you, opened with your key",
-  "How your replica has learned to write like you",
+  "Everything your agent remembers about you, opened with your key",
+  "How your agent has learned to write like you",
   CHAIN_UI ? "Every receipt, with its hash and its anchor on Concordium" : "Every receipt, with its hash",
   "The apps you connected and when, without any of their keys",
   "Your conversations, to-dos and contacts",
@@ -51,7 +51,7 @@ export default function DataPage() {
       })
       .catch((cause: unknown) => {
         // The dialog then asks for the words "your account" instead, which still has to be typed.
-        console.error("Reading the persona's name failed", cause);
+        console.error("Reading the agent's name failed", cause);
       });
     return () => {
       cancelled = true;
@@ -99,7 +99,7 @@ export default function DataPage() {
       <div className="settings-header">
         <h1 className="display-s">Your data</h1>
         <p className="body secondary">
-          Everything your replica keeps about you is yours. Take it with you as one file, or delete all of it.
+          Everything your agent keeps about you is yours. Take it with you as one file, or delete all of it.
         </p>
       </div>
 
@@ -150,7 +150,7 @@ export default function DataPage() {
             <div className="dex-words">
               <b>Delete account</b>
               <span>
-                Deleting removes your replica, what it remembers, your conversations, the apps you connected and
+                Deleting removes your agent, what it remembers, your conversations, the apps you connected and
                 your receipts. It cannot be undone, so download your data first.{" "}
                 <Link href="/data-deletion">What stays, and why</Link>
               </span>

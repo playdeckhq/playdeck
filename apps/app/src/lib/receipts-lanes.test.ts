@@ -28,8 +28,8 @@ const PERSON = {
 };
 
 test("each door a call was let in by has its own words", () => {
-  assert.deepEqual(wordsFor(call({ lane: "verified", agent: BADGE })), { what: "Let agent JyP9…jxPm reach your replica", why: "Rule: verified owner on Concordium", group: "rule" });
-  assert.deepEqual(wordsFor(call({ lane: "peer", peer: "0b7a3c6e-2d5f-4f7a-9c1e-6b1d2e3f4a5b" })), { what: "Let a known agent reach your replica", why: "Rule: a token you issued", group: "rule" });
+  assert.deepEqual(wordsFor(call({ lane: "verified", agent: BADGE })), { what: "Let agent JyP9…jxPm reach your agent", why: "Rule: verified owner on Concordium", group: "rule" });
+  assert.deepEqual(wordsFor(call({ lane: "peer", peer: "0b7a3c6e-2d5f-4f7a-9c1e-6b1d2e3f4a5b" })), { what: "Let a known agent reach your agent", why: "Rule: a token you issued", group: "rule" });
   assert.deepEqual(wordsFor(call({ lane: "public" })), { what: "Answered a caller that showed no proof", why: "Rule: your door asks for none", group: "rule" });
   assert.equal(wordsFor(call({ lane: "agent-id", person: PERSON })).why, "Rule: Agent ID holders, read from BNB Chain");
 });

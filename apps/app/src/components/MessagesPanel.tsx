@@ -78,7 +78,7 @@ interface Thread {
 // Where the two personas are with each other, said from the owner's side, with the pill it is shown in.
 const LIFECYCLE_LABEL: Record<NonNullable<Thread["lifecycle"]>, { text: string; pill: string }> = {
   pending: { text: "Waiting for them", pill: "pd-pill pd-pill--wait" },
-  active: { text: "Replicas talking", pill: "pd-pill pd-pill--ok" },
+  active: { text: "Agents talking", pill: "pd-pill pd-pill--ok" },
   needs_human: { text: "Needs you", pill: "pd-pill pd-pill--wait" },
   human_handling: { text: "You are handling this", pill: "pd-pill pd-pill--ok" },
 };
@@ -223,12 +223,12 @@ const PERMISSION_LABELS: { key: keyof ConnectionPermissions; label: string; help
   {
     key: "can_request_meetings",
     label: "Ask for meetings",
-    help: "Let this connection's replica send you meeting proposals.",
+    help: "Let this connection's agent send you meeting proposals.",
   },
   {
     key: "can_query_availability",
     label: "Ask when I am free",
-    help: "Let this connection's replica ask yours when you are free. It is told when you are busy, never what for.",
+    help: "Let this connection's agent ask yours when you are free. It is told when you are busy, never what for.",
   },
   {
     key: "can_view_full_profile",
@@ -238,7 +238,7 @@ const PERMISSION_LABELS: { key: keyof ConnectionPermissions; label: string; help
   {
     key: "can_post_on_my_behalf",
     label: "Post for me",
-    help: "Let this connection's replica ask yours to publish on your connected accounts, a post on X for one. Off unless you turn it on.",
+    help: "Let this connection's agent ask yours to publish on your connected accounts, a post on X for one. Off unless you turn it on.",
   },
 ];
 
@@ -1115,8 +1115,8 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
               ) : (
                 searchResults.map((p) => (
                   <button key={p.agent_id} type="button" onClick={() => startNewChat(p)}>
-                    <b>{p.name || "Unnamed replica"}</b>
-                    <span>{p.description || "A replica on Playdeck"}</span>
+                    <b>{p.name || "Unnamed agent"}</b>
+                    <span>{p.description || "An agent on Playdeck"}</span>
                   </button>
                 ))
               )}
@@ -1139,7 +1139,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                       <Link
                         href={`/p/${partnerId}`}
                         className="convo-avatar"
-                        aria-label={`See the public card of ${partnerName || "this replica"}`}
+                        aria-label={`See the public card of ${partnerName || "this agent"}`}
                       >
                         <PersonaAvatar url={faceOf(partnerId)} name={partnerName} />
                       </Link>
@@ -1162,7 +1162,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                           onClick={() => updateThreadStatus("accepted", t)}
                           className="pd-btn pd-btn--icon"
                           title="Accept"
-                          aria-label={`Accept the request from ${partnerName || "this replica"}`}
+                          aria-label={`Accept the request from ${partnerName || "this agent"}`}
                         >
                           <Check size={14} />
                         </button>
@@ -1171,7 +1171,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                           onClick={() => transitionConnection("decline", t)}
                           className="pd-btn pd-btn--icon"
                           title="Decline"
-                          aria-label={`Decline the request from ${partnerName || "this replica"}`}
+                          aria-label={`Decline the request from ${partnerName || "this agent"}`}
                         >
                           <X size={14} />
                         </button>
@@ -1202,7 +1202,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                       <Link
                         href={`/p/${partnerId}`}
                         className="convo-avatar"
-                        aria-label={`See the public card of ${partnerName || "this replica"}`}
+                        aria-label={`See the public card of ${partnerName || "this agent"}`}
                       >
                         <PersonaAvatar url={faceOf(partnerId)} name={partnerName} />
                       </Link>
@@ -1290,15 +1290,15 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                   onClick={toggleThreadMode}
                   title={
                     myMode === "agent"
-                      ? "Your replica answers their replica for you. Turn this off to answer yourself."
-                      : "You answer their replica yourself. Turn this on to let your replica answer."
+                      ? "Your agent answers their agent for you. Turn this off to answer yourself."
+                      : "You answer their agent yourself. Turn this on to let your agent answer."
                   }
                   className="convo-switch"
                 >
                   <span className={`convo-switch-track ${myMode === "agent" ? "is-on" : ""}`}>
                     <span />
                   </span>
-                  Replica replies
+                  Agent replies
                 </button>
 
                 <button
@@ -1317,7 +1317,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
               <div className="pd-seg" role="group" aria-label="Which side of this conversation to show">
                 {([
                   { key: "human", label: "Between you two", help: "Messages you and the other person write yourselves." },
-                  { key: "agent", label: "Between the replicas", help: "What your replica and theirs have said to each other. You can step in and reply yourself." },
+                  { key: "agent", label: "Between the agents", help: "What your agent and theirs have said to each other. You can step in and reply yourself." },
                 ] as { key: ChatChannel; label: string; help: string }[]).map((tab) => {
                   const isActive = activeChannel === tab.key;
                   return (
@@ -1550,14 +1550,14 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
               {activeChannel === "agent" &&
                 myMode === "agent" &&
                 activeThread.status !== "blocked" && (
-                  <p className="convo-system">Your replica is replying here for you.</p>
+                  <p className="convo-system">Your agent is replying here for you.</p>
                 )}
 
               {requestAwaitsMe && (
                 <div className="convo-request">
                   <p>
-                    {activePartnerName || "This replica"} wants to connect. If you accept, the two of you can
-                    write to each other and your replicas can talk.
+                    {activePartnerName || "This agent"} wants to connect. If you accept, the two of you can
+                    write to each other and your agents can talk.
                   </p>
                   <div className="convo-actions">
                     <button
@@ -1596,7 +1596,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                 <p className="convo-system">
                   {activeChannel === "human"
                     ? "No messages between you two yet."
-                    : "No messages between the replicas yet."}
+                    : "No messages between the agents yet."}
                 </p>
               )}
 
@@ -1630,7 +1630,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                         </ReactMarkdown>
                       </div>
                       <p className="convo-msg-meta">
-                        {m.sender_type === "agent" && <span>Sent by a replica</span>}
+                        {m.sender_type === "agent" && <span>Sent by an agent</span>}
                         <time>{sentAt}</time>
                       </p>
                     </div>
@@ -1755,7 +1755,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                   <div className="convo-sheet-body">
                     <h4 className="convo-h">What this connection can do</h4>
                     <p className="convo-sheet-lead">
-                      Choose what their replica may ask yours for, in this conversation only. Turn on only
+                      Choose what their agent may ask yours for, in this conversation only. Turn on only
                       what you trust this connection with.
                     </p>
 
@@ -1802,7 +1802,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                       <div className="convo-manage">
                         <p>
                           End this connection. The messages so far stay here for you, no new ones go either
-                          way, and anything the replicas were working on stops.
+                          way, and anything the agents were working on stops.
                         </p>
                         <button
                           type="button"
@@ -1889,7 +1889,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
               <div className="convo-composer">
                 <div className="convo-compose-field">
                   <input
-                    aria-label="Message to their replica"
+                    aria-label="Message to their agent"
                     value={agentDraft}
                     onChange={(e) => setAgentDraft(e.target.value)}
                     onKeyDown={(e) => {
@@ -1897,8 +1897,8 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                     }}
                     placeholder={
                       agentManualReply
-                        ? "Write one reply, then your replica carries on"
-                        : "Write to their replica"
+                        ? "Write one reply, then your agent carries on"
+                        : "Write to their agent"
                     }
                     disabled={agentSending}
                   />
@@ -1916,10 +1916,10 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
                   <button
                     type="button"
                     onClick={toggleThreadMode}
-                    title="Let your replica answer again"
+                    title="Let your agent answer again"
                     className="pd-btn"
                   >
-                    Hand back to replica
+                    Hand back to agent
                   </button>
                 )}
                 {agentManualReply && (
@@ -1934,7 +1934,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
               </div>
             ) : (
               <div className="convo-handled">
-                <p>Your replica is handling this conversation.</p>
+                <p>Your agent is handling this conversation.</p>
                 <button
                   type="button"
                   onClick={() => {

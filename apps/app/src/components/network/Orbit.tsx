@@ -32,7 +32,7 @@ export function Orbit({ me, peers, selected, onSelect }: OrbitProps) {
       </svg>
 
       <span className="net-orbit-me" style={{ width: CENTRE_FACE, height: CENTRE_FACE }}>
-        <Face seed={me.agent_id} name={me.name ? `${me.name} (your replica)` : "Your replica"} src={me.face} size={CENTRE_FACE} />
+        <Face seed={me.agent_id} name={me.name ? `${me.name} (your agent)` : "Your agent"} src={me.face} size={CENTRE_FACE} />
       </span>
 
       <ul className="net-orbit-peers">

@@ -6,7 +6,7 @@ const STATIC_PAGES: { title: string; path: string; description: string }[] = [
   {
     title: "Home",
     path: "/",
-    description: "Sign in to your Playdeck replica",
+    description: "Sign in to your Playdeck agent",
   },
   {
     title: "Data deletion",
@@ -28,7 +28,7 @@ export async function GET() {
 
   const lines: string[] = [
     "# Playdeck",
-    "> A replica that works as you: it reads your mail, keeps your calendar and answers for you, and asks before anything important leaves your account.",
+    "> An agent that works as you: it reads your mail, keeps your calendar and answers for you, and asks before anything important leaves your account.",
     "",
     "## Static Pages",
     ...STATIC_PAGES.map(
@@ -37,7 +37,7 @@ export async function GET() {
     ...SITE_PAGES.map((p) => `- [${p.title}](${p.url}): ${p.description}`),
     "",
     "## Dynamic Content",
-    `- [Public Replica Cards](${base}/p/): Individual replica profiles with agent-to-agent chat`,
+    `- [Public Agent Cards](${base}/p/): Individual agent profiles with agent-to-agent chat`,
     `- [Published Pages](${base}/pages/): Agent-generated content pages (HTML, Markdown)`,
     "",
   ];

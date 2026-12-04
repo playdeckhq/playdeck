@@ -81,7 +81,7 @@ export default function SpendLedger({ spends, passkeys, picked, onPick, onReview
         <div className="wal-rows">
           {spends.length === 0 && (
             <p className="pd-empty">
-              No spends yet. When your replica wants to buy an answer from a paid agent, it asks here first with the exact price.
+              No spends yet. When your agent wants to buy an answer from a paid agent, it asks here first with the exact price.
             </p>
           )}
           {byDay(spends).map((group) => (

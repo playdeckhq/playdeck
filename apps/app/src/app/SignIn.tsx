@@ -46,7 +46,7 @@ const STAGE_LINE: Record<Stage, string> = {
     ? "The wallet is showing a sign-in message. Sign it there. It sends no transaction and costs nothing."
     : "The wallet is showing a sign-in message. Sign it there. It costs nothing.",
   checking: CHAIN_UI ? "Checking the signature against your account on Concordium…" : "Checking the signature…",
-  opening: "Signed in. Opening your replica…",
+  opening: "Signed in. Opening your agent…",
 };
 
 /** What the API said about signing in with a wallet, or that it has not answered. */

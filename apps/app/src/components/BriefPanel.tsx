@@ -69,7 +69,7 @@ Who I would like to meet
 What I am avoiding right now
 Recruiters, fundraising calls, and so on.
 
-Anything else my replica should know
+Anything else my agent should know
 `;
 
 function BriefEditor({

@@ -17,7 +17,7 @@ export type BootAudience = "returning" | "new";
 const STAGES: Record<BootAudience, { key: BootStage; label: string }[]> = {
   returning: [
     { key: "signin",   label: "Signing you in" },
-    { key: "persona",  label: "Loading your replica" },
+    { key: "persona",  label: "Loading your agent" },
     { key: "accounts", label: "Checking your connected apps" },
     { key: "ready",    label: "Opening your dashboard" },
   ],
@@ -36,7 +36,7 @@ const TITLES: Record<BootAudience, string> = {
 
 // What the person gets, told while they wait, so the wait explains the product instead of the servers.
 const TIPS = [
-  "Your replica shares only what you open. Everything else stays sealed.",
+  "Your agent shares only what you open. Everything else stays sealed.",
   "Nothing leaves without your yes, until you make a rule that says otherwise.",
   "Every act it takes leaves a receipt you can check.",
   "People and other agents can ask it about you, by your rules.",

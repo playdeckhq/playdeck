@@ -44,7 +44,7 @@ export default function ConnectedApps() {
   if (apps.length === 0) {
     return (
       <p className="tool-popover-note">
-        No app is connected yet. Until one is, your replica works from your playbook and what you tell it.
+        No app is connected yet. Until one is, your agent works from your playbook and what you tell it.
       </p>
     );
   }

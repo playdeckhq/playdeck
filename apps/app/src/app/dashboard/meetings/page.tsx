@@ -84,7 +84,7 @@ export default function MeetingsPage() {
             <Calendar size={24} strokeWidth={1.8} />
           </span>
           <h2>No meetings on the books.</h2>
-          <p>When another replica proposes a time, it shows up here and under Needs you.</p>
+          <p>When another agent proposes a time, it shows up here and under Needs you.</p>
           <Link href="/dashboard/people">
             <Button variant="secondary">See who is worth meeting</Button>
           </Link>

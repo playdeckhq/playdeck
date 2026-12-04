@@ -98,10 +98,10 @@ export function ConversationView({ threadId, onClose }: ConversationViewProps) {
   const peerFirst = detail?.peer.name ? firstName(detail.peer.name) : null;
   const sides: Record<"mine" | "theirs", Side> | null = detail
     ? {
-        mine: { agentId: detail.me.agent_id, label: "Your replica", face: detail.me.face, trust: detail.me.trust },
+        mine: { agentId: detail.me.agent_id, label: "Your agent", face: detail.me.face, trust: detail.me.trust },
         theirs: {
           agentId: detail.peer.agent_id,
-          label: peerFirst ? `${peerFirst}'s replica` : "The outside agent",
+          label: peerFirst ? `${peerFirst}'s agent` : "The outside agent",
           face: detail.peer.face,
           trust: detail.peer.trust,
         },
@@ -109,7 +109,7 @@ export function ConversationView({ threadId, onClose }: ConversationViewProps) {
     : null;
 
   return (
-    <section className="net-convo" aria-label={sides ? `Your replica and ${sides.theirs.label.toLowerCase()}` : "Conversation"}>
+    <section className="net-convo" aria-label={sides ? `Your agent and ${sides.theirs.label.toLowerCase()}` : "Conversation"}>
       <div className="net-convo-bar">
         <button type="button" className="pd-btn" onClick={onClose}>
           <ArrowLeft size={14} aria-hidden="true" />
@@ -157,7 +157,7 @@ export function ConversationView({ threadId, onClose }: ConversationViewProps) {
           )}
 
           {detail.messages.length === 0 ? (
-            <p className="pd-empty">No messages between the two replicas yet.</p>
+            <p className="pd-empty">No messages between the two agents yet.</p>
           ) : (
             <ol className="net-convo-list">
               {detail.messages.map((message) => (

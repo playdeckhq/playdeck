@@ -88,7 +88,7 @@ export async function checkCardInBrowser(cardUrl: string, userId: string): Promi
     return { outcome: "invalid", reason: "The signature names a key published at another address.", cardFrom: fetchedCard.from };
   }
   const fetchedKeys = await fetchFirstJson([jwksUrl, apiWellKnown(userId, "jwks.json")]);
-  if (!fetchedKeys.ok) return { outcome: "unreachable", reason: `The replica's key could not be fetched: ${fetchedKeys.reason}` };
+  if (!fetchedKeys.ok) return { outcome: "unreachable", reason: `The agent's key could not be fetched: ${fetchedKeys.reason}` };
 
   const payload = base64url(utf8(canonicalize(signingView(card))));
   for (const signature of signatures) {
@@ -100,7 +100,7 @@ export async function checkCardInBrowser(cardUrl: string, userId: string): Promi
   }
   return {
     outcome: "invalid",
-    reason: "The signature does not match the card's contents and the replica's published key.",
+    reason: "The signature does not match the card's contents and the agent's published key.",
     cardFrom: fetchedCard.from,
   };
 }

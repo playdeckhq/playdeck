@@ -62,7 +62,7 @@ export default function YourVoice() {
         <div>
           <b id="vc-voice-title">Your voice</b>
           <small>
-            How your replica writes mail, posts and messages in your name. It learns from every edit you approve.
+            How your agent writes mail, posts and messages in your name. It learns from every edit you approve.
           </small>
         </div>
       </div>
@@ -105,7 +105,7 @@ export default function YourVoice() {
             </ul>
           ) : (
             <p className="sm-none">
-              Nothing learned yet. Chat with your replica, or approve a mail or post it drafted, editing it as you
+              Nothing learned yet. Chat with your agent, or approve a mail or post it drafted, editing it as you
               like, and what it learns about how you write shows up here.
             </p>
           )}

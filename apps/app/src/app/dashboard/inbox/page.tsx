@@ -298,7 +298,7 @@ export default function InboxPage() {
               <div>
                 <strong>Where to start</strong>
                 <p>
-                  Answer what is under Decisions needed first. Your replica is stopped on those until you
+                  Answer what is under Decisions needed first. Your agent is stopped on those until you
                   say yes or no.
                 </p>
               </div>
@@ -452,7 +452,7 @@ function approvalDetails(approval: PendingApproval) {
       label: "Meeting proposal",
       title,
       body: formatMeetingTime(start, end),
-      meta: location ? `Location: ${location}` : "Your replica will send this proposal if you approve.",
+      meta: location ? `Location: ${location}` : "Your agent will send this proposal if you approve.",
       icon: <CalendarCheck size={17} strokeWidth={1.8} />,
     };
   }
@@ -500,7 +500,7 @@ function approvalDetails(approval: PendingApproval) {
   return {
     label: humanizeToolName(approval.tool_name),
     title: approval.summary || `Approve ${humanizeToolName(approval.tool_name)}?`,
-    body: "This action needs your confirmation before your replica runs it.",
+    body: "This action needs your confirmation before your agent runs it.",
     meta: "",
     icon: <ShieldCheck size={17} strokeWidth={1.8} />,
   };
@@ -825,7 +825,7 @@ function EmptyInbox({ userId }: { userId?: string }) {
       </span>
       <h2>Nothing needs you.</h2>
       <p>
-        When your replica needs a yes or a no from you, or someone asks to meet or connect, it shows here.
+        When your agent needs a yes or a no from you, or someone asks to meet or connect, it shows here.
       </p>
       <div className="inbox-empty-actions">
         {userId && (

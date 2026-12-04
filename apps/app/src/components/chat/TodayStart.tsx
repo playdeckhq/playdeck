@@ -138,10 +138,10 @@ export default function TodayStart({
   return (
     <div className="msg aria today-start">
       <span className="msg-persona-face">
-        <Avatar size="sm" src={faceSrc} name="Your replica" />
+        <Avatar size="sm" src={faceSrc} name="Your agent" />
       </span>
       <div className="bubble">
-        <p className="msg-who">Your replica</p>
+        <p className="msg-who">Your agent</p>
         <p className="ts-line">
           {hello}
           {firstName ? `, ${firstName}` : ""}.{summary && ` ${summary}`}

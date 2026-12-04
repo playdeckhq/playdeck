@@ -32,7 +32,7 @@ type Stage = "closed" | "confirming" | "wallet" | "signing" | "finalizing" | "te
 
 const STAGE_TEXT: Partial<Record<Stage, string>> = {
   wallet: "Waiting for your Concordium wallet…",
-  signing: "Approve the call in your wallet. It switches off the replica\u2019s entry in the Agent Registry.",
+  signing: "Approve the call in your wallet. It switches off the agent\u2019s entry in the Agent Registry.",
   finalizing: "Signed. Waiting for the chain to make it final…",
   "test-key": "Switching off with the local test key…",
 };
@@ -72,7 +72,7 @@ export function OffSwitch({ userId, agentNumber, testKey, onSwitchedOff }: OffSw
       if (unwritten !== null) setProblem(unwritten);
     } catch (cause) {
       // Declining in the wallet is the owner changing their mind. Nothing happened, and that is said plainly.
-      setProblem(cause instanceof WalletRejected ? "Nothing was signed. The replica is still on." : messageOf(cause));
+      setProblem(cause instanceof WalletRejected ? "Nothing was signed. The agent is still on." : messageOf(cause));
       setStage("confirming");
     }
   }
@@ -81,21 +81,21 @@ export function OffSwitch({ userId, agentNumber, testKey, onSwitchedOff }: OffSw
     <section className="identity-section">
       <h2>Off switch</h2>
       <p className="identity-lede">
-        One call from your own account switches this replica off on Concordium. From then on every gate turns it away,
+        One call from your own account switches this agent off on Concordium. From then on every gate turns it away,
         it takes no calls from outside agents, and it signs none of its own. It cannot be undone: the entry stays on
-        chain, marked as revoked. Taking an app away from the replica at the app itself, for example in your Google
+        chain, marked as revoked. Taking an app away from the agent at the app itself, for example in your Google
         account, also works at any time and needs nothing from us.
       </p>
 
       {stage === "closed" ? (
         <Button variant="secondary" onClick={() => setStage("confirming")}>
-          Switch this replica off…
+          Switch this agent off…
         </Button>
       ) : (
         <div className="identity-off">
           <label className="identity-off-field">
             <span>
-              To switch off {agentNumber ? `agent ${agentNumber}` : "this replica"} for good, type <b>{CONFIRMATION}</b>
+              To switch off {agentNumber ? `agent ${agentNumber}` : "this agent"} for good, type <b>{CONFIRMATION}</b>
             </span>
             <Input value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" disabled={working} />
           </label>

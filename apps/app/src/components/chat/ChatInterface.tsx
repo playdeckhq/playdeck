@@ -300,11 +300,11 @@ function MessageRowInner({
       <div className={`msg ${isAria ? "aria" : "user"}`}>
         {isAria && (
           <span className="msg-persona-face">
-            <Avatar size="sm" src={personaAvatarUrl} name="Your replica" />
+            <Avatar size="sm" src={personaAvatarUrl} name="Your agent" />
           </span>
         )}
         <div className="bubble">
-          {isAria && !showTyping && <p className="msg-who">Your replica</p>}
+          {isAria && !showTyping && <p className="msg-who">Your agent</p>}
           {showTyping && (
             <LiveSteps
               toolCalls={message.toolCalls || []}
@@ -1257,8 +1257,8 @@ export default function ChatInterface() {
             "I'll try again automatically once they do.",
         );
       }
-      console.warn("the other persona did not take the intro", reason);
-      throw new Error("Their replica did not take the message. Try again later.");
+      console.warn("the other agent did not take the intro", reason);
+      throw new Error("Their agent did not take the message. Try again later.");
     }
     return threadId;
   };

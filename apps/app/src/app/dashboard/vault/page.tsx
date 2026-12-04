@@ -472,7 +472,7 @@ export default function VaultPage() {
             void pollLinkedinUntilReady(undefined);
           } else {
             setLinkedinNotice(
-              "Connected. Paste your LinkedIn profile link below so your replica can read your profile. The LinkedIn sign-in alone does not say which profile is yours.",
+              "Connected. Paste your LinkedIn profile link below so your agent can read your profile. The LinkedIn sign-in alone does not say which profile is yours.",
             );
           }
         })();
@@ -677,7 +677,7 @@ export default function VaultPage() {
       if (!conn.linkedin.read) {
         // Signed in, profile not read yet. Reading is driven by the profile link, so point at the paste field
         // instead of starting a read that would skip.
-        setLinkedinNotice("Paste your LinkedIn profile link below so your replica can read your profile.");
+        setLinkedinNotice("Paste your LinkedIn profile link below so your agent can read your profile.");
         document.getElementById("linkedin-profile-url-input")?.focus();
         return;
       }
@@ -757,8 +757,8 @@ export default function VaultPage() {
           confirming={confirming === "linkedin"}
           description={
             conn.linkedin.write
-              ? "Your replica knows your LinkedIn and may post for you. It asks you before each post."
-              : "Connecting shares your name and photo, nothing else. Your replica never posts unless you press Allow posting."
+              ? "Your agent knows your LinkedIn and may post for you. It asks you before each post."
+              : "Connecting shares your name and photo, nothing else. Your agent never posts unless you press Allow posting."
           }
           meta={
             linkedinScraping
@@ -773,7 +773,7 @@ export default function VaultPage() {
           extra={
             conn.linkedin.read ? (
               <div className="what-we-read">
-                <div><strong>What your replica read:</strong> {conn.linkedin.headline || "(no headline set)"}</div>
+                <div><strong>What your agent read:</strong> {conn.linkedin.headline || "(no headline set)"}</div>
                 {(conn.linkedin.currentTitle || conn.linkedin.currentCompany) && (
                   <div>
                     Current: {conn.linkedin.currentTitle || "not set"}
@@ -798,8 +798,8 @@ export default function VaultPage() {
           permission={conn.linkedin.write ? "Can post" : undefined}
           confirmNote={
             conn.linkedin.write
-              ? "This signs your replica out of LinkedIn, removes what it read and the right to post."
-              : "This signs your replica out of LinkedIn and removes what it read."
+              ? "This signs your agent out of LinkedIn, removes what it read and the right to post."
+              : "This signs your agent out of LinkedIn and removes what it read."
           }
           onConnect={() => handleConnect("linkedin")}
           onAskDisconnect={() => setConfirming("linkedin")}
@@ -825,7 +825,7 @@ export default function VaultPage() {
               <p className="field-hint">
                 {conn.linkedin.read
                   ? "Wrong profile above? Paste your exact profile link to fix it."
-                  : "Paste your profile link and press \u201cUse this link\u201d. That is how your replica finds your profile: the LinkedIn sign-in alone does not say which one is yours."}
+                  : "Paste your profile link and press \u201cUse this link\u201d. That is how your agent finds your profile: the LinkedIn sign-in alone does not say which one is yours."}
               </p>
               <div className="linkedin-url-row">
                 <Input
@@ -869,9 +869,9 @@ export default function VaultPage() {
           loading={loading}
           working={working === "calendar"}
           confirming={confirming === "calendar"}
-          description="Your replica reads your calendar, titles and times included, and can add or remove events. When someone else's replica asks for a change, your rules decide: by default it waits for your yes."
+          description="Your agent reads your calendar, titles and times included, and can add or remove events. When someone else's agent asks for a change, your rules decide: by default it waits for your yes."
           meta={conn.calendar.connected ? "Reading your primary calendar" : undefined}
-          connectLabel="Let my replica use my calendar"
+          connectLabel="Let my agent use my calendar"
           permission={conn.calendar.connected ? "Can edit" : undefined}
           confirmNote={googleSiblingsNote(conn, "calendar")}
           onConnect={() => handleConnect("calendar")}
@@ -894,9 +894,9 @@ export default function VaultPage() {
           loading={loading}
           working={working === "email"}
           confirming={confirming === "email"}
-          description="Your replica can search your inbox and send mail for you when you ask it to in chat."
+          description="Your agent can search your inbox and send mail for you when you ask it to in chat."
           meta={conn.email.connected ? "Read + send via Gmail" : undefined}
-          connectLabel="Let my replica send mail for me"
+          connectLabel="Let my agent send mail for me"
           permission={conn.email.connected ? "Can send" : undefined}
           confirmNote={googleSiblingsNote(conn, "email")}
           onConnect={() => handleConnect("email")}
@@ -919,9 +919,9 @@ export default function VaultPage() {
           loading={loading}
           working={working === "drive"}
           confirming={confirming === "drive"}
-          description="Your replica makes documents, spreadsheets and folders in your Google Drive, and can open the ones it made. The rest of your Drive stays out of its reach."
+          description="Your agent makes documents, spreadsheets and folders in your Google Drive, and can open the ones it made. The rest of your Drive stays out of its reach."
           meta={conn.drive.connected ? "Only the files it makes" : undefined}
-          connectLabel="Let my replica make files in Drive"
+          connectLabel="Let my agent make files in Drive"
           permission={conn.drive.connected ? "Can create" : undefined}
           confirmNote={googleSiblingsNote(conn, "drive")}
           onConnect={() => handleConnect("drive")}
@@ -943,10 +943,10 @@ export default function VaultPage() {
           loading={loading}
           working={working === "telegram"}
           confirming={confirming === "telegram"}
-          description="Your replica can text with you on Telegram. Message it from your phone, and its replies show here too."
-          connectLabel="Let my replica text me on Telegram"
+          description="Your agent can text with you on Telegram. Message it from your phone, and its replies show here too."
+          connectLabel="Let my agent text me on Telegram"
           unavailable={TELEGRAM_BOT ? notSetUp("telegram") : NOT_SET_UP}
-          confirmNote="Your replica will stop replying on Telegram."
+          confirmNote="Your agent will stop replying on Telegram."
           onConnect={() => handleConnect("telegram")}
           onAskDisconnect={() => setConfirming("telegram")}
           onCancelConfirm={() => setConfirming(null)}
@@ -969,7 +969,7 @@ export default function VaultPage() {
           loading={loading}
           working={working === "twitter"}
           confirming={confirming === "twitter"}
-          description="Your replica reads your public X posts to learn what you care about. It reads the public profile only, and posts nothing."
+          description="Your agent reads your public X posts to learn what you care about. It reads the public profile only, and posts nothing."
           meta={
             conn.twitter.read
               ? `Read ${conn.twitter.tweetsCount ?? 0} tweet${conn.twitter.tweetsCount === 1 ? "" : "s"} · Last read ${timeAgo(conn.twitter.lastReadIso) || "recently"}`
@@ -980,7 +980,7 @@ export default function VaultPage() {
           extra={
             conn.twitter.read ? (
               <div className="what-we-read">
-                <div><strong>What your replica read:</strong> your latest {conn.twitter.tweetsCount ?? 0} posts</div>
+                <div><strong>What your agent read:</strong> your latest {conn.twitter.tweetsCount ?? 0} posts</div>
                 {conn.twitter.interests && conn.twitter.interests.length > 0 && (
                   <div>
                     Currently into: {conn.twitter.interests.slice(0, 6).join(", ")}
@@ -1014,7 +1014,7 @@ export default function VaultPage() {
               <p className="field-hint">
                 {conn.twitter.username
                   ? "Wrong handle above? Paste your exact handle to fix it."
-                  : "Know your handle? Paste it, and your replica reads your public X profile from there."}
+                  : "Know your handle? Paste it, and your agent reads your public X profile from there."}
               </p>
               <div className="linkedin-url-row">
                 <Input
@@ -1053,7 +1053,7 @@ export default function VaultPage() {
           loading={loading}
           working={working === "github"}
           confirming={confirming === "github"}
-          description="Your replica reads your GitHub profile to learn what you build. It reads only, and never changes your repositories."
+          description="Your agent reads your GitHub profile to learn what you build. It reads only, and never changes your repositories."
           meta={
             conn.github.connected
               ? conn.github.username
@@ -1062,7 +1062,7 @@ export default function VaultPage() {
               : undefined
           }
           connectLabel="Connect my GitHub"
-          confirmNote="Your replica will lose access to your GitHub profile."
+          confirmNote="Your agent will lose access to your GitHub profile."
           onConnect={() => handleConnect("github")}
           onAskDisconnect={() => setConfirming("github")}
           onCancelConfirm={() => setConfirming(null)}
@@ -1083,10 +1083,10 @@ export default function VaultPage() {
           loading={loading}
           working={working === "notion"}
           confirming={confirming === "notion"}
-          description="Your replica reads and writes the Notion pages you pick when you connect. Pages you do not pick stay out of its reach."
+          description="Your agent reads and writes the Notion pages you pick when you connect. Pages you do not pick stay out of its reach."
           connectLabel="Connect my Notion"
           permission={conn.notion.connected ? "Can edit" : undefined}
-          confirmNote="Your replica will lose access to your Notion pages."
+          confirmNote="Your agent will lose access to your Notion pages."
           onConnect={() => handleConnect("notion")}
           onAskDisconnect={() => setConfirming("notion")}
           onCancelConfirm={() => setConfirming(null)}
@@ -1118,7 +1118,7 @@ export default function VaultPage() {
               <small>
                 A sealed machine on Phala Cloud is up, and its proof checks out: the hardware signed for the code it
                 runs, and that code is the one we published. Your memory is locked with a key that only the vault can open,
-                and the key of your replica{"\u2019"}s own wallet stays inside it and signs a payment only after you approve it.{" "}
+                and the key of your agent{"\u2019"}s own wallet stays inside it and signs a payment only after you approve it.{" "}
                 {tokensEncrypted === true
                   ? "The keys to your apps are still encrypted on our server, with a key the server holds."
                   : "The keys to your apps still sit in this server\u2019s database."}{" "}
@@ -1161,7 +1161,7 @@ export default function VaultPage() {
             split into a Connected section and a Not connected section. */}
         {connectedCards.length === 0 ? (
           <section className="connections-section">
-            <h2>Apps your replica can use</h2>
+            <h2>Apps your agent can use</h2>
             <div className="connectors-grid">{connectorCards.map((c) => c.card)}</div>
           </section>
         ) : (
@@ -1230,24 +1230,24 @@ function VaultProof({
                 <code title={state.owner_account ?? undefined}>{shortOf(state.owner_account ?? "", 6)}</code>
                 <small className="vault-good">
                   <BadgeCheck size={12} aria-hidden="true" />
-                  Stands behind this replica
+                  Stands behind this agent
                 </small>
               </dd>
             </div>
             <div>
-              <dt>Replica</dt>
+              <dt>Agent</dt>
               <dd>Agent {state.token_id} in the Agent Registry</dd>
             </div>
             <div>
-              <dt>Replica key</dt>
+              <dt>Agent key</dt>
               <dd>Bound to the owner in the Key Registry</dd>
             </div>
           </dl>
         ) : (
-          <p>No verified owner stands behind this replica yet, so other replicas&rsquo; gates turn its calls away.</p>
+          <p>No verified owner stands behind this agent yet, so other agents&rsquo; gates turn its calls away.</p>
         )}
         <Link className="pd-btn" href="/dashboard/settings/identity">
-          {verified ? "See the proof" : "Verify your replica"}
+          {verified ? "See the proof" : "Verify your agent"}
         </Link>
       </div>
       )}
@@ -1306,8 +1306,8 @@ function VaultProof({
         <h2>Receipts</h2>
         <p>
           {CHAIN_UI
-            ? "Every call to your replica is written down and anchored on Concordium."
-            : "Every call to your replica is written down, each receipt tied to the one before it."}
+            ? "Every call to your agent is written down and anchored on Concordium."
+            : "Every call to your agent is written down, each receipt tied to the one before it."}
         </p>
         <Link className="pd-btn" href="/dashboard/receipts">
           Open receipts
@@ -1348,7 +1348,7 @@ function SealedMemoryCard({ userId }: { userId: string | undefined }) {
         <p>Not switched on for this server.</p>
       ) : (
         <p>
-          <b className="sm-vault-count">{count}</b> {count === 1 ? "fact" : "facts"} your replica remembers about
+          <b className="sm-vault-count">{count}</b> {count === 1 ? "fact" : "facts"} your agent remembers about
           you, each encrypted with your key before it is stored.
         </p>
       )}

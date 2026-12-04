@@ -376,7 +376,7 @@ export default function GroupChatPage() {
       const caret = el.selectionStart ?? draft.length;
       const before = draft.slice(0, mentionStart);
       const after = draft.slice(caret);
-      const name = member.display_name || "Replica";
+      const name = member.display_name || "Agent";
       const next = `${before}@${name} ${after}`;
       setDraft(next);
       setMentionQuery(null);
@@ -912,7 +912,7 @@ export default function GroupChatPage() {
               <div className="team-quiet">
                 <b>No messages yet</b>
                 <p>
-                  Say hello. When others join, mention someone with @ to ask their replica a question.
+                  Say hello. When others join, mention someone with @ to ask their agent a question.
                 </p>
               </div>
             ) : (
@@ -957,7 +957,7 @@ export default function GroupChatPage() {
                       Date.parse(m.created_at) - Date.parse(prev.created_at) > 5 * 60 * 1000
                     );
                   const sender = members.find((mm) => mm.user_id === m.sender_user_id);
-                  const senderName = m.sender_name || sender?.display_name || (m.channel === "agent" ? "Replica" : "Someone");
+                  const senderName = m.sender_name || sender?.display_name || (m.channel === "agent" ? "Agent" : "Someone");
                   const myAvatar =
                     (user?.user_metadata?.avatar_url as string | undefined) ||
                     (user?.user_metadata?.picture as string | undefined);
@@ -986,9 +986,9 @@ export default function GroupChatPage() {
                           <div className="team-msg-who">
                             {senderName}
                             {m.channel === "agent" && (
-                              <span className="pd-pill team-pill" title={`Replica speaking for ${senderName}`}>
+                              <span className="pd-pill team-pill" title={`Agent speaking for ${senderName}`}>
                                 <Sparkles size={11} aria-hidden="true" />
-                                Replica
+                                Agent
                               </span>
                             )}
                           </div>
@@ -1655,7 +1655,7 @@ function GroupRightRail({
                 <b>No team brief yet</b>
                 <p>
                   The owner can start one. It is a Google Doc only members can see, and every
-                  replica here reads it to understand the team.
+                  agent here reads it to understand the team.
                 </p>
                 {isOwner ? (
                   <button
@@ -1700,7 +1700,7 @@ function GroupRightRail({
                 <div className="team-brief">
                   {brief.content?.trim() || (
                     <span className="team-brief-empty">
-                      The brief is empty. {isManager && "Edit it to tell replicas about the team."}
+                      The brief is empty. {isManager && "Edit it to tell agents about the team."}
                     </span>
                   )}
                 </div>
@@ -2215,7 +2215,7 @@ function GroupMemoryPane({
   return (
     <div className="team-pane">
       <p className="team-pane-intro">
-        What every member&rsquo;s replica keeps in mind when it answers in this team. One line each.
+        What every member&rsquo;s agent keeps in mind when it answers in this team. One line each.
       </p>
 
       {error && (
@@ -2385,7 +2385,7 @@ function GroupShareButton({ userId }: { userId?: string }) {
     if (!url) return;
     try {
       if (navigator.share) {
-        await navigator.share({ url, title: "My Playdeck replica" });
+        await navigator.share({ url, title: "My Playdeck agent" });
         return;
       }
       await navigator.clipboard.writeText(url);
@@ -2394,10 +2394,10 @@ function GroupShareButton({ userId }: { userId?: string }) {
     } catch (err) {
       // Closing the share sheet without choosing anything also ends up here.
       if (err instanceof DOMException && err.name === "AbortError") return;
-      console.error("Sharing the persona link failed", err);
+      console.error("Sharing the agent link failed", err);
     }
   }, [url]);
-  const label = copied ? "Link copied" : "Share my replica";
+  const label = copied ? "Link copied" : "Share my agent";
   return (
     <button type="button" onClick={handle} className="team-icon-btn" disabled={!url} aria-label={label} title={label}>
       {copied ? <Check size={16} aria-hidden="true" /> : <Share2 size={16} aria-hidden="true" />}
@@ -2417,7 +2417,7 @@ function PendingRepliesBar({
     <ul className="team-msgs team-answering" role="status" aria-live="polite">
       {pending.map((p) => {
         const m = members.find((mm) => mm.user_id === p.userId);
-        const name = m?.display_name || "A replica";
+        const name = m?.display_name || "An agent";
         return (
           <li key={p.userId} className="team-msg team-msg--agent">
             <span className="team-msg-face" aria-hidden="true">
@@ -2426,9 +2426,9 @@ function PendingRepliesBar({
             <div className="team-msg-body">
               <div className="team-msg-who">
                 {name}
-                <span className="pd-pill team-pill" title={`Replica speaking for ${name}`}>
+                <span className="pd-pill team-pill" title={`Agent speaking for ${name}`}>
                   <Sparkles size={11} aria-hidden="true" />
-                  Replica
+                  Agent
                 </span>
               </div>
               <div className="team-bubble">

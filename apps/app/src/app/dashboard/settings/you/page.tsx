@@ -114,8 +114,8 @@ const SOCIAL_FIELDS: { key: SocialKey; label: string; placeholder: string }[] = 
 // value is kept, but it has no row: the card never shows an email or a phone number.
 const VISIBILITY_ROWS: { key: VisibilityKey; label: string }[] = [
   { key: "publicProfile", label: "See your title and bio" },
-  { key: "chat", label: "Start a conversation with your replica" },
-  { key: "calendar", label: "Ask your replica for a call" },
+  { key: "chat", label: "Start a conversation with your agent" },
+  { key: "calendar", label: "Ask your agent for a call" },
 ];
 
 const EMPTY_DRAFT: DraftProfile = {
@@ -391,7 +391,7 @@ export default function YouPage() {
     }
     setShareNote(null);
     try {
-      await navigator.share({ url: publicHref, title: `${draft.name || "My"} replica card` });
+      await navigator.share({ url: publicHref, title: `${draft.name || "My"} agent card` });
     } catch (err) {
       // Closing the device's share menu rejects with AbortError. That is a choice, not a failure.
       if (err instanceof DOMException && err.name === "AbortError") return;
@@ -607,7 +607,7 @@ export default function YouPage() {
     return (
       <div className="you-page">
         <div className="you-none">
-          <b>You do not have a replica yet.</b>
+          <b>You do not have an agent yet.</b>
           <p>Finish setting up, then come back here to edit the card people see.</p>
         </div>
       </div>
@@ -790,7 +790,7 @@ export default function YouPage() {
                     Tags <span className="you-count">{tagCount}</span>
                   </h2>
                   <p className="you-sub">
-                    What your replica says about you first. Your title, company and location become tags by
+                    What your agent says about you first. Your title, company and location become tags by
                     themselves. Add your own too.
                   </p>
                 </div>
@@ -889,7 +889,7 @@ export default function YouPage() {
           <ul className="you-rows">
             <li className="you-row">
               <div className="you-row-words">
-                <b>What your replica did</b>
+                <b>What your agent did</b>
                 <span>
                   {CHAIN_UI
                     ? "Every call it took, every answer you gave, and each thing it sent, booked, posted or paid for is written down. Each entry is chained to the one before it and anchored on Concordium."
@@ -914,7 +914,7 @@ export default function YouPage() {
               <div className="you-row-words">
                 <b>Delete account</b>
                 <span>
-                  Deleting removes your replica, what it remembers, your conversations, the apps you connected
+                  Deleting removes your agent, what it remembers, your conversations, the apps you connected
                   and your receipts. It cannot be undone. <Link href="/data-deletion">What stays, and why</Link>
                 </span>
               </div>
@@ -1088,7 +1088,7 @@ function CardPreview({
           </div>
           {takesConversations ? (
             <div className="card-actions">
-              <span className="card-btn card-btn--main">Talk to {firstName}&rsquo;s replica</span>
+              <span className="card-btn card-btn--main">Talk to {firstName}&rsquo;s agent</span>
               <ul className="card-rows">
                 {showBooking && (
                   <li>

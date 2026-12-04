@@ -32,7 +32,7 @@ export function usePersonaFace(userId: string | null | undefined): PersonaFace {
       .then((answer) => {
         if (!cancelled) setStatus(answer);
       })
-      .catch((err: unknown) => console.warn("the persona's face did not load", err));
+      .catch((err: unknown) => console.warn("the agent's face did not load", err));
     return () => {
       cancelled = true;
     };
@@ -67,7 +67,7 @@ export function usePublicFace(agentId: string | null | undefined): string | null
         if (!cancelled) setFace({ agentId, src: card.avatar_url || null });
       })
       .catch((err: unknown) => {
-        console.warn("a persona's public face did not load", err);
+        console.warn("an agent's public face did not load", err);
         if (!cancelled) setFace({ agentId, src: null });
       });
     return () => {

@@ -96,7 +96,7 @@ export function AskPersona({ userId, name, firstName, verifiedOwner }: AskPerson
         setIsClosed(true);
         return;
       }
-      console.error("asking the persona from its public card failed", cause);
+      console.error("asking the agent from its public card failed", cause);
       setError(messageOf(cause));
     } finally {
       setAsking(false);

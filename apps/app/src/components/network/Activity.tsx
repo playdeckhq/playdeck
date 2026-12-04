@@ -37,7 +37,7 @@ function AppMark({ app, fallback }: { app: string | null; fallback: ReactNode })
 
 /** What stopping does, said before the owner confirms it. */
 const STOP_WORDS: Record<NextStep["kind"], string> = {
-  approval: "Decline this? Your replica will not do it.",
+  approval: "Decline this? Your agent will not do it.",
   meeting: "Cancel this meeting? It comes off the calendars Playdeck added it to.",
 };
 
@@ -226,7 +226,7 @@ export function Activity({ steps, error, peersById, now, onChanged }: ActivityPr
       <section className="net-band" aria-labelledby="net-next">
         <h2 id="net-next">Next</h2>
         {steps.next.length === 0 ? (
-          <p className="net-quiet">Nothing planned. Approvals and meetings your replica lines up show here, where you can stop them.</p>
+          <p className="net-quiet">Nothing planned. Approvals and meetings your agent lines up show here, where you can stop them.</p>
         ) : (
           <ul>
             {steps.next.map((step) => (
@@ -239,7 +239,7 @@ export function Activity({ steps, error, peersById, now, onChanged }: ActivityPr
       <section className="net-band" aria-labelledby="net-done">
         <h2 id="net-done">Done</h2>
         {steps.done.length === 0 && !steps.overnight ? (
-          <p className="net-quiet">Nothing yet. Each thing your replica does shows up here with its receipt.</p>
+          <p className="net-quiet">Nothing yet. Each thing your agent does shows up here with its receipt.</p>
         ) : steps.done.length === 0 ? null : (
           <ul>
             {steps.done.map((step) => (

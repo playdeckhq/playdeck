@@ -35,7 +35,7 @@ const STAGE_TEXT: Partial<Record<Stage, string>> = {
   proving: "Approve the proof in your wallet. It shows that each fact holds, not the details behind it.",
   checking: "Checking the proof against Concordium and writing the record on chain…",
   "pin-wallet": "Waiting for your Concordium wallet…",
-  "pin-signing": "Approve the call in your wallet. It writes the proof's reference on your replica's registry entry.",
+  "pin-signing": "Approve the call in your wallet. It writes the proof's reference on your agent's registry entry.",
   "pin-finalizing": "Signed. Waiting for the chain to make it final…",
 };
 
@@ -81,7 +81,7 @@ export function OwnerFacts({ userId, ownerAccount }: OwnerFactsProps) {
       setStage("wallet");
       const { provider, account } = await openProofWallet();
       if (account !== ownerAccount) {
-        setProblem(`Your wallet is on another account. Switch it to ${ownerAccount}, the account that owns this replica, then try again.`);
+        setProblem(`Your wallet is on another account. Switch it to ${ownerAccount}, the account that owns this agent, then try again.`);
         return;
       }
       setStage("anchoring");
@@ -122,10 +122,10 @@ export function OwnerFacts({ userId, ownerAccount }: OwnerFactsProps) {
     <section className="identity-section">
       <h2>Prove a fact about yourself</h2>
       <p className="identity-lede">
-        Some agents and services deal only with a replica whose owner is an adult, or lives in the EU. Prove it once in
-        your Concordium wallet and your replica carries the proof. The wallet shows that the fact holds and nothing
+        Some agents and services deal only with an agent whose owner is an adult, or lives in the EU. Prove it once in
+        your Concordium wallet and your agent carries the proof. The wallet shows that the fact holds and nothing
         else: your birth date, country and name stay in the wallet, and Playdeck never sees or keeps them. The proof is
-        tied to this replica&rsquo;s badge and written on Concordium, so anyone can check it without asking Playdeck.
+        tied to this agent&rsquo;s badge and written on Concordium, so anyone can check it without asking Playdeck.
       </p>
 
       {newest && newest.record_transaction && (
@@ -146,12 +146,12 @@ export function OwnerFacts({ userId, ownerAccount }: OwnerFactsProps) {
           </p>
           {newest.pin_transaction ? (
             <p className="identity-progress">
-              Pinned on your replica&rsquo;s registry entry. <TransactionLink hash={newest.pin_transaction}>See the pin</TransactionLink>
+              Pinned on your agent&rsquo;s registry entry. <TransactionLink hash={newest.pin_transaction}>See the pin</TransactionLink>
             </p>
           ) : (
             <div className="identity-actions">
               <Button variant="secondary" disabled={working} onClick={() => void pin(newest)}>
-                Pin it on my replica&rsquo;s registry entry
+                Pin it on my agent&rsquo;s registry entry
               </Button>
             </div>
           )}

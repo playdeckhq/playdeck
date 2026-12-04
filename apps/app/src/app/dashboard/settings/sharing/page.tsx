@@ -100,7 +100,7 @@ export default function SharingPage() {
       })
       .catch((cause: unknown) => {
         if (cancelled) return;
-        console.error("Loading what your persona shares failed", cause);
+        console.error("Loading what your agent shares failed", cause);
         setLoadError(messageOf(cause));
       })
       .finally(() => {
@@ -170,7 +170,7 @@ export default function SharingPage() {
       setSaveNote({ tone: "ok", text: "Saved" });
       window.setTimeout(() => setSaveNote((note) => (note?.tone === "ok" ? null : note)), SAVED_MS);
     } catch (cause) {
-      console.error("Saving what your persona shares failed", cause);
+      console.error("Saving what your agent shares failed", cause);
       setSaveNote({ tone: "fail", text: `That did not save. ${messageOf(cause)}` });
     } finally {
       setSaving(false);
@@ -194,9 +194,9 @@ export default function SharingPage() {
   return (
     <div className="settings-main sm-page shr-page">
       <div className="settings-header">
-        <h1 className="display-s">Ask my replica</h1>
+        <h1 className="display-s">Ask my agent</h1>
         <p className="body secondary">
-          Let anyone with your card&apos;s link ask your replica a question. It answers only from what you pick here,
+          Let anyone with your card&apos;s link ask your agent a question. It answers only from what you pick here,
           and shows where each answer came from.
         </p>
       </div>
@@ -221,7 +221,7 @@ export default function SharingPage() {
         <WaitLine className="shr-quiet" label="Loading" />
       ) : draft === null || sharing === null ? (
         <div className="sm-error" role="alert">
-          <span>What your replica shares did not load. {loadError}</span>
+          <span>What your agent shares did not load. {loadError}</span>
           <button type="button" className="pd-btn" onClick={() => setTurn((t) => t + 1)} disabled={loading}>
             Try again
           </button>
@@ -239,7 +239,7 @@ export default function SharingPage() {
                   onClick={() => edit({ enabled: !draft.enabled })}
                   disabled={saving}
                 >
-                  <span>Let anyone ask my replica</span>
+                  <span>Let anyone ask my agent</span>
                   <span className={draft.enabled ? "you-switch-track is-on" : "you-switch-track"} aria-hidden="true">
                     <span />
                   </span>
@@ -257,7 +257,7 @@ export default function SharingPage() {
             <div>
               <h2 className="you-h">From your card</h2>
               <p className="you-sub">
-                These are already on your card. Tick the ones your replica may answer from.
+                These are already on your card. Tick the ones your agent may answer from.
               </p>
             </div>
             <ul className="shr-list">
@@ -307,7 +307,7 @@ export default function SharingPage() {
             ) : !memory.available ? (
               <p className="shr-quiet">Memory is not switched on for this server.</p>
             ) : facts.length === 0 ? (
-              <p className="shr-quiet">Your replica has not remembered anything about you yet.</p>
+              <p className="shr-quiet">Your agent has not remembered anything about you yet.</p>
             ) : (
               <ul className="shr-list shr-list--facts">
                 {facts.map((fact) => {
@@ -375,7 +375,7 @@ export default function SharingPage() {
               <h2 className="you-h">Your card&apos;s link</h2>
               <p className="you-sub">
                 {sharing.enabled
-                  ? "Anyone with this link can ask your replica."
+                  ? "Anyone with this link can ask your agent."
                   : "Questions are off. The link still shows your card."}
               </p>
             </div>

@@ -83,7 +83,7 @@ function WalletPage() {
 
   const changeStatus = async (budgetId: string, status: "active" | "paused" | "revoked") => {
     if (!userId) return;
-    if (status === "revoked" && !window.confirm("Revoke this budget? Your replica cannot spend from it again.")) return;
+    if (status === "revoked" && !window.confirm("Revoke this budget? Your agent cannot spend from it again.")) return;
     setBusyBudget(budgetId);
     setBudgetNote(null);
     try {
@@ -107,7 +107,7 @@ function WalletPage() {
   return (
     <div className="pd-page">
       <div className="pd-filters">
-        <p className="wal-promise">Your replica spends only inside budgets you set. Each spend shows the price and waits for your tap.</p>
+        <p className="wal-promise">Your agent spends only inside budgets you set. Each spend shows the price and waits for your tap.</p>
         <button type="button" className="pd-btn pd-btn--icon" onClick={reload} disabled={loading} aria-label="Load again" title="Load again">
           {loading ? <DotGrid /> : <RefreshCw size={14} aria-hidden="true" />}
         </button>
@@ -154,7 +154,7 @@ function WalletPage() {
             {budgets.length === 0 ? (
               <button type="button" className="wal-card wal-card--new" onClick={() => setFormOpen(true)}>
                 <Plus size={18} aria-hidden="true" />
-                <span>Give your replica its first budget</span>
+                <span>Give your agent its first budget</span>
               </button>
             ) : (
               <div className="wal-cards">

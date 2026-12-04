@@ -209,7 +209,7 @@ export default function BringFlow({ userId, onBrought }: Props) {
       </h2>
       <p className="bring-lede">
         Any agent that can sign an HTTP request works, for example one whose key lives on Base Sepolia or on Solana devnet.
-        Your Concordium wallet approves three calls. Playdeck pays the fees when this is the account that owns your replica, so it needs
+        Your Concordium wallet approves three calls. Playdeck pays the fees when this is the account that owns your agent, so it needs
         no CCD; otherwise your wallet asks you to pay them, and each step says why.
       </p>
 

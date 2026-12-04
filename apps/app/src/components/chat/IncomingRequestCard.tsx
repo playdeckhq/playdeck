@@ -84,8 +84,8 @@ export default function IncomingRequestCard({
             "They haven't accepted the connection yet. Try again once they do.",
           );
         }
-        console.warn("the other persona did not take the reply", reason);
-        throw new Error("Their replica did not take the reply. Try again later.");
+        console.warn("the other agent did not take the reply", reason);
+        throw new Error("Their agent did not take the reply. Try again later.");
       }
       onReplied();
     } catch (e) {

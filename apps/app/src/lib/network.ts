@@ -151,7 +151,7 @@ export async function stopStep(step: Pick<NextStep, "kind" | "id">): Promise<voi
 export function peerName(peer: Pick<Peer, "name" | "kind" | "registry_number">): string {
   if (peer.name) return peer.name;
   if (peer.registry_number) return `Agent ${peer.registry_number}`;
-  return peer.kind === "service" ? "A service" : "A replica";
+  return peer.kind === "service" ? "A service" : "An agent";
 }
 
 /** "Ada" from "Ada Lovelace", for places where a whole name does not fit. */
@@ -174,7 +174,7 @@ export function usePeerNames(peerIds: string): Map<string, string> {
         if (cancelled) return;
         setNames(new Map(answer.peers.map((peer) => [peer.agent_id, peerName(peer)])));
       })
-      .catch((cause: unknown) => console.warn("the names of the persona's peers did not load", cause));
+      .catch((cause: unknown) => console.warn("the names of the agent's peers did not load", cause));
     return () => {
       cancelled = true;
     };
@@ -196,7 +196,7 @@ export function usePeers(peerIds: string): Map<string, Peer> | null {
       .then((answer) => {
         if (!cancelled) setPeers(new Map(answer.peers.map((peer) => [peer.agent_id, peer])));
       })
-      .catch((cause: unknown) => console.warn("the persona's peers did not load", cause));
+      .catch((cause: unknown) => console.warn("the agent's peers did not load", cause));
     return () => {
       cancelled = true;
     };

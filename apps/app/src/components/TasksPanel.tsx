@@ -266,7 +266,7 @@ export default function TasksPanel() {
     <div className="tk">
       <header className="tk-head">
         <h1 className="pd-h">Tasks</h1>
-        <p>Meetings your replica is arranging, across all your conversations.</p>
+        <p>Meetings your agent is arranging, across all your conversations.</p>
       </header>
 
       {loadFailed && (

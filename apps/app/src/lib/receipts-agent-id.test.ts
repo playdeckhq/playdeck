@@ -25,13 +25,13 @@ const call = (overrides: Partial<CallReceipt> = {}): CallReceipt => ({
 
 test("a call let in on the Agent ID lane says who vouched, and never that it went through unchecked", () => {
   assert.deepEqual(wordsFor(call()), {
-    what: "Let an agent of Agent ID holder 0x1111…1111 reach your replica",
+    what: "Let an agent of Agent ID holder 0x1111…1111 reach your agent",
     why: "Rule: Agent ID holders, read from BNB Chain",
     group: "rule",
   });
 });
 
-test("a persona with a price turned the caller away, and the line does not say it was asked to pay", () => {
+test("an agent with a price turned the caller away, and the line does not say it was asked to pay", () => {
   assert.deepEqual(wordsFor(call({ allowed: false, reason: "payment_required" })), {
     what: "Turned away an agent of Agent ID holder 0x1111…1111",
     why: "Paid calls need a badge on Concordium",

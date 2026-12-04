@@ -131,7 +131,7 @@ export default function ApprovalSheet({ userId, spend, budget, hasPasskey, onClo
           <X size={16} aria-hidden="true" />
         </button>
 
-        <p className="wal-sheet-lead">Your replica asks to pay</p>
+        <p className="wal-sheet-lead">Your agent asks to pay</p>
         <p className="wal-sheet-amount" id="wal-sheet-amount">
           {ccdOf(amount)} <span>{unitOf(spend.asset)}</span>
         </p>
@@ -236,10 +236,10 @@ export default function ApprovalSheet({ userId, spend, budget, hasPasskey, onClo
             </div>
             <p className="wal-sheet-foot">
               {!hasPasskey
-                ? "Add a passkey on this device first. Your replica cannot pay without your tap."
+                ? "Add a passkey on this device first. Your agent cannot pay without your tap."
                 : waiting
                   ? `This request ends in ${clock(left)}. Your tap signs exactly this amount, payee and budget.`
-                  : "This request has ended. Your replica asks again when it still needs it."}
+                  : "This request has ended. Your agent asks again when it still needs it."}
             </p>
           </>
         )}

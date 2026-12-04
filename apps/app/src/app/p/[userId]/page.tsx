@@ -60,9 +60,9 @@ export default async function PublicPersonaPage({ params }: PageProps) {
           </header>
           <section className={styles.lost}>
             <h1 className={styles.lostTitle}>No card here</h1>
-            <p className={styles.lostText}>The link may be old, or this replica was retired.</p>
+            <p className={styles.lostText}>The link may be old, or this agent was retired.</p>
             <Link className={styles.talk} href="/">
-              Get a replica of your own
+              Get an agent of your own
             </Link>
           </section>
         </main>

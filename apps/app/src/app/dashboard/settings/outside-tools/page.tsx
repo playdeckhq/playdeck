@@ -134,12 +134,12 @@ function Calls({ server }: { server: OutsideServer }) {
 function signInLine(server: OutsideServer, signIn: SignIn): string {
   const at = signIn.at ?? "its sign-in server";
   if (signIn.status === "signed_in") {
-    return `Signed in at ${at}. Playdeck sends this sign-in only to ${server.host}, and your replica still asks you before every call.`;
+    return `Signed in at ${at}. Playdeck sends this sign-in only to ${server.host}, and your agent still asks you before every call.`;
   }
   // A server waiting for a client id explains itself in the form below.
   if (signIn.reason && !signIn.needs_client) return signIn.reason;
   if (signIn.status === "sign_in_again") return `Your sign-in to ${server.host} ended. Sign in again to use its tools.`;
-  return `${server.host} asks you to sign in at ${at} before your replica can use its tools.`;
+  return `${server.host} asks you to sign in at ${at} before your agent can use its tools.`;
 }
 
 /** What to tell the owner back from a sign-in, from the server list only: anyone can link here with any text. */
@@ -402,7 +402,7 @@ export default function OutsideToolsPage() {
 
   function remove(server: OutsideServer) {
     const signedIn = server.sign_in && server.sign_in.status !== "needs_sign_in" ? ", and your sign-in to it is deleted" : "";
-    if (!window.confirm(`Remove ${server.name}? Your replica can no longer use its tools${signedIn}.`)) return;
+    if (!window.confirm(`Remove ${server.name}? Your agent can no longer use its tools${signedIn}.`)) return;
     void onRow(
       server,
       async () => {
@@ -418,7 +418,7 @@ export default function OutsideToolsPage() {
       <div className="settings-header">
         <h1 className="display-s">Outside tools</h1>
         <p className="body secondary">
-          Let your replica use tools from MCP servers you add. It asks you before every call.
+          Let your agent use tools from MCP servers you add. It asks you before every call.
         </p>
       </div>
 
@@ -433,7 +433,7 @@ export default function OutsideToolsPage() {
               "When a server\u2019s card or Concordium\u2019s registry names an agent for it, its owner account, that it is active and its card hash are read from Concordium. Anything else is the server\u2019s own word, or only its domain. "}
             A server gets only the arguments you approve, never your memory or contacts unless you
             approve them in those arguments. A server that asks you to sign in also gets that sign-in, which Playdeck
-            keeps sealed, sends to no other server and never shows your replica. Paid tools are refused.
+            keeps sealed, sends to no other server and never shows your agent. Paid tools are refused.
           </small>
         </div>
       </div>
@@ -610,7 +610,7 @@ export default function OutsideToolsPage() {
               {isChecked && (
                 <small className="agt-quiet">
                   Adding starts a session with the server and reads its list of tools. A server that asks you to sign in
-                  is added first, and you sign in from its row. Your replica asks you before every call, and paid tools
+                  is added first, and you sign in from its row. Your agent asks you before every call, and paid tools
                   are refused.
                 </small>
               )}

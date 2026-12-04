@@ -444,8 +444,8 @@ export default function ReceiptsPage() {
           {!error && record && !record.available && (
             <p className="pd-empty">
               {CHAIN_UI
-                ? "This server runs with no gate in front of your replica. Calls from outside agents are not recorded, and the receipts below are not anchored on Concordium."
-                : "This server runs with no gate in front of your replica. Calls from outside agents are not recorded."}
+                ? "This server runs with no gate in front of your agent. Calls from outside agents are not recorded, and the receipts below are not anchored on Concordium."
+                : "This server runs with no gate in front of your agent. Calls from outside agents are not recorded."}
             </p>
           )}
           {!error && record && rows.length === 0 && (
@@ -455,7 +455,7 @@ export default function ReceiptsPage() {
               </span>
               <h2>No receipts yet.</h2>
               <p>
-                When you answer your replica, connect an app, or an agent calls your replica, what was decided shows
+                When you answer your agent, connect an app, or an agent calls your agent, what was decided shows
                 up here.
               </p>
             </section>

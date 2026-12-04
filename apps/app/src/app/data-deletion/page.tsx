@@ -24,7 +24,7 @@ export default function DataDeletionPage() {
       <article>
         <h2>In the app</h2>
         <p>
-          Sign in, open Settings, then You, and choose Delete account. To take one app away from your replica without
+          Sign in, open Settings, then You, and choose Delete account. To take one app away from your agent without
           deleting anything else, open the Vault and disconnect it there.
         </p>
         <h2>By email</h2>
@@ -34,11 +34,11 @@ export default function DataDeletionPage() {
         </p>
         <h2>What stays, and why</h2>
         <p>
-          Deleting your account removes your replica, what it remembers about you, your conversations, the apps you
+          Deleting your account removes your agent, what it remembers about you, your conversations, the apps you
           connected and your own receipts. Three things stay, because nobody can take them back.
         </p>
         <p>
-          The gate&rsquo;s record. Every call an agent made to your replica left a line there: the time, the
+          The gate&rsquo;s record. Every call an agent made to your agent left a line there: the time, the
           caller&rsquo;s {CHAIN_UI ? "badge" : "id"}, the decision and the id of your account. It holds none of what was said. A line
           cannot be cut out, because each one carries the hash of the one before it.
         </p>
@@ -50,7 +50,7 @@ export default function DataDeletionPage() {
               was decided.
             </p>
             <p>
-              Your replica&rsquo;s registration on Concordium. Your own Concordium account made it, and only that
+              Your agent&rsquo;s registration on Concordium. Your own Concordium account made it, and only that
               account can revoke it.
             </p>
           </>
@@ -62,7 +62,7 @@ export default function DataDeletionPage() {
               decided.
             </p>
             <p>
-              Your replica&rsquo;s public registration, if you made one. Your own account made it, and only that account
+              Your agent&rsquo;s public registration, if you made one. Your own account made it, and only that account
               can revoke it.
             </p>
           </>

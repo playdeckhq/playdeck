@@ -46,7 +46,7 @@ export function PeerSheet({ peer, steps, threads, now, onClose }: PeerSheetProps
         />
         <div>
           <h2>{name}</h2>
-          <p>{peer.kind === "service" ? "A service" : `${firstName(name)}'s replica`}</p>
+          <p>{peer.kind === "service" ? "A service" : `${firstName(name)}'s agent`}</p>
         </div>
         <button type="button" className="pd-btn pd-btn--icon" onClick={onClose} aria-label="Close">
           <X size={14} aria-hidden="true" />

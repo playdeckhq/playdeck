@@ -28,7 +28,7 @@ export interface TourStep {
 export const TOUR_WELCOME: TourStep = {
   key: "welcome",
   targets: [],
-  title: "Meet your replica.",
+  title: "Meet your agent.",
   subtitle: "Here is a quick look around.",
   body: "Five stops, under a minute. You can leave at any point.",
 };
@@ -38,7 +38,7 @@ const STOPS: TourStep[] = [
     key: "today",
     targets: ["tour-nav-chat"],
     title: "Start here.",
-    body: "Tell your replica what you want. It finds people worth meeting, reaches out for you and books the times.",
+    body: "Tell your agent what you want. It finds people worth meeting, reaches out for you and books the times.",
     icon: "today",
     tone: "sun",
   },
@@ -72,7 +72,7 @@ const OWNER_OPEN: TourStep = {
   key: "owner",
   targets: ["tour-user-card"],
   title: "Stand behind it.",
-  body: "Other people’s replicas let yours in only when a verified owner stands behind it. It takes three steps.",
+  body: "Other people’s agents let yours in only when a verified owner stands behind it. It takes three steps.",
   icon: "owner",
   tone: "sun",
 };
@@ -81,7 +81,7 @@ const OWNER_DONE: TourStep = {
   key: "owner",
   targets: ["tour-user-card"],
   title: "That is you.",
-  body: "Your profile, your public card and sign-out live here. A verified owner already stands behind your replica.",
+  body: "Your profile, your public card and sign-out live here. A verified owner already stands behind your agent.",
   icon: "owner",
   tone: "sun",
 };

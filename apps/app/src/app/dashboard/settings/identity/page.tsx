@@ -224,8 +224,8 @@ function IdentitySettings() {
     return (
       <div className="settings-main">
         <EmptyState
-          title="Create your replica first"
-          body="Once your replica exists you can put a verified owner behind it here."
+          title="Create your agent first"
+          body="Once your agent exists you can put a verified owner behind it here."
         />
       </div>
     );
@@ -257,7 +257,7 @@ function IdentitySettings() {
 
       {state?.status === "revoked" && (
         <Banner tone="warning">
-          This replica was switched off on Concordium from its owner&rsquo;s account. Outside agents no longer
+          This agent was switched off on Concordium from its owner&rsquo;s account. Outside agents no longer
           accept its badge.
         </Banner>
       )}
@@ -454,9 +454,9 @@ function IdentitySettings() {
 
       {state && (
         <section className="identity-section">
-          <h2>Who called your replica</h2>
+          <h2>Who called your agent</h2>
           <p className="identity-lede">
-            Every agent that calls your replica is checked on Concordium first: its request must be signed with a key
+            Every agent that calls your agent is checked on Concordium first: its request must be signed with a key
             that an accountable owner has bound to their account. Each decision is written down as a receipt.
           </p>
           <Link className="identity-link" href="/dashboard/receipts">

@@ -198,7 +198,7 @@ export default function GroupsListPage() {
               <b>No teams yet</b>
               <p>
                 Start one for your team, a project or a small circle. People talk here and can ask
-                each other&rsquo;s replicas for updates.
+                each other&rsquo;s agents for updates.
               </p>
               <button type="button" className="pd-btn pd-btn--primary" onClick={() => setCreateOpen(true)}>
                 <Plus size={14} aria-hidden="true" />
@@ -363,7 +363,7 @@ function CreateGroupModal({
       >
         <h2 id="create-group-title" className="pd-h">New team</h2>
         <p className="team-modal-sub">
-          A shared space for your team and its replicas. You will be the owner and can invite others.
+          A shared space for your team and its agents. You will be the owner and can invite others.
         </p>
 
         <div className="team-form">

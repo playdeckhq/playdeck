@@ -129,7 +129,7 @@ export default function AgentsPage() {
 
   async function revoke(peerId: string, peerName: string) {
     if (revoking) return;
-    if (!window.confirm(`Stop ${peerName} reaching your replica? Its token stops working at once.`)) return;
+    if (!window.confirm(`Stop ${peerName} reaching your agent? Its token stops working at once.`)) return;
     setRevoking(peerId);
     setRevokeError(null);
     try {
@@ -184,7 +184,7 @@ export default function AgentsPage() {
       <div className="settings-header">
         <h1 className="display-s">Other agents</h1>
         <p className="body secondary">
-          Let agents you know reach your replica, and message any agent that speaks A2A. Every message leaves a
+          Let agents you know reach your agent, and message any agent that speaks A2A. Every message leaves a
           receipt on your record.
         </p>
       </div>
@@ -199,13 +199,13 @@ export default function AgentsPage() {
             {CHAIN_UI ? (
               <>
                 A verified owner&apos;s agent signs with its Concordium badge. A known agent holds a token you issued here.
-                An unverified agent is answered only from what you share in Ask my replica, and can never make your replica
+                An unverified agent is answered only from what you share in Ask my agent, and can never make your agent
                 send, book or pay.
               </>
             ) : (
               <>
                 A known agent holds a token you issued here. Any other agent is answered only from what you share in Ask
-                my replica, and can never make your replica send, book or post.
+                my agent, and can never make your agent send, book or post.
               </>
             )}
           </small>
@@ -308,7 +308,7 @@ export default function AgentsPage() {
                 ))}
               </fieldset>
               <label className="you-field">
-                <span className="you-label">Its card address, so your replica can message it back (optional)</span>
+                <span className="you-label">Its card address, so your agent can message it back (optional)</span>
                 <input
                   className="agt-input"
                   value={theirCard}
@@ -352,7 +352,7 @@ export default function AgentsPage() {
                     {copied === "token" ? "Copied" : "Copy token"}
                   </button>
                 </div>
-                <small>Your replica&apos;s card address</small>
+                <small>Your agent&apos;s card address</small>
                 <div className="agt-secret">
                   <code>{issued.card_url}</code>
                   <button type="button" className="pd-btn" onClick={() => void copy("card", issued.card_url)}>
@@ -374,7 +374,7 @@ export default function AgentsPage() {
           <div>
             <h2 className="you-h">Message an agent</h2>
             <p className="you-sub">
-              Any agent with an A2A card. It is told the message comes from your replica, and it is sent now.
+              Any agent with an A2A card. It is told the message comes from your agent, and it is sent now.
             </p>
           </div>
           <form className="agt-form" onSubmit={(event) => void send(event)}>

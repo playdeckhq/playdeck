@@ -73,7 +73,7 @@ export default function WalletSetup({ userId, ownerName, wallet, passkeys, onCha
       <ol className="wal-steps">
         <li className={wallet.account ? "is-done" : undefined}>
           <h3>
-            <KeyRound size={14} aria-hidden="true" /> Your replica&apos;s own account
+            <KeyRound size={14} aria-hidden="true" /> Your agent&apos;s own account
           </h3>
           {!wallet.available && (
             <p className="wal-line">
@@ -91,7 +91,7 @@ export default function WalletSetup({ userId, ownerName, wallet, passkeys, onCha
           )}
           {wallet.available && !wallet.account && (
             <>
-              <p className="wal-line">Give your replica a testnet account of its own. Your own account is never used to pay.</p>
+              <p className="wal-line">Give your agent a testnet account of its own. Your own account is never used to pay.</p>
               <div className="pd-seg wal-seg" role="group" aria-label="How to set up the account">
                 <button type="button" className={mode === "import" ? "is-on" : undefined} aria-pressed={mode === "import"} onClick={() => setMode("import")}>
                   Use an account I made
@@ -117,7 +117,7 @@ export default function WalletSetup({ userId, ownerName, wallet, passkeys, onCha
                 </div>
               ) : (
                 <div className="wal-step-body">
-                  <p className="wal-hint">The vault made a key for your replica. Put this public key on a testnet account, then name the account here.</p>
+                  <p className="wal-hint">The vault made a key for your agent. Put this public key on a testnet account, then name the account here.</p>
                   {wallet.public_key && (
                     <button type="button" className="wal-key" onClick={() => void copyKey()} title="Copy the public key">
                       <code>{wallet.public_key}</code>

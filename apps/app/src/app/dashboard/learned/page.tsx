@@ -153,7 +153,7 @@ export default function LearnedPage() {
           <Header since={week.since} until={week.until} />
           <p className="lrn-none">
             {week.wiped
-              ? "Memory is off since you wiped your replica in the vault. I keep nothing new and open nothing I kept until the vault holds a key for you again."
+              ? "Memory is off since you wiped your agent in the vault. I keep nothing new and open nothing I kept until the vault holds a key for you again."
               : "Memory is not switched on for this server. When it is, what I learn from your edits and chats shows up here, encrypted with your key."}
           </p>
         </div>

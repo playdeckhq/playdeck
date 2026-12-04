@@ -28,13 +28,13 @@ async function fetchHeading(userId: string): Promise<Heading | null> {
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`the API answered ${res.status}`);
     const persona = (await res.json()) as Partial<PublicPersona>;
-    const name = persona.name?.trim() || "This replica";
+    const name = persona.name?.trim() || "This agent";
     // The public card seeds the drawn face the same way, so the persona looks the same on both pages.
     return { name, face: { seed: persona.agent_id || name, src: normalizeAvatar(persona.avatar_url) } };
   } catch (error) {
     // The checks do not depend on the persona's details, so the page still opens with a plain heading.
-    console.error("verify page: the persona's details could not be read", error);
-    return { name: "This replica", face: null };
+    console.error("verify page: the agent's details could not be read", error);
+    return { name: "This agent", face: null };
   }
 }
 
@@ -44,8 +44,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return {
     title: heading ? `Verify ${heading.name}` : "Verify",
     description: CHAIN_UI
-      ? "Check a replica's sealed vault, its owner on Concordium, its receipts and its signed card yourself."
-      : "Check a replica's sealed vault and its signed card yourself.",
+      ? "Check an agent's sealed vault, its owner on Concordium, its receipts and its signed card yourself."
+      : "Check an agent's sealed vault and its signed card yourself.",
   };
 }
 
@@ -80,18 +80,18 @@ export default async function VerifyPage({ params }: PageProps) {
                   <h1 className={styles.name}>{heading.name}</h1>
                   <p className={styles.purpose}>
                     {CHAIN_UI
-                      ? "Check this replica's vault, owner, receipts and signed card yourself. No account needed."
-                      : "Check this replica's vault and signed card yourself. No account needed."}
+                      ? "Check this agent's vault, owner, receipts and signed card yourself. No account needed."
+                      : "Check this agent's vault and signed card yourself. No account needed."}
                   </p>
                 </div>
               </div>
             </VerifyClient>
           ) : (
             <section className={styles.lost}>
-              <h1 className={styles.name}>No replica here.</h1>
-              <p className={styles.purpose}>The link may be old, or this replica was retired.</p>
+              <h1 className={styles.name}>No agent here.</h1>
+              <p className={styles.purpose}>The link may be old, or this agent was retired.</p>
               <Link className={`${styles.run} ${styles.lostAction}`} href="/">
-                Get a replica of your own
+                Get an agent of your own
               </Link>
             </section>
           )}

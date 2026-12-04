@@ -23,7 +23,7 @@ export default function NotFound() {
         <p className="door-lede">The link may be old, or the address has a typo in it.</p>
         <div className="door-ways door-ways--row">
           <Link className="door-btn door-btn--main" href="/dashboard">
-            Go to my replica
+            Go to my agent
           </Link>
           <a className="door-btn" href={SITE}>
             playdeck.co

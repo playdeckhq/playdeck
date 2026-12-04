@@ -86,7 +86,7 @@ export default function SetupSteps() {
           {
             key: "owner",
             title: "Show that you stand behind it",
-            detail: "Other people’s replicas turn away an agent with no verified owner.",
+            detail: "Other people’s agents turn away an agent with no verified owner.",
             done: ownerVerified,
             href: "/dashboard/settings/identity",
             action: "Verify",
@@ -135,10 +135,10 @@ export default function SetupSteps() {
   if (open.length === 0) return null;
 
   return (
-    <section className="setup-steps" aria-label="Getting your replica ready">
+    <section className="setup-steps" aria-label="Getting your agent ready">
       <p className="setup-steps-head">
         <b>{steps.length - open.length} of {steps.length} done</b>
-        <span>to get your replica ready</span>
+        <span>to get your agent ready</span>
         <button type="button" className="setup-steps-tour" onClick={startGuidedTour}>
           Show me around
         </button>

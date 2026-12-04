@@ -112,7 +112,7 @@ export default function BudgetForm({ userId, onClose, onSaved }: Props) {
           <X size={16} aria-hidden="true" />
         </button>
         <h2 className="pd-h" id="wal-form-title">
-          Give your replica a budget
+          Give your agent a budget
         </h2>
         <p className="wal-form-lead">It can spend inside this and nothing more. Each spend shows you the price first.</p>
 
@@ -138,7 +138,7 @@ export default function BudgetForm({ userId, onClose, onSaved }: Props) {
               ))}
               {unit === "EUDemo" && (
                 <p className="wal-unit-note">
-                  EUDemo moves only between accounts on its allow list. Your replica&apos;s account and the seller&apos;s must both be on it, or
+                  EUDemo moves only between accounts on its allow list. Your agent&apos;s account and the seller&apos;s must both be on it, or
                   the spend is refused before you are asked.
                 </p>
               )}

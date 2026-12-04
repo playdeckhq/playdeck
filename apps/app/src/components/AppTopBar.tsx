@@ -39,7 +39,7 @@ const HEADS: [string, (counts: DashboardActivityCounts) => PageHead][] = [
           : "Nothing needs you",
     }),
   ],
-  ["/dashboard/messages", () => ({ title: "Conversations", note: "Between your replica and the people it talks to" })],
+  ["/dashboard/messages", () => ({ title: "Conversations", note: "Between your agent and the people it talks to" })],
   [
     "/dashboard/meetings",
     (counts) => ({
@@ -47,18 +47,18 @@ const HEADS: [string, (counts: DashboardActivityCounts) => PageHead][] = [
       note:
         counts.meetingsAction > 0
           ? `${countOf(counts.meetingsAction, "meeting needs", "meetings need")} your answer`
-          : "Meetings your replica is arranging",
+          : "Meetings your agent is arranging",
     }),
   ],
-  ["/dashboard/people", () => ({ title: "Network", note: "Who your replica deals with, and what it is doing" })],
+  ["/dashboard/people", () => ({ title: "Network", note: "Who your agent deals with, and what it is doing" })],
   ["/dashboard/bring", () => ({ title: "Bring your agent", note: "Give any agent a verified owner on Concordium" })],
-  ["/dashboard/groups", () => ({ title: "Teams", note: "Shared spaces with other people's replicas" })],
-  ["/dashboard/brief", () => ({ title: "Playbook", note: "How your replica acts for you, and what it may never do alone" })],
+  ["/dashboard/groups", () => ({ title: "Teams", note: "Shared spaces with other people's agents" })],
+  ["/dashboard/brief", () => ({ title: "Playbook", note: "How your agent acts for you, and what it may never do alone" })],
   [
     "/dashboard/vault",
     () => ({
       title: "Vault",
-      note: CHAIN_UI ? "The apps your replica can use, and who stands behind it" : "The apps your replica can use",
+      note: CHAIN_UI ? "The apps your agent can use, and who stands behind it" : "The apps your agent can use",
     }),
   ],
   [
@@ -71,7 +71,7 @@ const HEADS: [string, (counts: DashboardActivityCounts) => PageHead][] = [
     }),
   ],
   ["/dashboard/learned", () => ({ title: "What I learned", note: "From your edits and chats, encrypted with your key" })],
-  ["/dashboard/wallet", () => ({ title: "Spending", note: "What your replica may spend, and every spend it asked for" })],
+  ["/dashboard/wallet", () => ({ title: "Spending", note: "What your agent may spend, and every spend it asked for" })],
   ["/dashboard/agent", () => ({ title: "Your agent", note: "Its own page, mail, computer and channels" })],
   ["/dashboard/settings", () => ({ title: "Settings", note: "" })],
 ];

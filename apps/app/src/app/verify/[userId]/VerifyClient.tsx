@@ -268,14 +268,14 @@ function withBrowserResult(row: Row, { verification, browser }: Run): Row {
     case "verified": {
       const notes = [
         browser.cardFrom !== cardHost || browser.keyFrom !== cardHost
-          ? "Your browser read this through Playdeck's API, because the replica's public address did not answer."
+          ? "Your browser read this through Playdeck's API, because the agent's public address did not answer."
           : null,
         row.status !== "pass" ? `Our server got a different result: ${row.evidence}` : null,
       ].filter((note): note is string => note !== null);
       return {
         ...row,
         status: "pass",
-        evidence: `The A2A v1.0 signature holds over the card, checked with the replica's published key ${shortKey(browser.key)}.`,
+        evidence: `The A2A v1.0 signature holds over the card, checked with the agent's published key ${shortKey(browser.key)}.`,
         note: notes.join(" ") || null,
         inBrowser: true,
       };

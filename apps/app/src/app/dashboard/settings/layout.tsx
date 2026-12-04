@@ -15,7 +15,7 @@ const TABS: readonly { href: string; label: string; chainOnly?: boolean; off?: b
   { href: "/dashboard/settings/identity", label: "Verified owner", chainOnly: true },
   { href: "/dashboard/settings/agent-id", label: "Agent ID", chainOnly: true },
   { href: "/dashboard/settings/memory",   label: "Memory" },
-  { href: "/dashboard/settings/sharing",  label: "Ask my replica" },
+  { href: "/dashboard/settings/sharing",  label: "Ask my agent" },
   { href: "/dashboard/settings/agents",   label: "Other agents" },
   { href: "/dashboard/settings/gates",    label: "Gates", chainOnly: true },
   { href: "/dashboard/settings/outside-tools", label: "Outside tools" },

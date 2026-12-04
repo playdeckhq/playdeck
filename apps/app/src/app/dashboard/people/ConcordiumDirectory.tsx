@@ -97,7 +97,7 @@ function Entry({ entry }: { entry: DirectoryEntry }) {
       {entry.card_problem && <p className="directory-note">{entry.card_problem}</p>}
       {card && !card.verified && (
         <p className="directory-note">
-          What this card says is not what its owner pinned on chain, so your replica will not follow the address in it.
+          What this card says is not what its owner pinned on chain, so your agent will not follow the address in it.
         </p>
       )}
     </article>

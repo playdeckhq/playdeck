@@ -302,8 +302,8 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          <div className="nav-group-label">Replica</div>
-          <nav className="nav-group" aria-label="Replica">
+          <div className="nav-group-label">Agent</div>
+          <nav className="nav-group" aria-label="Agent">
             {PERSONA_NAV.filter(onScreen).map(renderItem)}
           </nav>
 

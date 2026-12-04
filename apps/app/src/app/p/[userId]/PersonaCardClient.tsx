@@ -160,7 +160,7 @@ export function PersonaCardClient({ persona, userId, askState }: PersonaCardClie
     setShareError(null);
     try {
       if (navigator.share) {
-        await navigator.share({ url, title: `${persona.name} - Replica` });
+        await navigator.share({ url, title: `${persona.name}'s agent` });
         return;
       }
       await handleCopy();
@@ -302,7 +302,7 @@ export function PersonaCardClient({ persona, userId, askState }: PersonaCardClie
             <TrustPart
               icon={<UserCheck size={17} strokeWidth={2} aria-hidden />}
               title="Owner on Concordium"
-              text="Whether an identity-checked Concordium account stands behind this replica."
+              text="Whether an identity-checked Concordium account stands behind this agent."
               verifyHref={verifyHref}
             >
               <OwnerFacts owner={persona.owner} />
@@ -318,7 +318,7 @@ export function PersonaCardClient({ persona, userId, askState }: PersonaCardClie
             <TrustPart
               icon={<ReceiptText size={17} strokeWidth={2} aria-hidden />}
               title="Receipts on Concordium"
-              text="Whether the receipts for what this replica did are anchored on Concordium."
+              text="Whether the receipts for what this agent did are anchored on Concordium."
               verifyHref={verifyHref}
             />
           ) : (
@@ -326,7 +326,7 @@ export function PersonaCardClient({ persona, userId, askState }: PersonaCardClie
             <TrustPart
               icon={<IdCard size={17} strokeWidth={2} aria-hidden />}
               title="Signed Agent Card"
-              text="Whether the card other agents read is signed with the replica's own key."
+              text="Whether the card other agents read is signed with the agent's own key."
               verifyHref={verifyHref}
             />
           )}

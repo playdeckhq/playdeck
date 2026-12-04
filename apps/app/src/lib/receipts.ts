@@ -237,18 +237,18 @@ export function wordsFor(receipt: Receipt, { brief = false }: { brief?: boolean 
     return { what, why, group: "refused" };
   }
   if (holder) {
-    return { what: `Let an agent of ${holder.whose} reach your replica`, why: `Rule: ${holder.rule}`, group: "rule" };
+    return { what: `Let an agent of ${holder.whose} reach your agent`, why: `Rule: ${holder.rule}`, group: "rule" };
   }
   if (receipt.agent) {
     return {
-      what: `Let agent ${shortOf(receipt.agent.badge)} reach your replica`,
+      what: `Let agent ${shortOf(receipt.agent.badge)} reach your agent`,
       why: "Rule: verified owner on Concordium",
       group: "rule",
     };
   }
   switch (callDoor(receipt)) {
     case "peer":
-      return { what: "Let a known agent reach your replica", why: "Rule: a token you issued", group: "rule" };
+      return { what: "Let a known agent reach your agent", why: "Rule: a token you issued", group: "rule" };
     case "public":
       return { what: "Answered a caller that showed no proof", why: "Rule: your door asks for none", group: "rule" };
     case "unchecked":

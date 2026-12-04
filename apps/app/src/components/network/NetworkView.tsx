@@ -94,16 +94,16 @@ export function NetworkView({ userId, lead, onFindPeople }: NetworkViewProps) {
         <p className="pd-empty">{peersRead.error ? `Your network did not load: ${peersRead.error}` : "Loading…"}</p>
       ) : me === null ? (
         <div className="net-none">
-          <p>Your replica is not set up yet. Once it is, everyone it deals with for you shows up here.</p>
+          <p>Your agent is not set up yet. Once it is, everyone it deals with for you shows up here.</p>
         </div>
       ) : (
         <div className="net-body">
-          <section className="net-map" aria-label="Who your replica deals with">
+          <section className="net-map" aria-label="Who your agent deals with">
             <Orbit me={me} peers={peers} selected={selectedId} onSelect={setSelectedId} />
             {peers.length > 0 && <PeerStrip peers={peers} selected={selectedId} onSelect={setSelectedId} />}
             {peers.length === 0 ? (
               <div className="net-caption">
-                <p>Nobody yet. Everyone your replica talks to or calls for you gathers around it here.</p>
+                <p>Nobody yet. Everyone your agent talks to or calls for you gathers around it here.</p>
                 <button type="button" className="pd-btn" onClick={onFindPeople}>
                   Find people
                 </button>

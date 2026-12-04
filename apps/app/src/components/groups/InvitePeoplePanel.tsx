@@ -202,12 +202,12 @@ export function InvitePeoplePanel({
               <li key={p.id} className="team-person">
                 <Avatar
                   size="sm"
-                  name={p.invitee_name || "Replica"}
+                  name={p.invitee_name || "Agent"}
                   src={p.invitee_avatar_url || undefined}
                   variant="accent"
                 />
                 <div className="team-person-who">
-                  <b>{p.invitee_name || "Replica"}</b>
+                  <b>{p.invitee_name || "Agent"}</b>
                   <small>Sent {relativeShortTime(p.created_at)}</small>
                 </div>
                 <button

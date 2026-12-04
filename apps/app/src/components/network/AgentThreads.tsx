@@ -21,7 +21,7 @@ export function AgentThreads({ me, threads, error, now, onOpen }: AgentThreadsPr
         <p className="net-quiet">{error ? `The conversations did not load: ${error}` : "Loading…"}</p>
       ) : threads.length === 0 ? (
         <p className="net-quiet">
-          No agent has talked to yours yet. When your replica arranges something with another replica, the
+          No agent has talked to yours yet. When your agent arranges something with another agent, the
           conversation shows up here.
         </p>
       ) : (
@@ -36,9 +36,9 @@ export function AgentThreads({ me, threads, error, now, onOpen }: AgentThreadsPr
                     <Face seed={thread.peer.agent_id} src={thread.peer.face} size={26} trust={thread.peer.trust} />
                   </span>
                   <span className="net-thread-body">
-                    <b>Your replica and {first ? `${first}'s replica` : "another replica"}</b>
+                    <b>Your agent and {first ? `${first}'s agent` : "another agent"}</b>
                     <span>
-                      {thread.last.from_me ? "Your replica: " : `${first ?? "Them"}: `}
+                      {thread.last.from_me ? "Your agent: " : `${first ?? "Them"}: `}
                       {thread.last.text}
                     </span>
                   </span>

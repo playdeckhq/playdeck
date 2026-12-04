@@ -28,10 +28,10 @@ interface AgentWalletProps {
 type Stage = "idle" | "preparing" | "signing" | "finalizing" | "moved";
 
 const STAGE_TEXT: Partial<Record<Stage, string>> = {
-  preparing: "Having the replica's account sign its consent…",
-  signing: "Approve the call in your wallet. It names the replica's own account as where it is paid.",
+  preparing: "Having the agent's account sign its consent…",
+  signing: "Approve the call in your wallet. It names the agent's own account as where it is paid.",
   finalizing: "Signed. Waiting for the chain to make it final…",
-  moved: "Done. The Agent Registry now names the replica's own account, and buyers check payments against it.",
+  moved: "Done. The Agent Registry now names the agent's own account, and buyers check payments against it.",
 };
 
 /** One account as it was read: still on its way, read (null when there is none), or not readable just now. */
@@ -145,7 +145,7 @@ export function AgentWallet({ userId, ownerAccount, agentNumber }: AgentWalletPr
       setStage("preparing");
       const wallet = await connectWallet();
       if (wallet.account !== ownerAccount) {
-        setProblem("Connect the account that owns this replica.");
+        setProblem("Connect the account that owns this agent.");
         setStage("idle");
         return;
       }
@@ -181,8 +181,8 @@ export function AgentWallet({ userId, ownerAccount, agentNumber }: AgentWalletPr
     <section className="identity-section">
       <h2>Where buyers pay</h2>
       <p className="identity-lede">
-        The Agent Registry names one account that is paid for this replica&rsquo;s calls. It starts as your account. Point
-        it at the replica&rsquo;s own account and buyers that check Concordium pay the replica directly, and refuse to pay
+        The Agent Registry names one account that is paid for this agent&rsquo;s calls. It starts as your account. Point
+        it at the agent&rsquo;s own account and buyers that check Concordium pay the agent directly, and refuse to pay
         anyone else.
       </p>
       <NamedLine read={named} asked={agentNumber !== null} />
@@ -194,7 +194,7 @@ export function AgentWallet({ userId, ownerAccount, agentNumber }: AgentWalletPr
       )}
       <div className="identity-actions agentwallet-actions">
         <Button variant="secondary" disabled={working || stage === "moved" || namesVaultAccount} onClick={() => void move()}>
-          Pay the replica&rsquo;s own account
+          Pay the agent&rsquo;s own account
         </Button>
       </div>
       {STAGE_TEXT[stage] && (

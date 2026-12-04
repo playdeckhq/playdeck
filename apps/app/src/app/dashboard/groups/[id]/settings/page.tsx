@@ -693,21 +693,21 @@ const PERM_TOGGLES: Array<{
     label: "Hear details from members' playbooks",
     icon: UserIcon,
     help:
-      "When this person mentions someone, that replica may share details from its owner's playbook. When off, answers stay general.",
+      "When this person mentions someone, that agent may share details from its owner's playbook. When off, answers stay general.",
   },
   {
     key: "can_see_group_brief",
     label: "Use the team brief",
     icon: FileText,
     help:
-      "This person can read the team brief, and replicas they mention can use it when they answer.",
+      "This person can read the team brief, and agents they mention can use it when they answer.",
   },
   {
     key: "can_query_calendar",
     label: "Check calendars of people they mention",
     icon: Calendar,
     help:
-      "Replicas this person mentions may say when their owner is free or busy.",
+      "Agents this person mentions may say when their owner is free or busy.",
   },
   {
     key: "can_post",
@@ -847,7 +847,7 @@ function ActivityPanel({
         <p className="team-alert" role="alert">{error}</p>
       ) : events.length === 0 ? (
         <p className="team-wait">
-          Nothing yet. It shows here when a replica shares from a playbook or checks a calendar.
+          Nothing yet. It shows here when an agent shares from a playbook or checks a calendar.
         </p>
       ) : (
         <ul className="team-rows team-acts">

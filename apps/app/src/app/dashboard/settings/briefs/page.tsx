@@ -29,7 +29,7 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const KIND_WORDS: Record<BriefKind, { title: string; body: string }> = {
   morning: {
     title: "Morning brief",
-    body: "Your calendar for the day, what your replica remembers about the people you are meeting, and what is waiting for you.",
+    body: "Your calendar for the day, what your agent remembers about the people you are meeting, and what is waiting for you.",
   },
   nudges: {
     title: "Midday nudges",
@@ -199,7 +199,7 @@ export default function BriefsPage() {
       <div className="settings-header">
         <h1 className="display-s">Briefs</h1>
         <p className="body secondary">
-          Your replica writes to you on Telegram at the hours you pick. Each one comes once a day, and you can
+          Your agent writes to you on Telegram at the hours you pick. Each one comes once a day, and you can
           switch any of them off.
         </p>
       </div>
@@ -229,7 +229,7 @@ export default function BriefsPage() {
                       : linkStarted
                         ? "Press Start in Telegram, then come back and check again."
                         : TELEGRAM_BOT
-                          ? "Link Telegram so your replica has somewhere to send your briefs."
+                          ? "Link Telegram so your agent has somewhere to send your briefs."
                           : "Telegram is not set up on this server yet, so there is nowhere to send briefs."}
                   </span>
                 </div>
@@ -276,8 +276,8 @@ export default function BriefsPage() {
             </h2>
             <p className="brf-sub">
               {settings.time_zone
-                ? `Times are in ${settings.time_zone}, the time zone your replica keeps for you.`
-                : "Your replica learns your time zone the next time you chat with it here. No brief is sent before then."}
+                ? `Times are in ${settings.time_zone}, the time zone your agent keeps for you.`
+                : "Your agent learns your time zone the next time you chat with it here. No brief is sent before then."}
             </p>
             <ul className="brf-rows">
               <li className="brf-row">
@@ -345,7 +345,7 @@ export default function BriefsPage() {
               Overnight work
             </h2>
             <p className="brf-sub">
-              While you sleep, your replica drafts replies in your Gmail Drafts and prepares notes for the next
+              While you sleep, your agent drafts replies in your Gmail Drafts and prepares notes for the next
               day&apos;s meetings. It never sends, books or pays for anything.
             </p>
             {night === null && nightError === null ? (

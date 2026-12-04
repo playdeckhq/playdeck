@@ -34,7 +34,7 @@ test("a caller with a badge is named the way its call is, by the two ends of the
   assert.equal(wordsFor(own({ what: `Did not answer the agent with badge ${BADGE} over A2A` })).what, "Did not answer agent JyP9…RXqT over A2A");
   // Any other identifier in a title is cut the same way; a title with none is left as written.
   assert.equal(wordsFor(own({ what: `Paid ${ACCOUNT}` })).what, "Paid 3fNm…Ua9s");
-  assert.equal(wordsFor(own({ what: "Let anyone ask your persona" })).what, "Let anyone ask your persona");
+  assert.equal(wordsFor(own({ what: "Let anyone ask your agent" })).what, "Let anyone ask your agent");
 });
 
 test("a receipt written with no title is called by what kind of receipt it is", () => {

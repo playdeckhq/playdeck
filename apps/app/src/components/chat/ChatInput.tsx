@@ -88,7 +88,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
     streaming = false,
     disabled = false,
     pills,
-    placeholder = "Ask your replica anything",
+    placeholder = "Ask your agent anything",
     variant = "v2",
     onPublishHtml,
   }: ChatInputProps,
@@ -494,7 +494,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
             // still type their next prompt while the current one streams,
             // and Esc only works if the field is focusable.
             disabled={disabled && !streaming}
-            aria-label="Chat with your replica"
+            aria-label="Chat with your agent"
           />
           {streaming && onStop ? (
             <button
@@ -708,7 +708,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                 }}
                 placeholder={placeholder}
                 disabled={disabled}
-                aria-label="Chat with your replica"
+                aria-label="Chat with your agent"
               />
               <button
                 type="button"
@@ -813,7 +813,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                   {toolsOpen && (
                     <div className="tool-popover-menu wide" role="menu">
                       <div className="tool-popover-head">
-                        <span>Apps your replica can use</span>
+                        <span>Apps your agent can use</span>
                         <Link
                           href="/dashboard/vault"
                           className="tool-popover-manage"

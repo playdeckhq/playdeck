@@ -236,7 +236,7 @@ export default function TodosPanel({ onChanged }: { onChanged?: () => void }) {
         <div className="todos-none">
           <b>Nothing to do yet</b>
           <p>
-            Add something above. Your replica also adds what it finds in your playbook, and what a team gives you.
+            Add something above. Your agent also adds what it finds in your playbook, and what a team gives you.
           </p>
         </div>
       )}

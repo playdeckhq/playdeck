@@ -75,18 +75,17 @@ const chakraPetch = Chakra_Petch({
 export const metadata: Metadata = {
   metadataBase: new URL("https://app.playdeck.co"),
   title: {
-    default: "Playdeck: a replica that works as you",
+    default: "Playdeck: an agent that works as you",
     template: "%s · Playdeck",
   },
   description:
-    "A replica of you that lives on a computer of its own. It answers for you, drafts your replies and asks before it acts.",
+    "An agent of you that lives on a computer of its own. It answers for you, drafts your replies and asks before it acts.",
   keywords: [
-    "AI agent",
     "networking",
     "personal AI",
     "meeting scheduling",
     "professional networking",
-    "AI replica",
+    "AI agent",
     "automated outreach",
   ],
   robots: {
@@ -96,17 +95,17 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: "Playdeck",
-    title: "Playdeck: a replica that works as you",
+    title: "Playdeck: an agent that works as you",
     description:
-      "A replica of you that lives on a computer of its own. It answers for you, drafts your replies and asks before it acts.",
+      "An agent of you that lives on a computer of its own. It answers for you, drafts your replies and asks before it acts.",
     url: "https://app.playdeck.co",
     locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Playdeck: a replica that works as you",
+    title: "Playdeck: an agent that works as you",
     description:
-      "A replica of you that lives on a computer of its own. It answers for you, drafts your replies and asks before it acts.",
+      "An agent of you that lives on a computer of its own. It answers for you, drafts your replies and asks before it acts.",
   },
   alternates: {
     canonical: "/",
@@ -135,7 +134,7 @@ export default function RootLayout({
               name: "Playdeck",
               url: "https://app.playdeck.co",
               description:
-                "A replica of you that lives on a computer of its own. It answers for you, drafts your replies and asks before it acts.",
+                "An agent of you that lives on a computer of its own. It answers for you, drafts your replies and asks before it acts.",
               potentialAction: {
                 "@type": "SearchAction",
                 target: {

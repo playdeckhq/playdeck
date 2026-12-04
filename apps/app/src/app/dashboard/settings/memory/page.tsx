@@ -211,7 +211,7 @@ export default function MemoryPage() {
       <div className="settings-header">
         <h1 className="display-s">Memory</h1>
         <p className="body secondary">
-          Your replica remembers facts about you from your chats, each with the words it came from. You can correct
+          Your agent remembers facts about you from your chats, each with the words it came from. You can correct
           or forget any of them in one click.
         </p>
       </div>
@@ -224,7 +224,7 @@ export default function MemoryPage() {
           <b>{sealedWords}</b>
           <small>
             Each fact is encrypted with your key before it is stored, so the database holds only ciphertext. Every
-            time your replica remembers or forgets something, a receipt goes on your record
+            time your agent remembers or forgets something, a receipt goes on your record
             {CHAIN_UI ? ", anchored on Concordium." : "."}
           </small>
         </div>
@@ -245,7 +245,7 @@ export default function MemoryPage() {
       ) : !memory.available ? (
         <EmptyState
           title="Memory is not switched on for this server"
-          body="When it is, the facts your replica learns about you in chat are kept here, encrypted with your key, and you can add or forget them yourself."
+          body="When it is, the facts your agent learns about you in chat are kept here, encrypted with your key, and you can add or forget them yourself."
         />
       ) : (
         <>
@@ -316,7 +316,7 @@ export default function MemoryPage() {
           ) : shown.length === 0 && term === "" ? (
             <EmptyState
               title="Nothing remembered yet"
-              body="Tell your replica about yourself in chat, such as what you are working on or how you like to be reached, and it keeps what matters here. You can also add a fact above."
+              body="Tell your agent about yourself in chat, such as what you are working on or how you like to be reached, and it keeps what matters here. You can also add a fact above."
             />
           ) : (
             <ul className={`sm-list${searching ? " is-busy" : ""}`} aria-busy={searching}>

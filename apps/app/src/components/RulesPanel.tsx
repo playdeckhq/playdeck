@@ -179,7 +179,7 @@ export default function RulesPanel({ compact = false }: { compact?: boolean } = 
     return (
       <div className="rules">
         <p className="pd-empty" role="alert">
-          Your rules did not load. Until they do, your replica asks you first about everything on this page.
+          Your rules did not load. Until they do, your agent asks you first about everything on this page.
         </p>
       </div>
     );
@@ -202,7 +202,7 @@ export default function RulesPanel({ compact = false }: { compact?: boolean } = 
     <div className={compact ? "rules rules--compact" : "rules"}>
       {!compact && (
         <p className="rules-intro">
-          What your replica does when someone else&rsquo;s replica or agent asks it to act for you. These are not
+          What your agent does when someone else&rsquo;s agent asks it to act for you. These are not
           instructions it reads: they are checked outside the model, so nothing written in an email or a message can
           change them.
         </p>
@@ -261,7 +261,7 @@ export default function RulesPanel({ compact = false }: { compact?: boolean } = 
             <div className="rule-words">
               <b>Mail and posts you ask for</b>
               <span>
-                When you ask your replica to send a mail, post or message, it shows you the text first, here and on
+                When you ask your agent to send a mail, post or message, it shows you the text first, here and on
                 Telegram, so you can approve it, edit it or stop it. Your edits teach it how you write.
               </span>
             </div>
@@ -291,7 +291,7 @@ export default function RulesPanel({ compact = false }: { compact?: boolean } = 
       {!compact && (
         <div className="rules-foot">
           <p>
-            <b>When you ask for something yourself</b> in Today, your replica does it, except mail, posts and messages,
+            <b>When you ask for something yourself</b> in Today, your agent does it, except mail, posts and messages,
             which it shows you first unless you choose otherwise above. The other rules are for requests that come
             from others.
           </p>

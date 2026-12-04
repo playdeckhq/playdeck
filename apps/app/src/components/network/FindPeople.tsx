@@ -358,7 +358,7 @@ export function FindPeople({ lead }: { lead?: ReactNode }) {
           body={
             activeQuery
               ? "Try another word, or check back later as more people join."
-              : "Share your card so people can find you and your replica."
+              : "Share your card so people can find you and your agent."
           }
           action={
             !activeQuery && user?.id ? (

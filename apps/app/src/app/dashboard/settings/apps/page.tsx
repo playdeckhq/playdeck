@@ -54,7 +54,7 @@ const CLIENTS: Client[] = [
 ];
 
 const BRINGS = [
-  { title: "Memory", desc: "What you told your replica, in every tool you use." },
+  { title: "Memory", desc: "What you told your agent, in every tool you use." },
   { title: "Calendar and mail", desc: "Checks your calendar, books meetings, sends mail you approve." },
   { title: "People", desc: "Finds people on Playdeck and looks up public profiles." },
   { title: "Notion", desc: "Reads and edits the pages you connected." },
@@ -93,7 +93,7 @@ export default function ConnectPage() {
             agent: its memory, your calendar, the people it knows.
           </p>
         </div>
-        <ul className="mcp-brings mcp-brings--row" aria-label="What your replica brings to an app you connect">
+        <ul className="mcp-brings mcp-brings--row" aria-label="What your agent brings to an app you connect">
           {BRINGS.map((item) => (
             <li key={item.title}>
               <b>{item.title}</b>
@@ -108,7 +108,7 @@ export default function ConnectPage() {
   return (
     <div className="mcp-page">
       <p className="mcp-intro">
-        Pick the app you want to use your replica from. The app opens your browser to ask for your approval; this
+        Pick the app you want to use your agent from. The app opens your browser to ask for your approval; this
         page never hands out a password or a key.
       </p>
       <div className="pd-seg mcp-clients" role="tablist" aria-label="Apps">
@@ -153,12 +153,12 @@ export default function ConnectPage() {
             </p>
           )}
           <p className="mcp-note">
-            Approving gives that app the same reach your replica has: memory, your card and the apps in your
+            Approving gives that app the same reach your agent has: memory, your card and the apps in your
             vault. You can take it back at any time by removing the connection in that app.
           </p>
         </section>
         <aside className="mcp-side">
-          <h2>What your replica brings</h2>
+          <h2>What your agent brings</h2>
           <ul className="mcp-brings">
             {BRINGS.map((item) => (
               <li key={item.title}>

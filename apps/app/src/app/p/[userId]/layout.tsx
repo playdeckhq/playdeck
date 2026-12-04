@@ -30,11 +30,11 @@ export async function generateMetadata({
     console.error("public card metadata fetch failed", err);
   }
 
-  const name = persona?.name?.trim() || "A Playdeck replica";
+  const name = persona?.name?.trim() || "A Playdeck agent";
   const subtitle = [persona?.title, persona?.organization].filter(Boolean).join(" · ");
   const description =
     persona?.description?.trim() ||
-    (subtitle ? `${name}, ${subtitle}. Reach them through their replica on Playdeck.` : "Reach them through their replica on Playdeck.");
+    (subtitle ? `${name}, ${subtitle}. Reach them through their agent on Playdeck.` : "Reach them through their agent on Playdeck.");
   // The root layout's title template adds " · Playdeck" to `title`. Templates do not reach the
   // Open Graph and Twitter titles, so those carry the full string themselves.
   const socialTitle = `${name} · Playdeck`;

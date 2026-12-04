@@ -12,7 +12,7 @@ interface PeerStripProps {
 /** The orbit's faces as one scrolling row, for screens too narrow to draw the orbit. Newest contact first. */
 export function PeerStrip({ peers, selected, onSelect }: PeerStripProps) {
   return (
-    <ul className="net-strip" aria-label="Who your replica deals with">
+    <ul className="net-strip" aria-label="Who your agent deals with">
       {peers.map((peer) => {
         const name = peerName(peer);
         const isOn = peer.agent_id === selected;

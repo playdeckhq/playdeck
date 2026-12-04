@@ -267,7 +267,7 @@ function AgentResultRow({
   const isPersona = result.kind === "persona";
   const typeLabel = result.kind || result.entity_type || "agent";
   const typeTitle = isPersona
-    ? "A person's replica: needs a connection request"
+    ? "A person's agent: needs a connection request"
     : typeLabel === "service"
       ? "Standalone service: can be called directly"
       : "Standalone agent: can be called directly";
@@ -309,9 +309,9 @@ function AgentResultRow({
             type="button"
             className="service-result-ask"
             onClick={onAskPersona}
-            title="Let your replica call this on your behalf"
+            title="Let your agent call this on your behalf"
           >
-            Let my replica handle it
+            Let my agent handle it
             <Sparkles size={12} strokeWidth={1.8} />
           </button>
         )}
@@ -382,9 +382,9 @@ function ServiceResultRow({
             type="button"
             className="service-result-ask"
             onClick={onAskPersona}
-            title="Let your replica call this on your behalf"
+            title="Let your agent call this on your behalf"
           >
-            Let my replica handle it
+            Let my agent handle it
             <Sparkles size={12} strokeWidth={1.8} />
           </button>
         )}
@@ -480,7 +480,7 @@ function ServiceCardDetail({
           )}
           {onAskPersona && (
             <button type="button" className="service-result-ask" onClick={onAskPersona}>
-              Let my replica handle it
+              Let my agent handle it
               <Sparkles size={12} strokeWidth={1.8} />
             </button>
           )}
@@ -563,7 +563,7 @@ function CallPanel({
           className="service-result-ask services-call-handoff"
           onClick={() => onAskPersona({ entityId, name })}
         >
-          Or let my replica handle it
+          Or let my agent handle it
           <Sparkles size={12} strokeWidth={1.8} />
         </button>
       )}
