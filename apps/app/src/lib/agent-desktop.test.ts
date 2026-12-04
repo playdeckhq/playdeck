@@ -227,6 +227,8 @@ test("while a reply streams, its summary block is never shown, not even the firs
 test("a refusal of something the owner did themselves speaks to them, and every other answer is left as it is", () => {
   const stopped = { status: "error", error: "stopped", error_message: "Your principal pressed Stop now, so the computer runs nothing until they press Resume." };
   assert.equal(inOwnerWords(stopped).error_message, "You pressed Stop now, so the computer runs nothing until you press Resume.");
+  const none = { status: "error", error: "no_agent", error_message: "Your principal has no agent with its own computer yet, so nothing was run." };
+  assert.equal(inOwnerWords(none).error_message, "You have no agent with its own computer yet, so nothing was run.");
   const cap = { status: "error", error: "cap", error_message: "Your agent has used today's computer time, so nothing was run." };
   assert.equal(inOwnerWords(cap), cap);
   const ran = { status: "done", exit_code: 0, error: "stopped" };

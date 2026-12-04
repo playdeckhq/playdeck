@@ -373,10 +373,11 @@ function answered(state: DeskState, id: string, result: Record<string, unknown>)
 const SUMMARY_TAGS = /<action_summary>[\s\S]*?<\/action_summary>/gi;
 
 // The computer words its refusals for the agent ("your principal pressed Stop now"). When the owner used the
-// computer themselves, these two would tell them about a third person who is them.
+// computer themselves, these would tell them about a third person who is them.
 const REFUSALS_IN_OWNER_WORDS: Readonly<Record<string, string>> = {
   stopped: "You pressed Stop now, so the computer runs nothing until you press Resume.",
   level: "Your agent's computer needs an owner verified on Concordium, so nothing was run. Verify under Settings first.",
+  no_agent: "You have no agent with its own computer yet, so nothing was run.",
 };
 
 /** A computer tool's answer to something the owner did themselves, with a refusal said to them and not about them. */

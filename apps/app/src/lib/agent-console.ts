@@ -152,9 +152,14 @@ export function sleepComputer(): Promise<{ computer: "stopping" | "not_running" 
  */
 export type ComputerToolAnswer = Record<string, unknown>;
 
+// The request stays open, with nothing coming back, until the command ends. A front door may cut a request that is
+// silent for long (100 seconds is a usual limit; ours is not measured), and the command would then finish unseen.
+// A command typed at a prompt is given a minute, well under that, and is ended there with a line that says so.
+const OWNER_COMMAND_SECONDS = 60;
+
 /** Runs one command the owner typed, on their own agent's computer. It wakes the computer and uses its time. */
 export function runOnComputer(cmd: string): Promise<ComputerToolAnswer> {
-  return apiPost<ComputerToolAnswer>("/api/agent/computer/run", { cmd });
+  return apiPost<ComputerToolAnswer>("/api/agent/computer/run", { cmd, timeout_sec: OWNER_COMMAND_SECONDS });
 }
 
 export function listFolder(path: string): Promise<ComputerToolAnswer> {
