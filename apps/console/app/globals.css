@@ -226,19 +226,85 @@ a {
     backdrop-filter: saturate(160%) blur(14px);
 }
 
-.nav nav {
+.nav .nav-links {
     display: flex;
     gap: 28px;
 }
 
-.nav nav a {
+.nav .nav-links a {
     color: var(--ink-2);
     font-size: 0.97rem;
     text-decoration: none;
 }
 
-.nav nav a:hover {
+.nav .nav-links a:hover {
     color: var(--ink);
+}
+
+.nav-end {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Six links, the wordmark and the button need about 1,000px. Below that the links go behind the one button. */
+@media (max-width: 1020px) {
+    .nav .nav-links {
+        display: none;
+    }
+
+    .nav .nav-more {
+        display: block;
+    }
+}
+
+/* The links behind one button, for screens too narrow for the bar's own row of them. */
+.nav-more {
+    display: none;
+    position: relative;
+}
+
+.nav-more button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: #fff;
+    color: var(--ink);
+    cursor: pointer;
+}
+
+.nav-more nav {
+    position: absolute;
+    top: calc(100% + 14px);
+    right: -8px;
+    display: grid;
+    min-width: 210px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: #fff;
+    box-shadow: 0 18px 40px rgb(16 17 20 / 0.14);
+}
+
+/* The grid above would otherwise show a list that is marked hidden. */
+.nav-more nav[hidden] {
+    display: none;
+}
+
+.nav-more nav a {
+    padding: 11px 14px;
+    border-radius: var(--r-md);
+    color: var(--ink);
+    font-size: 1rem;
+    text-decoration: none;
+}
+
+.nav-more nav a:hover,
+.nav-more nav a[aria-current='page'] {
+    background: #f3f4f6;
 }
 
 .mark {
@@ -4373,8 +4439,12 @@ button.ap-item:not(.is-on):hover {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .nav nav {
+    .nav .nav-links {
         display: none;
+    }
+
+    .nav-more {
+        display: block;
     }
 
     .panel {
@@ -4442,7 +4512,7 @@ button.ap-item:not(.is-on):hover {
 }
 
 /* The link in the header for the page you are on. */
-.nav nav a[aria-current='page'] {
+.nav .nav-links a[aria-current='page'] {
     color: var(--ink);
     font-weight: 600;
 }

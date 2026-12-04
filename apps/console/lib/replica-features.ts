@@ -195,7 +195,7 @@ export const REPLICA_GROUPS: ReplicaGroup[] = [
     {
         id: 'vault',
         title: 'The vault on Phala',
-        intro: 'This belongs to the Playdeck app, the earlier product, not to the replica. Its vault runs on Phala Cloud in Intel TDX: the hardware keeps its memory closed to the host, and signs which code is inside.',
+        intro: 'This belongs to the Playdeck app, not to the replica. Its vault runs on Phala Cloud in Intel TDX: the hardware keeps its memory closed to the host, and signs which code is inside.',
         items: [
             {
                 name: 'The key to your memory',

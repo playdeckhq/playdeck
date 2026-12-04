@@ -29,7 +29,7 @@ const LEVELS: { id: ProofLevel; name: string; did: string; told: Told }[] = [
         did: 'A Concordium account, proved once',
         told: {
             name: 'Verified owner',
-            text: 'You prove a Concordium account once and register the agent, with the fees sponsored. It gets a name and page, a mailbox that receives, schedules, chat channels and a computer that reaches package sites only. Step left: the first owner through the browser wallet.',
+            text: 'You prove a Concordium account once and register the agent, with the fees sponsored. It gets a name and page, a mailbox that receives, schedules, chat channels and a computer that reaches package sites only. It goes live with the first owner who verifies through the browser wallet.',
             state: 'In build',
         },
     },
@@ -39,7 +39,7 @@ const LEVELS: { id: ProofLevel; name: string; did: string; told: Told }[] = [
         did: 'Adult, by zero-knowledge proof',
         told: {
             name: 'Facts proved',
-            text: 'You also prove a fact about yourself, such as being an adult. Concordium confirms the fact and the document stays with you. Now the agent may send mail you approved, use the open web and a browser, and hold a wallet with a budget. Step left: the same first owner.',
+            text: 'You also prove a fact about yourself, such as being an adult. Concordium confirms the fact and the document stays with you. Now the agent may send mail you approved, use the open web and a browser, and hold a wallet with a budget. It goes live with that same first owner.',
             state: 'In build',
         },
     },
@@ -47,7 +47,7 @@ const LEVELS: { id: ProofLevel; name: string; did: string; told: Told }[] = [
 
 const OFF: Told = {
     name: 'Switched off',
-    text: 'You revoke the agent on Concordium, or press Stop now in the app. Its computer is destroyed, its mail is refused, its channels and its page say it is switched off, and the gate turns every caller away. The revoke on chain is live. Step left: the body’s side, with the first owner.',
+    text: 'You revoke the agent on Concordium, or press Stop now in the app. Its computer is destroyed, its mail is refused, its channels and its page say it is switched off, and the gate turns every caller away. The revoke on chain is live. The agent’s side of it goes live with the first owner.',
     state: 'In build',
 };
 
@@ -74,7 +74,7 @@ export function Proof() {
     let told: Told = isOff ? OFF : levelTold;
     if (part !== undefined) {
         const waits = isOff ? 'It is switched off.' : isLit(part) ? '' : NEEDS[part.needs];
-        told = { name: part.name, text: waits === '' ? part.does : `${waits} ${part.does}`, state: part.state };
+        told = { name: part.name, text: [waits, part.does, part.step ?? ''].filter((piece) => piece !== '').join(' '), state: part.state };
     }
 
     const chooseLevel = (id: ProofLevel) => {
@@ -122,7 +122,7 @@ export function Proof() {
                                 <button
                                     type="button"
                                     className={isLit(item) ? 'pn-lamp is-lit' : 'pn-lamp'}
-                                    style={{ transitionDelay: `${index * 35}ms` }}
+                                    style={{ transitionDelay: `${index * 18}ms` }}
                                     aria-pressed={item.id === partId}
                                     onClick={() => setPartId(item.id)}
                                 >

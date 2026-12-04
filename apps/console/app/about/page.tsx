@@ -178,7 +178,7 @@ export default function About() {
                         <article>
                             <h3>Phala, for the app’s vault</h3>
                             <p>
-                                The Playdeck app, the earlier product, keeps the key to its memory in a vault on Phala Cloud.
+                                The Playdeck app keeps the key to its memory in a vault on Phala Cloud.
                                 The chip, Intel TDX, keeps the vault’s memory closed to the cloud host and to us, and signs a
                                 statement of which code is inside. The replica does not use the vault: its memory is locked
                                 with your own key.

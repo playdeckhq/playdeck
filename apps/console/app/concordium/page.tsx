@@ -176,9 +176,8 @@ export default function Concordium() {
                         </div>
                     </div>
                     <p className="fineprint">
-                        One function in the API decides the level, and every part asks it. The body runs at the public
-                        address and is tested; no owner has verified through the browser wallet there yet, so its parts
-                        say In build.
+                        One function in the API decides the level, and every part asks it. All of this is deployed and
+                        tested; no owner has verified through the browser wallet yet, so these parts say In build.
                     </p>
                 </div>
             </section>

@@ -200,7 +200,7 @@ export default function Security() {
                 <div className="split-head">
                     <h2>The vault on Phala</h2>
                     <p>
-                        It belongs to the Playdeck app, the earlier product. The replica does not use it. The{' '}
+                        It belongs to the Playdeck app. The replica does not use it. The{' '}
                         <Link href="/#vault">home page</Link> shows it part by part.
                     </p>
                 </div>

@@ -30,7 +30,8 @@ export default function Features() {
                     <h2>The agent’s body</h2>
                     <p>
                         What a verified owner’s agent gets in the app. The first six parts need a verified owner on
-                        Concordium; the last three also need a fact proved, such as being an adult.
+                        Concordium; the last three also need a fact proved, such as being an adult. The parts marked In
+                        build are deployed and tested, and go live with the first verified owner.
                     </p>
                 </div>
                 <div>

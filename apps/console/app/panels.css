@@ -2855,6 +2855,8 @@
     gap: 34px;
     align-content: start;
     background: #cde6ff;
+    /* Clips like the other panels, but makes no scrolling box, so the explanation can stick to the screen's edge. */
+    overflow: clip;
 }
 
 .pn-proof {
@@ -3109,6 +3111,33 @@
         align-content: center;
     }
 
+    /* The list of parts is taller than a phone's screen, so the explanation follows along at the bottom of it, */
+    /* set small enough that the parts above it stay in view. */
+    .pn-proof .pn-told {
+        position: sticky;
+        bottom: 10px;
+        gap: 6px 12px;
+        padding: 12px 14px;
+        border-radius: 18px;
+        box-shadow: 0 10px 30px rgb(16 17 20 / 0.18);
+    }
+
+    .pn-proof .pn-told b {
+        font-size: 0.95rem;
+    }
+
+    .pn-proof .pn-told p {
+        grid-column: 1 / -1;
+        font-size: 0.86rem;
+        line-height: 1.4;
+    }
+
+    .pn-proof .pn-told em {
+        grid-row: 1;
+        grid-column: 2;
+        justify-self: end;
+    }
+
     /* On a phone the lamps become a list of switches, so an address is never broken in the middle. */
     .pn-lamps {
         grid-template-columns: minmax(0, 1fr);
@@ -3126,7 +3155,7 @@
     }
 
     .pn-proof .pn-told {
-        grid-template-columns: minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr) auto;
         min-height: 0;
     }
 }

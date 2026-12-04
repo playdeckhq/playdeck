@@ -11,7 +11,7 @@ const NOTES: Note[] = [
     },
     {
         title: 'The Playdeck app',
-        text: 'The earlier Playdeck app keeps the key to your memory in a vault on Phala Cloud. Intel TDX keeps the vault’s memory closed to the host, and the hardware signs which code is inside.',
+        text: 'The Playdeck app keeps the key to your memory in a vault on Phala Cloud. Intel TDX keeps the vault’s memory closed to the host, and the hardware signs which code is inside.',
     },
 ];
 

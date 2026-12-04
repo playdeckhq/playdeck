@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { ReplicaPreview } from './components/ReplicaPreview';
-import { APP_URL, PROOF_URL, VERIFY_URL } from '../lib/product';
+import { APP_URL, PROOF_URL } from '../lib/product';
 import { CODE_URL, DEMO_URL } from '../lib/replica-features';
 import { Bento } from './components/Bento';
 import { HeroDrift } from './components/HeroDrift';
@@ -120,7 +120,7 @@ export default function Home() {
                         <div className="hero-live">
                             <p className="hero-live-pill">
                                 <span className="live">Live on Concordium&apos;s test network: agent 1259 has a verified owner.</span>
-                                <a href={VERIFY_URL}>Check it</a>
+                                <a href={PROOF_URL}>Check it</a>
                             </p>
                             <p className="hero-live-row">
                                 A replica also runs on its own Fly.io Sprite:
@@ -167,9 +167,9 @@ export default function Home() {
                     <div className="container container--wide">
                         <Title lines={['What it may do', 'follows what you proved.']} />
                         <p className="lede">
-                            An agent gets a body only when a person stands behind it. That proof is on Concordium, where
-                            anyone can check it, and the more you prove, the more the agent may do. Press a level, or a
-                            part.
+                            An agent gets its own page, mailbox and computer only when a person stands behind it. That
+                            proof is on Concordium, where anyone can check it, and the more you prove, the more the agent
+                            may do. Press a level, or a part.
                         </p>
                         <div className="panels">
                             <div className="pn pn--proof">
@@ -177,10 +177,9 @@ export default function Home() {
                             </div>
                         </div>
                         <p className="fineprint">
-                            The body runs at the public address and is tested. No owner has verified through the browser
-                            wallet there yet, so its parts say In build. An agent with a verified owner, and one that was
-                            switched off, can be checked today on <a href={PROOF_URL}>the proof page</a>, with no wallet
-                            and no account.
+                            All of this is deployed and tested. No owner has verified through the browser wallet yet, so
+                            these parts say In build. An agent with a verified owner, and one that was switched off, can
+                            be checked today on <a href={PROOF_URL}>the proof page</a>, with no wallet and no account.
                         </p>
                     </div>
                 </section>
