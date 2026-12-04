@@ -47,7 +47,8 @@ infra/host/**/*.env
 
 # Kept out of the repository: notes and reports, the retired memory service and the AI-app plugins it served,
 # and build or vendored output.
-docs/
+docs/*
+!docs/EVIDENCE.md
 plugins/
 services/memory/
 site-out.zip
