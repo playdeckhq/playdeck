@@ -47,7 +47,7 @@ const LEVELS: { id: ProofLevel; name: string; did: string; told: Told }[] = [
 
 const OFF: Told = {
     name: 'Switched off',
-    text: 'You revoke the agent on Concordium, or press Stop now in the app. Its computer is destroyed, its mail is refused, its channels and its page say it is switched off, and the gate turns every caller away. The revoke on chain is live. The agent’s side of it has not been run on a live agent yet.',
+    text: 'You revoke the agent on Concordium, or press Stop now in the app. Its computer is destroyed, its mail is refused, its channels and its page say it is switched off, and the gate turns every caller away. The revoke on chain is live. Stop now ran on the live agent on 4 Dec: it was paused, refused a command and was resumed. A revoke has not been run on a live agent.',
     state: 'In build',
 };
 

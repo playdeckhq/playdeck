@@ -236,7 +236,7 @@ than the Browser Wallet, and the main network.
 
 One agent exists at the public address: `alex`, made for agent 1259's owner, a test account of ours with a made-up
 identity. Its page, computer, schedules and mail in ran on 4 Dec, and mail out, the open web and the browser ran after
-its owner's proof. Not run: channels, its own wallet, Stop now and a revoke. No owner has verified through the browser
+its owner's proof, and Stop now and Resume ran once. Not run: channels, its own wallet and a revoke. No owner has verified through the browser
 wallet. docs/EVIDENCE.md rows 74 to 91 say what was seen.
 
 - The agent body and its levels, as described above, with the app's agent pages and the API's routes and tools for it.
