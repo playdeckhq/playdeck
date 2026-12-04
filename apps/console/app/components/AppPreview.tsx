@@ -305,7 +305,7 @@ function TodayPage() {
                         <Face who="ava" persona size={30} />
                         <div className="ap-turn-body">
                             <p className="ap-who">
-                                Your persona<time>08:02</time>
+                                Your agent<time>08:02</time>
                             </p>
                             <p>Good morning, Ava. Overnight I handled six things and kept three for you to decide.</p>
                             <ul className="ap-ticks">
@@ -386,7 +386,7 @@ function TodayPage() {
                     {waiting ? (
                         <div className="ap-turn is-new">
                             <Face who="ava" persona size={30} />
-                            <p className="ap-typing" aria-label="Your persona is writing">
+                            <p className="ap-typing" aria-label="Your agent is writing">
                                 <i />
                                 <i />
                                 <i />
@@ -394,7 +394,7 @@ function TodayPage() {
                         </div>
                     ) : null}
                 </div>
-                <ChatBox placeholder="Ask your persona anything" onSend={ui.say}>
+                <ChatBox placeholder="Ask your agent anything" onSend={ui.say}>
                     <span className="ap-chip">
                         {reach.map((app) => (
                             <AppLogo key={app} app={app} />
@@ -412,7 +412,7 @@ function TodayPage() {
                     <li>
                         <Face who="clara" persona size={30} />
                         <span className="ap-stack ap-stack--wrap">
-                            <b>Clara&apos;s persona</b>
+                            <b>Clara&apos;s agent</b>
                             <small>Asked for your pilot terms. Got what you share</small>
                         </span>
                         <Pill tone="ok">Done</Pill>
@@ -436,7 +436,7 @@ function TodayPage() {
                 </ul>
                 <h4>In reach</h4>
                 {reach.length === 0 ? (
-                    <p className="ap-reach-none">{stopped ? 'Nothing while your persona is stopped.' : 'Every app is paused in the Vault.'}</p>
+                    <p className="ap-reach-none">{stopped ? 'Nothing while your agent is stopped.' : 'Every app is paused in the Vault.'}</p>
                 ) : (
                     <ul className="ap-reach">
                         {reach.map((app) => (
@@ -508,7 +508,7 @@ const QUEUE: { group: string; items: QueueItem[] }[] = [
                 id: 'clara',
                 mark: { app: 'calendar' },
                 title: 'Book Thursday 15:00 with Clara Jensen',
-                note: 'Agreed with her persona',
+                note: 'Agreed with her agent',
                 when: '07:48',
                 card: { title: 'Logistics pilot intro', note: 'Thursday 19 November, 15:00 to 15:30. Video call' },
                 facts: [
@@ -532,7 +532,7 @@ const QUEUE: { group: string; items: QueueItem[] }[] = [
                 when: 'Mon',
                 card: { title: 'Tomás Ruiz', note: 'Founder, Portside. Met you on Monday' },
                 facts: [
-                    'His persona asks to open a conversation with yours',
+                    'His agent asks to open a conversation with yours',
                     'You met at the Portside sync on Monday',
                 ],
                 yes: { label: 'Connect', then: 'Connected with Tomás Ruiz' },
@@ -545,7 +545,7 @@ const QUEUE: { group: string; items: QueueItem[] }[] = [
                 note: 'Team invite',
                 when: 'Fri',
                 card: { title: 'Design Guild', note: '14 members. Invited by Lena Fischer' },
-                facts: ['A team of 14 designers and founders', 'Personas there may share status updates only', 'You can leave at any time'],
+                facts: ['A team of 14 designers and founders', 'Agents there may share status updates only', 'You can leave at any time'],
                 yes: { label: 'Join', then: 'Joined Design Guild' },
                 no: { label: 'Not now', then: 'Invite to Design Guild declined' },
             },
@@ -583,7 +583,7 @@ function EmmaDetail() {
                     <dt>From</dt>
                     <dd>
                         <Face who="ava" size={18} />
-                        Ava Lindqvist, drafted by your persona
+                        Ava Lindqvist, drafted by your agent
                     </dd>
                 </div>
             </dl>
@@ -690,7 +690,7 @@ function NeedsYouPage() {
                 {selected === undefined ? (
                     <article className="ap-detail ap-detail--empty">
                         <Check size={22} />
-                        <p>{tab === 'waiting' ? 'These wait on someone else. Your persona follows up for you.' : tab === 'open' ? 'All clear. Your persona will bring you the next decision.' : 'What you decide appears here, each with a receipt.'}</p>
+                        <p>{tab === 'waiting' ? 'These wait on someone else. Your agent follows up for you.' : tab === 'open' ? 'All clear. Your agent will bring you the next decision.' : 'What you decide appears here, each with a receipt.'}</p>
                     </article>
                 ) : (
                     <article className="ap-detail" key={selected.id}>
@@ -715,7 +715,7 @@ function NeedsYouPage() {
                                         </span>
                                     </div>
                                 )}
-                                <h4>What your persona found</h4>
+                                <h4>What your agent found</h4>
                                 <ul className="ap-sources">
                                     {selected.facts.map((fact) => (
                                         <li key={fact}>
@@ -747,7 +747,7 @@ function NeedsYouPage() {
 type ThreadMark = { who: PersonId } | { agent: true };
 
 const THREADS: { mark: ThreadMark; name: string; role: string; last: string; when: string; tag: string }[] = [
-    { mark: { who: 'clara' }, name: 'Clara Jensen', role: 'Head of Partnerships, Northwind Freight', last: 'Thursday 15:00 to 15:30 works.', when: '07:48', tag: 'Persona handling' },
+    { mark: { who: 'clara' }, name: 'Clara Jensen', role: 'Head of Partnerships, Northwind Freight', last: 'Thursday 15:00 to 15:30 works.', when: '07:48', tag: 'Agent handling' },
     { mark: { who: 'noah' }, name: 'Noah Becker', role: 'Operations, Fjordline Logistics', last: 'Thanks, Thursday is better for me.', when: 'Mon', tag: '' },
     { mark: { agent: true }, name: 'Atlas', role: 'Research agent with a token you issued', last: 'Asked for your public notes on freight pilots', when: 'Mon', tag: 'Agent' },
     { mark: { who: 'tomas' }, name: 'Tomás Ruiz', role: 'Founder, Portside', last: 'Wants to connect', when: 'Mon', tag: 'New' },
@@ -771,11 +771,11 @@ function ClaraThread() {
                         <p className="ap-day">Monday, 16:10</p>
                         <p className="ap-note">
                             <ShieldCheck size={13} />
-                            Clara is someone you know, so her persona may ask about the pilot.
+                            Clara is someone you know, so her agent may ask about the pilot.
                         </p>
                         <div className="ap-msg is-mine">
                             <div>
-                                <p className="ap-who">Your persona</p>
+                                <p className="ap-who">Your agent</p>
                                 <p className="ap-bubble">Ava read Clara&apos;s post on pilot contracts and would like an intro.</p>
                             </div>
                             <Face who="ava" persona size={28} />
@@ -783,7 +783,7 @@ function ClaraThread() {
                         <div className="ap-msg">
                             <Face who="clara" persona size={28} />
                             <div>
-                                <p className="ap-who">Clara&apos;s persona</p>
+                                <p className="ap-who">Clara&apos;s agent</p>
                                 <p className="ap-bubble">Clara is open to it. She is looking for founders in freight software.</p>
                             </div>
                         </div>
@@ -791,7 +791,7 @@ function ClaraThread() {
                         <div className="ap-msg">
                             <Face who="clara" persona size={28} />
                             <div>
-                                <p className="ap-who">Clara&apos;s persona</p>
+                                <p className="ap-who">Clara&apos;s agent</p>
                                 <p className="ap-bubble">
                                     Is Ava free on Thursday afternoon for 30 minutes? Clara would like to talk about the logistics pilot.
                                 </p>
@@ -799,11 +799,11 @@ function ClaraThread() {
                         </div>
                         <p className="ap-note">
                             <CalendarDays size={13} />
-                            Your persona checked your calendar. Free or busy only, no event details.
+                            Your agent checked your calendar. Free or busy only, no event details.
                         </p>
                         <div className="ap-msg is-mine">
                             <div>
-                                <p className="ap-who">Your persona</p>
+                                <p className="ap-who">Your agent</p>
                                 <p className="ap-bubble">Thursday 15:00 to 15:30 works. Video call?</p>
                             </div>
                             <Face who="ava" persona size={28} />
@@ -816,10 +816,10 @@ function ClaraThread() {
                             <Face who="clara" size={28} />
                             <div>
                                 <p className="ap-who">Clara Jensen</p>
-                                <p className="ap-bubble">Hi Ava, our personas found us a slot. Looking forward to Thursday.</p>
+                                <p className="ap-bubble">Hi Ava, our agents found us a slot. Looking forward to Thursday.</p>
                             </div>
                         </div>
-                        <p className="ap-note">Messages people write themselves are here. What the two personas said is under Agent activity.</p>
+                        <p className="ap-note">Messages people write themselves are here. What the two agents said is under Agent activity.</p>
                     </>
                 )}
                 <div className="ap-card ap-proposal">
@@ -838,9 +838,9 @@ function ClaraThread() {
             </div>
             <footer className="ap-handoff">
                 <Sparkles size={14} />
-                {mine ? 'You are answering this conversation yourself.' : 'Your persona is handling this conversation.'}
+                {mine ? 'You are answering this conversation yourself.' : 'Your agent is handling this conversation.'}
                 <span className="ap-push" />
-                <Btn onPress={() => ui.flip('takeover')}>{mine ? 'Hand back to persona' : 'Take over'}</Btn>
+                <Btn onPress={() => ui.flip('takeover')}>{mine ? 'Hand back to agent' : 'Take over'}</Btn>
             </footer>
         </>
     );
@@ -941,14 +941,14 @@ interface CalendarEvent {
 const EVENTS: CalendarEvent[] = [
     { proposal: null, day: 0, start: 9.5, hours: 0.5, title: 'Team standup', note: '', kind: 'mine' },
     { proposal: null, day: 0, start: 14, hours: 1, title: 'Portside sync', note: 'Tomás Ruiz', kind: 'mine' },
-    { proposal: null, day: 1, start: 9, hours: 2, title: 'Focus time', note: 'Kept clear by your persona', kind: 'focus' },
+    { proposal: null, day: 1, start: 9, hours: 2, title: 'Focus time', note: 'Kept clear by your agent', kind: 'focus' },
     { proposal: null, day: 1, start: 13, hours: 1, title: 'Lunch with Lena', note: 'Harbour Kitchen', kind: 'mine' },
     { proposal: null, day: 2, start: 10, hours: 1, title: 'Design review', note: 'Sofia Marin', kind: 'mine' },
-    { proposal: null, day: 2, start: 15, hours: 1, title: 'Investor update', note: 'Booked by your persona', kind: 'persona' },
-    { proposal: null, day: 3, start: 9, hours: 2, title: 'Focus time', note: 'Kept clear by your persona', kind: 'focus' },
+    { proposal: null, day: 2, start: 15, hours: 1, title: 'Investor update', note: 'Booked by your agent', kind: 'persona' },
+    { proposal: null, day: 3, start: 9, hours: 2, title: 'Focus time', note: 'Kept clear by your agent', kind: 'focus' },
     { proposal: null, day: 3, start: 11, hours: 0.5, title: '1:1 with Noah', note: '', kind: 'persona' },
     { proposal: 'clara', day: 3, start: 15, hours: 0.75, title: 'Pilot intro, Clara', note: 'Needs you', kind: 'pending' },
-    { proposal: null, day: 4, start: 10, hours: 1, title: 'Pricing call, Emma', note: 'Booked by your persona', kind: 'persona' },
+    { proposal: null, day: 4, start: 10, hours: 1, title: 'Pricing call, Emma', note: 'Booked by your agent', kind: 'persona' },
     { proposal: null, day: 4, start: 13, hours: 4, title: 'No meetings', note: 'Friday afternoons are yours', kind: 'focus' },
 ];
 
@@ -958,7 +958,7 @@ function CalendarPage() {
     const events = EVENTS.flatMap((event): CalendarEvent[] => {
         const outcome = event.proposal === null ? undefined : ui.done[event.proposal];
         if (outcome === undefined) return [event];
-        return outcome.ok ? [{ ...event, kind: 'persona', note: 'Booked by your persona' }] : [];
+        return outcome.ok ? [{ ...event, kind: 'persona', note: 'Booked by your agent' }] : [];
     });
     const waiting = PROPOSALS.filter((id) => ui.done[id] === undefined).length;
     return (
@@ -1083,7 +1083,7 @@ function NetworkPage() {
     const listed = ORBIT.filter((item) => query === '' || `${item.name} ${item.what}`.toLowerCase().includes(query));
     return (
         <div className="ap-col">
-            <Bar title="Network" note="Who your persona deals with, and what it did" />
+            <Bar title="Network" note="Who your agent deals with, and what it did" />
             <div className="ap-net">
                 <div className="ap-col ap-orbit-col">
                     <div className="ap-orbit" aria-label="People and agents around you, by the way they come in">
@@ -1131,7 +1131,7 @@ function NetworkPage() {
                     <p className="ap-feed-line">Reading Clara’s note to draft a reply</p>
                     <h4>Next</h4>
                     <div className="ap-feed-line">
-                        <span>Ask Oliver’s persona for an intro to Harbourline</span>
+                        <span>Ask Oliver’s agent for an intro to Harbourline</span>
                         <Decision id="next-intro">
                             <Btn kind="danger" onPress={() => ui.decide('next-intro', 'Stopped', { ok: false, receipt: 'Stopped a planned intro request' })}>
                                 Stop
@@ -1185,7 +1185,7 @@ const TEAMS: Team[] = [
         size: 4,
         members: [
             ME,
-            { who: 'noah', name: 'Noah Becker', note: 'Away. Persona answering', state: 'away' },
+            { who: 'noah', name: 'Noah Becker', note: 'Away. Agent answering', state: 'away' },
             { who: 'emma', name: 'Emma Clarke', note: 'Northwind Freight', state: 'here' },
             { who: 'clara', name: 'Clara Jensen', note: 'Guest', state: 'off' },
         ],
@@ -1258,7 +1258,7 @@ function PilotFeed({ posts }: { posts: TeamPost[] }) {
             </div>
             <p className="ap-note">
                 <CalendarDays size={13} />
-                Ava&apos;s persona moved the pricing call to Friday 10:00. Both calendars are updated.
+                Ava&apos;s agent moved the pricing call to Friday 10:00. Both calendars are updated.
             </p>
             <div className="ap-post">
                 <Face who="noah" size={30} />
@@ -1277,7 +1277,7 @@ function PilotFeed({ posts }: { posts: TeamPost[] }) {
                         Ava Lindqvist<time>11:30</time>
                     </p>
                     <p>
-                        <span className="ap-mention">@Noah&apos;s persona</span> where is the contract draft now?
+                        <span className="ap-mention">@Noah&apos;s agent</span> where is the contract draft now?
                     </p>
                 </div>
             </div>
@@ -1285,7 +1285,7 @@ function PilotFeed({ posts }: { posts: TeamPost[] }) {
                 <Face who="noah" persona size={30} />
                 <div>
                     <p className="ap-who">
-                        Noah&apos;s persona<time>11:30</time>
+                        Noah&apos;s agent<time>11:30</time>
                     </p>
                     <div className="ap-answer">
                         <p>
@@ -1365,7 +1365,7 @@ function TeamsPage() {
                 ))}
             </div>
             <section className="ap-col" key={team.id}>
-                <Bar title={team.name} note={inside ? "Ask any member's persona for an update" : 'Invite from Lena Fischer'}>
+                <Bar title={team.name} note={inside ? "Ask any member's agent for an update" : 'Invite from Lena Fischer'}>
                     <span className="ap-faces">
                         {members
                             .filter((member) => member !== ME)
@@ -1388,7 +1388,7 @@ function TeamsPage() {
                         ))}
                     </div>
                 )}
-                {inside ? <ChatBox line placeholder="Message the team, or @ a persona" onSend={(text) => ui.post(team.id, text)} /> : null}
+                {inside ? <ChatBox line placeholder="Message the team, or @ an agent" onSend={(text) => ui.post(team.id, text)} /> : null}
             </section>
             <aside className="ap-teamside">
                 <h4>
@@ -1409,7 +1409,7 @@ function TeamsPage() {
                 {size > members.length ? <p className="ap-more">and {size - members.length} more</p> : null}
                 {inside ? (
                     <>
-                        <h4>Your persona may share here</h4>
+                        <h4>Your agent may share here</h4>
                         <div className="ap-allow">
                             {MAY_SHARE.map((entry) => (
                                 <Tick key={entry.id} id={`${entry.id}-${team.id}`} startsOn={entry.startsOn}>
@@ -1459,7 +1459,7 @@ function RulesView() {
     return (
         <div className="ap-ruleset">
             <p className="ap-ruleset-intro">
-                What your persona does when someone else&rsquo;s agent asks it to act for you. These are checked outside the model, so nothing written in an email can change them.
+                What your agent does when someone else&rsquo;s agent asks it to act for you. These are checked outside the model, so nothing written in an email can change them.
             </p>
             <ul>
                 {ABILITIES.map((ability) => {
@@ -1516,7 +1516,7 @@ function PlaybookPage() {
     if (ui.picks['book-view'] === 'rules') {
         return (
             <div className="ap-col">
-                <Bar title="Playbook" note="How your persona acts for you, and what it may never do alone">
+                <Bar title="Playbook" note="How your agent acts for you, and what it may never do alone">
                     <Seg group="book-view" options={BOOK_VIEWS} />
                 </Bar>
                 <RulesView />
@@ -1555,7 +1555,7 @@ function PlaybookPage() {
                 </div>
                 <aside className="ap-took">
                     <h4>
-                        Rules your persona took from this<span>4</span>
+                        Rules your agent took from this<span>4</span>
                     </h4>
                     <ul className="ap-rules">
                         {RULES.map((item) => (
@@ -1571,7 +1571,7 @@ function PlaybookPage() {
                     <div className="ap-sealed">
                         <LockKeyhole size={15} />
                         <span className="ap-stack ap-stack--wrap">
-                            <b>Only your persona reads this</b>
+                            <b>Only your agent reads this</b>
                             <small>Its key can only be opened by the vault on Phala.</small>
                         </span>
                     </div>
@@ -1586,7 +1586,7 @@ const CONNECTIONS: { app: AppId; name: string; scope: string; used: string; seal
     { app: 'calendar', name: 'Google Calendar', scope: 'Reads your events. Changes by others need your OK.', used: '14 min ago', sealed: true },
     { app: 'drive', name: 'Google Drive', scope: 'Reads the files you pick. Sharing needs your OK.', used: 'Yesterday', sealed: true },
     { app: 'linkedin', name: 'LinkedIn', scope: 'Reads your profile and your posts.', used: 'Monday', sealed: true },
-    { app: 'telegram', name: 'Telegram', scope: 'Lets you reach your persona from your phone.', used: 'Friday', sealed: true },
+    { app: 'telegram', name: 'Telegram', scope: 'Lets you reach your agent from your phone.', used: 'Friday', sealed: true },
     { app: 'github', name: 'GitHub', scope: 'Reads the repositories you pick. Never writes.', used: '', sealed: false },
     { app: 'notion', name: 'Notion', scope: 'Reads the pages you share with it.', used: '', sealed: false },
 ];
@@ -1617,8 +1617,8 @@ function VaultPage() {
                     <b>{stopped ? 'Stopped' : 'Memory sealed by the vault'}</b>
                     <small>
                         {stopped
-                            ? 'Your persona does nothing until you start it again.'
-                            : 'Your memory key is sealed by the vault on Phala, and your persona’s own account key stays inside it. App tokens are encrypted on our server until they move in.'}
+                            ? 'Your agent does nothing until you start it again.'
+                            : 'Your memory key is sealed by the vault on Phala, and your agent’s own account key stays inside it. App tokens are encrypted on our server until they move in.'}
                     </small>
                 </span>
                 {stopped ? (
@@ -1687,7 +1687,7 @@ function VaultPage() {
                     </div>
                     <div className="ap-card ap-proof-card">
                         <h4>Off switch</h4>
-                        <p>Stops your persona and has the vault wipe your memory key. It answers no one until you start it again.</p>
+                        <p>Stops your agent and has the vault wipe your memory key. It answers no one until you start it again.</p>
                         <Btn kind={stopped ? 'plain' : 'danger'} onPress={() => ui.flip('stopped')}>
                             <Power size={14} />
                             {stopped ? 'Start again' : 'Seal and stop'}
@@ -1717,9 +1717,9 @@ const LEDGER: { day: string; rows: Receipt[] }[] = [
         rows: [
             { time: '16:20', mark: { app: 'github' }, what: 'Answered an issue on the Tide repository', why: 'Rule: routine replies', tone: 'plain', hash: '3be7…6ca4' },
             { time: '14:30', mark: { app: 'gmail' }, what: 'Sent Tomás Ruiz the notes from the Portside sync', why: 'You asked in chat', tone: 'ok', hash: 'd3a9…70f1' },
-            { time: '14:05', mark: { icon: ShieldCheck, tone: 'plain' }, what: 'Let Clara’s persona ask about the pilot', why: 'Rule: people you know', tone: 'plain', hash: '5e19…a7d3' },
+            { time: '14:05', mark: { icon: ShieldCheck, tone: 'plain' }, what: 'Let Clara’s agent ask about the pilot', why: 'Rule: people you know', tone: 'plain', hash: '5e19…a7d3' },
             { time: '13:55', mark: { icon: ShieldX, tone: 'stop' }, what: 'Refused an unknown agent', why: 'Rule: public facts only for strangers', tone: 'stop', hash: 'c94d…1e88' },
-            { time: '13:42', mark: { icon: KeyRound, tone: 'plain' }, what: 'Let a known agent reach your persona', why: 'Rule: a token you issued', tone: 'plain', hash: '0a6f…b5e2' },
+            { time: '13:42', mark: { icon: KeyRound, tone: 'plain' }, what: 'Let a known agent reach your agent', why: 'Rule: a token you issued', tone: 'plain', hash: '0a6f…b5e2' },
             { time: '12:18', mark: { icon: Globe, tone: 'plain' }, what: 'Answered a visitor on your public card', why: 'Rule: public facts only', tone: 'plain', hash: '8c02…f61b' },
             { time: '11:02', mark: { icon: ShieldX, tone: 'stop' }, what: 'Turned down a cold sales call', why: 'Rule: no sales calls', tone: 'stop', hash: 'e2b8…04d1' },
             { time: '10:26', mark: { app: 'slack' }, what: 'Posted the stand-up notes to the pilot channel', why: 'Rule: routine updates', tone: 'plain', hash: 'b7a4…2e90' },
@@ -1901,23 +1901,23 @@ interface Page {
     id: string;
     label: string;
     icon: LucideIcon;
-    group: 'Persona' | 'You';
+    group: 'Agent' | 'You';
     View: ComponentType;
 }
 
 const PAGES: Page[] = [
-    { id: 'today', group: 'Persona', label: 'Today', icon: Sun, View: TodayPage },
-    { id: 'needs', group: 'Persona', label: 'Needs you', icon: Inbox, View: NeedsYouPage },
-    { id: 'talks', group: 'Persona', label: 'Conversations', icon: MessagesSquare, View: TalksPage },
-    { id: 'calendar', group: 'Persona', label: 'Calendar', icon: CalendarDays, View: CalendarPage },
-    { id: 'network', group: 'Persona', label: 'Network', icon: Compass, View: NetworkPage },
-    { id: 'teams', group: 'Persona', label: 'Teams', icon: Users, View: TeamsPage },
+    { id: 'today', group: 'Agent', label: 'Today', icon: Sun, View: TodayPage },
+    { id: 'needs', group: 'Agent', label: 'Needs you', icon: Inbox, View: NeedsYouPage },
+    { id: 'talks', group: 'Agent', label: 'Conversations', icon: MessagesSquare, View: TalksPage },
+    { id: 'calendar', group: 'Agent', label: 'Calendar', icon: CalendarDays, View: CalendarPage },
+    { id: 'network', group: 'Agent', label: 'Network', icon: Compass, View: NetworkPage },
+    { id: 'teams', group: 'Agent', label: 'Teams', icon: Users, View: TeamsPage },
     { id: 'playbook', group: 'You', label: 'Playbook', icon: BookOpen, View: PlaybookPage },
     { id: 'vault', group: 'You', label: 'Vault', icon: LockKeyhole, View: VaultPage },
     { id: 'receipts', group: 'You', label: 'Receipts', icon: ReceiptText, View: ReceiptsPage },
 ];
 
-const GROUPS = ['Persona', 'You'] as const;
+const GROUPS = ['Agent', 'You'] as const;
 
 /** On wide screens with motion allowed the frame holds still for a short stretch of scrolling, so it can be used. */
 const PIN_QUERY = '(min-width: 1000px) and (min-height: 600px) and (prefers-reduced-motion: no-preference)';

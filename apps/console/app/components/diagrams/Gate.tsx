@@ -33,7 +33,7 @@ export function Gate() {
         <Diagram
             id="the-gate"
             title={['How a caller is checked,', 'at the gate.']}
-            lead="The gate is a few lines in front of an HTTP endpoint. It runs in front of every persona, and since 22 Nov in front of any address an owner names, at gate.playdeck.co."
+            lead="The gate is a few lines in front of an HTTP endpoint. It runs in front of every agent, and since 22 Nov in front of any address an owner names, at gate.playdeck.co."
             today={[
                 { state: 'Live', text: 'Checks 1 to 4 and 6, the hash-chained log, and the anchor of that log on Concordium testnet, at a public address. The gate anchors when it starts and every hour while it is awake.' },
                 { state: 'In build', text: 'Check 5, with Concordium’s Verify and Access: written and deployed. Step left: the first fact proved from a real owner’s wallet.' },

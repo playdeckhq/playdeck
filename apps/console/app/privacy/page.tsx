@@ -122,7 +122,7 @@ export default function Privacy() {
                 <section className="legal-part" id="app">
                     <h2>Part three: the Playdeck app</h2>
                     <p>
-                        The app at app.playdeck.co gives you a persona: an assistant that works for you, with the apps you
+                        The app at app.playdeck.co gives you an agent: an assistant that works for you, with the apps you
                         connect, and asks you before it acts. It is in early access.
                         Playdeck is run by its founder, Sahil Wasnik, who is the person responsible for your data; write to{' '}
                         <a href="mailto:sahil@playdeck.co">sahil@playdeck.co</a>.
@@ -133,7 +133,7 @@ export default function Privacy() {
                         You sign in with Google, a passkey or a wallet. With Google, we receive your name, email address and
                         profile picture from Google, and nothing else from your Google account. For a passkey we keep its
                         public half, which cannot sign in as you; for a wallet we keep its address. We also keep the name
-                        and short profile you give your persona, the instructions and rules you write for it, and your
+                        and short profile you give your agent, the instructions and rules you write for it, and your
                         conversations with it.
                     </p>
 
@@ -149,13 +149,13 @@ export default function Privacy() {
                         </li>
                         <li>
                             <strong>Google Calendar: events on calendars you own, and your free and busy times.</strong> Your
-                            persona reads your events to tell you what is on your day and to avoid proposing times that clash.
+                            agent reads your events to tell you what is on your day and to avoid proposing times that clash.
                             It creates an event on your calendar when you approve a meeting, or when a rule you set allows it
                             to, and sends the invitation to the guests. It deletes an event it created when you cancel that
                             meeting. It does not change sharing, settings or calendars you do not own.
                         </li>
                         <li>
-                            <strong>Gmail, if you connect it:</strong> searching and reading messages you ask your persona
+                            <strong>Gmail, if you connect it:</strong> searching and reading messages you ask your agent
                             about, and sending a message after you approve it. It cannot delete mail or change labels.
                         </li>
                         <li>
@@ -166,7 +166,7 @@ export default function Privacy() {
 
                     <h3>How Google data is used</h3>
                     <p>
-                        Only to provide the features above, which you see and control in the app. To answer you, your persona
+                        Only to provide the features above, which you see and control in the app. To answer you, your agent
                         sends the part of your data it needs for that answer to the AI model our servers use. That model
                         service processes it to produce the answer and does not use it to train models. We do not use your
                         Google data to train or improve any AI model, we do not use it for advertising, we do not sell it, and
@@ -186,22 +186,22 @@ export default function Privacy() {
                             done yet.
                         </li>
                         <li>
-                            <strong>Your conversations with your persona</strong>, including what it found in your calendar or
-                            mail to answer you, so you can scroll back. The same applies to your Telegram chat with the persona
+                            <strong>Your conversations with your agent</strong>, including what it found in your calendar or
+                            mail to answer you, so you can scroll back. The same applies to your Telegram chat with the agent
                             if you connect Telegram.
                         </li>
                         <li>
-                            <strong>Facts your persona remembers about you</strong>, taken from your chats and from apps you
+                            <strong>Facts your agent remembers about you</strong>, taken from your chats and from apps you
                             connect (for example your skills from GitHub or your role from LinkedIn). Each fact is encrypted
                             with AES-256-GCM under a key made for you alone before it is written to our database. Since 21 Nov
                             that key is locked by our vault on Phala, a confidential machine, so only the vault can open it.
-                            Our server holds the secret that lets it ask the vault to open your memory when your persona needs
+                            Our server holds the secret that lets it ask the vault to open your memory when your agent needs
                             it. Your record shows a
                             fingerprint of each fact remembered or forgotten, never the fact. You can see every fact and
                             forget any of them in the app, under Memory.
                         </li>
                         <li>
-                            <strong>Your record of actions</strong>: a short line for each thing your persona did or was refused,
+                            <strong>Your record of actions</strong>: a short line for each thing your agent did or was refused,
                             such as the title of a meeting it booked (up to 80 characters) or the recipient and subject of a
                             mail it sent, and requests waiting for your approval with their details.
                         </li>
@@ -220,14 +220,14 @@ export default function Privacy() {
                     <h3>Web search, public profiles and error reports</h3>
                     <ul>
                         <li>
-                            <strong>Web search, by a search provider.</strong> When you ask your persona to look something up
+                            <strong>Web search, by a search provider.</strong> When you ask your agent to look something up
                             on the web or to read a link, the question and the links go to a web search service, which returns
                             public pages. Nothing from your calendar, mail or files is sent with them.
                         </li>
                         <li>
                             <strong>Public LinkedIn and X profiles, read by a scraping service.</strong> If you give your
                             LinkedIn profile link or your X handle, a service that reads public pages fetches that profile and its
-                            recent posts for your persona.
+                            recent posts for your agent.
                             Signing in with LinkedIn shares only your name and photo; posting is a separate permission you can
                             grant or leave off.
                         </li>
@@ -251,18 +251,18 @@ export default function Privacy() {
                             what the events are) when they look for a time for the group. A group owner can turn this off.
                         </li>
                         <li>
-                            <strong>Other people’s agents</strong> that call your persona are answered only as your rules
+                            <strong>Other people’s agents</strong> that call your agent are answered only as your rules
                             allow. A caller you let anyone ask is answered from what you chose to share. A request to book,
-                            send or pay goes through your rules: you choose whether the persona asks you first or refuses, and
+                            send or pay goes through your rules: you choose whether the agent asks you first or refuses, and
                             only a meeting proposal can be left to it. They see whether you are free or busy only if you
                             allow it, never what your events are.
                         </li>
                         <li>
-                            <strong>On a public record</strong>, which anyone can read and nobody can edit: that your persona belongs to your
+                            <strong>On a public record</strong>, which anyone can read and nobody can edit: that your agent belongs to your
                             account, the hash of your record of actions, an off switch if you use one, and each payment, with
                             its amount and the two accounts. If you prove a fact about yourself, such as being 18 or older, the
-                            request and its checked record are written there as hashes that name your persona’s registry
-                            entry, and your persona’s public files show the fact, your account, the day you proved it and the
+                            request and its checked record are written there as hashes that name your agent’s registry
+                            entry, and your agent’s public files show the fact, your account, the day you proved it and the
                             proof. Your name, birth date and country are never in it. Everything on that record is on a test
                             network today. The content of your calendar, your mail and your files never goes on it.
                         </li>
@@ -274,9 +274,9 @@ export default function Privacy() {
                             send it to no other server, and never show it to your persona; signing out deletes it.
                         </li>
                         <li>
-                            <strong>An agent service your persona buys from</strong> receives the request you approved,
-                            including any text sent with it, your persona’s signed badge, which tells it which account stands
-                            behind your persona, and the payment.
+                            <strong>An agent service your agent buys from</strong> receives the request you approved,
+                            including any text sent with it, your agent’s signed badge, which tells it which account stands
+                            behind your agent, and the payment.
                         </li>
                         <li>
                             <strong>The address behind a gate you make</strong> receives the requests the gate let in and,
@@ -305,13 +305,13 @@ export default function Privacy() {
                         </li>
                     </ul>
                     <p>
-                        We keep your data while your account exists. Your persona can also be switched off at any time.
+                        We keep your data while your account exists. Your agent can also be switched off at any time.
                     </p>
 
                     <h3>Security</h3>
                     <p>
                         All traffic is encrypted in transit (HTTPS). Tokens are encrypted at rest as described above. Database
-                        rows are limited to their owner. Anything your persona would send or book for you waits for your
+                        rows are limited to their owner. Anything your agent would send or book for you waits for your
                         approval unless you set a rule that allows it.
                     </p>
 

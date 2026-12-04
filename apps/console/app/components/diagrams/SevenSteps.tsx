@@ -33,11 +33,11 @@ const STEPS: Step[] = [
         chain: null,
     },
     {
-        title: 'Create your persona',
+        title: 'Create your agent',
         you: 'Give it a name, then sign once in your wallet.',
         part: 'CIS-8004 and CIS-8',
-        vault: 'Creates the persona’s keys inside. They never leave.',
-        chain: 'The persona is registered to your account, with the Verified badge and the vault’s key.',
+        vault: 'Creates the agent’s keys inside. They never leave.',
+        chain: 'The agent is registered to your account, with the Verified badge and the vault’s key.',
     },
     {
         title: 'Connect your apps',
@@ -54,7 +54,7 @@ const STEPS: Step[] = [
         chain: 'A fingerprint of your rules.',
     },
     {
-        title: 'The persona goes live',
+        title: 'The agent goes live',
         you: 'It reads, drafts, books and pays within your rules. You see every step.',
         part: 'receipts and off switch',
         vault: 'Runs the agent and logs every action.',
@@ -70,7 +70,7 @@ export function SevenSteps() {
             title={['Getting started,', 'in seven steps.']}
             lead="Read each step across: what you do, what the sealed vault does with it, and what is written on Concordium."
             today={[
-                { state: 'In build', text: 'Step 4 without the vault: a persona is registered on Concordium from inside the app. Run with a test key; step left: a real owner’s wallet.' },
+                { state: 'In build', text: 'Step 4 without the vault: an agent is registered on Concordium from inside the app. Run with a test key; step left: a real owner’s wallet.' },
                 { state: 'Live', text: 'Step 1, wallet sign-in.' },
                 { state: 'Live', text: 'The vault itself on Phala Cloud, with a proof anyone can check on the verify page.' },
                 { state: 'Designed', text: 'The vault’s part in each step, and steps 2, 3, 5, 6 and 7.' },

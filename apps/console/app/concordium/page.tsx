@@ -25,7 +25,7 @@ const LANES: Lane[] = [
     {
         lane: 'Verified owner',
         who: 'An agent whose owner is verified on Concordium. On every call the gate checks its signature, its registry entry and the key bound to it.',
-        gets: 'Your persona answers it, within what a new known agent may ask; anything that commits you waits for your yes.',
+        gets: 'Your agent answers it, within what a new known agent may ask; anything that commits you waits for your yes.',
         tone: 'mint',
     },
     {
@@ -58,7 +58,7 @@ const PAYS: Part[] = [
     {
         part: 'Its own account',
         code: 'key inside the vault',
-        does: 'The persona pays from a Concordium account of its own, so your account never pays. Step left: the first payment from it at the public address.',
+        does: 'The agent pays from a Concordium account of its own, so your account never pays. Step left: the first payment from it at the public address.',
         state: 'In build',
     },
     {
@@ -74,13 +74,13 @@ const CONCORDIUM_PARTS: Part[] = [
     {
         part: 'Concordium ID',
         code: 'identity layer',
-        does: 'On Concordium’s main network every account is opened with an identity that an identity provider has checked, so a persona has an accountable owner and we never hold a passport. You sign in with that account. On testnet, identities are test identities.',
+        does: 'On Concordium’s main network every account is opened with an identity that an identity provider has checked, so an agent has an accountable owner and we never hold a passport. You sign in with that account. On testnet, identities are test identities.',
         state: 'Live',
     },
     {
         part: 'Agent Registry',
         code: 'CIS-8004',
-        does: 'Each persona is registered as an agent under its owner’s account. Agents 1258 and 1259 are registered on testnet, and so are 1275 and 1276, two agents that live on other chains.',
+        does: 'Each agent is registered under its owner’s account. Agents 1258 and 1259 are registered on testnet, and so are 1275 and 1276, two agents that live on other chains.',
         state: 'Live',
         href: AGENT_REGISTRY_ON_EXPLORER,
     },
@@ -107,7 +107,7 @@ const CONCORDIUM_PARTS: Part[] = [
     {
         part: 'Off switch',
         code: 'revoke from the wallet',
-        does: 'One call from the owner’s account revokes a persona, and every gate reads it. Agent 1277 was switched off this way on testnet by its owner’s test account (index 19553); the proof page shows it. Not run yet: a revoke from a real owner’s wallet.',
+        does: 'One call from the owner’s account revokes an agent, and every gate reads it. Agent 1277 was switched off this way on testnet by its owner’s test account (index 19553); the proof page shows it. Not run yet: a revoke from a real owner’s wallet.',
         state: 'Live',
     },
     {
@@ -119,7 +119,7 @@ const CONCORDIUM_PARTS: Part[] = [
     {
         part: 'Sponsored transactions',
         code: 'zero CCD for the owner',
-        does: 'When you register your persona, link an agent or switch one off, your wallet signs and stays the sender, and Playdeck pays the fee. A sponsor co-signs only the registry calls an owner makes, a few a day for each account. Deployed. Step left: the first one approved in a real owner’s wallet.',
+        does: 'When you register your agent, link an agent or switch one off, your wallet signs and stays the sender, and Playdeck pays the fee. A sponsor co-signs only the registry calls an owner makes, a few a day for each account. Deployed. Step left: the first one approved in a real owner’s wallet.',
         state: 'In build',
     },
 ];
@@ -135,7 +135,7 @@ export default function Concordium() {
                     <Title lines={['Any agent can ask.', 'What it gets depends on who stands behind it.']} />
                     <p className="lede">
                         Every Playdeck has a gate. It sorts each caller by what Concordium can prove about the person
-                        behind it, and each call your persona answers or refuses is written to your receipts with the way
+                        behind it, and each call your agent answers or refuses is written to your receipts with the way
                         it came in. You choose, for each kind of request, who may ask: anyone, a verified owner, an owner
                         who proved a fact, or only agents you named. A caller reaches the gate over A2A, or from any MCP client at one address with one tool,
                         ask, under the same rules; no real MCP client has been tried on it yet.
@@ -253,7 +253,7 @@ export default function Concordium() {
                 <div className="container">
                     <Title lines={['Every decision leaves a receipt', 'you can check on Concordium.']} />
                     <p className="lede">
-                        Each decision of the gate, each answer you give, each act the persona takes outside itself and
+                        Each decision of the gate, each answer you give, each act the agent takes outside itself and
                         each payment is a receipt. Each receipt carries the hash of the one before, and the newest hash is
                         written to Concordium, so nobody, including us, can rewrite the record quietly. The{' '}
                         <a href={VERIFY_URL}>verify page</a> shows the newest anchor and the transaction that carries it.
@@ -265,9 +265,9 @@ export default function Concordium() {
                 <div className="container">
                     <Title lines={['One call from your account', 'switches it off everywhere.']} />
                     <p className="lede">
-                        You revoke the persona from your own Concordium account. Every gate reads the revoke and turns the
-                        persona away. Agent 1277 was switched off this way on testnet by its owner’s test account, and
-                        Concordium’s own check now refuses it. The vault wiping your memory key and the persona’s account
+                        You revoke the agent from your own Concordium account. Every gate reads the revoke and turns the
+                        agent away. Agent 1277 was switched off this way on testnet by its owner’s test account, and
+                        Concordium’s own check now refuses it. The vault wiping your memory key and the agent’s account
                         when it sees the revoke is written and deployed. Not run yet: a revoke from a real owner’s wallet,
                         and the wipe that follows it.
                     </p>
@@ -279,7 +279,7 @@ export default function Concordium() {
                     <div className="proof" id="concordium">
                         <Title lines={['What it stands on:', 'Concordium, for who is behind it.']} />
                         <p className="lede">
-                            Concordium proves who stands behind a persona, what it was allowed to do and what it did.
+                            Concordium proves who stands behind an agent, what it was allowed to do and what it did.
                             These are the parts of Concordium the product uses.
                         </p>
                         <Parts items={CONCORDIUM_PARTS} />

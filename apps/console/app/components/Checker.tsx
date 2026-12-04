@@ -242,7 +242,7 @@ export function Checker() {
                 </form>
 
                 <div className="recent">
-                    <span id="ours-label">Our own demo persona, registered on testnet</span>
+                    <span id="ours-label">Our own demo agent, registered on testnet</span>
                     <ul aria-labelledby="ours-label">
                         <li>
                             <button

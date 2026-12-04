@@ -11,18 +11,18 @@ interface Way {
 const WAYS: Way[] = [
     {
         where: 'In the app',
-        youDo: 'Press Stop persona, or Disconnect on one app.',
+        youDo: 'Press Stop agent, or Disconnect on one app.',
         then: 'The vault deletes the tokens and asks Google to cancel them.',
     },
     {
         where: 'In your wallet',
-        youDo: 'Revoke the persona on Concordium.',
+        youDo: 'Revoke the agent on Concordium.',
         then: 'The vault sees the revoke on chain, wipes the tokens and stops.',
         holds: 'Works even if our website is down.',
     },
     {
         where: 'At Google',
-        youDo: 'In your Google Account, remove the persona from the apps that have access.',
+        youDo: 'In your Google Account, remove the agent from the apps that have access.',
         then: 'Google cancels the token at the source.',
         holds: 'Works even if we disappear.',
     },
@@ -36,8 +36,8 @@ export function OffSwitch() {
             title={['The off switch,', 'three ways out.']}
             lead="You are never locked in. Two of the three ways do not depend on us at all."
             today={[
-                { state: 'Live', text: 'Revoking the persona from the owner’s own account: every gate turns it away and it takes no calls. Agent 1277 was switched off this way on testnet by its owner’s test account (index 19553). Not run yet: a revoke from a real owner’s wallet.' },
-                { state: 'In build', text: 'The vault wiping what it holds, your memory key and the persona’s own account included, when the server sees the revoke. Deployed; it has not run on the hosted stack yet.' },
+                { state: 'Live', text: 'Revoking the agent from the owner’s own account: every gate turns it away and it takes no calls. Agent 1277 was switched off this way on testnet by its owner’s test account (index 19553). Not run yet: a revoke from a real owner’s wallet.' },
+                { state: 'In build', text: 'The vault wiping what it holds, your memory key and the agent’s own account included, when the server sees the revoke. Deployed; it has not run on the hosted stack yet.' },
                 { state: 'Designed', text: 'The Stop button in the app that wipes the tokens. The third way is Google’s own control and needs nothing from us.' },
             ]}
         >
@@ -57,7 +57,7 @@ export function OffSwitch() {
                 <Arrow to="down" />
 
                 <Node title="Access is gone" tone="ink">
-                    The tokens are wiped or cancelled and the persona stops. The first two ways also leave a revoke receipt on
+                    The tokens are wiped or cancelled and the agent stops. The first two ways also leave a revoke receipt on
                     Concordium. You can start again at any time.
                 </Node>
             </div>

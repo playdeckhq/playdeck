@@ -138,11 +138,11 @@ export function ArchitectureDrawing() {
         >
             <title id="arch-title">How Playdeck fits together</title>
             <desc id="arch-desc">
-                You sign in to the app with your Concordium ID and wallet. The app talks to the persona engine, built on
-                Pydantic AI, which holds sealed memory, the persona voice and the tools that reach your apps. The persona’s
+                You sign in to the app with your Concordium ID and wallet. The app talks to the agent engine, built on
+                Pydantic AI, which holds sealed memory, the agent voice and the tools that reach your apps. The agent’s
                 calls and answers pass through the gate, which checks every caller and anchors hash-chained receipts on
                 Concordium, to and from other agents over A2A v1.0 and an ERC-8004 file. The Phala vault sits under the engine and
-                holds the memory key and the persona’s own account key; moving app tokens into it is in build.
+                holds the memory key and the agent’s own account key; moving app tokens into it is in build.
             </desc>
 
             <Box
@@ -163,7 +163,7 @@ export function ArchitectureDrawing() {
                 <rect x={ENGINE.x} y={ENGINE.y} width={ENGINE.w} height={ENGINE.h} rx={20} />
                 <Bot x={16} y={ENGINE.y + 15} width={18} height={18} strokeWidth={2.2} aria-hidden="true" className="arch-icon" />
                 <text x={42} y={ENGINE.y + TITLE_Y} className="arch-title">
-                    Persona engine
+                    Agent engine
                 </text>
                 <text x={16} y={ENGINE.y + CODE_Y} className="arch-code">
                     {STACK.engine.code}
@@ -196,7 +196,7 @@ export function ArchitectureDrawing() {
                 w={CARD.w}
                 h={CARD.h}
                 Icon={PenLine}
-                title="Persona voice"
+                title="Agent voice"
                 code={STACK.voice.code}
                 lines={['Writes like you, from', 'your own messages.', 'Learns from every', 'edit you approve.']}
                 pills={[{ state: STACK.voice.state }]}
@@ -276,7 +276,7 @@ const NOTES: Note[] = [
     {
         title: 'Open standards outside',
         sample: 'A2A v1.0, ERC-8004, x402',
-        text: 'Other agents find and check your persona with standards they already speak. Concordium supplies the verified human behind the card.',
+        text: 'Other agents find and check your agent with standards they already speak. Concordium supplies the verified human behind the card.',
     },
 ];
 
@@ -285,10 +285,10 @@ const NOTES: Note[] = [
 function today(): { state: BuildState; text: string }[] {
     const lines: { state: BuildState; text: string }[] = [
         { state: 'Live', text: 'Wallet sign-in, the app on its public address, and the gate with its anchor on Concordium testnet.' },
-        { state: 'Live', text: 'The Phala vault, holding your memory key and the persona’s own account, with its proof on the verify page.' },
+        { state: 'Live', text: 'The Phala vault, holding your memory key and the agent’s own account, with its proof on the verify page.' },
         { state: STACK.memory.state, text: 'Sealed memory.' },
         { state: STACK.engine.state, text: 'The Pydantic AI engine.' },
-        { state: STACK.voice.state, text: 'The persona voice.' },
+        { state: STACK.voice.state, text: 'The agent voice.' },
         { state: STACK.a2a.state, text: 'A2A v1.0 with a signed Agent Card.' },
         { state: STACK.erc8004.state, text: 'The ERC-8004 registration file.' },
         { state: STACK.tokens.state, text: 'App tokens moving into the vault, drawn dashed.' },
@@ -308,7 +308,7 @@ export function Architecture() {
         <Diagram
             id="the-whole-stack"
             title={['The whole stack,', 'in one picture.']}
-            lead="You sign with your Concordium wallet, the persona thinks and remembers in its engine, the gate checks everyone who calls, and the Phala vault holds the key to its memory."
+            lead="You sign with your Concordium wallet, the agent thinks and remembers in its engine, the gate checks everyone who calls, and the Phala vault holds the key to its memory."
             today={today()}
         >
             <div className="arch-frame">

@@ -16,13 +16,13 @@ const YOU: Box[] = [
 
 const VAULT: Box[] = [
     { title: 'Front door', text: 'Login and API. HTTPS ends inside the vault, so nobody in between can read it.' },
-    { title: 'Persona', text: 'The agent and its tools: research, mail, files and calls to other agents.' },
+    { title: 'Agent', text: 'The agent and its tools: research, mail, files and calls to other agents.' },
     { title: 'Rule engine', text: 'Your rules decide every action: do alone, ask you first, or never.' },
     { title: 'Token vault', text: 'App tokens, encrypted with a key that never leaves the chip. The disk holds ciphertext only.' },
-    { title: 'Chain watcher', text: 'Watches Concordium. If you revoke the persona, it wipes the tokens and stops.' },
+    { title: 'Chain watcher', text: 'Watches Concordium. If you revoke the agent, it wipes the tokens and stops.' },
     { title: 'Private AI model', text: 'Runs in its own sealed machine, so no model provider reads your mail.' },
     { title: 'Receipt writer', text: 'Signs a tamper-evident log entry for every decision and action.' },
-    { title: 'Keys born inside', text: 'The persona’s signing keys are created in the vault. Nobody ever sees them.' },
+    { title: 'Keys born inside', text: 'The agent’s signing keys are created in the vault. Nobody ever sees them.' },
 ];
 
 const OUTSIDE: Box[] = [
@@ -40,11 +40,11 @@ const CHAIN: Box[] = [
     {
         title: 'Agent Registry',
         code: 'CIS-8004',
-        text: 'Your persona is owned by your account. It carries the Verified by Concordium badge and the fingerprint of the vault’s code.',
+        text: 'Your agent is owned by your account. It carries the Verified by Concordium badge and the fingerprint of the vault’s code.',
     },
-    { title: 'Key Registry', code: 'CIS-8', text: 'Binds the persona’s key to your verified account.' },
+    { title: 'Key Registry', code: 'CIS-8', text: 'Binds the agent’s key to your verified account.' },
     { title: 'Receipts', text: 'Hashes of your consents and of the action log. Never the content.' },
-    { title: 'Payments', text: 'Transfers through x402. Fees are sponsored, so the persona needs no gas.' },
+    { title: 'Payments', text: 'Transfers through x402. Fees are sponsored, so the agent needs no gas.' },
 ];
 
 function Boxes({ items, className }: { items: Box[]; className: string }) {
@@ -67,8 +67,8 @@ export function WhoHoldsWhat() {
             title={['Who holds what,', 'in four zones.']}
             lead="The design: secrets exist only inside the sealed vault. You hold the keys that sign for you, your apps stay where they are, and Concordium is the public notary under all of it. Today the vault holds two of those keys; the line under the drawing says which."
             today={[
-                { state: 'Live', text: 'The Agent Registry and Key Registry on Concordium testnet, with two personas registered.' },
-                { state: 'Live', text: 'The vault on Phala Cloud, its proof on the verify page, and the two keys it holds today: your memory key and the persona’s own account.' },
+                { state: 'Live', text: 'The Agent Registry and Key Registry on Concordium testnet, with two agents registered.' },
+                { state: 'Live', text: 'The vault on Phala Cloud, its proof on the verify page, and the two keys it holds today: your memory key and the agent’s own account.' },
                 { state: 'In build', text: 'Registering from a real owner’s wallet, paying and being paid at the public address, and app tokens moving into the vault.' },
                 { state: 'Designed', text: 'The rest of the vault as drawn: the front door, rules, receipts and the model inside it.' },
             ]}
@@ -115,12 +115,12 @@ export function WhoHoldsWhat() {
                         <Globe size={18} strokeWidth={2.2} aria-hidden="true" />
                         Your apps and the outside
                     </h3>
-                    <p className="dg-zone-sub">Everything the persona reaches</p>
+                    <p className="dg-zone-sub">Everything the agent reaches</p>
                     <Boxes items={OUTSIDE} className="dg-stack" />
                 </div>
 
                 <div className="dg-down dg-down--you">
-                    <Arrow to="down" label="You sign: register the persona, consent, revoke" />
+                    <Arrow to="down" label="You sign: register the agent, consent, revoke" />
                 </div>
                 <div className="dg-down dg-down--vault">
                     <Arrow to="down" kind="both" label="The vault anchors its proofs and watches for a revoke" />

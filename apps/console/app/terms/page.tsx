@@ -35,22 +35,22 @@ export default function Terms() {
 
                     <h2>The Playdeck app</h2>
                     <p>
-                        The app at app.playdeck.co gives you a persona that works with the apps you connect. It is in early
+                        The app at app.playdeck.co gives you an agent that works with the apps you connect. It is in early
                         access and free. Features may change or stop, and the app may be unavailable at times.
                     </p>
                     <p>
-                        Your persona acts for you. Anything it would send, book or pay waits for your approval unless you set a
+                        Your agent acts for you. Anything it would send, book or pay waits for your approval unless you set a
                         rule that allows it, and you are responsible for what you approve and for the rules you set. Read what
                         it proposes before you approve it: an AI model can be wrong.
                     </p>
                     <p>
-                        Your accounts stay yours. Connecting Google, Notion, GitHub, LinkedIn or Telegram gives your persona
+                        Your accounts stay yours. Connecting Google, Notion, GitHub, LinkedIn or Telegram gives your agent
                         only the access you grant on their screen, and you can take it back at any time from the app or from
                         that service. The <Link href="/privacy#app">privacy page</Link> says exactly what is read and kept.
                     </p>
                     <p>
                         Do not use Playdeck to send spam, to mislead people about who they are dealing with, to break the law
-                        or anyone else’s terms, or to try to get into data that is not yours. We may stop a persona or an
+                        or anyone else’s terms, or to try to get into data that is not yours. We may stop an agent or an
                         account that does.
                     </p>
 
@@ -76,7 +76,7 @@ export default function Terms() {
                     <p>
                         The site and the app are provided as they are, without a warranty of any kind. They may change, be
                         wrong in places or go offline without notice. To the extent the law allows, we accept no liability for
-                        loss that comes from relying on them, or from what your persona does with your approval or under your
+                        loss that comes from relying on them, or from what your agent does with your approval or under your
                         rules.
                     </p>
 

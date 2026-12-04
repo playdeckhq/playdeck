@@ -10,13 +10,13 @@ type State = 'Live' | 'In build' | 'Designed';
 
 const PARTS: Record<PartId, { name: string; text: string; state: State }> = {
     host: { name: 'Cloud host', text: 'The machine runs on Phala Cloud in Intel TDX. The hardware keeps its memory closed to the host it runs on.', state: 'Live' },
-    us: { name: 'Us', text: 'Closed to us too. What our server can do is ask the vault to open your memory when the replica needs it.', state: 'Live' },
+    us: { name: 'Us', text: 'Closed to us too. What our server can do is ask the vault to open your memory when the agent needs it.', state: 'Live' },
     anyone: { name: 'Anyone', text: 'The hardware signs a statement of which code is inside. The verify page shows it with the evidence, so anyone can repeat the check.', state: 'Live' },
     memory: { name: 'The key to your memory', text: 'Made on our server, then locked with a key derived inside the machine, so only the vault can open it.', state: 'Live' },
-    account: { name: 'The replica’s own account key', text: 'It never leaves the vault, and signs a payment only after you approve it.', state: 'Live' },
+    account: { name: 'The agent’s own account key', text: 'It never leaves the vault, and signs a payment only after you approve it.', state: 'Live' },
     code: { name: 'What runs inside', text: 'Our published code on dstack, over a base image pinned by its digest. The packages it installs at start are not pinned by hash yet.', state: 'Live' },
     tokens: { name: 'App tokens', text: 'Encrypted on our server, with a key the server holds. The vault side of moving them in is written; the server asking it for each call is left.', state: 'In build' },
-    rules: { name: 'Rules', text: 'Your rules and the replica’s signing key are on our server today. Sealed from us is the goal once they move in.', state: 'In build' },
+    rules: { name: 'Rules', text: 'Your rules and the agent’s signing key are on our server today. Sealed from us is the goal once they move in.', state: 'In build' },
     notice: { name: 'Notice before new code', text: 'A contract that decides which code may receive the keys, behind a timelock, so the code cannot be swapped without days of public notice.', state: 'Designed' },
 };
 

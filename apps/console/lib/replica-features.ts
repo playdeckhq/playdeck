@@ -203,7 +203,7 @@ export const REPLICA_GROUPS: ReplicaGroup[] = [
                 state: 'Live',
             },
             {
-                name: 'The replica’s own account key',
+                name: 'The agent’s own account key',
                 does: 'It never leaves the vault.',
                 state: 'Live',
             },

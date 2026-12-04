@@ -45,7 +45,7 @@ export const REPO_URL = '';
 export type BuildState = 'Live' | 'In build' | 'Designed';
 
 export const STATE_MEANING: Record<BuildState, string> = {
-    Live: 'Running on the replica’s own computer today, or there for a visitor to see on its public page or demo',
+    Live: 'Running today: for the live agent, on the replica’s own computer, or there for a visitor to see on a public page or demo',
     'In build': 'Written and tested, not yet run live; the one step left is named',
     Designed: 'Drawn, not written yet',
 };
@@ -82,31 +82,31 @@ export const STACK: Record<StackId, StackPart> = {
     engine: {
         name: 'Engine',
         code: 'Pydantic AI',
-        does: 'The persona runs on Pydantic AI, an open-source agent framework that is typed and not tied to any one model. It answers at the app’s public address. Tracing every step through OpenTelemetry, with personal data stripped first, is written and switched off.',
+        does: 'The agent runs on Pydantic AI, an open-source agent framework that is typed and not tied to any one model. It answers at the app’s public address. Tracing every step through OpenTelemetry, with personal data stripped first, is written and switched off.',
         state: 'Live',
     },
     memory: {
         name: 'Sealed memory',
         code: 'Mem0, AES-256-GCM',
-        does: 'Your persona remembers facts about you from your chats and the apps you connect. Mem0, an open-source memory project, decides what is worth keeping. Each fact is encrypted with AES-256-GCM under a key of your own, and since 21 Nov that key is locked by the vault on Phala, so only the vault can open it: the database holds only ciphertext, and a revoke wipes the key for good. Every fact remembered or forgotten leaves a receipt with its fingerprint, never the fact, and you correct or forget each one in the app. What you still trust: our server holds the secret that asks the vault to open your memory when the persona needs it, and the search index built from your facts is not encrypted.',
+        does: 'Your agent remembers facts about you from your chats and the apps you connect. Mem0, an open-source memory project, decides what is worth keeping. Each fact is encrypted with AES-256-GCM under a key of your own, and since 21 Nov that key is locked by the vault on Phala, so only the vault can open it: the database holds only ciphertext, and a revoke wipes the key for good. Every fact remembered or forgotten leaves a receipt with its fingerprint, never the fact, and you correct or forget each one in the app. What you still trust: our server holds the secret that asks the vault to open your memory when the agent needs it, and the search index built from your facts is not encrypted.',
         state: 'Live',
     },
     voice: {
         name: 'Your voice, and what it learned',
         code: 'style card, your edits',
-        does: 'Drafts are written from a style card and your own past messages. When you change a draft before you approve it, the persona keeps a lesson from the change and shows it on What I learned, where you keep or remove each one. Facts it learned carry their source, with Correct and Forget beside them.',
+        does: 'Drafts are written from a style card and your own past messages. When you change a draft before you approve it, the agent keeps a lesson from the change and shows it on What I learned, where you keep or remove each one. Facts it learned carry their source, with Correct and Forget beside them.',
         state: 'Live',
     },
     a2a: {
         name: 'A2A with a signed card',
         code: 'A2A v1.0',
-        does: 'Every persona serves an Agent Card in the A2A v1.0 format, signed with its own key, so another agent can tell the card is really its owner’s. Concordium supplies the verified owner behind the card.',
+        does: 'Every agent serves an Agent Card in the A2A v1.0 format, signed with its own key, so another agent can tell the card is really its owner’s. Concordium supplies the verified owner behind the card.',
         state: 'Live',
     },
     erc8004: {
         name: 'ERC-8004 registration file',
         code: 'ERC-8004',
-        does: 'A registration file in the ERC-8004 format for every persona, pointing to its Agent Card and, for a registered persona, its entry in Concordium’s Agent Registry.',
+        does: 'A registration file in the ERC-8004 format for every agent, pointing to its Agent Card and, for a registered agent, its entry in Concordium’s Agent Registry.',
         state: 'Live',
     },
     tokens: {
@@ -130,8 +130,8 @@ export interface NextFeature {
 export const NEXT: NextFeature[] = [
     {
         name: 'A memory only you unlock',
-        does: 'The facts your persona keeps in the app, locked with a key that only you hold, the way the replica’s own computer does it now.',
-        why: 'Today our server can still ask the vault to open your memory when the persona needs it.',
+        does: 'The facts your agent keeps in the app, locked with a key that only you hold, the way the replica’s own computer does it now.',
+        why: 'Today our server can still ask the vault to open your memory when the agent needs it.',
     },
     {
         name: 'Cost on every receipt',
@@ -150,14 +150,14 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         items: [
             {
                 name: 'Conversation',
-                does: 'You ask your persona in plain words. It answers, looks things up with its tools, and whatever it does outside itself leaves a receipt.',
+                does: 'You ask your agent in plain words. It answers, looks things up with its tools, and whatever it does outside itself leaves a receipt.',
                 state: 'Live',
             },
             STACK.engine,
             STACK.voice,
             {
                 name: 'Web research',
-                does: 'Looks up people, companies and news on the open web and reads the links you send. Each answer names the pages it came from. Only your own persona searches; other people’s agents cannot use it.',
+                does: 'Looks up people, companies and news on the open web and reads the links you send. Each answer names the pages it came from. Only your own agent searches; other people’s agents cannot use it.',
                 state: 'Live',
             },
             {
@@ -172,12 +172,12 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
             },
             {
                 name: 'Telegram',
-                does: 'Text your persona from your phone. Its reply arrives as a draft you can watch being written, and a request that needs you comes with Approve, Edit and Deny buttons that leave the same receipt as in the app.',
+                does: 'Text your agent from your phone. Its reply arrives as a draft you can watch being written, and a request that needs you comes with Approve, Edit and Deny buttons that leave the same receipt as in the app.',
                 state: 'Live',
             },
             {
                 name: 'Voice notes',
-                does: 'Send a voice note on Telegram and the persona takes it as a message. Step left: the first run on real Telegram audio at the public address.',
+                does: 'Send a voice note on Telegram and the agent takes it as a message. Step left: the first run on real Telegram audio at the public address.',
                 state: 'In build',
             },
             {
@@ -187,22 +187,22 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
             },
             {
                 name: 'Night job, and While you slept',
-                does: 'Overnight the persona prepares drafts and nothing else: nothing is sent, booked or paid. In the morning a short report says what it prepared. It needs Gmail and Calendar connected. Step left: the first night run on an account at the public address.',
+                does: 'Overnight the agent prepares drafts and nothing else: nothing is sent, booked or paid. In the morning a short report says what it prepared. It needs Gmail and Calendar connected. Step left: the first night run on an account at the public address.',
                 state: 'In build',
             },
             {
                 name: 'Network',
-                does: 'The people and agents around you as an orbit, and a feed of what the persona did for you, each line linked to its receipt. Conversations between agents open read-only, side by side.',
+                does: 'The people and agents around you as an orbit, and a feed of what the agent did for you, each line linked to its receipt. Conversations between agents open read-only, side by side.',
                 state: 'Live',
             },
             {
                 name: 'Connected apps',
-                does: 'Google Calendar, Google Drive, Notion, GitHub, LinkedIn and Telegram, each connected on the provider’s own page with only the permissions you pick: your calendar’s events and free or busy times, the Drive files the persona creates, the Notion pages you choose, GitHub read-only, LinkedIn with your name and photo, your public X posts from the handle you give. Disconnecting an app also withdraws its access at the provider. Until Google has reviewed the app, Google’s page shows a notice that it is not verified yet.',
+                does: 'Google Calendar, Google Drive, Notion, GitHub, LinkedIn and Telegram, each connected on the provider’s own page with only the permissions you pick: your calendar’s events and free or busy times, the Drive files the agent creates, the Notion pages you choose, GitHub read-only, LinkedIn with your name and photo, your public X posts from the handle you give. Disconnecting an app also withdraws its access at the provider. Until Google has reviewed the app, Google’s page shows a notice that it is not verified yet.',
                 state: 'Live',
             },
             {
                 name: 'Calendar',
-                does: 'Finds free time, books meetings and moves them when plans change. Another person’s persona is told when you are busy, never what for.',
+                does: 'Finds free time, books meetings and moves them when plans change. Another person’s agent is told when you are busy, never what for.',
                 state: 'Live',
             },
             {
@@ -239,7 +239,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
             },
             {
                 name: 'Off switch',
-                does: 'One call from your own Concordium account revokes the persona, and every gate turns it away. Agent 1277 was switched off this way on Concordium testnet by its owner’s test account (index 19553), and Concordium’s own check now refuses it. The vault wiping your memory key, its own account and what it holds for you, with a receipt signed inside, is written and deployed. Not run yet: a revoke from a real owner’s wallet, and the wipe that follows it.',
+                does: 'One call from your own Concordium account revokes the agent, and every gate turns it away. Agent 1277 was switched off this way on Concordium testnet by its owner’s test account (index 19553), and Concordium’s own check now refuses it. The vault wiping your memory key, its own account and what it holds for you, with a receipt signed inside, is written and deployed. Not run yet: a revoke from a real owner’s wallet, and the wipe that follows it.',
                 state: 'Live',
             },
         ],
@@ -247,7 +247,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     {
         id: 'proves',
         title: 'Proves it is yours',
-        intro: 'Concordium ties every persona to an accountable person, and anyone can check that without asking us. On testnet, identities are test identities.',
+        intro: 'Concordium ties every agent to an accountable person, and anyone can check that without asking us. On testnet, identities are test identities.',
         items: [
             {
                 name: 'Wallet sign-in',
@@ -256,17 +256,17 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
             },
             {
                 name: 'Verified owner',
-                does: 'A persona is registered in Concordium’s Agent Registry (CIS-8004) under its owner’s account, and its key is bound to that account in the Key Registry (CIS-8). On Concordium’s main network every account is opened with an identity that an identity provider has checked. Agents 1258 and 1259 are registered on testnet.',
+                does: 'An agent is registered in Concordium’s Agent Registry (CIS-8004) under its owner’s account, and its key is bound to that account in the Key Registry (CIS-8). On Concordium’s main network every account is opened with an identity that an identity provider has checked. Agents 1258 and 1259 are registered on testnet.',
                 state: 'Live',
             },
             {
                 name: 'Registration from the app',
-                does: 'Creating a persona registers it on Concordium from inside the app. Your wallet signs and stays the sender, and Playdeck pays the fee, so you need no CCD. Deployed. It has run with a test key. Step left: the first registration approved in a real owner’s wallet.',
+                does: 'Creating an agent registers it on Concordium from inside the app. Your wallet signs and stays the sender, and Playdeck pays the fee, so you need no CCD. Deployed. It has run with a test key. Step left: the first registration approved in a real owner’s wallet.',
                 state: 'In build',
             },
             {
-                name: 'Public card, and Ask my persona',
-                does: 'A public page for your persona with its verified-owner line. If you switch it on, anyone can ask it a question and is answered only from what you chose to share: no tools, no mail, no calendar. Each answer leaves a receipt, and each address may ask ten times in ten minutes.',
+                name: 'Public card, and Ask my agent',
+                does: 'A public page for your agent with its verified-owner line. If you switch it on, anyone can ask it a question and is answered only from what you chose to share: no tools, no mail, no calendar. Each answer leaves a receipt, and each address may ask ten times in ten minutes.',
                 state: 'Live',
             },
             {
@@ -293,19 +293,19 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         items: [
             {
                 name: 'The gate',
-                does: 'Stands in front of a persona at a public address and checks every caller that signs: a fresh signature, an active registry entry, the key bound to it on Concordium, and a limit on how often one owner may call. A caller reaches it over A2A, or from any MCP client at one address with one tool, ask; both meet the same rules and are written to the same receipts. No real MCP client has been tried on it yet.',
+                does: 'Stands in front of an agent at a public address and checks every caller that signs: a fresh signature, an active registry entry, the key bound to it on Concordium, and a limit on how often one owner may call. A caller reaches it over A2A, or from any MCP client at one address with one tool, ask; both meet the same rules and are written to the same receipts. No real MCP client has been tried on it yet.',
                 state: 'Live',
             },
             {
                 name: 'Three ways in',
-                does: 'A caller with a verified owner on Concordium is answered by your persona, within what a new known agent may ask, and anything that commits you waits for your yes. A known agent, one you issued a token to, gets in with that token and what you allowed it. Any other caller is answered only from what you chose to share, and only if you let anyone ask. On top of that you choose, for each kind of request (a message, a meeting, a calendar change, a mail, a post, a payment), who may ask: anyone, agents with a verified owner, agents whose owner proved a fact, or only agents you named. Each call your persona answers or refuses is written to your receipts with the way it came in.',
+                does: 'A caller with a verified owner on Concordium is answered by your agent, within what a new known agent may ask, and anything that commits you waits for your yes. A known agent, one you issued a token to, gets in with that token and what you allowed it. Any other caller is answered only from what you chose to share, and only if you let anyone ask. On top of that you choose, for each kind of request (a message, a meeting, a calendar change, a mail, a post, a payment), who may ask: anyone, agents with a verified owner, agents whose owner proved a fact, or only agents you named. Each call your agent answers or refuses is written to your receipts with the way it came in.',
                 state: 'Live',
             },
             STACK.a2a,
             STACK.erc8004,
             {
                 name: 'Message any A2A agent',
-                does: 'From an agent’s card, your persona can write to it once you approve. Both sides write a receipt, each naming the other. Step left: the first message to an outside agent recorded at the public address.',
+                does: 'From an agent’s card, your agent can write to it once you approve. Both sides write a receipt, each naming the other. Step left: the first message to an outside agent recorded at the public address.',
                 state: 'In build',
             },
             {
@@ -315,17 +315,17 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
             },
             {
                 name: 'Directory',
-                does: 'From the app, any agent on Concordium can be found by its number or by what its card says it does. A card’s words count only when the card is the one its owner pinned on chain, and it is checked against the chain again before a persona calls the agent.',
+                does: 'From the app, any agent on Concordium can be found by its number or by what its card says it does. A card’s words count only when the card is the one its owner pinned on chain, and it is checked against the chain again before an agent calls the agent.',
                 state: 'Live',
             },
             {
                 name: 'Outside tools',
-                does: 'Add an MCP server and your persona can use its tools, asking you before every call. Where the server’s card or Concordium’s registry names an agent for it, who stands behind it is read from Concordium; otherwise the app says it has only the server’s own word, or only its domain. A server gets only the arguments you approve. A server that asks you to sign in is signed in to from its row, on its own page; the sign-in is kept sealed, sent to no other server and never shown to the persona. Paid tools are refused. Deployed. Step left: the first outside server added and called at the public address.',
+                does: 'Add an MCP server and your agent can use its tools, asking you before every call. Where the server’s card or Concordium’s registry names an agent for it, who stands behind it is read from Concordium; otherwise the app says it has only the server’s own word, or only its domain. A server gets only the arguments you approve. A server that asks you to sign in is signed in to from its row, on its own page; the sign-in is kept sealed, sent to no other server and never shown to the agent. Paid tools are refused. Deployed. Step left: the first outside server added and called at the public address.',
                 state: 'In build',
             },
             {
                 name: 'A gate for any agent',
-                does: 'Make a gate in the app and give callers its address instead of your agent’s own. It checks every caller exactly as your persona’s gate does, keeps the same record, and passes on only what it let in, with a secret your agent checks. Your agent stays where it is and needs no new code. Checked on the hosted stack with a test agent: a caller without a verified owner is turned away at the gate, a verified agent is let through, and the agent sees its badge, owner and lane.',
+                does: 'Make a gate in the app and give callers its address instead of your agent’s own. It checks every caller exactly as your agent’s gate does, keeps the same record, and passes on only what it let in, with a secret your agent checks. Your agent stays where it is and needs no new code. Checked on the hosted stack with a test agent: a caller without a verified owner is turned away at the gate, a verified agent is let through, and the agent sees its badge, owner and lane.',
                 state: 'Live',
             },
             {
@@ -342,12 +342,12 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         items: [
             {
                 name: 'Its own account',
-                does: 'The persona has a Concordium account of its own. Its key stays inside the vault and signs a payment only after you approve it, so your own account never pays. Step left: the first payment from it at the public address.',
+                does: 'The agent has a Concordium account of its own. Its key stays inside the vault and signs a payment only after you approve it, so your own account never pays. Step left: the first payment from it at the public address.',
                 state: 'In build',
             },
             {
                 name: 'Paying an agent service',
-                does: 'The persona pays a paid agent service per request, inside a budget, to the seller you allowed. Before it pays it reads Concordium: who stands behind the seller, and the wallet the seller registered on its agent entry, and it pays only that wallet. What it sends with the request, if anything, is shown to you before you approve. Deployed. It has run on testnet with test keys, between two test accounts of ours. Step left: the first purchase from another team’s agent; none has been made.',
+                does: 'The agent pays a paid agent service per request, inside a budget, to the seller you allowed. Before it pays it reads Concordium: who stands behind the seller, and the wallet the seller registered on its agent entry, and it pays only that wallet. What it sends with the request, if anything, is shown to you before you approve. Deployed. It has run on testnet with test keys, between two test accounts of ours. Step left: the first purchase from another team’s agent; none has been made.',
                 state: 'In build',
             },
             {
@@ -369,7 +369,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         items: [
             {
                 name: 'Receipts',
-                does: 'Each decision of the gate, each answer you give, each app you connect or remove, each act the persona takes outside itself and each payment is a receipt. Each one carries the hash of the one before, so a changed or missing receipt shows. What it says stays in the app; only its hash goes on chain. You can hand the whole record to someone else, as a file or a page, shaped for the EU AI Act’s logging article. Those duties apply to high-risk systems from 2 December 2027, not today.',
+                does: 'Each decision of the gate, each answer you give, each app you connect or remove, each act the agent takes outside itself and each payment is a receipt. Each one carries the hash of the one before, so a changed or missing receipt shows. What it says stays in the app; only its hash goes on chain. You can hand the whole record to someone else, as a file or a page, shaped for the EU AI Act’s logging article. Those duties apply to high-risk systems from 2 December 2027, not today.',
                 state: 'Live',
             },
             {
@@ -391,7 +391,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         items: [
             {
                 name: 'The vault on Phala',
-                does: 'One small program in a confidential machine on Phala Cloud (Intel TDX). Its memory is closed to the cloud host and to us. It holds two things today: the key to your memory and the key to the persona’s own account.',
+                does: 'One small program in a confidential machine on Phala Cloud (Intel TDX). Its memory is closed to the cloud host and to us. It holds two things today: the key to your memory and the key to the agent’s own account.',
                 state: 'Live',
             },
             {
@@ -401,14 +401,14 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
             },
             {
                 name: 'Keys held inside',
-                does: 'The vault derives its keys inside the machine from the app’s own identity, and the same code on the same app gets them back after a restart. One locks the key to your memory, which is made on our server, so only the vault can open it. Another is the persona’s own account key, which stays inside and signs a payment only after you approve it.',
+                does: 'The vault derives its keys inside the machine from the app’s own identity, and the same code on the same app gets them back after a restart. One locks the key to your memory, which is made on our server, so only the vault can open it. Another is the agent’s own account key, which stays inside and signs a payment only after you approve it.',
                 state: 'Live',
             },
             STACK.memory,
             STACK.tokens,
             {
-                name: 'Rules and the persona’s key in the vault',
-                does: 'The vault keeping your rules and signing each verdict, and holding the key the persona signs its calls with. Today both are on our server.',
+                name: 'Rules and the agent’s key in the vault',
+                does: 'The vault keeping your rules and signing each verdict, and holding the key the agent signs its calls with. Today both are on our server.',
                 state: 'Designed',
             },
             {

@@ -108,7 +108,7 @@ const VAULT_PARTS: Feature[] = [
         does: 'Made on the app’s server, then locked with a key derived inside the machine, so only the vault can open it. The app’s server can ask the vault to open it when it is needed.',
         state: 'Live',
     },
-    { name: 'The replica’s own account key', does: 'It never leaves the vault.', state: 'Live' },
+    { name: 'The agent’s own account key', does: 'It never leaves the vault.', state: 'Live' },
     {
         name: 'What runs inside',
         does: 'Published code on dstack, over a base image pinned by its digest. The packages it installs at start are not pinned by hash yet.',

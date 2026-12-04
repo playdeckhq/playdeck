@@ -19,7 +19,7 @@ const STILL_TRUST: Weight[] = [
     { name: 'The chip maker', text: 'Sealed hardware has been broken by physical attacks before.' },
     { name: 'Google', text: 'It holds your mail whatever we do.' },
     { name: 'The model', text: 'To propose well. Rules and limits contain its mistakes, they do not prevent them.' },
-    { name: 'Us', text: 'With your app tokens, your rules and the signing key. They are on our server today, encrypted with a key it holds, and our server can ask the vault to open your memory when the replica needs it.' },
+    { name: 'Us', text: 'With your app tokens, your rules and the signing key. They are on our server today, encrypted with a key it holds, and our server can ask the vault to open your memory when the agent needs it.' },
     { name: 'The model service', text: 'It receives what it needs for each answer.' },
 ];
 

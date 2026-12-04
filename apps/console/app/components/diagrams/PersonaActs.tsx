@@ -20,10 +20,10 @@ export function PersonaActs() {
     return (
         <Diagram
             id="when-the-persona-acts"
-            title={['When the persona wants to act,', 'your rules decide.']}
+            title={['When the agent wants to act,', 'your rules decide.']}
             lead="The AI only proposes. Rules written in plain code decide, and every outcome leaves a receipt, a blocked attempt included."
             today={[
-                { state: 'Live', text: 'Your rules, asking you before something that commits you, and a receipt for each answer you give and for each act the persona takes outside itself, anchored on Concordium testnet.' },
+                { state: 'Live', text: 'Your rules, asking you before something that commits you, and a receipt for each answer you give and for each act the agent takes outside itself, anchored on Concordium testnet.' },
                 { state: 'Designed', text: 'The parts drawn inside the vault: your tokens, the rules and the receipts are on our server today, and the model is an outside service.' },
             ]}
         >
@@ -31,7 +31,7 @@ export function PersonaActs() {
                 <div className="dg-flow">
                     <Node title="Something happens">A new email, your chat message, a schedule or another agent.</Node>
                     <Arrow />
-                    <Node title="The persona reads what it needs">With your sealed token, inside the vault.</Node>
+                    <Node title="The agent reads what it needs">With your sealed token, inside the vault.</Node>
                     <Arrow />
                     <Node title="The private AI proposes a plan">The model runs in its own sealed machine.</Node>
                 </div>
@@ -49,7 +49,7 @@ export function PersonaActs() {
                             Low risk: read, draft.
                         </Node>
                         <Arrow to="down" />
-                        <Node title="The persona does it">Through the app’s own API, with your sealed token.</Node>
+                        <Node title="The agent does it">Through the app’s own API, with your sealed token.</Node>
                     </li>
                     <li>
                         <Arrow to="down" />
@@ -57,7 +57,7 @@ export function PersonaActs() {
                             Sensitive: send, pay.
                         </Node>
                         <Arrow to="down" />
-                        <Node title="You approve or decline">In the app. Approve, and the persona does it. Decline, and nothing is sent.</Node>
+                        <Node title="You approve or decline">In the app. Approve, and the agent does it. Decline, and nothing is sent.</Node>
                     </li>
                     <li>
                         <Arrow to="down" />

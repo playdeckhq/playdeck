@@ -86,7 +86,7 @@ const RECEIPT: Extension = {
                     prevHash: '764bbec11c32e25e256f16eedc78b82e3f56833aff4f30caa9f3253c4c0820fc',
                     verifyUrl: `https://app.playdeck.co/verify/${DEMO_ID}`,
                 },
-                'https://www.playdeck.co/a2a/extensions/disclosure/v1': { sentBy: 'Sent by Alex Morgan’s persona' },
+                'https://www.playdeck.co/a2a/extensions/disclosure/v1': { sentBy: 'Sent by Alex Morgan’s agent' },
             },
             extensions: ['https://www.playdeck.co/a2a/extensions/receipt/v1', 'https://www.playdeck.co/a2a/extensions/disclosure/v1'],
         },
@@ -115,14 +115,14 @@ const DISCLOSURE: Extension = {
     rely: [
         'Every answer a Playdeck gives over A2A carries the line, on each lane: an agent the gate let in on its Concordium badge, an agent with the owner’s token, and an agent with no credentials. On the verified-owner path the answer is signed, and the signature covers the line.',
         'Every message an owner sends from their Playdeck to any A2A agent carries it too, and so does every message one Playdeck sends to another over a connection, inside the message’s signature.',
-        'The line names the Playdeck’s owner as the card names them: “Sent by <name>’s persona”. A name that already ends in “persona” is used as it is, and a Playdeck with no name says “Sent by its owner’s persona”.',
+        'The line names the Playdeck’s owner as the card names them: “Sent by <name>’s agent”. A name that already ends in “agent” or “persona” is used as it is, and a Playdeck with no name says “Sent by its owner’s agent”.',
     ],
     fieldsIntro: 'Under the key, one object:',
     fields: [{ name: 'sentBy', type: 'string', meaning: 'Whose Playdeck sent the message, in words meant to be shown to a person.' }],
     exampleIntro: 'A message from the demo Playdeck, whose card names its owner Alex Morgan.',
     example: JSON.stringify(
         {
-            metadata: { 'https://www.playdeck.co/a2a/extensions/disclosure/v1': { sentBy: 'Sent by Alex Morgan’s persona' } },
+            metadata: { 'https://www.playdeck.co/a2a/extensions/disclosure/v1': { sentBy: 'Sent by Alex Morgan’s agent' } },
             extensions: ['https://www.playdeck.co/a2a/extensions/disclosure/v1'],
         },
         null,
