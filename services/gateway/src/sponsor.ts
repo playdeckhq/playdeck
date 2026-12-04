@@ -27,10 +27,14 @@ import { logStore, type LogStore } from './store';
 //   * testnet, and one of the two registries: CIS-8 <12801,0> and CIS-8004 <12802,0>;
 //   * an entrypoint on the allow-list below (read from the contracts on chain, getInstanceInfo, 22 Nov 2026);
 //   * a dry run on a node, invoked as the sender, succeeds within the energy asked for;
-//   * the energy, and with it the fee, is under a cap; each sender gets a few a day, and all senders together a
-//     few hundred, so a stranger cannot drain the sponsor's account. The day's counts are kept in the gate's log
-//     store (store.ts: a file on a server, the gate_log table on the hosted gate), so a restart does not reset them.
-//     Revokes are never counted: see REVOKE_CALLS.
+//   * the energy, and with it the fee, is under a cap; each signed-in caller gets a few a day, and all callers
+//     together a few hundred, so a stranger cannot drain the sponsor's account. The day's counts are kept in the
+//     gate's log store (store.ts: a file on a server, the gate_log table on the hosted gate), so a restart does not
+//     reset them. Revokes are never counted: see REVOKE_CALLS.
+//   * Counted per caller, never per sender: a slot is taken before the sender signs anything, and the API passes on
+//     a call naming any sender while the caller's own key is not bound yet. Counted per sender, a stranger could name
+//     another owner's account and spend that owner's free calls for the day. The caller is the API's keyed hash of
+//     the signed-in user (sponsoring.py, _caller), so the log holds no user id.
 // What the call does is checked by the contract when it runs; the sponsor's checks only bound what it pays for.
 
 /** The registries whose owner calls are sponsored, and the entrypoints of each. Nothing else is co-signed. */
@@ -42,11 +46,10 @@ export const SPONSORED_CALLS: ReadonlyMap<string, ReadonlySet<string>> = new Map
 /**
  * The owner's off switches: revoking the key binding (CIS-8) and the agent entry (CIS-8004). They are outside the
  * daily counts: never refused because a count is spent, never counted, and never using up anyone's free calls. No
- * spent count may keep an agent running that its owner wants stopped, and a count could not even tell the owner's
- * revokes from a stranger's: a slot is taken when the call is co-signed, before the sender has signed anything, and
- * a revoke can be asked for naming any sender, so strangers could spend an owner's revokes for the day. Every other
- * check still holds: the allow-list above (a revoke counts as one only on its own registry), the energy cap, the
- * sender checks and the dry run invoked as the sender, so only a revoke the registry takes from that sender is paid.
+ * spent count may keep an agent running that its owner wants stopped, and the day's total is shared by every caller,
+ * so strangers could use it up before the owner's revoke. Every other check still holds: the allow-list above (a
+ * revoke counts as one only on its own registry), the energy cap, the sender checks and the dry run invoked as the
+ * sender, so only a revoke the registry takes from that sender is paid.
  *
  * What bounds the sponsor's cost then: a co-signed call is paid only once its sender signs it in their own wallet,
  * of all the calls co-signed for one sender at one nonce at most one reaches the chain, and each costs at most
@@ -61,9 +64,9 @@ export const REVOKE_CALLS: ReadonlySet<string> = new Set(['CIS-8.revoke', 'CIS-8
  * of one call to well under one CCD at testnet's energy rate.
  */
 export const MAX_SPONSORED_ENERGY = 30_000n;
-/** Sponsored calls per sender account per UTC day. Linking takes three, a card change or a switch-off one more. */
-export const DAILY_PER_SENDER = 10;
-/** Sponsored calls per UTC day for all senders together. */
+/** Sponsored calls per signed-in caller per UTC day. Linking takes three, a card change or a switch-off one more. */
+export const DAILY_PER_CALLER = 10;
+/** Sponsored calls per UTC day for all callers together. */
 export const DAILY_TOTAL = 300;
 /** How long a co-signed call can wait for the owner's approval in the wallet before the chain refuses it. */
 const CALL_LIFETIME_MS = 15 * 60 * 1000;
@@ -80,18 +83,21 @@ export interface SponsorRecord {
     file: string;
 }
 
-/** How many owner calls are sponsored a day, per sender and for all senders together. */
+/** How many owner calls are sponsored a day, per caller and for all callers together. */
 export interface SponsorLimits {
-    perSender: number;
+    perCaller: number;
     total: number;
 }
 
 /**
- * One line of a day's log: a call co-signed for `sender` (1), or a slot given back because signing failed (-1). A
- * line with `budget` 'revoke' was written while revokes were counted on a budget of their own; it counts for nothing.
+ * One line of a day's log: a call co-signed for `caller`, with `sender` as its sender (1), or a slot given back
+ * because signing failed (-1). A line without `caller` was written while calls were counted per sender: it counts
+ * towards the day's total only, since nobody can say whose free calls it used. A line with `budget` 'revoke' was
+ * written while revokes were counted on a budget of their own; it counts for nothing.
  */
 interface CountLine {
     day: string;
+    caller?: string;
     sender: string;
     taken: 1 | -1;
     at: string;
@@ -99,19 +105,21 @@ interface CountLine {
 }
 
 interface Counts {
-    perSender: Map<string, number>;
+    perCaller: Map<string, number>;
     total: number;
 }
 
-const noCounts = (): Counts => ({ perSender: new Map(), total: 0 });
+const noCounts = (): Counts => ({ perCaller: new Map(), total: 0 });
 
-function add(counts: Counts, sender: string, taken: number): void {
-    counts.perSender.set(sender, (counts.perSender.get(sender) ?? 0) + taken);
+function add(counts: Counts, caller: string | undefined, taken: number): void {
+    if (caller !== undefined) counts.perCaller.set(caller, (counts.perCaller.get(caller) ?? 0) + taken);
     counts.total += taken;
 }
 
 /** One registry call to co-sign, as the API passes it on from the registry service's builder. */
 export interface SponsorCall {
+    /** Who asked: the API's keyed hash of the signed-in user, never the user id itself. Free calls are counted on it. */
+    caller: string;
     sender: string;
     contract: { index: bigint; subindex: bigint };
     receiveName: string;
@@ -136,6 +144,8 @@ export type Sponsored =
 const PARAMETER_HEX = /^(?:[0-9a-f]{2}){0,65535}$/;
 // Matches a whole number written in digits.
 const DIGITS = /^[0-9]{1,20}$/;
+// Matches a caller as the API writes it: an HMAC-SHA256 in lower-case hex, 64 characters.
+const CALLER = /^[0-9a-f]{64}$/;
 
 function refuse(status: 400 | 403 | 429 | 503, reason: string): Sponsored {
     return { ok: false, status, reason };
@@ -148,6 +158,9 @@ export function parseSponsorCall(body: unknown): SponsorCall | string {
     const call = typeof fields['call'] === 'object' && fields['call'] !== null ? (fields['call'] as Record<string, unknown>) : null;
     const address = call !== null && typeof call['contract_address'] === 'object' && call['contract_address'] !== null ? (call['contract_address'] as Record<string, unknown>) : null;
     const sender = fields['sender'];
+    const caller = fields['caller'];
+    // Without a caller there is nobody to count the call on; counting it on a shared one would let anyone spend it.
+    if (typeof caller !== 'string' || !CALLER.test(caller)) return 'the request names no caller';
     if (typeof sender !== 'string' || call === null || address === null) return 'the request names no sender or no call';
     const index = String(address['index']);
     const subindex = String(address['subindex']);
@@ -157,7 +170,7 @@ export function parseSponsorCall(body: unknown): SponsorCall | string {
     if (!DIGITS.test(index) || !DIGITS.test(subindex) || !DIGITS.test(energy)) return 'the call has no contract address or energy';
     if (typeof receiveName !== 'string' || typeof parameterHex !== 'string' || !PARAMETER_HEX.test(parameterHex)) return 'the call has no entrypoint or parameter';
     if (fields['network'] !== undefined && fields['network'] !== 'testnet') return 'only Concordium testnet calls are sponsored';
-    return { sender, contract: { index: BigInt(index), subindex: BigInt(subindex) }, receiveName, parameterHex, energy: BigInt(energy) };
+    return { caller, sender, contract: { index: BigInt(index), subindex: BigInt(subindex) }, receiveName, parameterHex, energy: BigInt(energy) };
 }
 
 export class Sponsor {
@@ -172,7 +185,7 @@ export class Sponsor {
         private readonly signer: AccountSigner,
         private readonly node: SponsorNode,
         private readonly now: () => number = Date.now,
-        private readonly limits: SponsorLimits = { perSender: DAILY_PER_SENDER, total: DAILY_TOTAL },
+        private readonly limits: SponsorLimits = { perCaller: DAILY_PER_CALLER, total: DAILY_TOTAL },
         private readonly record: SponsorRecord = { store: logStore(), file: sponsoredFile() }
     ) {}
 
@@ -219,37 +232,42 @@ export class Sponsor {
             if (text.trim() === '') continue;
             // A line that cannot be read throws, and the sponsor refuses until it can count again.
             const line = JSON.parse(text) as Partial<CountLine>;
-            if (typeof line.sender !== 'string' || (line.taken !== 1 && line.taken !== -1) || (line.budget !== undefined && line.budget !== 'revoke')) {
+            if (
+                typeof line.sender !== 'string' ||
+                (line.caller !== undefined && typeof line.caller !== 'string') ||
+                (line.taken !== 1 && line.taken !== -1) ||
+                (line.budget !== undefined && line.budget !== 'revoke')
+            ) {
                 throw new Error(`a line of ${this.logName(day)} is not a count`);
             }
             if (line.budget === 'revoke') continue;
-            add(counts, line.sender, line.taken);
+            add(counts, line.caller, line.taken);
         }
         this.day = day;
         this.counts = counts;
         return day;
     }
 
-    private overLimit(sender: string): Sponsored | null {
-        if ((this.counts.perSender.get(sender) ?? 0) >= this.limits.perSender) return refuse(429, `this account has had ${this.limits.perSender} free transactions today; send it unsponsored or try tomorrow`);
+    private overLimit(caller: string): Sponsored | null {
+        if ((this.counts.perCaller.get(caller) ?? 0) >= this.limits.perCaller) return refuse(429, `you have had ${this.limits.perCaller} free transactions today; send it unsponsored or try tomorrow`);
         if (this.counts.total >= this.limits.total) return refuse(429, 'Playdeck has paid for all the transactions it pays for today; send it unsponsored or try tomorrow');
         return null;
     }
 
-    private async write(day: string, sender: string, taken: 1 | -1): Promise<void> {
-        const line: CountLine = { day, sender, taken, at: new Date(this.now()).toISOString() };
+    private async write(day: string, call: SponsorCall, taken: 1 | -1): Promise<void> {
+        const line: CountLine = { day, caller: call.caller, sender: call.sender, taken, at: new Date(this.now()).toISOString() };
         await this.record.store.append(this.logName(day), JSON.stringify(line));
         if (day !== this.day) return;
-        add(this.counts, sender, taken);
+        add(this.counts, call.caller, taken);
     }
 
-    /** Take one of today's slots for `sender`: counted in the log first, so nothing is co-signed uncounted. */
-    private take(sender: string): Promise<{ day: string } | Sponsored> {
+    /** Take one of today's slots for the call's caller: counted in the log first, so nothing is co-signed uncounted. */
+    private take(call: SponsorCall): Promise<{ day: string } | Sponsored> {
         return this.exclusive(async () => {
             const day = await this.today();
-            const over = this.overLimit(sender);
+            const over = this.overLimit(call.caller);
             if (over !== null) return over;
-            await this.write(day, sender, 1);
+            await this.write(day, call, 1);
             return { day };
         });
     }
@@ -272,7 +290,7 @@ export class Sponsor {
         // off switch is outside the counts (REVOKE_CALLS).
         const counted = !REVOKE_CALLS.has(call.receiveName);
         if (counted) {
-            const early = await this.refusedByCount(call.sender);
+            const early = await this.refusedByCount(call.caller);
             if (early !== null) return early;
         }
 
@@ -300,7 +318,7 @@ export class Sponsor {
             .addMetadata({ sender, nonce: SequenceNumber.create(nonce), expiry })
             .addSponsor(AccountAddress.fromBase58(this.account))
             .build();
-        const slot = counted ? await this.slotFor(call.sender) : null;
+        const slot = counted ? await this.slotFor(call) : null;
         if (slot !== null && 'ok' in slot) return slot;
         let signed: Awaited<ReturnType<typeof Transaction.sponsor>>;
         try {
@@ -309,7 +327,7 @@ export class Sponsor {
             // Nothing was co-signed, so the slot is given back. If that cannot be written it stays taken: a count too
             // high only ever refuses, never pays.
             if (slot !== null) {
-                await this.exclusive(() => this.write(slot.day, call.sender, -1)).catch((failed: unknown) => {
+                await this.exclusive(() => this.write(slot.day, call, -1)).catch((failed: unknown) => {
                     console.error('a sponsored slot could not be given back:', failed instanceof Error ? failed.message : failed);
                 });
             }
@@ -319,14 +337,14 @@ export class Sponsor {
     }
 
     /**
-     * The refusal for a sender over today's limits, or null when they have room. Checked before the node is asked as
-     * well as when the slot is taken, so a sender over its limit costs no call to the node.
+     * The refusal for a caller over today's limits, or null when they have room. Checked before the node is asked as
+     * well as when the slot is taken, so a caller over its limit costs no call to the node.
      */
-    private async refusedByCount(sender: string): Promise<Sponsored | null> {
+    private async refusedByCount(caller: string): Promise<Sponsored | null> {
         try {
             return await this.exclusive(async () => {
                 await this.today();
-                return this.overLimit(sender);
+                return this.overLimit(caller);
             });
         } catch (cause) {
             // Without today's counts the limits cannot be applied, so nothing is co-signed.
@@ -335,10 +353,10 @@ export class Sponsor {
         }
     }
 
-    /** One of today's slots for `sender`, or the refusal when there is none left or it could not be written down. */
-    private async slotFor(sender: string): Promise<{ day: string } | Sponsored> {
+    /** One of today's slots for the call's caller, or the refusal when there is none left or it could not be written down. */
+    private async slotFor(call: SponsorCall): Promise<{ day: string } | Sponsored> {
         try {
-            return await this.take(sender);
+            return await this.take(call);
         } catch (cause) {
             // Co-signing an owner call anyway would pay for a call the limits never saw.
             console.error('an owner call is refused, its slot could not be written down:', cause instanceof Error ? cause.message : cause);

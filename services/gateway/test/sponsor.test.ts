@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createGateway } from '../src/app';
 import {
-    DAILY_PER_SENDER,
+    DAILY_PER_CALLER,
     MAX_SPONSORED_ENERGY,
     REVOKE_CALLS,
     SPONSORED_CALLS,
@@ -22,12 +22,18 @@ const OWNER = '3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s';
 const SPONSOR = '2y57FyMyqAfY7X1SuSWJ5VMt1Z3ZgxbKt9w5mGoTwqA7YcpbXr';
 const OTHER = '4UC8o4m8AgTxt5VBFMdLwMCwwJQVJwjesNzW7RPXkACynrULmd';
 const TEST_KEY = '22'.repeat(32);
+// Callers as the API names them: its keyed hash of the signed-in user, never the user id.
+const OWNER_CALLER = 'a1'.repeat(32);
+const OTHER_CALLER = 'b2'.repeat(32);
 const GATE_KEY = 'test-gate-key';
 const DAY = 86_400_000;
 
 function call(overrides: Partial<SponsorCall> = {}): SponsorCall {
-    return { sender: OWNER, contract: { index: 12802n, subindex: 0n }, receiveName: 'CIS-8004.register', parameterHex: '00ab', energy: 5_000n, ...overrides };
+    return { caller: OWNER_CALLER, sender: OWNER, contract: { index: 12802n, subindex: 0n }, receiveName: 'CIS-8004.register', parameterHex: '00ab', energy: 5_000n, ...overrides };
 }
+
+/** A call from another signed-in person, for their own account. */
+const otherCall = (overrides: Partial<SponsorCall> = {}): SponsorCall => call({ caller: OTHER_CALLER, sender: OTHER, ...overrides });
 
 function node(dryRun: DryRun | 'down' = { ok: true, usedEnergy: 3_100n }) {
     const asked: SponsorCall[] = [];
@@ -64,7 +70,7 @@ class MemoryLogStore implements LogStore {
 }
 
 const record = (store: LogStore = new MemoryLogStore()): SponsorRecord => ({ store, file: 'gate-sponsored.jsonl' });
-const LIMITS = { perSender: DAILY_PER_SENDER, total: 300 };
+const LIMITS = { perCaller: DAILY_PER_CALLER, total: 300 };
 
 function sponsor(dryRun?: DryRun | 'down', clock: { now: number } = { now: Date.UTC(2026, 10, 22, 9) }, store: MemoryLogStore = new MemoryLogStore()) {
     const { stub, asked } = node(dryRun);
@@ -119,22 +125,51 @@ describe('the sponsor of owner transactions', () => {
         expect(await sponsor('down').sponsor.sponsor(call())).toMatchObject({ ok: false, status: 503 });
     });
 
-    it('sponsors a few calls per account a day, and starts again the next day', async () => {
+    it('sponsors a few calls per caller a day, and starts again the next day', async () => {
         const { sponsor: s, clock } = sponsor();
-        for (let i = 0; i < DAILY_PER_SENDER; i += 1) expect((await s.sponsor(call())).ok).toBe(true);
+        for (let i = 0; i < DAILY_PER_CALLER; i += 1) expect((await s.sponsor(call())).ok).toBe(true);
         expect(await s.sponsor(call())).toMatchObject({ ok: false, status: 429 });
-        expect((await s.sponsor(call({ sender: OTHER }))).ok).toBe(true);
+        expect((await s.sponsor(otherCall())).ok).toBe(true);
         clock.now += DAY;
         expect((await s.sponsor(call())).ok).toBe(true);
     });
 
+    it('counts a call on whoever asked for it, so naming an owner\'s account never spends that owner\'s free calls', async () => {
+        // The API passes on a call naming any sender while the caller's own key is not bound yet, and a slot is taken
+        // before anyone signs: a stranger signed in to Playdeck can name the owner's account as often as they like.
+        const { sponsor: s, store } = sponsor();
+        for (let i = 0; i < DAILY_PER_CALLER; i += 1) expect((await s.sponsor(call({ caller: OTHER_CALLER }))).ok).toBe(true);
+        expect(await s.sponsor(call({ caller: OTHER_CALLER }))).toMatchObject({ ok: false, status: 429, reason: expect.stringContaining('you have had') });
+        // The owner still has every one of theirs.
+        for (let i = 0; i < DAILY_PER_CALLER; i += 1) expect((await s.sponsor(call())).ok).toBe(true);
+        expect(await s.sponsor(call())).toMatchObject({ ok: false, status: 429 });
+        const callers = (store.logs.get('gate-sponsored-2026-11-22.jsonl') ?? []).map((line) => (JSON.parse(line) as { caller: string }).caller);
+        expect(callers.filter((caller) => caller === OWNER_CALLER)).toHaveLength(DAILY_PER_CALLER);
+        expect(callers.filter((caller) => caller === OTHER_CALLER)).toHaveLength(DAILY_PER_CALLER);
+    });
+
+    it('counts a line written before callers were counted towards the day\'s total only', async () => {
+        const store = new MemoryLogStore();
+        const before = JSON.stringify({ day: '2026-11-22', sender: OWNER, taken: 1, at: '2026-11-22T08:00:00.000Z' });
+        for (let i = 0; i < 3; i += 1) await store.append('gate-sponsored-2026-11-22.jsonl', before);
+        const { stub } = node();
+        const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), { perCaller: 2, total: 5 }, record(store));
+        await s.load();
+        // Nobody can say whose free calls those lines used, so no caller's are spent by them.
+        expect((await s.sponsor(call())).ok).toBe(true);
+        expect((await s.sponsor(call())).ok).toBe(true);
+        const answer = await s.sponsor(otherCall());
+        expect(answer).toMatchObject({ ok: false, status: 429 });
+        if (!answer.ok) expect(answer.reason).toContain('Playdeck has paid for all');
+    });
+
     it('stops for everyone once the day total is reached', async () => {
         const { stub } = node();
-        const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), { perSender: 2, total: 3 }, record());
+        const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), { perCaller: 2, total: 3 }, record());
         expect((await s.sponsor(call())).ok).toBe(true);
         expect((await s.sponsor(call())).ok).toBe(true);
-        expect((await s.sponsor(call({ sender: OTHER }))).ok).toBe(true);
-        const answer = await s.sponsor(call({ sender: OTHER }));
+        expect((await s.sponsor(otherCall())).ok).toBe(true);
+        const answer = await s.sponsor(otherCall());
         expect(answer).toMatchObject({ ok: false, status: 429 });
         if (!answer.ok) expect(answer.reason).toContain('Playdeck has paid for all');
     });
@@ -143,7 +178,7 @@ describe('the sponsor of owner transactions', () => {
         const { sponsor: s, store } = sponsor();
         expect((await s.sponsor(call())).ok).toBe(true);
         const lines = store.logs.get('gate-sponsored-2026-11-22.jsonl') ?? [];
-        expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual([{ day: '2026-11-22', sender: OWNER, taken: 1, at: '2026-11-22T09:00:00.000Z' }]);
+        expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual([{ day: '2026-11-22', caller: OWNER_CALLER, sender: OWNER, taken: 1, at: '2026-11-22T09:00:00.000Z' }]);
         const refused = await sponsor({ ok: false, reason: 'RejectedReceive' }, undefined, store).sponsor.sponsor(call());
         expect(refused.ok).toBe(false);
         expect(store.logs.get('gate-sponsored-2026-11-22.jsonl')).toHaveLength(1);
@@ -153,7 +188,7 @@ describe('the sponsor of owner transactions', () => {
         const store = new MemoryLogStore();
         const clock = { now: Date.UTC(2026, 10, 22, 9) };
         const before = sponsor(undefined, clock, store).sponsor;
-        for (let i = 0; i < DAILY_PER_SENDER - 1; i += 1) expect((await before.sponsor(call())).ok).toBe(true);
+        for (let i = 0; i < DAILY_PER_CALLER - 1; i += 1) expect((await before.sponsor(call())).ok).toBe(true);
         clock.now += 3 * 3_600_000;
         const after = sponsor(undefined, clock, store);
         await after.sponsor.load();
@@ -165,7 +200,7 @@ describe('the sponsor of owner transactions', () => {
 
     it('keeps the day total through a restart too', async () => {
         const store = new MemoryLogStore();
-        const limits = { perSender: 5, total: 2 };
+        const limits = { perCaller: 5, total: 2 };
         const { stub } = node();
         const first = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), limits, record(store));
         expect((await first.sponsor(call())).ok).toBe(true);
@@ -180,16 +215,16 @@ describe('the sponsor of owner transactions', () => {
         const store = new MemoryLogStore();
         const clock = { now: Date.UTC(2026, 10, 22, 23, 50) };
         const { sponsor: s } = sponsor(undefined, clock, store);
-        for (let i = 0; i < DAILY_PER_SENDER; i += 1) expect((await s.sponsor(call())).ok).toBe(true);
+        for (let i = 0; i < DAILY_PER_CALLER; i += 1) expect((await s.sponsor(call())).ok).toBe(true);
         expect(await s.sponsor(call())).toMatchObject({ ok: false, status: 429 });
         clock.now = Date.UTC(2026, 10, 23, 0, 5);
         expect((await s.sponsor(call())).ok).toBe(true);
         const restarted = sponsor(undefined, clock, store).sponsor;
         await restarted.load();
-        for (let i = 1; i < DAILY_PER_SENDER; i += 1) expect((await restarted.sponsor(call())).ok).toBe(true);
+        for (let i = 1; i < DAILY_PER_CALLER; i += 1) expect((await restarted.sponsor(call())).ok).toBe(true);
         expect(await restarted.sponsor(call())).toMatchObject({ ok: false, status: 429 });
-        expect(store.logs.get('gate-sponsored-2026-11-22.jsonl')).toHaveLength(DAILY_PER_SENDER);
-        expect(store.logs.get('gate-sponsored-2026-11-23.jsonl')).toHaveLength(DAILY_PER_SENDER);
+        expect(store.logs.get('gate-sponsored-2026-11-22.jsonl')).toHaveLength(DAILY_PER_CALLER);
+        expect(store.logs.get('gate-sponsored-2026-11-23.jsonl')).toHaveLength(DAILY_PER_CALLER);
     });
 
     it('lets only one of two calls racing for the last slot through', async () => {
@@ -199,7 +234,7 @@ describe('the sponsor of owner transactions', () => {
             nextNonce: async () => 7n,
             dryRun: () => new Promise((done) => setTimeout(() => done({ ok: true, usedEnergy: 3_100n }), 20)),
         };
-        const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), slow, () => Date.UTC(2026, 10, 22, 9), { perSender: 3, total: 1 }, record(store));
+        const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), slow, () => Date.UTC(2026, 10, 22, 9), { perCaller: 3, total: 1 }, record(store));
         const answers = await Promise.all([s.sponsor(call()), s.sponsor(call({ sender: OTHER }))]);
         expect(answers.filter((answer) => answer.ok)).toHaveLength(1);
         expect(answers.filter((answer) => !answer.ok)).toEqual([expect.objectContaining({ status: 429 })]);
@@ -241,11 +276,11 @@ describe('the sponsor of owner transactions', () => {
             },
         };
         const { stub } = node();
-        const s = new Sponsor(SPONSOR, failing, stub, () => Date.UTC(2026, 10, 22, 9), { perSender: 1, total: 1 }, record(store));
+        const s = new Sponsor(SPONSOR, failing, stub, () => Date.UTC(2026, 10, 22, 9), { perCaller: 1, total: 1 }, record(store));
         await expect(s.sponsor(call())).rejects.toThrow('the key could not sign');
         const counted = (store.logs.get('gate-sponsored-2026-11-22.jsonl') ?? []).map((line) => (JSON.parse(line) as { taken: number }).taken);
         expect(counted).toEqual([1, -1]);
-        const again = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), { perSender: 1, total: 1 }, record(store));
+        const again = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), { perCaller: 1, total: 1 }, record(store));
         expect((await again.sponsor(call())).ok).toBe(true);
     });
 
@@ -262,9 +297,9 @@ describe('the sponsor of owner transactions', () => {
             expect([...REVOKE_CALLS].every((entrypoint) => entrypoint.endsWith('.revoke'))).toBe(true);
         });
 
-        it('is co-signed after the sender has spent its free calls, while other calls of that sender are refused', async () => {
+        it('is co-signed after the caller has spent its free calls, while other calls of that caller are refused', async () => {
             const { sponsor: s, store } = sponsor();
-            for (let i = 0; i < DAILY_PER_SENDER; i += 1) expect((await s.sponsor(call())).ok).toBe(true);
+            for (let i = 0; i < DAILY_PER_CALLER; i += 1) expect((await s.sponsor(call())).ok).toBe(true);
             expect(await s.sponsor(call())).toMatchObject({ ok: false, status: 429 });
             expect(await s.sponsor(call({ receiveName: 'CIS-8004.setAgentURI' }))).toMatchObject({ ok: false, status: 429 });
 
@@ -282,13 +317,13 @@ describe('the sponsor of owner transactions', () => {
             expect(json.payload.receiveName).toBe('CIS-8004.revoke');
             // Neither revoke is written down: the day's log holds the owner calls alone.
             expect(lines(store)).toEqual(calls(store));
-            expect(calls(store)).toHaveLength(DAILY_PER_SENDER);
+            expect(calls(store)).toHaveLength(DAILY_PER_CALLER);
         });
 
-        it('is co-signed after all senders together have spent the day\'s total, while other calls are refused', async () => {
+        it('is co-signed after all callers together have spent the day\'s total, while other calls are refused', async () => {
             const store = new MemoryLogStore();
             const { stub } = node();
-            const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), { perSender: 5, total: 2 }, record(store));
+            const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), { perCaller: 5, total: 2 }, record(store));
             expect((await s.sponsor(call())).ok).toBe(true);
             expect((await s.sponsor(call({ sender: OTHER }))).ok).toBe(true);
             const refused = await s.sponsor(call({ sender: OTHER }));
@@ -302,9 +337,9 @@ describe('the sponsor of owner transactions', () => {
 
         it('is never refused on a count: every revoke of one sender in a day is co-signed, and none is written down', async () => {
             const { sponsor: s, store, asked } = sponsor();
-            for (let i = 0; i < 3 * DAILY_PER_SENDER; i += 1) expect((await s.sponsor(i % 2 === 0 ? revokeAgent() : revokeKey())).ok).toBe(true);
+            for (let i = 0; i < 3 * DAILY_PER_CALLER; i += 1) expect((await s.sponsor(i % 2 === 0 ? revokeAgent() : revokeKey())).ok).toBe(true);
             // Each one was still dry-run as its sender.
-            expect(asked).toHaveLength(3 * DAILY_PER_SENDER);
+            expect(asked).toHaveLength(3 * DAILY_PER_CALLER);
             expect(lines(store)).toEqual([]);
         });
 
@@ -312,11 +347,11 @@ describe('the sponsor of owner transactions', () => {
             // The API passes on a revoke naming any sender before that sender's key is bound, and the co-signed call
             // waits for the sender's own signature; so a stranger can ask as often as they like, naming the owner.
             const { sponsor: s, store } = sponsor();
-            for (let i = 0; i < 100; i += 1) expect((await s.sponsor(revokeAgent())).ok).toBe(true);
+            for (let i = 0; i < 100; i += 1) expect((await s.sponsor(revokeAgent({ caller: OTHER_CALLER }))).ok).toBe(true);
             const owners = await s.sponsor(revokeAgent());
             expect(owners.ok).toBe(true);
             // Nor did they spend any of the owner's free calls.
-            for (let i = 0; i < DAILY_PER_SENDER; i += 1) expect((await s.sponsor(call())).ok).toBe(true);
+            for (let i = 0; i < DAILY_PER_CALLER; i += 1) expect((await s.sponsor(call())).ok).toBe(true);
             expect(await s.sponsor(call())).toMatchObject({ ok: false, status: 429 });
             expect(revokes(store)).toEqual([]);
         });
@@ -327,12 +362,12 @@ describe('the sponsor of owner transactions', () => {
             for (let i = 0; i < 5; i += 1) await store.append('gate-sponsored-2026-11-22.jsonl', old(OWNER));
             await store.append('gate-sponsored-2026-11-22.jsonl', old(OTHER));
             const { stub } = node();
-            const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), { perSender: 1, total: 2 }, record(store));
+            const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 10, 22, 9), { perCaller: 1, total: 2 }, record(store));
             await s.load();
             expect((await s.sponsor(revokeAgent())).ok).toBe(true);
             expect((await s.sponsor(call())).ok).toBe(true);
-            expect((await s.sponsor(call({ sender: OTHER }))).ok).toBe(true);
-            expect(await s.sponsor(call({ sender: OTHER }))).toMatchObject({ ok: false, status: 429 });
+            expect((await s.sponsor(otherCall())).ok).toBe(true);
+            expect(await s.sponsor(otherCall())).toMatchObject({ ok: false, status: 429 });
         });
 
         it('goes through while calls race for the day\'s last slot', async () => {
@@ -341,7 +376,7 @@ describe('the sponsor of owner transactions', () => {
                 nextNonce: async () => 7n,
                 dryRun: () => new Promise((done) => setTimeout(() => done({ ok: true, usedEnergy: 3_100n }), 20)),
             };
-            const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), slow, () => Date.UTC(2026, 10, 22, 9), { perSender: 3, total: 1 }, record(store));
+            const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), slow, () => Date.UTC(2026, 10, 22, 9), { perCaller: 3, total: 1 }, record(store));
             const [first, revoke, second] = await Promise.all([s.sponsor(call()), s.sponsor(revokeAgent({ sender: OTHER })), s.sponsor(call({ sender: OTHER }))]);
             expect(first.ok).toBe(true);
             expect(revoke.ok).toBe(true);
@@ -353,7 +388,7 @@ describe('the sponsor of owner transactions', () => {
             const { sponsor: s, store } = sponsor();
             store.failReads = true;
             expect(await s.sponsor(call())).toMatchObject({ ok: false, status: 503 });
-            for (let i = 0; i <= DAILY_PER_SENDER; i += 1) expect((await s.sponsor(revokeAgent())).ok).toBe(true);
+            for (let i = 0; i <= DAILY_PER_CALLER; i += 1) expect((await s.sponsor(revokeAgent())).ok).toBe(true);
             expect((await s.sponsor(revokeKey())).ok).toBe(true);
             expect(lines(store)).toEqual([]);
         });
@@ -419,11 +454,18 @@ describe('the sponsor of owner transactions', () => {
 
     it('reads a call as the API passes it on, and nothing else', () => {
         const body = {
+            caller: OWNER_CALLER,
             sender: OWNER,
             network: 'testnet',
             call: { contract_address: { index: 12802, subindex: 0 }, receive_name: 'CIS-8004.revoke', parameter_hex: '0a0b', suggested_energy: 4000 },
         };
-        expect(parseSponsorCall(body)).toEqual({ sender: OWNER, contract: { index: 12802n, subindex: 0n }, receiveName: 'CIS-8004.revoke', parameterHex: '0a0b', energy: 4000n });
+        expect(parseSponsorCall(body)).toEqual({ caller: OWNER_CALLER, sender: OWNER, contract: { index: 12802n, subindex: 0n }, receiveName: 'CIS-8004.revoke', parameterHex: '0a0b', energy: 4000n });
+        // A request without its caller is refused, never counted on some caller everyone shares.
+        const { caller: _caller, ...uncalled } = body;
+        expect(parseSponsorCall(uncalled)).toBe('the request names no caller');
+        for (const caller of ['', 'A1'.repeat(32), '3c000ac7-9ca4-493c-8d8e-89cdc5d45b60', 'a1'.repeat(31), 7]) {
+            expect(parseSponsorCall({ ...body, caller })).toBe('the request names no caller');
+        }
         expect(parseSponsorCall({ ...body, network: 'mainnet' })).toBe('only Concordium testnet calls are sponsored');
         expect(parseSponsorCall({ ...body, call: { ...body.call, parameter_hex: 'xyz' } })).toBe('the call has no entrypoint or parameter');
         expect(parseSponsorCall(null)).toBe('the request is not a registry call');
@@ -447,7 +489,7 @@ describe('the sponsor route on the gate', () => {
         });
         return { app, asked };
     }
-    const body = JSON.stringify({ sender: OWNER, call: { contract_address: { index: 12802, subindex: 0 }, receive_name: 'CIS-8004.register', parameter_hex: '00', suggested_energy: 5000 } });
+    const body = JSON.stringify({ caller: OWNER_CALLER, sender: OWNER, call: { contract_address: { index: 12802, subindex: 0 }, receive_name: 'CIS-8004.register', parameter_hex: '00', suggested_energy: 5000 } });
 
     it('answers only the API', async () => {
         const { app, asked } = gate({ ok: true, sponsor: SPONSOR, transaction: '{}', expiry: '1' });
@@ -465,5 +507,15 @@ describe('the sponsor route on the gate', () => {
         expect(await no.json()).toEqual({ sponsored: false, reason: 'CIS-8004.transfer is not an owner call that is sponsored' });
         const junk = await gate({ ok: true, sponsor: SPONSOR, transaction: '{}', expiry: '1' }).app.request('/internal/sponsor', { method: 'POST', body: '{}', headers });
         expect(junk.status).toBe(400);
+    });
+
+    it('refuses a request that names no caller, without asking the sponsor', async () => {
+        const headers = { 'X-Gate-Key': GATE_KEY, 'Content-Type': 'application/json' };
+        const { caller: _caller, ...uncalled } = JSON.parse(body) as Record<string, unknown>;
+        const { app, asked } = gate({ ok: true, sponsor: SPONSOR, transaction: '{}', expiry: '1' });
+        const answer = await app.request('/internal/sponsor', { method: 'POST', body: JSON.stringify(uncalled), headers });
+        expect(answer.status).toBe(400);
+        expect(await answer.json()).toEqual({ sponsored: false, reason: 'the request names no caller' });
+        expect(asked).toHaveLength(0);
     });
 });

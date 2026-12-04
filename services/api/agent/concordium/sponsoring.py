@@ -13,6 +13,8 @@ is Playdeck's record; the transaction itself, with sender and sponsor on separat
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
 import re
 
@@ -31,6 +33,8 @@ _OWNER_CALLS = {
     (12802, 0): {"CIS-8004.register", "CIS-8004.setAgentURI", "CIS-8004.setMetadata", "CIS-8004.setAgentWallet", "CIS-8004.revoke"},
 }
 _TIMEOUT_SECONDS = 20.0
+# Keeps the caller hash of this use apart from any other keyed hash of a user id made with the same key.
+_CALLER_LABEL = b"playdeck-sponsor-caller:"
 # A Concordium transaction hash: SHA-256 in hex, 64 characters.
 _TRANSACTION = re.compile(r"^[0-9a-f]{64}$")
 
@@ -53,6 +57,16 @@ def _owner_call(call: dict) -> bool:
     return call.get("receive_name") in _OWNER_CALLS.get(key, set())
 
 
+def _caller(user_id: str) -> str:
+    """
+    Who asks the gateway, as it counts free calls: an HMAC-SHA256 of the user id under the gate key, so the same person
+    is always the same caller and the gateway's log holds no user id. Counted per caller rather than per sender: until
+    a persona's key is bound, a call may name any sender, so a count per sender could be spent by a stranger naming
+    another owner's account.
+    """
+    return hmac.new(config.CONCORDIUM_GATE_KEY.encode(), _CALLER_LABEL + user_id.encode(), hashlib.sha256).hexdigest()
+
+
 def sponsor(user_id: str, owner: str, call: dict) -> dict:
     """
     Ask the gateway to co-sign one registry call for `owner` to sign as sender. Returns {"sponsored": True,
@@ -73,7 +87,7 @@ def sponsor(user_id: str, owner: str, call: dict) -> dict:
         response = httpx.post(
             f"{base}/internal/sponsor",
             headers={"X-Gate-Key": config.CONCORDIUM_GATE_KEY},
-            json={"sender": owner, "network": registration.ENABLED_NETWORK, "call": call},
+            json={"caller": _caller(user_id), "sender": owner, "network": registration.ENABLED_NETWORK, "call": call},
             timeout=_TIMEOUT_SECONDS,
         )
         body = response.json()

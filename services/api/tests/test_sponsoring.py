@@ -5,6 +5,10 @@ that answers as the real one does; nothing leaves the machine.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import re
+
 import httpx
 import pytest
 
@@ -13,6 +17,7 @@ from agent import receipts
 from agent.concordium import registration, sponsoring
 
 USER = "3c000ac7-9ca4-493c-8d8e-89cdc5d45b60"
+OTHER_USER = "9a41d2f0-5b7e-4c1a-8e3d-2f6b7c8d9e0a"
 OWNER = "3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s"
 SPONSOR = "2y57FyMyqAfY7X1SuSWJ5VMt1Z3ZgxbKt9w5mGoTwqA7YcpbXr"
 STRANGER = "4UC8o4m8AgTxt5VBFMdLwMCwwJQVJwjesNzW7RPXkACynrULmd"
@@ -46,7 +51,21 @@ def test_a_registry_step_is_passed_to_the_gate_with_the_owner_as_sender(world):
     assert answer == {"sponsored": True, "sponsor": SPONSOR, "transaction": '{"version":1}', "expiry": "1800000000"}
     (sent,) = world["sent"]
     assert sent["url"] == "https://gate.internal/internal/sponsor" and sent["headers"] == {"X-Gate-Key": "gate-key"}
-    assert sent["json"] == {"sender": OWNER, "network": "testnet", "call": REGISTER}
+    assert sent["json"] == {"caller": sent["json"]["caller"], "sender": OWNER, "network": "testnet", "call": REGISTER}
+
+
+def test_each_request_names_who_asked_by_a_keyed_hash_never_the_user_id(world):
+    # The gateway counts free calls per caller. Before a key is bound a call may name any sender, so a signed-in
+    # stranger can name the owner's account: the request still names the stranger, and only their calls are spent.
+    sponsoring.sponsor(USER, OWNER, REGISTER)
+    sponsoring.sponsor(USER, OWNER, REGISTER)
+    sponsoring.sponsor(OTHER_USER, OWNER, REGISTER)
+    owners, again, strangers = (sent["json"]["caller"] for sent in world["sent"])
+    assert owners == again == hmac.new(b"gate-key", b"playdeck-sponsor-caller:" + USER.encode(), hashlib.sha256).hexdigest()
+    # The form the gateway takes: 64 lower-case hex characters.
+    assert re.fullmatch(r"[0-9a-f]{64}", owners) and re.fullmatch(r"[0-9a-f]{64}", strangers)
+    assert strangers != owners
+    assert USER not in str(world["sent"]) and OTHER_USER not in str(world["sent"])
 
 
 def test_anything_but_a_registry_owner_call_is_not_passed_on(world):
