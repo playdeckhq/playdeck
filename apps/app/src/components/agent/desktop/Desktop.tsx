@@ -53,7 +53,7 @@ const FRAMES: Record<DeskApp, { left: string; top: string; width: string; height
   terminal: { left: "2%", top: "4%", width: "40%", height: "50%" },
   browser: { left: "38%", top: "2%", width: "42%", height: "60%" },
   files: { left: "5%", top: "46%", width: "40%", height: "50%" },
-  mail: { left: "56%", top: "34%", width: "42%", height: "62%" },
+  mail: { left: "56%", top: "22%", width: "42%", height: "64%" },
   schedules: { left: "28%", top: "14%", width: "42%", height: "58%" },
   record: { left: "20%", top: "20%", width: "46%", height: "62%" },
 };
