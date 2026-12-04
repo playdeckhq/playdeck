@@ -9,6 +9,7 @@ import {
   CalendarDays,
   Check,
   ChevronLeft,
+  ChevronRight,
   CircleDashed,
   Copy,
   ExternalLink,
@@ -31,7 +32,7 @@ import { Face, faceTint } from "@/components/ui/Face";
 import { getSupabase } from "@/lib/supabase";
 import { clientOrigin } from "@/lib/origin";
 import { explorerAccount } from "@/lib/explorer";
-import { ownerPublicLabel } from "@/lib/owner-words";
+import { ownerMeaning, ownerPublicLabel } from "@/lib/owner-words";
 import { CHAIN_UI } from "@/lib/chainUi";
 import type { AskState, PublicPersona } from "./utils";
 import { normalizeAvatar } from "./utils";
@@ -68,7 +69,7 @@ export function PersonaCardClient({ persona, userId, askState }: PersonaCardClie
   const [shareError, setShareError] = useState<string | null>(null);
 
   const firstName = persona.name?.split(" ")[0] || "this person";
-  const personaLabel = `${firstName}'s replica`;
+  const personaLabel = `${firstName}'s agent`;
   const subline = [persona.title, persona.organization].filter(Boolean).join(" at ");
   const bio = persona.description?.trim() || "";
   // Every button on the card starts a conversation with the persona, booking included, so the owner's
@@ -78,6 +79,10 @@ export function PersonaCardClient({ persona, userId, askState }: PersonaCardClie
   // The verify page checks a persona by its user id, which the public payload does not carry. A card opened by its
   // agent id (from Find people or Messages) has no verify page to link to, so its trust parts show no link.
   const verifyHref = userId === persona.agent_id ? null : `/verify/${userId}`;
+  // With the chain screens off the card names an owner only once one is on record, and the verify page runs no owner
+  // check, so the badge has nothing to open.
+  const showsOwner = CHAIN_UI || persona.owner?.verified === true;
+  const ownerCheckHref = CHAIN_UI ? verifyHref : null;
   // The portrait panel takes its colour from the face's own tint, picked by the same seed the face uses.
   const faceSeed = persona.agent_id || persona.name;
   const toneStyle: CSSProperties & { "--tone"?: string } = faceSeed ? { "--tone": faceTint(faceSeed) } : {};
@@ -199,9 +204,13 @@ export function PersonaCardClient({ persona, userId, askState }: PersonaCardClie
         <section className={styles.portrait} style={toneStyle} aria-labelledby="card-name">
           <div className={styles.portraitInner}>
             <PublicAvatar src={persona.avatar_url} name={persona.name} agentId={persona.agent_id} />
-            <h1 id="card-name" className={styles.name}>
-              {persona.name}
-            </h1>
+            <div className={styles.nameRow}>
+              <h1 id="card-name" className={styles.name}>
+                {persona.name}
+              </h1>
+              {showsOwner && <OwnerState owner={persona.owner} href={ownerCheckHref} />}
+            </div>
+            {showsOwner && <p className={styles.ownerLine}>{ownerSentence(persona.owner, ownerCheckHref !== null)}</p>}
             {subline && <p className={styles.role}>{subline}</p>}
             {bio && <p className={styles.bio}>{bio}</p>}
 
@@ -296,7 +305,6 @@ export function PersonaCardClient({ persona, userId, askState }: PersonaCardClie
               text="Whether an identity-checked Concordium account stands behind this replica."
               verifyHref={verifyHref}
             >
-              <OwnerState owner={persona.owner} />
               <OwnerFacts owner={persona.owner} />
             </TrustPart>
           )}
@@ -361,29 +369,62 @@ export function PersonaCardClient({ persona, userId, askState }: PersonaCardClie
 type Owner = PublicPersona["owner"];
 
 /** Said only as the API read it: verified means a registration on Concordium that is complete and not switched off. */
-function OwnerState({ owner }: { owner: Owner }) {
+function ownerPill(owner: Owner): { tone: string; icon: ReactNode; label: string } {
   if (owner?.verified) {
-    return (
-      <span className={`${styles.pill} ${styles.pillOk}`}>
-        <BadgeCheck size={14} strokeWidth={2} aria-hidden />
-        {ownerPublicLabel(owner.network)}
-      </span>
-    );
+    return {
+      tone: styles.pillOk,
+      icon: <BadgeCheck size={14} strokeWidth={2} aria-hidden />,
+      label: ownerPublicLabel(owner.network),
+    };
   }
   if (owner?.switched_off) {
+    return {
+      tone: styles.pillWarn,
+      icon: <PowerOff size={13} strokeWidth={2} aria-hidden />,
+      label: "Switched off by its owner",
+    };
+  }
+  return {
+    tone: styles.pillQuiet,
+    icon: <CircleDashed size={13} strokeWidth={2} aria-hidden />,
+    label: "Owner not verified yet",
+  };
+}
+
+/** The owner's state beside the name. With `href` it opens the verify page, where a stranger runs the owner check. */
+function OwnerState({ owner, href }: { owner: Owner; href: string | null }) {
+  const { tone, icon, label } = ownerPill(owner);
+  if (!href) {
     return (
-      <span className={`${styles.pill} ${styles.pillWarn}`}>
-        <PowerOff size={13} strokeWidth={2} aria-hidden />
-        Switched off by its owner
+      <span className={`${styles.pill} ${tone}`}>
+        {icon}
+        {label}
       </span>
     );
   }
   return (
-    <span className={`${styles.pill} ${styles.pillQuiet}`}>
-      <CircleDashed size={13} strokeWidth={2} aria-hidden />
-      Owner not verified yet
-    </span>
+    <NextLink className={`${styles.pill} ${styles.pillLink} ${tone}`} href={href}>
+      {icon}
+      {label}
+      <ChevronRight size={13} strokeWidth={2} aria-hidden />
+      <span className="sr-only">. Check it yourself</span>
+    </NextLink>
   );
+}
+
+/**
+ * What the owner badge means, in one sentence. It claims an account and never a checked person: on the test network
+ * the identity behind an account is a test identity (lib/owner-words.ts).
+ */
+function ownerSentence(owner: Owner, canCheck: boolean): string {
+  if (owner?.verified) {
+    if (!CHAIN_UI) return ownerMeaning(owner.network);
+    return canCheck
+      ? "A Concordium account stands behind this agent. Anyone can check it."
+      : "A Concordium account stands behind this agent.";
+  }
+  if (owner?.switched_off) return "Its owner switched this agent off on Concordium.";
+  return "This agent has no verified owner on Concordium yet.";
 }
 
 function OwnerFacts({ owner }: { owner: Owner }) {

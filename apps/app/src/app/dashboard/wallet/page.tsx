@@ -62,6 +62,8 @@ function WalletPage() {
     getSpending(userId)
       .then((loaded) => {
         if (cancelled) return;
+        // Why the vault did not answer is for whoever looks into it. The page says only that it is not available.
+        if (!loaded.wallet.available) console.warn("Spending: the vault is not available.", loaded.wallet.problem);
         setSpending(loaded);
         setError(null);
       })

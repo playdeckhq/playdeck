@@ -10,9 +10,19 @@ import { apiGet } from "@/lib/api";
 import { connectGoogleCalendarFrom } from "@/lib/connect-start";
 import { startGuidedTour } from "@/lib/tour";
 
-interface ConnectionsAnswer {
-  connections?: Record<string, { connected?: boolean } | undefined>;
+export interface ConnectionsAnswer {
+  connections?: Record<string, { connected?: boolean; scopes?: string } | undefined>;
   set_up?: Record<string, boolean>;
+}
+
+/**
+ * Whether the owner's calendar is connected: Google, with the calendar permission, which is how the Apps page
+ * (dashboard/vault) and lib/connected-apps.ts count it. The calendar step below and the calendar hint on Today's
+ * "Schedule a meeting" card both ask this, so one cannot say "Done" while the other says "Connect your calendar".
+ */
+export function calendarConnected(answer: ConnectionsAnswer): boolean {
+  const google = answer.connections?.google;
+  return google?.connected === true && (google.scopes ?? "").includes("calendar");
 }
 
 interface BriefAnswer {
@@ -35,9 +45,9 @@ interface Step {
 /**
  * What is still open before a new persona can do real work, shown on the empty Today screen.
  *
- * Three things decide that: somebody verified stands behind it, it can reach at least one of the person's apps,
- * and it has been told how to act. Each line says where it stands and links to the one place it is done. The
- * block goes away once all three are done, and it never shows a step as open before the answer has arrived.
+ * Three things decide that: somebody verified stands behind it, it can reach the person's calendar, and it has been
+ * told how to act. Each line says where it stands and links to the one place it is done. The block goes away once
+ * all three are done, and it never shows a step as open before the answer has arrived.
  */
 export default function SetupSteps() {
   const { user, ownerVerified } = useDashboard();
@@ -69,7 +79,6 @@ export default function SetupSteps() {
   }, [user?.id]);
 
   const anyAppOffered = apps ? Object.values(apps.set_up ?? {}).some(Boolean) : null;
-  const anyAppConnected = apps ? Object.values(apps.connections ?? {}).some((c) => c?.connected === true) : null;
 
   const steps: Step[] = [
     ...(CHAIN_UI
@@ -95,7 +104,7 @@ export default function SetupSteps() {
           key: "apps",
           title: "Connect your calendar",
           detail: "Then it can find times and book for you. It asks before it books.",
-          done: anyAppConnected,
+          done: apps ? calendarConnected(apps) : null,
           href: "/dashboard/vault",
           // Google's own page opens straight away and comes back here: no stop on the Apps page on the way.
           onAct: apps?.set_up?.google

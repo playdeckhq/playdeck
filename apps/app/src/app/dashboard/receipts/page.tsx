@@ -303,7 +303,7 @@ function Detail({ row, userId }: { row: Row; userId: string }) {
                   <small title={receipt.anchor}>Transaction {shortOf(receipt.anchor)}</small>
                 </>
               ) : (
-                "With the next hourly anchor"
+                "With the next anchor"
               )}
             </dd>
           </div>

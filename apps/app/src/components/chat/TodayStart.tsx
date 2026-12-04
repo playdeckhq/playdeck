@@ -9,7 +9,7 @@ import { useDashboardActivity } from "@/contexts/DashboardActivityContext";
 import { apiGet } from "@/lib/api";
 import { getReceipts, wordsFor } from "@/lib/receipts";
 import { QUICK_PROMPTS, type QuickPrompt } from "./quickPrompts";
-import SetupSteps from "./SetupSteps";
+import SetupSteps, { calendarConnected, type ConnectionsAnswer } from "./SetupSteps";
 
 interface CalendarEvent {
   title: string;
@@ -20,6 +20,8 @@ interface CalendarEvent {
 interface Day {
   /** Null when the calendar cannot be read (not connected, or the read failed): nothing is said about it then. */
   events: CalendarEvent[] | null;
+  /** Whether the calendar is connected, whatever became of today's events. Null when that could not be read. */
+  calendarConnected: boolean | null;
   /** What it settled alone under the owner's rules in the last day, refusals included. */
   handled: number;
 }
@@ -64,8 +66,15 @@ function useDay(userId: string | undefined): Day | null {
         console.warn("Today: the receipts did not load.", error);
         return 0;
       });
-    void Promise.all([events, handled]).then(([readEvents, readHandled]) => {
-      if (!cancelled) setDay({ events: readEvents, handled: readHandled });
+    // The same read as the setup steps make, so the shared GET cache answers both with one request.
+    const connected = apiGet<ConnectionsAnswer>("/api/connections/")
+      .then(calendarConnected)
+      .catch((error: unknown) => {
+        console.warn("Today: the app connections did not load.", error);
+        return null;
+      });
+    void Promise.all([events, handled, connected]).then(([readEvents, readHandled, readConnected]) => {
+      if (!cancelled) setDay({ events: readEvents, handled: readHandled, calendarConnected: readConnected });
     });
     return () => {
       cancelled = true;
@@ -120,7 +129,9 @@ export default function TodayStart({
     if (card.id === "radar" && events !== null) {
       return `${plural(events.length, "meeting", "meetings")} today, ${waiting} waiting for you`;
     }
-    if (card.id === "schedule" && events === null) return "Connect your calendar so it can offer times";
+    // Asked of the connection, not of today's events: a connected calendar whose events could not be read just now
+    // would otherwise be told to connect, right above a setup step that says it is done.
+    if (card.id === "schedule" && day.calendarConnected === false) return "Connect your calendar so it can offer times";
     return card.hint;
   };
 

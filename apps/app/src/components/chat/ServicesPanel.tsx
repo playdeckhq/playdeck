@@ -30,6 +30,10 @@ import type {
   ServiceSearchResult,
 } from "@/lib/services-commands";
 
+// The network's own word for a person's agent is "persona". It stays in the data and in the class names; on screen
+// the chip says whose agent it is, so a person's agent and a standalone agent still read apart.
+const shownKind = (kind: string) => (kind === "persona" ? "person's agent" : kind);
+
 /** Args the parent needs to open a Call form for an entity. */
 export interface CallTarget {
   entityId: string;
@@ -273,7 +277,7 @@ function AgentResultRow({
         <div className="service-result-head">
           <span className="service-result-name">{result.name}</span>
           <span className={`service-result-type type-${typeLabel}`} title={typeTitle}>
-            {typeLabel}
+            {shownKind(typeLabel)}
           </span>
           {/* Topic category as a secondary chip when it adds info. */}
           {result.category && result.category !== "general" && !isPersona && (
@@ -346,7 +350,7 @@ function ServiceResultRow({
         <div className="service-result-head">
           <span className="service-result-name">{result.name}</span>
           {result.category && (
-            <span className="service-result-cat">{result.category}</span>
+            <span className="service-result-cat">{shownKind(result.category)}</span>
           )}
           {result.status && result.status !== "active" && (
             <span className="service-result-status">{result.status}</span>
@@ -453,7 +457,7 @@ function ServiceCardDetail({
         {card.category && (
           <span className="services-card-cat">
             <Tag size={11} strokeWidth={1.8} />
-            {card.category}
+            {shownKind(card.category)}
           </span>
         )}
       </div>

@@ -29,6 +29,7 @@ import {
   type VerifyCheck,
 } from "@/lib/verify";
 import { CHAIN_UI } from "@/lib/chainUi";
+import { TEST_IDENTITY_NOTE } from "@/lib/owner-words";
 import styles from "./verify.module.css";
 
 // What is checked, in the order the server answers, so the list is there before the first run.
@@ -52,6 +53,10 @@ const ICONS: Record<CheckId, LucideIcon> = {
   card: IdCard,
   registration: FileJson,
 };
+
+// Said beside a passed owner check, where the claim is made: a pass proves an account, and what stands behind an
+// account differs between the two networks. /proof says the same under "What this proves".
+const OWNER_PROOF_NOTE = `What this proves: one Concordium account owns this agent and can switch it off. ${TEST_IDENTITY_NOTE} On the main network every account comes from an identity that an identity provider checked.`;
 
 const STATUS_LABEL: Record<CheckStatus, string> = {
   pass: "Passed",
@@ -250,7 +255,7 @@ function toRow(check: VerifyCheck): Row {
     name: check.name,
     status: check.status,
     evidence: check.evidence,
-    note: null,
+    note: check.id === "owner" && check.status === "pass" ? OWNER_PROOF_NOTE : null,
     inBrowser: false,
     link: check.link,
   };

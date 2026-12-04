@@ -4,6 +4,7 @@ import { ExternalLink } from "lucide-react";
 import { Monogram } from "@/components/ui";
 import { LiveChecks } from "@/components/proof/LiveChecks";
 import { CHAIN_UI } from "@/lib/chainUi";
+import { TEST_IDENTITY_NOTE } from "@/lib/owner-words";
 import { explorerTransaction, short } from "@/lib/proof";
 import { COMPONENTS, EVIDENCE, HONESTY, MORE_LINKS, PUBLIC_CARD_HREF, REVOKED_BADGE_HREF, TOUR } from "./data";
 
@@ -87,6 +88,16 @@ export default function ProofPage() {
             )}
             <p className="prf-note">
               Holding a receipt? <Outbound href={MORE_LINKS.receiptCheck}>Check whether an anchor covers it</Outbound>.
+            </p>
+          </section>
+        )}
+
+        {CHAIN_UI && (
+          <section className="prf-section" aria-labelledby="prf-proves-title">
+            <h2 className="prf-h2" id="prf-proves-title">What this proves</h2>
+            <p className="prf-lede">
+              One Concordium account owns the demo agent and can switch it off. {TEST_IDENTITY_NOTE} On the main network
+              every account comes from an identity that an identity provider checked.
             </p>
           </section>
         )}

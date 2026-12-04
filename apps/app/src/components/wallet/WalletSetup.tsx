@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Fingerprint, KeyRound } from "lucide-react";
+import Link from "next/link";
+import { Check, Copy, ExternalLink, Fingerprint, KeyRound, Lock } from "lucide-react";
 
 import { messageOf } from "@/lib/concordium";
 import { accountLink, addPasskey, bindWallet, importWallet, shortHash, unlockName, type Passkey, type PersonaWallet } from "@/lib/budgets";
@@ -62,6 +63,13 @@ export default function WalletSetup({ userId, ownerName, wallet, passkeys, onCha
       <h2 className="pd-h" id="wal-setup-title">
         Set up paying
       </h2>
+      {/* Paying needs the owner at the level "facts", which rests on one fact, adult, proved in the last 90 days
+          (services/api/agent/power.py and agent/concordium/payments.py). Setting up below is open at every level. */}
+      <p className="wal-line wal-proof">
+        <Lock size={12} aria-hidden="true" />
+        The agent&apos;s wallet opens once you have proved one fact about yourself: that you are an adult. You prove it in{" "}
+        <Link href="/dashboard/settings/identity">Settings, Verified owner</Link>.
+      </p>
       <ol className="wal-steps">
         <li className={wallet.account ? "is-done" : undefined}>
           <h3>
@@ -69,7 +77,7 @@ export default function WalletSetup({ userId, ownerName, wallet, passkeys, onCha
           </h3>
           {!wallet.available && (
             <p className="wal-line">
-              The vault cannot be reached right now ({wallet.problem ?? "no answer"}). Your replica pays only from an account the vault holds, so spends wait until it is back.
+              The vault is not available right now, so the wallet cannot be set up. Nothing is lost; try again later.
             </p>
           )}
           {wallet.available && wallet.account && (

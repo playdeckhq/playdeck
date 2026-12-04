@@ -45,7 +45,7 @@ export const TOUR: TourStep[] = [
   {
     minutes: 1,
     title: "Open a receipt anchor on the explorer",
-    detail: "The hourly hash of the Playdeck's record of decisions, written to Concordium.",
+    detail: "The hash of the Playdeck's record of decisions, written to Concordium when the gate starts and every hour while it is awake.",
     href: explorerTransaction("49c28a4aa84bc0e0d6f1384cb699db21050c3aeafd1e069ebb2d54eb788939a6"),
   },
   {
@@ -95,7 +95,7 @@ export const COMPONENTS: ComponentRow[] = [
   },
   {
     part: "registerData anchors",
-    use: "The hash of the record of decisions is written to Concordium every hour.",
+    use: "The hash of the record of decisions is written to Concordium when the gate starts and every hour while it is awake.",
     state: "Live",
     evidence: { label: "First anchor", url: explorerTransaction("49c28a4aa84bc0e0d6f1384cb699db21050c3aeafd1e069ebb2d54eb788939a6") },
   },
@@ -140,15 +140,19 @@ export interface EvidenceRow {
   transaction: string;
 }
 
+// The gate anchors once when it starts and then every hour while it stays awake (services/gateway/src/main.ts). A
+// hosted gate sleeps between requests, so the anchors below are not an hour apart, and the words must not say so.
+const GATE_ON_ITS_TIMER = "The gate, when it starts and every hour while it is awake";
+
 export const EVIDENCE: EvidenceRow[] = [
   { when: "18 Nov 21:45", what: "Demo Playdeck registered as agent 1259", amount: null, decidedBy: "The owner's account", transaction: "4b7d2d4777e285584ed484e4349363bebe32f4eaca4cf494cba6b35c772d633b" },
-  { when: "18 Nov 22:16", what: "Record of decisions anchored", amount: null, decidedBy: "The gate, every hour", transaction: "49c28a4aa84bc0e0d6f1384cb699db21050c3aeafd1e069ebb2d54eb788939a6" },
-  { when: "19 Nov 02:14", what: "Record of decisions anchored", amount: null, decidedBy: "The gate, every hour", transaction: "b5e69651057921746415c3593df64dcf0a6230a31a86bddbba50013400612db3" },
+  { when: "18 Nov 22:16", what: "Record of decisions anchored", amount: null, decidedBy: GATE_ON_ITS_TIMER, transaction: "49c28a4aa84bc0e0d6f1384cb699db21050c3aeafd1e069ebb2d54eb788939a6" },
+  { when: "19 Nov 02:14", what: "Record of decisions anchored", amount: null, decidedBy: GATE_ON_ITS_TIMER, transaction: "b5e69651057921746415c3593df64dcf0a6230a31a86bddbba50013400612db3" },
   { when: "19 Nov 02:34", what: "Paid for one answer, from test account 19553 to test account 19554, both ours; fee sponsored", amount: "0.02 CCD", decidedBy: "A spend limit the owner set", transaction: "5d3fe4e771f143861d0d98b232d2d815981b10e1372e3f20fd82813fb972eb2d" },
   { when: "19 Nov 02:39", what: "Paid for one answer, from test account 19553 to test account 19554, both ours; fee sponsored", amount: "0.02 CCD", decidedBy: "A spend limit the owner set", transaction: "b31074299d1f13f0a473846667fdf21d063acc3d8b8e3fa787db0d8224b330f1" },
-  { when: "19 Nov 02:40", what: "Record of decisions anchored", amount: null, decidedBy: "The gate, every hour", transaction: "3e53980dd76c1ba91de2858bb6ecdd9852c09d7a6d0d1b4c902ea3f2f50d82d2" },
+  { when: "19 Nov 02:40", what: "Record of decisions anchored", amount: null, decidedBy: GATE_ON_ITS_TIMER, transaction: "3e53980dd76c1ba91de2858bb6ecdd9852c09d7a6d0d1b4c902ea3f2f50d82d2" },
   { when: "19 Nov 03:19", what: "Was paid for a call, from test account 19554 to test account 19553, both ours; fee sponsored", amount: "0.02 CCD", decidedBy: "A price the owner set", transaction: "ede1961a20fa84c5441cdaef44a593274531df5bd7125f580c0fc0881195eb7d" },
-  { when: "19 Nov 04:17", what: "Record anchored, covering the payment received", amount: null, decidedBy: "The gate, every hour", transaction: "06fe930fd1f99fb3db409022e12ee728e0867dc2809e846db32f5ed1dc5448b2" },
+  { when: "19 Nov 04:17", what: "Record anchored, covering the payment received", amount: null, decidedBy: GATE_ON_ITS_TIMER, transaction: "06fe930fd1f99fb3db409022e12ee728e0867dc2809e846db32f5ed1dc5448b2" },
   { when: "19 Nov 07:14", what: "Base Sepolia key bound to its owner (agent 1275)", amount: null, decidedBy: "The owner's account", transaction: "636e1e1c828ed064b49ba927d89bacba672637b6eac40b2af68147e2265a134c" },
   { when: "19 Nov 07:15", what: "Agent 1275 registered", amount: null, decidedBy: "The owner's account", transaction: "f3868809e125f305f798737119324f16a389f3bf4264455306715de585874907" },
   { when: "19 Nov 07:16", what: "Agent 1275's card pinned", amount: null, decidedBy: "The owner's account", transaction: "fa81ed2913639062daf85b5811ae8b3e890d91437b3bed0da145b284cf179bd7" },

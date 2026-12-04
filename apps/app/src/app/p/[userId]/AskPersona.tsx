@@ -59,7 +59,7 @@ function SourceIcon({ kind }: { kind: AnswerSource["kind"] }) {
 function suggestedQuestions(firstName: string): string[] {
   return [
     `What is ${firstName} working on?`,
-    `Will ${firstName}'s Playdeck pay or book anything without asking?`,
+    `Will ${firstName}'s agent pay or book anything without asking?`,
     `How can I reach ${firstName}?`,
   ];
 }
@@ -121,7 +121,7 @@ export function AskPersona({ userId, name, firstName, verifiedOwner }: AskPerson
     <section className={styles.ask} aria-labelledby="ask-title">
       <div className={styles.askHead}>
         <h2 id="ask-title" className={styles.askTitle}>
-          Ask {firstName}&apos;s replica
+          Ask {firstName}&apos;s agent
         </h2>
         {isVerified && (
           <span className={`${styles.pill} ${styles.pillOk}`}>
