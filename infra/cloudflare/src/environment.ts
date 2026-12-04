@@ -12,3 +12,15 @@ export function settings(env: object, names: readonly string[]): Record<string, 
     }
     return picked;
 }
+
+/**
+ * A fingerprint of a container's settings: SHA-256 over the sorted names and values, as hex. It stands in for the
+ * settings where they are compared or kept, so no secret is ever stored a second time.
+ */
+export async function settingsFingerprint(values: Record<string, string>): Promise<string> {
+    const sorted = Object.keys(values)
+        .sort()
+        .map((name) => [name, values[name]]);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(sorted)));
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
