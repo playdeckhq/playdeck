@@ -298,7 +298,7 @@ def test_a_budget_is_the_owners_act_with_a_receipt_and_starts_full(world):
     made = _budget(payees=["Weather.Example", SELLER])
     assert (made["remaining_micro_ccd"], made["state"], made["payees"]) == (100_000, "active", sorted([SELLER, "weather.example"]))
     (receipt,) = world["receipts"]
-    assert (receipt["decided_by"], receipt["what"]) == ("you", "Gave your persona a budget of 0.1 CCD for Trip planning")
+    assert (receipt["decided_by"], receipt["what"]) == ("you", "Gave your agent a budget of 0.1 CCD for Trip planning")
     assert "a tap for every spend" in receipt["detail"]
     # The vault is told the no-tap limit: zero, so every spend waits for a tap.
     assert world["vault"]["limits"] == [0]
@@ -364,7 +364,7 @@ def test_a_spend_beyond_what_is_left_or_to_another_seller_or_an_unverified_one_i
     # 20,000 of 30,000 is set aside by the approval, so 20,000 more does not fit
     with pytest.raises(budgets.BudgetError, match="only 0.01 of 0.03 CCD is left"):
         budgets.create_spend_request(USER, URL, _offer(20000))
-    with pytest.raises(budgets.BudgetError, match="none of your budgets lets your persona pay news.example"):
+    with pytest.raises(budgets.BudgetError, match="none of your budgets lets your agent pay news.example"):
         budgets.create_spend_request(USER, "https://news.example/x", _offer(1000))
     stranger = "4UC8o4m8AgTxt5VBFMdLwMCwwJQVJwjesNzW7RPXkACynrULmd"
     with pytest.raises(budgets.BudgetError, match="not a verified agent"):
@@ -808,7 +808,7 @@ def test_a_budget_pays_only_in_its_own_unit(world):
     ccd = _budget()
     euro = _budget(name="Euro trips", asset="EUDemo")
     assert (ccd["asset"], euro["asset"]) == ("CCD", "EUDemo")
-    assert world["receipts"][-1]["what"] == "Gave your persona a budget of 0.1 EUDemo for Euro trips"
+    assert world["receipts"][-1]["what"] == "Gave your agent a budget of 0.1 EUDemo for Euro trips"
     offer = budgets.read_offer(_required(prices=EUDEMO_PRICE), "EUDemo")
     assert (offer.asset, offer.amount_micro_ccd) == ("EUDemo", 500000)
     # A CCD budget never pays an EUDemo price, however much room it has.
@@ -847,7 +847,7 @@ def test_the_persona_asks_in_the_unit_the_owner_budgeted_and_pays_eudemo_after_t
 def test_an_account_off_the_allow_list_is_said_in_words_and_nothing_is_signed(world, eudemo):
     _budget(name="Euro trips", asset="EUDemo", cap=1_000_000)
     eudemo.discard(PERSONA_ACCOUNT)
-    with pytest.raises(payments.PaymentError, match=f"your persona's account {PERSONA_ACCOUNT} is not on the EUDemo allow list yet"):
+    with pytest.raises(payments.PaymentError, match=f"your agent's account {PERSONA_ACCOUNT} is not on the EUDemo allow list yet"):
         payments.buy(USER, URL)
     assert world["vault"]["signed"] == []
     eudemo.add(PERSONA_ACCOUNT)

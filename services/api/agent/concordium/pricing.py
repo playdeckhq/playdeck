@@ -107,7 +107,7 @@ def set_price(user_id: str, micro_ccd: int | None | _Unchanged, eudemo: int | No
         return price_of(user_id)
     if any(amount is not None for amount in asked.values()):
         if not _payable(record):
-            raise PriceError("Only a persona with a verified owner can be paid. Register it on Concordium first.")
+            raise PriceError("Only an agent with a verified owner can be paid. Register it on Concordium first.")
         for unit, amount in asked.items():
             if amount is not None and not 1 <= amount <= MAX_PRICE_MICRO_CCD:
                 raise PriceError(f"A price is between 0.000001 and {tokens.money(MAX_PRICE_MICRO_CCD, unit)}.")
@@ -134,7 +134,7 @@ def _can_receive_eudemo(record: dict) -> None:
     """
     wallet = sellers.registered_wallet(str(record.get("token_id") or "")) if record.get("token_id") else None
     if wallet is None:
-        raise PriceError("Concordium shows no wallet for this persona's agent, so nobody could be paid. Nothing was changed.")
+        raise PriceError("Concordium shows no wallet for this agent, so nobody could be paid. Nothing was changed.")
     try:
         listed = tokens.listed(wallet, tokens.EUDEMO)
     except tokens.TokenStateUnavailable as error:

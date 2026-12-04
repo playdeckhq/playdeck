@@ -223,7 +223,7 @@ def test_each_change_leaves_a_receipt_in_plain_words(world, monkeypatch):
     answer = client.put(f"/api/concordium/{USER}/door", json={"kinds": {"reach": ADULT, "mail": {"level": "named"}}, "named": [BADGE]})
     assert answer.status_code == 200 and answer.json()["kinds"]["reach"] == ADULT and answer.json()["enforced_at_gate"] == ["reach"]
     assert [receipt["what"] for receipt in world["written"]] == [
-        "Set who may ask: talking to your persona, agents whose owner proved: 18 or older",
+        "Set who may ask: talking to your agent, agents whose owner proved: 18 or older",
         "Set who may ask: sending mail, only agents you named",
         "Changed the agents you named: 1 named",
     ]

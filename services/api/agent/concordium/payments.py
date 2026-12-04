@@ -76,7 +76,7 @@ _REASON_CHARACTERS = re.compile(r"[^A-Za-z0-9 _.,:;()'/-]+")
 _MAX_REASON_CHARACTERS = 80
 # Reasons sellers give in x402 refusals that have a plain meaning for the owner.
 _REASON_WORDS = {
-    "buyer_proof_required": "it asks your persona's account to prove who stands behind it before it takes a payment",
+    "buyer_proof_required": "it asks your agent's account to prove who stands behind it before it takes a payment",
 }
 # Paying is a power of level 2 (BUILD-PLAN-COMPUTER.md, section 2.2): money leaves only when an accountable adult has
 # proved, on Concordium, that they stand behind the agent. Per level below that: what the owner is told, and the rule
@@ -277,12 +277,12 @@ def buy(user_id: str, url: str, run=_run, body: dict | None = None) -> dict:
     proof = request_proof.for_persona(user_id)
     if proof is None:
         # A purchase is made in the owner's name. Without a verified owner there is no name to make it in.
-        raise PaymentError("Your persona needs a verified owner before it can pay anyone.")
+        raise PaymentError("Your agent needs a verified owner before it can pay anyone.")
     if wallet:
         return _buy_from_wallet(user_id, url, host, proof, text)
     if text is not None:
         # The local paying script only GETs; a body would be dropped, and a different thing bought than was asked.
-        raise PaymentError("Only your persona's own account can pay for a request with a body. Nothing was bought.")
+        raise PaymentError("Only your agent's own account can pay for a request with a body. Nothing was bought.")
 
     limit = limit_micro_ccd()
     rule = f"payments up to {format_ccd(limit)} CCD"
@@ -528,7 +528,7 @@ def pay_spend(user_id: str, spend_id: str, http=httpx, nonce_of=next_nonce) -> d
     payer: str | None = None
     try:
         if proof is None:
-            raise PaymentError("Your persona needs a verified owner before it can pay anyone.")
+            raise PaymentError("Your agent needs a verified owner before it can pay anyone.")
         if body is not None and budgets.body_digest(body) != row["request"].get("body_sha256"):
             raise PaymentError(f"The request to {host} does not match the one you approved. Nothing was paid.")
         unit = budgets.unit_of_row(row)
@@ -548,7 +548,7 @@ def pay_spend(user_id: str, spend_id: str, http=httpx, nonce_of=next_nonce) -> d
             raise PaymentError(f"{host} named no one to carry the network fee. Nothing was paid.")
         payer = vault_client.wallet_address(user_id)
         if not payer:
-            raise PaymentError("Your persona has no account in the vault yet. Nothing was paid.")
+            raise PaymentError("Your agent has no account in the vault yet. Nothing was paid.")
         budgets.note_payer(spend_id, payer)
         if unit != tokens.CCD:
             # Either account may have left the list since the tap. Said here in words, not as a refused transfer.
@@ -608,7 +608,7 @@ def pay_spend(user_id: str, spend_id: str, http=httpx, nonce_of=next_nonce) -> d
         outcome="done",
         what=f"Paid {_money(row)} to {_short(row['payee'])} for {host}",
         detail=("approved with your passkey" if tapped else "inside your no-tap limit")
-        + f"; drawn from {(row.get('request') or {}).get('task') or 'no budget'}; from your persona's account {_short(payer)}",
+        + f"; drawn from {(row.get('request') or {}).get('task') or 'no budget'}; from your agent's account {_short(payer)}",
         source=f"payment:{transaction}",
     )
     paid_row = {**row, "tx_hash": transaction, "status": "paid"}

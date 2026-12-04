@@ -73,7 +73,7 @@ async def read_schedule(user: dict = Depends(get_current_user)):
     try:
         return await asyncio.to_thread(_read, user["id"])
     except brief_settings.NoPersona:
-        raise HTTPException(status_code=404, detail="No active persona.")
+        raise HTTPException(status_code=404, detail="No active agent.")
 
 
 @router.put("/")
@@ -81,7 +81,7 @@ async def change_schedule(body: ScheduleBody, user: dict = Depends(get_current_u
     try:
         return await asyncio.to_thread(_write, user["id"], body.model_dump())
     except brief_settings.NoPersona:
-        raise HTTPException(status_code=404, detail="No active persona.")
+        raise HTTPException(status_code=404, detail="No active agent.")
 
 
 class NightBody(BaseModel):
@@ -95,7 +95,7 @@ async def read_night(user: dict = Depends(get_current_user)):
     try:
         return await asyncio.to_thread(brief_settings.load_night, user["id"])
     except brief_settings.NoPersona:
-        raise HTTPException(status_code=404, detail="No active persona.")
+        raise HTTPException(status_code=404, detail="No active agent.")
 
 
 @router.put("/night")
@@ -105,7 +105,7 @@ async def change_night(body: NightBody, user: dict = Depends(get_current_user)):
     try:
         return await asyncio.to_thread(brief_settings.save_night, user["id"], body.model_dump())
     except brief_settings.NoPersona:
-        raise HTTPException(status_code=404, detail="No active persona.")
+        raise HTTPException(status_code=404, detail="No active agent.")
 
 
 def _nothing_today(time_zone: str | None) -> str:

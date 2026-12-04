@@ -40,11 +40,11 @@ _TRANSACTION = re.compile(r"^[0-9a-f]{64}$")
 
 # How each step reads on a receipt.
 _STEP_WORDS = {
-    "bind_key": "bound your persona's key to your account",
-    "register": "registered your persona in the Agent Registry",
-    "pin_card": "pinned your persona's card",
-    "switch_off": "switched your persona off",
-    "set_wallet": "pointed your persona's payments at its own account",
+    "bind_key": "bound your agent's key to your account",
+    "register": "registered your agent in the Agent Registry",
+    "pin_card": "pinned your agent's card",
+    "switch_off": "switched your agent off",
+    "set_wallet": "pointed your agent's payments at its own account",
 }
 
 
@@ -77,9 +77,9 @@ def sponsor(user_id: str, owner: str, call: dict) -> dict:
     bound = record.get("owner_account")
     # Once the key is bound, only its owner's calls are paid for. Before that the first step decides who owns it.
     if bound and bound != owner:
-        raise registration.RegistrationError("Only the account that owns this persona can send its registry calls.")
+        raise registration.RegistrationError("Only the account that owns this agent can send its registry calls.")
     if not _owner_call(call):
-        return {"sponsored": False, "reason": "Playdeck pays the fee only for your persona's registry calls."}
+        return {"sponsored": False, "reason": "Playdeck pays the fee only for your agent's registry calls."}
     base = config.CONCORDIUM_GATEWAY_URL.rstrip("/")
     if not base or not config.CONCORDIUM_GATE_KEY:
         return {"sponsored": False, "reason": "This server has no fee payer set up."}

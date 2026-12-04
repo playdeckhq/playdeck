@@ -1,6 +1,6 @@
 from __future__ import annotations
 """
-Persona Groups API — bounded chat rooms shared by 3–15 personas.
+Agent Groups API — bounded chat rooms shared by 3–15 agents.
 
 MVP scope is human chat only:
   POST   /api/groups/                  create a group (you become owner)
@@ -22,14 +22,14 @@ MVP scope is human chat only:
   POST   /api/groups/by-invite/{token}/join  join the group (auth required)
 
 Non-members always see 404, never 403 — same fingerprinting defense used on
-the public persona card. The service-role client lets the API enforce
+the public agent card. The service-role client lets the API enforce
 membership in Python (RLS is defense-in-depth for direct frontend reads
 of the realtime channel).
 
-Phase 2 (proactive personas) will:
+Phase 2 (proactive agents) will:
   * write `channel='agent'` rows from the orchestrator's group dispatcher,
   * use persona_group_members.permissions to decide whether a member's
-    persona may answer brief / calendar questions inside the group.
+    agent may answer brief / calendar questions inside the group.
 The schema already carries both — no migration needed when that lands.
 """
 
@@ -1176,7 +1176,7 @@ def _spawn_mention_dispatch(
     for target in targets:
         if not target.get("agent_id"):
             display = target.get("display_name") or "That member"
-            _post_group_system_note(sb, group_id, f"{display} hasn't deployed a persona yet.")
+            _post_group_system_note(sb, group_id, f"{display} hasn't deployed an agent yet.")
             continue
         scheduled_user_ids.append(target["user_id"])
         # Audit (phase 5): shared group brief actually crosses to this
@@ -1453,7 +1453,7 @@ def create_invitation(
     # would block this, but we'd rather return a clean 404 than a 500.
     invitee_persona = _hydrate_persona(sb, [body.user_id]).get(body.user_id)
     if not invitee_persona:
-        raise HTTPException(status_code=404, detail="That user doesn't have a deployed persona.")
+        raise HTTPException(status_code=404, detail="That user doesn't have a deployed agent.")
 
     expires_at = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
     try:

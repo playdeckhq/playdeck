@@ -46,7 +46,7 @@ LEVEL_WORDS = {
 
 # Reaching the persona at all. The gate enforces this one; the other kinds are the abilities of agent/rules.py.
 REACH = "reach"
-KIND_WORDS = {REACH: "talking to your persona", **{ability.key: ability.words for ability in owner_rules.ABILITIES}}
+KIND_WORDS = {REACH: "talking to your agent", **{ability.key: ability.words for ability in owner_rules.ABILITIES}}
 KINDS = tuple(KIND_WORDS)
 
 PROFILE_KEY = "door"

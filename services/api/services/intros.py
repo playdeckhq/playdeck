@@ -7,9 +7,9 @@ import config
 ERRORS = {
     "persona_required": (
         409,
-        "Both people need an active Persona before requesting an intro",
+        "Both people need an active agent before asking for an intro",
     ),
-    "connection_exists": (409, "A connection already exists; continue in Persona"),
+    "connection_exists": (409, "You two are already connected. Carry on in your conversation."),
     "idempotency_conflict": (
         409,
         "This submission key was already used for a different request",

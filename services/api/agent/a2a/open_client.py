@@ -178,12 +178,12 @@ async def _request(
                         continue
                     declared = response.headers.get("content-length")
                     if declared is not None and declared.isdigit() and int(declared) > max_bytes:
-                        raise OpenA2AError("too_large", f"{host} sent more than this persona reads.")
+                        raise OpenA2AError("too_large", f"{host} sent more than this agent reads.")
                     body = bytearray()
                     async for chunk in response.aiter_bytes():
                         body.extend(chunk)
                         if len(body) > max_bytes:
-                            raise OpenA2AError("too_large", f"{host} sent more than this persona reads.")
+                            raise OpenA2AError("too_large", f"{host} sent more than this agent reads.")
                     return response.status_code, bytes(body), url
         except httpx.TimeoutException as error:
             raise OpenA2AError("timeout", f"{host} did not answer in time.") from error
@@ -236,7 +236,7 @@ def _endpoint(card: dict[str, Any]) -> tuple[str, str]:
         if version in offered:
             checked_url(offered[version])
             return offered[version], version
-    raise OpenA2AError("no_endpoint", "The card names no JSON-RPC endpoint this persona can speak to.")
+    raise OpenA2AError("no_endpoint", "The card names no JSON-RPC endpoint this agent can speak to.")
 
 
 def parse_card(card_url: str, card: Any) -> AgentCardInfo:
@@ -378,7 +378,7 @@ async def send_message(
     if status == 402:
         raise OpenA2AError("payment_required", f"{card.name} asks to be paid before it answers. Nothing was paid.")
     if status in (401, 403):
-        raise OpenA2AError("unauthorized", f"{card.name} wants a token this persona does not have (it answered {status}).")
+        raise OpenA2AError("unauthorized", f"{card.name} wants a token this agent does not have (it answered {status}).")
     if status == 429:
         raise OpenA2AError("rate_limited", f"{card.name} is taking no more messages for now.")
     if not 200 <= status < 300:

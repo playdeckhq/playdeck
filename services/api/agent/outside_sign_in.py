@@ -918,7 +918,7 @@ def finish(
         kind="permission",
         decided_by="you",
         outcome="done",
-        what=f"Signed in to {server.host} at {issuer_host}, so your persona can use its tools, asking you before every call",
+        what=f"Signed in to {server.host} at {issuer_host}, so your agent can use its tools, asking you before every call",
         detail=f"Access: {granted or record.get('scope') or 'what the server gives by default'}. The sign-in is kept sealed and sent only to {server.host}.",
         source=f"brought-sign-in:{server.id}:{state_hash[:16]}",
     )
@@ -949,7 +949,7 @@ def sign_out(user_id: str, server_id: str) -> BroughtServer | None:
         kind="permission",
         decided_by="you",
         outcome="done",
-        what=f"Signed out of {server.host}; your persona cannot use its tools until you sign in again",
+        what=f"Signed out of {server.host}; your agent cannot use its tools until you sign in again",
         detail=" ".join(part for part in ("Your sign-in was deleted from Playdeck.", ended) if part),
     )
     return saved

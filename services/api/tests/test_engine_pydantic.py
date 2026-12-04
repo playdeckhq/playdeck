@@ -248,7 +248,7 @@ def test_a_commitment_from_another_agent_is_held_for_the_owner_as_on_classic(per
 
     monkeypatch.setattr(orchestrator, "_is_seeded_user", lambda _id: False)
     monkeypatch.setattr(orchestrator.owner_rules, "mode_for_tool", lambda *_args: "ask")
-    monkeypatch.setattr(orchestrator, "_asker_in_words", lambda _id: "Dana Park's persona")
+    monkeypatch.setattr(orchestrator, "_asker_in_words", lambda _id: "Dana Park's agent")
     monkeypatch.setattr(orchestrator, "_ping_telegram_approval", lambda *_args: None)
     monkeypatch.setattr(config, "get_supabase", lambda: type("Supabase", (), {"table": lambda self, _name: Table()})())
     email = {"to": "sam@example.com", "subject": "Hello", "body": "Hi"}

@@ -78,7 +78,7 @@ async def test_agent_send_marks_pending_intro_as_connection_request(monkeypatch)
         lambda _user_id: {
             "deployed": True,
             "agent_id": "zns:sender",
-            "name": "Sender Persona",
+            "name": "Sender Agent",
         },
     )
     monkeypatch.setattr(persona_manager, "_load_developer_seed", lambda: b"dev-seed")
@@ -139,7 +139,7 @@ async def test_agent_send_leaves_accepted_messages_as_plain_text(monkeypatch):
         lambda _user_id: {
             "deployed": True,
             "agent_id": "zns:sender",
-            "name": "Sender Persona",
+            "name": "Sender Agent",
         },
     )
     monkeypatch.setattr(persona_manager, "_load_developer_seed", lambda: b"dev-seed")

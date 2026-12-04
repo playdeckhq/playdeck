@@ -100,7 +100,7 @@ class _Db:
             "thread_id": None,
             "tool_name": tool_name,
             "tool_args": dict(MAIL if tool_args is None else tool_args),
-            "summary": "Send email to emma@example.com: “Pilot terms”. Dana Park's persona asked for this.",
+            "summary": "Send email to emma@example.com: “Pilot terms”. Dana Park's agent asked for this.",
             "status": "pending",
             **fields,
         }
@@ -186,7 +186,7 @@ def _answer(bot) -> str:
 def _stage_through_the_orchestrator(monkeypatch, tool: str, args: dict) -> dict:
     monkeypatch.setattr(orchestrator, "_is_seeded_user", lambda _user_id: False)
     monkeypatch.setattr(orchestrator.owner_rules, "mode_for_tool", lambda _user_id, _tool: "ask")
-    monkeypatch.setattr(orchestrator, "_asker_in_words", lambda _sender: "Dana Park's persona")
+    monkeypatch.setattr(orchestrator, "_asker_in_words", lambda _sender: "Dana Park's agent")
 
     async def stage():
         staged = orchestrator._maybe_stage_approval(OWNER, tool, args, True, None, "agent-9")

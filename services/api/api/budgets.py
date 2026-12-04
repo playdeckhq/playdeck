@@ -176,7 +176,7 @@ async def budgets_wallet_bind(user_id: str, body: BindBody, caller: Caller = Dep
         kind="permission",
         decided_by="you",
         outcome="done",
-        what=f"Gave your persona its own testnet account {budgets.short(held['account'])}",
+        what=f"Gave your agent its own testnet account {budgets.short(held['account'])}",
         detail="granted",
         source=f"wallet:bind:{held['account']}",
     )
@@ -200,7 +200,7 @@ def _account_key(export_text: str) -> tuple[str, str, str]:
     except (ValueError, KeyError, TypeError) as error:
         raise budgets.BudgetError("That is not a Concordium wallet export.") from error
     if parsed.get("environment") != "testnet":
-        raise budgets.BudgetError("Only a testnet account can be your persona's. This one is not.")
+        raise budgets.BudgetError("Only a testnet account can be your agent's. This one is not.")
     # One credential with one key: the vault signs as key 0 of credential 0, and a second signature it cannot make.
     if len(credentials) != 1 or len(only) != 1 or int(value["accountKeys"].get("threshold", 1)) != 1 or int(credentials["0"].get("threshold", 1)) != 1:
         raise budgets.BudgetError("Use an account with a single key. This one needs more than one signature.")
@@ -218,7 +218,7 @@ async def budgets_wallet_import(user_id: str, body: ImportBody, caller: Caller =
         kind="permission",
         decided_by="you",
         outcome="done",
-        what=f"Gave your persona its own testnet account {budgets.short(address)}",
+        what=f"Gave your agent its own testnet account {budgets.short(address)}",
         detail="granted",
         source=f"wallet:import:{address}",
     )

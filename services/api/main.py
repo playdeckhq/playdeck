@@ -173,9 +173,9 @@ async def lifespan(app: FastAPI):
 # `def`, which FastAPI runs in its thread pool. Keep new read routes that way unless they await something.
 # `tests/test_read_routes_do_not_block.py` holds the ones a page load depends on.
 app = FastAPI(
-    title="Playdeck persona API",
+    title="Playdeck agent API",
     version="2.0.0",
-    description="Backend of the Playdeck persona app.",
+    description="Backend of the Playdeck agent app.",
     lifespan=lifespan,
     # Caddy only routes /api/* to the backend (everything else hits the
     # Next.js web app), so the OpenAPI schema + docs must live under

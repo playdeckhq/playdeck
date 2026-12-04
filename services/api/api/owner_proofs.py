@@ -99,7 +99,7 @@ async def owner_proof_record(user_id: str):
     """
     record = await _run(owner_proof.public_record, user_id)
     if record is None:
-        raise HTTPException(status_code=404, detail="This persona's owner has proved no fact.")
+        raise HTTPException(status_code=404, detail="This agent's owner has proved no fact.")
     return JSONResponse(record, headers={"Cache-Control": _PUBLIC_CACHE})
 
 

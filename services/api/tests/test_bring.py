@@ -343,7 +343,7 @@ def test_the_list_reads_each_state_from_the_chain_and_never_shows_the_persona(wo
 def test_the_off_switch_is_for_brought_agents_of_this_owner_only(world):
     _, key = _ed25519()
     world["registry"].register(key)
-    with pytest.raises(outside_agents.BringError, match="That is your persona"):
+    with pytest.raises(outside_agents.BringError, match="That is your agent"):
         outside_agents.build_switch_off(USER, "1259", OWNER)
     world["registry"].agents["2001"]["owner_account"] = OTHER
     with pytest.raises(outside_agents.BringError, match="belongs to another owner"):

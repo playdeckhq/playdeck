@@ -156,7 +156,7 @@ def _conv_id_for(chat_id: str) -> str:
 # ── Help text ────────────────────────────────────────────────────────
 
 HELP_TEXT = (
-    "*Playdeck Persona — Telegram commands*\n\n"
+    "*Playdeck Agent — Telegram commands*\n\n"
     "*Brief*\n"
     "• /brief — show your current brief\n"
     "• /brief\\_add <text> — append a line\n"
@@ -167,7 +167,7 @@ HELP_TEXT = (
     "• /calendar [today|week] — events on your calendar\n\n"
     "*Network*\n"
     "• /inbox — recent agent-channel messages awaiting a reply\n"
-    "• /who <name> — find a persona on the Playdeck Network\n"
+    "• /who <name> — find an agent on the Playdeck Network\n"
     "• /connect <handle> — send a connection request\n"
     "• /connections — your network connections\n\n"
     "*Todos*\n"
@@ -458,7 +458,7 @@ async def _handle_inbox(user_id: str, chat_id: int, _arg: str) -> None:
     if not my_agent_id:
         await send_telegram_message(
             chat_id,
-            "📭 You don't have a persona yet — connect one at "
+            "📭 You don't have an agent yet — connect one at "
             f"{DASHBOARD_BASE}/dashboard.",
         )
         return
@@ -571,7 +571,7 @@ async def _handle_who(user_id: str, chat_id: int, arg: str) -> None:
 
     personas = result.get("results") or []
     if not personas:
-        await send_telegram_message(chat_id, f"No personas found for *{_escape_md(name)}*.")
+        await send_telegram_message(chat_id, f"No agents found for *{_escape_md(name)}*.")
         return
 
     blocks: list[str] = []
@@ -626,7 +626,7 @@ async def _handle_connect(user_id: str, chat_id: int, arg: str) -> None:
 
     if not target:
         await send_telegram_message(
-            chat_id, f"No persona matches `{_escape_md(handle)}`."
+            chat_id, f"No agent matches `{_escape_md(handle)}`."
         )
         return
 
@@ -1048,7 +1048,7 @@ async def _take_edit_reply(user_id: str, chat_id: int, text: str) -> bool:
 # would teach the owner that these texts can be skipped.
 
 FIRST_TEXT_BUDGET_SECONDS = 45.0
-LINKED_TEXT = "Linked. This is your Playdeck persona, so text me here the way you would text a person."
+LINKED_TEXT = "Linked. This is your Playdeck agent, so text me here the way you would text a person."
 NOTHING_YET_TEXT = (
     "Connect Gmail and Google Calendar in the app, and I will text you what is next each morning. "
     "Until then, ask me anything here."
@@ -1169,7 +1169,7 @@ async def _greet_after_linking(user_id: str, chat_id: int) -> None:
 # block.
 BUBBLE_PAUSE_SECONDS = 0.6
 NOT_LINKED_TEXT = (
-    "⚠️ Your Telegram account is not linked to an active Persona. "
+    "⚠️ Your Telegram account is not linked to an active agent. "
     "Please go to the Playdeck Dashboard and click 'Connect Telegram'."
 )
 TURN_FAILED_TEXT = "That did not go through on my side. Try again in a moment."

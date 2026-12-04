@@ -100,7 +100,7 @@ def test_prompt_routes_people_and_preserves_source_boundaries(discovery_environm
     assert "network_only=true" in prompt
     assert "known Brief/goals/interests" in prompt
     assert "Never invent filters" in prompt
-    assert "Cards results are public cards, not proof of a messageable persona" in prompt
+    assert "Cards results are public cards, not proof of a messageable agent" in prompt
     assert "never merge identities across sources by name".lower() in prompt.lower()
     assert "verified public profile links" in prompt
     assert "Do NOT search the network" in prompt

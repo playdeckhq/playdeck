@@ -786,7 +786,7 @@ async def _run_handler_and_finalize(
     kp_pair = _persona_keypair(user_id)
     if kp_pair is None:
         next_state = "failed"
-        failure_reason = (failure_reason or "") + " | could not load persona keypair to sign reply"
+        failure_reason = (failure_reason or "") + " | could not load agent keypair to sign reply"
         my_agent_id = ""
     else:
         keypair, my_agent_id = kp_pair
@@ -1524,10 +1524,10 @@ async def a2a_jsonrpc(user_id: str, request: Request):
 
     persona = get_persona_status(user_id)
     if not persona.get("deployed"):
-        raise HTTPException(status_code=404, detail="No active persona for this user.")
+        raise HTTPException(status_code=404, detail="No active agent for this user.")
     # The owner's off switch. A persona revoked on Concordium takes no calls from agents.
     if await asyncio.to_thread(concordium_registration.is_switched_off, user_id):
-        raise HTTPException(status_code=403, detail="This persona was switched off by its owner.")
+        raise HTTPException(status_code=403, detail="This agent was switched off by its owner.")
 
     try:
         body = await request.json()
@@ -1647,7 +1647,7 @@ async def _open_lane_caller(
         except agent_peers.PeersUnavailable:
             peer = None
         if peer is None:
-            raise HTTPException(status_code=401, detail="That token is not one this persona's owner issued.", headers={"WWW-Authenticate": 'Bearer error="invalid_token"'})
+            raise HTTPException(status_code=401, detail="That token is not one this agent's owner issued.", headers={"WWW-Authenticate": 'Bearer error="invalid_token"'})
         return a2a_open.Caller(lane=agent_peers.PEER, peer=peer)
     if method in a2a_open.SEND_METHODS and a2a_open.is_unsigned(params):
         return a2a_open.Caller(lane=agent_peers.PUBLIC)
@@ -1678,12 +1678,12 @@ async def a2a_agent_card(user_id: str):
     """Signed A2A agent card: v1.0, with the v0.3 fields kept."""
     persona = get_persona_status(user_id)
     if not persona.get("deployed"):
-        raise HTTPException(status_code=404, detail="No active persona for this user.")
+        raise HTTPException(status_code=404, detail="No active agent for this user.")
 
     card = build_persona_card_v3(user_id)
     if card is None:
         # Race: persona was active a moment ago but is gone now.
-        raise HTTPException(status_code=404, detail="No active persona for this user.")
+        raise HTTPException(status_code=404, detail="No active agent for this user.")
     # A2A v1.0 §8.6.1. Five minutes matches how long peers cache a card (a2a/transport.py).
     return JSONResponse(card, headers={"Cache-Control": "public, max-age=300"})
 
@@ -1693,10 +1693,10 @@ async def a2a_card_jwks(user_id: str):
     """The persona's public key as a JWK Set: the `jku` of the card's v1.0 signature (§8.4.2)."""
     persona = get_persona_status(user_id)
     if not persona.get("deployed"):
-        raise HTTPException(status_code=404, detail="No active persona for this user.")
+        raise HTTPException(status_code=404, detail="No active agent for this user.")
     jwks = build_persona_jwks(user_id)
     if jwks is None:
-        raise HTTPException(status_code=404, detail="No active persona for this user.")
+        raise HTTPException(status_code=404, detail="No active agent for this user.")
     return JSONResponse(jwks, headers={"Cache-Control": "public, max-age=300"})
 
 @router.get("/{user_id}/.well-known/agent-registration.json")
@@ -1705,10 +1705,10 @@ async def agent_registration_file(user_id: str):
     """The persona's ERC-8004 agent registration file: what an agentURI resolves to."""
     persona = get_persona_status(user_id)
     if not persona.get("deployed"):
-        raise HTTPException(status_code=404, detail="No active persona for this user.")
+        raise HTTPException(status_code=404, detail="No active agent for this user.")
     registration = await asyncio.to_thread(erc8004.build_registration, user_id)
     if registration is None:
-        raise HTTPException(status_code=404, detail="No active persona for this user.")
+        raise HTTPException(status_code=404, detail="No active agent for this user.")
     return JSONResponse(registration, headers={"Cache-Control": "public, max-age=300"})
 
 # ── A2A v1.0 dispatch ───────────────────────────────────────────────
@@ -2130,7 +2130,7 @@ async def a2a_push_inbound(user_id: str, request: Request):
 
     persona = get_persona_status(user_id)
     if not persona.get("deployed"):
-        raise HTTPException(status_code=404, detail="No active persona for this user.")
+        raise HTTPException(status_code=404, detail="No active agent for this user.")
 
     try:
         wrapper = await request.json()

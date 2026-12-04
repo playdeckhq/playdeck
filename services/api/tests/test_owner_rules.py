@@ -333,7 +333,7 @@ class _NameLookup:
 
 @pytest.mark.parametrize(
     ("rows", "words"),
-    [([{"name": "Dana Park"}], "Dana Park's persona"), ([{"name": "  "}], "another agent"), ([], "another agent")],
+    [([{"name": "Dana Park"}], "Dana Park's agent"), ([{"name": "  "}], "another agent"), ([], "another agent")],
 )
 def test_the_asker_reads_as_a_persons_persona_never_as_an_id(monkeypatch, rows, words):
     # given what the personas table holds for the asking agent

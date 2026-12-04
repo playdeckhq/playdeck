@@ -42,7 +42,7 @@ def _install_stub_persona_manager(monkeypatch, *, brief_state, persona_status=No
 
     def get_brief(user_id: str):
         if state["brief_state"].get("raises") == "no_persona":
-            raise ValueError("No active persona.")
+            raise ValueError("No active agent.")
         return state["brief_state"]
 
     def get_persona_status(user_id: str):

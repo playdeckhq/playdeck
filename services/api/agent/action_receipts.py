@@ -74,7 +74,7 @@ _ACTS: dict[str, tuple[str | None, Callable[[dict], str]]] = {
     "send_linkedin_dm": ("linkedin", lambda a: f"Sent a LinkedIn message to {_piece(a, 'recipient', 'someone')}"),
     "post_tweet": ("x", lambda a: "Posted on X"),
     "send_twitter_dm": ("x", lambda a: "Sent a message on X"),
-    "request_connection": (None, lambda a: f"Asked to connect with {_piece(a, 'target_name', 'another persona')}"),
+    "request_connection": (None, lambda a: f"Asked to connect with {_piece(a, 'target_name', 'another agent')}"),
     "call_playdeck_service": (None, lambda a: f"Called the service {_piece(a, 'entity_id', 'with no id')}"),
     "publish_page": (None, lambda a: f"Published a page: {_named(a, 'title', 'no title')}"),
     "update_page": (None, lambda a: f"Changed the published page {_piece(a, 'slug', 'with no address')}"),

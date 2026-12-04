@@ -107,7 +107,7 @@ async def issue_peer(body: NewPeer, user: dict = Depends(get_current_user)):
         kind="permission",
         decided_by="you",
         outcome="done",
-        what=f"Let {peer.name} reach your persona",
+        what=f"Let {peer.name} reach your agent",
         detail=f"known peer · token ending {peer.token_hint}",
     )
     return {"peer": peer.public_view(), "token": token, "card_url": persona_card.card_url(user["id"])}
@@ -131,7 +131,7 @@ async def revoke_peer(peer_id: str, user: dict = Depends(get_current_user)):
         kind="permission",
         decided_by="you",
         outcome="done",
-        what=f"Stopped {peer.name} reaching your persona",
+        what=f"Stopped {peer.name} reaching your agent",
         detail=f"known peer · token ending {peer.token_hint} revoked",
         source=f"agent-peer-revoked:{peer.id}",
     )

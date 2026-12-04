@@ -14,8 +14,8 @@ def stub_persona(monkeypatch):
         lambda _user_id: {
             "deployed": True,
             "agent_id": "zns:test-agent",
-            "name": "Test Persona",
-            "description": "A test persona.",
+            "name": "Test Agent",
+            "description": "A test agent.",
             "capabilities": [],
             "profile": {},
         },

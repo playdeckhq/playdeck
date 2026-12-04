@@ -43,21 +43,21 @@ def prepare(user_id: str, owner: str, *, now_ms=lambda: int(time.time() * 1000))
     registration.account_bytes(owner)
     token_id = (registration.load_record(user_id) or {}).get("token_id")
     if token_id is None:
-        raise registration.RegistrationError("Link the persona on Concordium first.")
+        raise registration.RegistrationError("Link the agent on Concordium first.")
     token_id = str(token_id)
     agent = service.call("agent_of", token_id=token_id)
     if not isinstance(agent, dict) or agent.get("status") != "Active":
-        raise registration.RegistrationError("Concordium does not show this persona as active.")
+        raise registration.RegistrationError("Concordium does not show this agent as active.")
     if agent.get("owner_account") != owner:
-        raise registration.RegistrationError("Only the account that owns this persona can change where it is paid.")
+        raise registration.RegistrationError("Only the account that owns this agent can change where it is paid.")
     current = agent.get("agent_wallet")
 
     try:
         account = vault_client.wallet_address(user_id)
     except vault_client.VaultUnavailable as error:
-        return _unavailable(f"The persona's vault could not be asked ({error}), so payments stay with your account.", current)
+        return _unavailable(f"The agent's vault could not be asked ({error}), so payments stay with your account.", current)
     if not account:
-        return _unavailable("Set up the persona's wallet first. Until then payments go to your account.", current)
+        return _unavailable("Set up the agent's wallet first. Until then payments go to your account.", current)
     if current == account:
         return {"status": "done", "reason": None, "wallet": account, "transaction": None}
 
@@ -69,23 +69,23 @@ def prepare(user_id: str, owner: str, *, now_ms=lambda: int(time.time() * 1000))
     try:
         signed = vault_client.wallet_agent_wallet_sign(user_id, token_id=token_id, owner=owner, message_hex=message_hex)
     except vault_client.VaultOutdated:
-        return _unavailable("The persona's vault cannot sign for its account yet. Payments stay with your account until it is updated.", current)
+        return _unavailable("The agent's vault cannot sign for its account yet. Payments stay with your account until it is updated.", current)
     except vault_client.VaultUnavailable as error:
-        return _unavailable(f"The persona's vault did not sign ({error}), so payments stay with your account.", current)
+        return _unavailable(f"The agent's vault did not sign ({error}), so payments stay with your account.", current)
     # The vault's answer is checked here as the contract will check it, so a bad signature never reaches the owner.
     try:
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(signed["public_key"])).verify(bytes.fromhex(signed["signature"]), bytes.fromhex(message_hex))
     except (InvalidSignature, KeyError, ValueError) as error:
         raise vault_client.VaultUnavailable("the vault's signature over the setAgentWallet message does not hold") from error
     if signed.get("account") != account:
-        raise vault_client.VaultUnavailable("the vault signed for another account than the persona's")
+        raise vault_client.VaultUnavailable("the vault signed for another account than the agent's")
 
     receipts.record(
         user_id,
         kind="action",
         decided_by="you",
         outcome="done",
-        what="Your persona's account agreed to receive its payments",
+        what="Your agent's account agreed to receive its payments",
         detail=f"the vault signed the Agent Registry's setAgentWallet message for agent {token_id} naming {account}; it takes effect when you send the call",
         source=f"agent-wallet:{hashlib.sha256(bytes.fromhex(message_hex)).hexdigest()}",
     )

@@ -263,7 +263,7 @@ def persona_public_card(user_id: str):
         except Exception:
             pass
     if not persona.get("deployed"):
-        raise HTTPException(status_code=404, detail="Persona not found")
+        raise HTTPException(status_code=404, detail="Agent not found")
 
     profile = persona.get("profile") or {}
     # Avatar lives on persona.profile.{avatar_url,picture} after onboarding
@@ -358,7 +358,7 @@ async def register_persona(req: PersonaRegisterRequest, caller: Caller = Depends
     if not webhook_base:
         raise HTTPException(
             status_code=500,
-            detail="Your persona cannot be set up on this server yet."
+            detail="Your agent cannot be set up on this server yet."
         )
 
     try:
@@ -379,7 +379,7 @@ async def register_persona(req: PersonaRegisterRequest, caller: Caller = Depends
         # Whatever broke stays in the log: its text can carry database or network details.
         tb = _tb.format_exc()
         print(f"[register] UNEXPECTED: {type(e).__name__}: {e}\n{tb}")
-        raise HTTPException(status_code=500, detail="Your persona could not be set up. Try again in a minute.") from e
+        raise HTTPException(status_code=500, detail="Your agent could not be set up. Try again in a minute.") from e
 
 @router.delete("/{user_id}")
 async def delete_user_persona(user_id: str, caller: Caller = Depends(self_only())):
@@ -391,7 +391,7 @@ async def delete_user_persona(user_id: str, caller: Caller = Depends(self_only()
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         logger.exception("[persona] removing the persona of %s failed", user_id)
-        raise HTTPException(status_code=500, detail="Your persona could not be removed. Try again in a minute.") from e
+        raise HTTPException(status_code=500, detail="Your agent could not be removed. Try again in a minute.") from e
 
 @router.delete("/{user_id}/account")
 async def purge_account(user_id: str, caller: Caller = Depends(self_only(live=True))):
@@ -412,7 +412,7 @@ async def purge_account(user_id: str, caller: Caller = Depends(self_only(live=Tr
         logger.warning("[persona] account %s was not deleted, its memory could not be erased: %s", user_id, error)
         raise HTTPException(
             status_code=502,
-            detail="Your persona's memory could not be erased, so nothing was deleted. Try again in a minute.",
+            detail="Your agent's memory could not be erased, so nothing was deleted. Try again in a minute.",
         ) from error
     except Exception as e:
         logger.exception("[persona] deleting the account of %s failed", user_id)
@@ -573,7 +573,7 @@ async def agent_channel_send(user_id: str, req: AgentChannelSend, caller: Caller
     """
     persona = get_persona_status(user_id)
     if not persona.get("deployed"):
-        raise HTTPException(status_code=400, detail="No active persona.")
+        raise HTTPException(status_code=400, detail="No active agent.")
     my_agent_id = persona["agent_id"]
 
     sb = _supabase()
@@ -624,7 +624,7 @@ async def agent_channel_send(user_id: str, req: AgentChannelSend, caller: Caller
     from agent.playdeck_identity import keypair_from_seed, build_derivation_proof
     persona_row = sb.table("persona_agents").select("derivation_index,public_key").eq("user_id", user_id).execute()
     if not persona_row.data:
-        raise HTTPException(status_code=500, detail="Sender persona row missing.")
+        raise HTTPException(status_code=500, detail="Sender agent row missing.")
     index = persona_row.data[0]["derivation_index"]
     dev_seed = _load_developer_seed()
     private_seed, public_key_bytes = _derive_agent_keypair(dev_seed, index)

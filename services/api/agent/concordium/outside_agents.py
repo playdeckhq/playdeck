@@ -328,7 +328,7 @@ def _require_proven(user_id: str, owner: str) -> None:
     """Refuses an owner account this user has not proved is theirs. Every call built here names it as sender."""
     if owner not in proven_accounts(user_id):
         raise BringError(
-            "That Concordium account is not one you signed in with or own your persona with. Sign in with it first.", 403
+            "That Concordium account is not one you signed in with or own your agent with. Sign in with it first.", 403
         )
 
 
@@ -640,7 +640,7 @@ def build_switch_off(user_id: str, token_id: str, owner: str) -> dict:
     _require_proven(user_id, owner)
     _not_anothers(_row(token_id), user_id)
     if str((registration.load_record(user_id) or {}).get("token_id") or "") == token_id:
-        raise BringError("That is your persona. Switch it off from Settings, Identity.")
+        raise BringError("That is your agent. Switch it off from Settings, Identity.")
     agent = _agent_view(service.call("agent_of", token_id=token_id))
     if agent is None:
         raise BringError("No agent with that number is registered on Concordium.", 404)

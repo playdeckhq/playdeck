@@ -106,7 +106,7 @@ def test_a_sent_step_leaves_a_receipt_naming_sender_and_sponsor(world):
     sponsoring.record_sent(USER, step="register", transaction=TX, sender=OWNER, sponsor_account=SPONSOR)
     sponsoring.record_sent(USER, step="switch_off", transaction="cd" * 32, sender=OWNER, sponsor_account=None)
     paid, unpaid = world["written"]
-    assert paid["what"] == "You registered your persona in the Agent Registry on Concordium"
+    assert paid["what"] == "You registered your agent in the Agent Registry on Concordium"
     assert f"signed in your wallet by {OWNER}; Playdeck paid the fee as sponsor ({SPONSOR})" in paid["detail"]
     assert paid["source"] == f"concordium:{TX}" and paid["kind"] == "permission"
     assert "you paid the fee" in unpaid["detail"] and unpaid["kind"] == "action"

@@ -128,7 +128,7 @@ def get_todo_settings(user: dict = Depends(get_current_user)):
         .execute()
     )
     if not result.data:
-        raise HTTPException(status_code=404, detail="No active persona.")
+        raise HTTPException(status_code=404, detail="No active agent.")
     return {"auto_extract": result.data[0].get("auto_extract_todos", True)}
 
 
@@ -149,7 +149,7 @@ def update_todo_settings(
         .execute()
     )
     if not result.data:
-        raise HTTPException(status_code=404, detail="No active persona.")
+        raise HTTPException(status_code=404, detail="No active agent.")
     return {"auto_extract": result.data[0].get("auto_extract_todos", True)}
 
 
@@ -178,7 +178,7 @@ async def extract_todos_now(user: dict = Depends(get_current_user)):
 
         persona = get_persona_status(user_id)
         if not persona.get("deployed"):
-            raise HTTPException(status_code=404, detail="No active persona.")
+            raise HTTPException(status_code=404, detail="No active agent.")
         content = (persona.get("brief_content") or "").strip()
         if not content:
             raise HTTPException(

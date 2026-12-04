@@ -802,10 +802,10 @@ def add(user_id: str, url: str, find_sign_in: SignInFinder | None = None) -> Bro
         raise BroughtUnavailable("The server was not saved.")
     added = _server(inserted[0])
     if added.sign_in is None:
-        what = f"Let your persona use tools from {added.name} ({added.host}), asking you before every call"
+        what = f"Let your agent use tools from {added.name} ({added.host}), asking you before every call"
         detail = f"{len(added.tools)} tools; who stands behind it: {added.standing.summary}"
     else:
-        what = f"Added {added.host}, whose tools your persona can use once you sign in to it, asking you before every call"
+        what = f"Added {added.host}, whose tools your agent can use once you sign in to it, asking you before every call"
         detail = f"Waiting for your sign-in; who stands behind it: {added.standing.summary}"
     receipts.record(user_id, kind="permission", decided_by="you", outcome="done", what=what, detail=detail, source=f"brought-add:{added.id}")
     return added
@@ -865,7 +865,7 @@ def remove(user_id: str, server_id: str, detail: str | None = None) -> bool:
         kind="permission",
         decided_by="you",
         outcome="done",
-        what=f"Removed {server.name} ({server.host}); your persona can no longer use its tools",
+        what=f"Removed {server.name} ({server.host}); your agent can no longer use its tools",
         detail=detail,
     )
     return True

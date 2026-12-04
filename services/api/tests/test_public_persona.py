@@ -256,7 +256,7 @@ def test_the_owners_choice_round_trips_and_keeps_the_rules(client, store, writte
                             "bio": "Writes programs for engines that do not exist yet."}
     profile = store["persona_agents"][0]["profile"]
     assert profile["rules"] == {"mail": "never"} and profile["title"] == "Analyst"
-    assert [(row["kind"], row["what"]) for row in written] == [("permission", "Let anyone ask your persona")]
+    assert [(row["kind"], row["what"]) for row in written] == [("permission", "Let anyone ask your agent")]
 
 
 def test_an_unknown_card_field_is_not_saved(client, store):

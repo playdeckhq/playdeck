@@ -65,7 +65,7 @@ def no_model(monkeypatch):
     monkeypatch.setattr(a2a_open, "_per_persona_verified", None)
     monkeypatch.setattr(a2a_open, "_per_badge_verified", None)
     yield
-    assert reached == [], "a persona turn reached the real orchestrator"
+    assert reached == [], "an agent turn reached the real orchestrator"
 
 
 @pytest.fixture

@@ -27,9 +27,9 @@ def vault(monkeypatch):
         data = base64.b64decode(json["data"])
         # A stand-in for sealing: the bytes reversed, so a round trip is visible and nothing is in the clear.
         if json["persona"] == "wiped":
-            return httpx.Response(410, json={"detail": "this persona was switched off"}, request=httpx.Request(method, url))
+            return httpx.Response(410, json={"detail": "this agent was switched off"}, request=httpx.Request(method, url))
         if url.endswith("/memory/open") and json["persona"] != "p1":
-            return httpx.Response(422, json={"detail": "that memory does not open with this persona's key"}, request=httpx.Request(method, url))
+            return httpx.Response(422, json={"detail": "that memory does not open with this agent's key"}, request=httpx.Request(method, url))
         return httpx.Response(200, json={"persona": json["persona"], "data": base64.b64encode(data[::-1]).decode()}, request=httpx.Request(method, url))
 
     monkeypatch.setattr(vault_client.httpx, "request", fake_request)

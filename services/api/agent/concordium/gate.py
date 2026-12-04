@@ -67,7 +67,7 @@ def caller(request: Request) -> VerifiedAgent | None:
     given = request.headers.get("X-Gate-Key", "")
     # Compared in constant time, so the answer's timing says nothing about the key.
     if not hmac.compare_digest(given.encode(), expected.encode()):
-        raise HTTPException(status_code=401, detail="Agents reach this persona through its gate.")
+        raise HTTPException(status_code=401, detail="Agents reach this agent through its gate.")
 
     badge = request.headers.get("X-Verified-Agent-Badge", "")
     owner = request.headers.get("X-Verified-Agent-Owner", "")
@@ -126,7 +126,7 @@ def inbound(request: Request) -> Inbound | None:
         return None
     given = request.headers.get("X-Gate-Key", "")
     if not hmac.compare_digest(given.encode(), expected.encode()):
-        raise HTTPException(status_code=401, detail="Agents reach this persona through its gate.")
+        raise HTTPException(status_code=401, detail="Agents reach this agent through its gate.")
     # An Agent ID caller is answered as a public caller is: from what the owner made public. What more it may ask
     # is the owner's door to say (agent/door.py), which reads the caller's own headers.
     if lane in (LANE_PUBLIC, LANE_AGENT_ID):

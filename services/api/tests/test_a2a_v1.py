@@ -29,7 +29,7 @@ DEVELOPER_SEED = bytes(range(32))
 PERSONA = {
     "user_id": USER,
     "derivation_index": 7,
-    "name": "Alex's persona",
+    "name": "Alex's agent",
     "description": "Books meetings for Alex.",
     "capabilities": ["calendar", "messaging"],
     "profile": {"organization": "Acme", "avatar_url": "https://img.example/alex.png"},
@@ -189,7 +189,7 @@ def test_signed_card_verifies_and_a_tampered_one_does_not(persona):
     assert verify_card(signed, public_key=PEER.public_key_string) is False
 
     for tamper in (
-        lambda c: c.update(name="Mallory's persona"),
+        lambda c: c.update(name="Mallory's agent"),
         lambda c: c["supportedInterfaces"][0].update(url="https://evil.example/a2a/v1"),
         lambda c: c["skills"].pop(),
         lambda c: _badge_extension(c)["params"]["owner"].update(account=f"{TESTNET}:someone-else"),
@@ -511,7 +511,7 @@ def test_registration_file_names_the_concordium_entry(persona):
 
     assert document == {
         "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
-        "name": "Alex's persona",
+        "name": "Alex's agent",
         "description": "Books meetings for Alex.",
         "image": "https://img.example/alex.png",
         "services": [{"name": "A2A", "endpoint": f"https://api.example/api/persona/{USER}/.well-known/agent-card.json", "version": "1.0"}],

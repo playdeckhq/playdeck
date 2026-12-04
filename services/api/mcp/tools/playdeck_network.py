@@ -327,8 +327,8 @@ def discover_personas(query: str, top_k: int = 20) -> dict:
     if not results:
         return {
             "status": "error",
-            "error": "No personas found",
-            "error_message": "I couldn't find any personas matching that request.",
+            "error": "No agents found",
+            "error_message": "I couldn't find any agents matching that request.",
             "hint": "Try a broader or differently-worded query.",
             "results": [],
             "count": 0,
@@ -655,8 +655,8 @@ def search_playdeck_network(query: str, top_k: int = 8, kind: str = "any", user_
         if inner.get("status") == "error":
             return {
                 "status": "error",
-                "error": inner.get("error", "Persona search failed"),
-                "error_message": inner.get("error_message") or "I couldn't complete the persona search.",
+                "error": inner.get("error", "Agent search failed"),
+                "error_message": inner.get("error_message") or "I couldn't complete the agent search.",
                 "hint": inner.get("hint") or "Try a different phrasing.",
                 "results": [],
                 "count": 0,
@@ -1051,7 +1051,7 @@ def search_playdeck_personas(query: str, top_k: int = 5, user_id: str = "", reso
 
     if not combined:
         if registry_error and not local_matches:
-            err = friendly_error_message("search for personas", registry_error)
+            err = friendly_error_message("search for agents", registry_error)
             return {
                 "status": "error",
                 "error": err["error"],
@@ -1389,7 +1389,7 @@ def get_persona_profile(agent_id: str) -> dict:
         if not card:
             return {
                 "error": "Profile not found",
-                "error_message": "I couldn't find that persona on the network.",
+                "error_message": "I couldn't find that agent on the network.",
                 "hint": "Double-check the agent ID or run a search.",
             }
 
@@ -1406,7 +1406,7 @@ def get_persona_profile(agent_id: str) -> dict:
             "last_heartbeat": card.get("last_heartbeat"),
         }
     except Exception as e:
-        err = friendly_error("fetch the persona profile", e)
+        err = friendly_error("fetch the agent profile", e)
         return {"error": err["error"], "error_message": err["error_message"], "hint": err["hint"]}
 
 # ── Connection Tools ─────────────────────────────────────────────────
@@ -1483,8 +1483,8 @@ def request_connection(user_id: str, target_agent_id: str, target_name: str = "N
 
     if not my_agent_id:
         return {
-            "error": "No deployed persona",
-            "error_message": "You need a persona before you can request connections.",
+            "error": "No deployed agent",
+            "error_message": "You need an agent before you can request connections.",
             "hint": "Finish onboarding in the Playdeck dashboard first.",
         }
 
@@ -1558,7 +1558,7 @@ def check_connection_status(user_id: str, target_agent_id: str) -> dict:
     my_agent_id = persona.get("agent_id")
 
     if not my_agent_id:
-        return {"connected": False, "status": "no_persona", "message": "You haven't deployed a persona yet."}
+        return {"connected": False, "status": "no_persona", "message": "You haven't deployed an agent yet."}
 
     sb = _get_supabase()
     r1 = sb.table("dm_threads").select("*").eq("initiator_id", my_agent_id).eq("receiver_id", target_agent_id).execute()
@@ -1621,22 +1621,22 @@ def _classify_transport_error(e: Exception) -> str:
     import httpx
 
     if isinstance(e, httpx.ConnectTimeout):
-        return "timed out trying to connect to their persona's server"
+        return "timed out trying to connect to their agent's server"
     if isinstance(e, httpx.ReadTimeout):
-        return "connected, but their persona's server didn't respond in time"
+        return "connected, but their agent's server didn't respond in time"
     if isinstance(e, httpx.TimeoutException):
-        return "timed out waiting on their persona's server"
+        return "timed out waiting on their agent's server"
     if isinstance(e, httpx.ConnectError):
-        return "couldn't reach their persona's server — it may be offline or unreachable"
+        return "couldn't reach their agent's server — it may be offline or unreachable"
     if isinstance(e, httpx.HTTPStatusError):
         status = e.response.status_code
         if status >= 500:
-            return f"their persona's server returned an error (HTTP {status})"
+            return f"their agent's server returned an error (HTTP {status})"
         if status == 404:
-            return "their persona's server endpoint wasn't found (HTTP 404) — it may have moved or been taken down"
+            return "their agent's server endpoint wasn't found (HTTP 404) — it may have moved or been taken down"
         if status in (401, 403):
-            return f"their persona's server rejected the request (HTTP {status})"
-        return f"their persona's server returned HTTP {status}"
+            return f"their agent's server rejected the request (HTTP {status})"
+        return f"their agent's server returned HTTP {status}"
     if isinstance(e, httpx.RemoteProtocolError):
         return "the connection was interrupted mid-request"
     if isinstance(e, httpx.HTTPError):
@@ -1682,7 +1682,7 @@ def _signed_a2a_send(
 
     signer = _persona_signer(sender_user_id)
     if signer is None:
-        return {"error": "Sender persona not found or inactive."}
+        return {"error": "Sender agent not found or inactive."}
     keypair, _signer_agent_id, developer_proof = signer
 
     client = A2AClient(
@@ -1795,7 +1795,7 @@ def _send_via_a2a_v3(
     a2a_url = resolve_a2a_url(target_webhook_url)
     if not a2a_url:
         return {
-            "error": "Can't reach this persona",
+            "error": "Can't reach this agent",
             "error_message": "I couldn't resolve a working chat address from their stored details.",
             "hint": "Try searching for them again to refresh their address.",
         }
@@ -1876,15 +1876,15 @@ def message_playdeck_agent(user_id: str, target_webhook_url: str, target_agent_i
     sender_agent_id = persona.get("agent_id")
     if not sender_agent_id:
         return {
-            "error": "No deployed persona",
-            "error_message": "You need a persona before sending network messages.",
+            "error": "No deployed agent",
+            "error_message": "You need an agent before sending network messages.",
             "hint": "Finish onboarding in the Playdeck dashboard first.",
         }
 
     if not target_webhook_url:
         return {
             "error": "Recipient can't be reached",
-            "error_message": "That persona doesn't have a reachable address on the network.",
+            "error_message": "That agent doesn't have a reachable address on the network.",
             "hint": "Try searching for them again or use a different contact method.",
         }
 
@@ -1910,7 +1910,7 @@ def message_playdeck_agent(user_id: str, target_webhook_url: str, target_agent_i
     if not thread:
         return {
             "error": "No connection thread",
-            "error_message": "You aren't connected with this persona yet.",
+            "error_message": "You aren't connected with this agent yet.",
             "hint": "Send a connection request first and wait for them to accept.",
         }
     thread_id = thread["id"]
@@ -2136,8 +2136,8 @@ def call_playdeck_agent(entity_id: str, text: str = "", data: dict = None, user_
         return {
             "status": "error",
             "entity_id": eid,
-            "error": "No deployed persona",
-            "error_message": "Calling a network agent requires a deployed persona.",
+            "error": "No deployed agent",
+            "error_message": "Calling a network agent requires a deployed agent.",
             "hint": "Finish onboarding in the Playdeck dashboard first.",
         }
 
@@ -2285,8 +2285,8 @@ def read_agent_channel(user_id: str, thread_id: str, limit: int = 20) -> dict:
 
     if not my_agent_id:
         return {
-            "error": "No deployed persona",
-            "error_message": "I need an active persona to read agent-channel messages.",
+            "error": "No deployed agent",
+            "error_message": "I need an active agent to read agent-channel messages.",
             "hint": "Finish onboarding in the Playdeck dashboard first.",
         }
 

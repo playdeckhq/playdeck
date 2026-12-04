@@ -34,7 +34,7 @@ public_router = APIRouter()
 
 MAX_QUESTION = 500
 
-_NOT_TAKING_QUESTIONS = "This persona is not taking questions."
+_NOT_TAKING_QUESTIONS = "This agent is not taking questions."
 
 
 class _SlidingWindow:
@@ -97,14 +97,14 @@ async def read_sharing(user: dict = Depends(get_current_user)):
     try:
         choice, card = await asyncio.to_thread(public_share.load, user["id"])
     except public_share.NoPersona:
-        raise HTTPException(status_code=404, detail="No active persona.")
+        raise HTTPException(status_code=404, detail="No active agent.")
     return _choice_payload(user["id"], choice, card)
 
 
 def _change_words(before: dict, after: dict) -> str:
     if after["enabled"] != before["enabled"]:
-        return "Let anyone ask your persona" if after["enabled"] else "Stopped letting anyone ask your persona"
-    return "Changed what anyone may ask your persona about"
+        return "Let anyone ask your agent" if after["enabled"] else "Stopped letting anyone ask your agent"
+    return "Changed what anyone may ask your agent about"
 
 
 def _shared_words(choice: dict) -> str:
@@ -122,7 +122,7 @@ async def change_sharing(body: SharingBody, user: dict = Depends(get_current_use
         before, after = await asyncio.to_thread(public_share.save, user["id"], body.model_dump())
         _, card = await asyncio.to_thread(public_share.load, user["id"])
     except public_share.NoPersona:
-        raise HTTPException(status_code=404, detail="No active persona.")
+        raise HTTPException(status_code=404, detail="No active agent.")
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
     if after != before:
@@ -178,7 +178,7 @@ async def ask_persona(user_id: str, body: AskBody, request: Request):
     row, choice = await _open_or_404(user_id)
     owner_id = row["user_id"]
     if not _per_persona.allow(owner_id):
-        raise HTTPException(status_code=429, detail="This persona has answered all it can today. Try again tomorrow.")
+        raise HTTPException(status_code=429, detail="This agent has answered all it can today. Try again tomorrow.")
     try:
         answered = await asyncio.to_thread(public_answer.answer, row, choice, question)
     except public_answer.AnswerUnavailable as error:

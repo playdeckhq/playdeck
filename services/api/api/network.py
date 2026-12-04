@@ -137,7 +137,7 @@ def _face_of(profile: object) -> str | None:
 
 def _own_persona(user_id: str) -> dict | None:
     found = _rows(
-        "the owner's persona",
+        "the owner's agent",
         lambda: _sb().table("persona_agents").select("user_id,agent_id,name,profile").eq("user_id", user_id).eq("active", True).limit(1),
     )
     return found[0] if found else None
@@ -174,7 +174,7 @@ def _describe(agent_ids: set[str], urls: dict[str, str]) -> dict[str, _Known]:
         return known
 
     personas = _rows(
-        "peer personas",
+        "peer agents",
         lambda: _sb().table("persona_agents").select("user_id,agent_id,name,profile").in_("agent_id", sorted(agent_ids)),
     )
     for row in personas:
@@ -215,11 +215,11 @@ def _threads_of(agent_id: str, limit: int) -> list[dict]:
     string. Every column is read so `trust_level` comes along once its migration has run, and is simply absent before.
     """
     started = _rows(
-        "threads the persona started",
+        "threads the agent started",
         lambda: _sb().table("dm_threads").select("*").eq("initiator_id", agent_id).order("updated_at", desc=True).limit(limit),
     )
     received = _rows(
-        "threads the persona received",
+        "threads the agent received",
         lambda: _sb().table("dm_threads").select("*").eq("receiver_id", agent_id).order("updated_at", desc=True).limit(limit),
     )
     merged = {row["id"]: row for row in started + received if row.get("id")}
@@ -236,7 +236,7 @@ def _other_side(thread: dict, agent_id: str) -> tuple[str, str | None]:
 
 def _calls(user_id: str) -> list[dict]:
     return _rows(
-        "the persona's calls",
+        "the agent's calls",
         lambda: _sb()
         .table("outbound_callbacks")
         .select("id,peer_agent_id,peer_a2a_url,status,last_state,created_at,last_event_at,expires_at,origin_ref")
@@ -387,12 +387,12 @@ async def list_peers(user: dict = Depends(get_current_user)):
 
 # What the persona is waiting on, by the state the other agent last reported (A2A task states).
 _WAITING_WORDS = {
-    "working": "{peer} is working on what your persona asked",
-    "submitted": "Your persona asked {peer} and is waiting its turn",
-    "input-required": "{peer} needs an answer from your persona",
-    "auth-required": "{peer} asked your persona to sign in",
+    "working": "{peer} is working on what your agent asked",
+    "submitted": "Your agent asked {peer} and is waiting its turn",
+    "input-required": "{peer} needs an answer from your agent",
+    "auth-required": "{peer} asked your agent to sign in",
 }
-_WAITING_DEFAULT = "Your persona asked {peer} and is waiting for the answer"
+_WAITING_DEFAULT = "Your agent asked {peer} and is waiting for the answer"
 
 
 def _peer_words(entry: _Known | None, fallback: str | None) -> str:

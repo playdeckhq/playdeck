@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from agent import sealed_memory
 from api.auth import get_current_user
 
-_WIPED = "Memory is off for your persona since you wiped it in the vault."
+_WIPED = "Memory is off for your agent since you wiped it in the vault."
 
 router = APIRouter()
 

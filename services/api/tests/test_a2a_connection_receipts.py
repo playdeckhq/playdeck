@@ -248,7 +248,7 @@ def test_nothing_is_recorded_when_the_push_cannot_be_registered(sender, monkeypa
 
 def test_nothing_is_recorded_when_the_sender_cannot_be_read(sender, monkeypatch):
     def away(_user_id):
-        raise RuntimeError("the personas table is away")
+        raise RuntimeError("the agents table is away")
 
     monkeypatch.setattr(card, "active_persona", away)
     with pytest.raises(RuntimeError):

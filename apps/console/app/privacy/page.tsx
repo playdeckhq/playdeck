@@ -271,7 +271,7 @@ export default function Privacy() {
                             call you approve, a server receives the tool’s name and the arguments you approved, and nothing
                             else: not your sign-ins, memory or contacts unless you put them in those arguments. A server that
                             asks you to sign in also receives the sign-in you made with it. We keep that sign-in encrypted,
-                            send it to no other server, and never show it to your persona; signing out deletes it.
+                            send it to no other server, and never show it to your agent; signing out deletes it.
                         </li>
                         <li>
                             <strong>An agent service your agent buys from</strong> receives the request you approved,
@@ -294,7 +294,7 @@ export default function Privacy() {
                         </li>
                         <li>
                             <strong>Delete your account</strong> in the app (Settings, You, Delete account). We delete your
-                            persona, your tokens (and revoke them at Google), your conversations, your record of actions and
+                            agent, your tokens (and revoke them at Google), your conversations, your record of actions and
                             your approvals. Messages you posted in other people’s groups stay in those groups without your
                             name. Hashes already on the public record cannot be removed.
                         </li>

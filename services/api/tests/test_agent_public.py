@@ -374,7 +374,7 @@ def test_nothing_private_reaches_the_answer(world):
 
 def test_a_user_with_nothing_on_concordium_is_shown_as_not_registered(world):
     world.record = None
-    world.owner = _result("owner", public_verify.UNAVAILABLE, "This persona is not registered on Concordium yet.")
+    world.owner = _result("owner", public_verify.UNAVAILABLE, "This agent is not registered on Concordium yet.")
     answer = _ask()
     assert answer.status_code == 200
     body = answer.json()
@@ -522,7 +522,7 @@ def test_a_revoked_or_unregistered_agent_shows_no_spending_limit(world):
     # A new read of the chain, as a minute later.
     agent_public._kept.clear()
     world.record = None
-    world.owner = _result("owner", public_verify.UNAVAILABLE, "This persona is not registered on Concordium yet.")
+    world.owner = _result("owner", public_verify.UNAVAILABLE, "This agent is not registered on Concordium yet.")
     assert _ask().json()["spending"] == []
 
 

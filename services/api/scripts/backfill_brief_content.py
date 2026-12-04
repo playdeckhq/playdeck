@@ -4,10 +4,10 @@ from __future__ import annotations
 Backfill `persona_agents.brief_content` from the existing Google Docs briefs.
 
 Run BEFORE deploying Phase 1 (which removes the Google-Docs read path). For
-every persona that still has a brief Google Doc, copy its body text into the
+every agent that still has a brief Google Doc, copy its body text into the
 `brief_content` TEXT column so the plain-text brief becomes the single source
 of truth. Also rescues the onboarding "My brief" doc stored on
-`auth.users.user_metadata.brief_doc` for users whose persona row predates it.
+`auth.users.user_metadata.brief_doc` for users whose agent row predates it.
 
 Never raises — logs every migration / skip / failure so a partial run is
 still useful and safe to re-run (idempotent: only fills rows whose
@@ -72,7 +72,7 @@ def _write_brief(user_id: str, content: str, source: str) -> None:
     sb.table("persona_agents").update(
         {"brief_content": content.strip()}
     ).eq("user_id", user_id).execute()
-    print(f"[backfill] persona {user_id}: migrated {len(content.strip())} chars ({source})")
+    print(f"[backfill] agent {user_id}: migrated {len(content.strip())} chars ({source})")
 
 
 def main():
@@ -95,9 +95,9 @@ def main():
             if got.get("success") and (got.get("content") or "").strip():
                 _write_brief(r["user_id"], got["content"], "brief_doc_id")
             else:
-                print(f"[backfill] persona {r['user_id']}: read failed: {got.get('error')}")
+                print(f"[backfill] agent {r['user_id']}: read failed: {got.get('error')}")
         except Exception as e:
-            print(f"[backfill] persona {r['user_id']}: ERROR {e}")
+            print(f"[backfill] agent {r['user_id']}: ERROR {e}")
 
     # ── 2. user_metadata.brief_doc -> brief_content ──────────────────
     # Only for users who have a persona row (join key: persona_agents.user_id
@@ -121,9 +121,9 @@ def main():
             if got.get("success") and (got.get("content") or "").strip():
                 _write_brief(user_id, got["content"], "user_metadata.brief_doc")
             else:
-                print(f"[backfill] persona {user_id}: metadata brief read failed: {got.get('error')}")
+                print(f"[backfill] agent {user_id}: metadata brief read failed: {got.get('error')}")
         except Exception as e:
-            print(f"[backfill] persona {user_id}: ERROR (metadata) {e}")
+            print(f"[backfill] agent {user_id}: ERROR (metadata) {e}")
 
     print("[backfill] done")
 

@@ -162,11 +162,11 @@ def discover_people(
     try:
         raw = search_playdeck_personas(query, top_k=limit, user_id=user_id)
         if not isinstance(raw, dict):
-            network = _group("bad_response", error="Persona search returned an invalid response.")
+            network = _group("bad_response", error="Agent search returned an invalid response.")
         elif raw.get("status") != "success":
-            network = _group(raw.get("status", "error"), error=raw.get("error_message") or raw.get("error") or "Persona search failed.")
+            network = _group(raw.get("status", "error"), error=raw.get("error_message") or raw.get("error") or "Agent search failed.")
         elif not isinstance(raw.get("results"), list):
-            network = _group("bad_response", error="Persona search returned an invalid response.")
+            network = _group("bad_response", error="Agent search returned an invalid response.")
         else:
             people, seen = [], set()
             for row in raw["results"]:
@@ -187,10 +187,10 @@ def discover_people(
                     break
             network = _group(results=people)
     except Exception:
-        network = _group("unavailable", error="Persona search is unavailable.")
+        network = _group("unavailable", error="Agent search is unavailable.")
 
     if network_only:
-        cards = _group("skipped", reason="Restricted to network personas; card-only profiles were not checked.")
+        cards = _group("skipped", reason="Restricted to network agents; card-only profiles were not checked.")
     else:
         try:
             cards = search_playdeck_cards(query, limit=limit)

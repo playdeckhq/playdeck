@@ -98,7 +98,7 @@ def _openrouter_chat(messages: list[dict], response_format: dict | None = None) 
 
 _PARSE_SYSTEM = (
     "You extract search parameters from a natural-language request about "
-    "finding people on the Playdeck AI persona network. Respond with ONLY a "
+    "finding people on the Playdeck AI agent network. Respond with ONLY a "
     "JSON object: {\"query\": \"<trimmed topic, role, or description "
     "keywords>\", \"mode\": \"domain\" | \"similar\"}. Use mode \"similar\" "
     "ONLY when the request describes a specific person profile to match "
@@ -152,7 +152,7 @@ def _llm_answer(question: str, mode: str, results: list[dict]) -> str | None:
         for r in results[:5]
     ]
     system = (
-        "You are the assistant on the Playdeck AI persona network. Write a "
+        "You are the assistant on the Playdeck AI agent network. Write a "
         "short, friendly 2-4 sentence answer telling the user which people "
         "were found, what each one does (from description), and why they "
         "matched. No markdown, no bullet lists. Plain text."

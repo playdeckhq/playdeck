@@ -528,7 +528,7 @@ def test_switching_off_is_written_down_once_however_often_the_chain_is_read(worl
     concordium_api._note_switched_off(USER, registration.refresh(USER))
     concordium_api._note_switched_off(USER, registration.refresh(USER))
 
-    assert [entry["what"] for entry in written] == ["Switched your persona off on Concordium"] * 2
+    assert [entry["what"] for entry in written] == ["Switched your agent off on Concordium"] * 2
     # The ledger keeps one receipt for one cause, and both writes name the same cause.
     assert {entry["source"] for entry in written} == {"switched-off:77"}
 

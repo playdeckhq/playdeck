@@ -66,9 +66,9 @@ def _owned_persona(user_id: str, owner: str) -> dict:
     registration.account_bytes(owner)
     record = registration.load_record(user_id) or {}
     if not record.get("badge") or record.get("status") not in ("registered", "pinned"):
-        raise OwnerProofError("Register your persona on Concordium first. A proof is made for its badge.")
+        raise OwnerProofError("Register your agent on Concordium first. A proof is made for its badge.")
     if record.get("owner_account") != owner:
-        raise OwnerProofError("Prove with the account that owns this persona. Switch to it in your wallet, then try again.")
+        raise OwnerProofError("Prove with the account that owns this agent. Switch to it in your wallet, then try again.")
     return record
 
 
@@ -202,7 +202,7 @@ def finish(user_id: str, proof_id: str, owner: str, presentation: dict) -> dict:
         kind="permission",
         decided_by="you",
         outcome="done",
-        what=f"You proved that you are {words}, for your persona to carry",
+        what=f"You proved that you are {words}, for your agent to carry",
         detail=f"proved in your wallet by {owner}, no value shown; request anchored in {row['request_tx']}, record anchored in {record_tx}",
         # One receipt for one proof, however often the app reports it.
         source=f"concordium:{record_tx}",
@@ -320,7 +320,7 @@ def pinned(user_id: str, proof_id: str, *, transaction: str, owner: str, sponsor
         kind="action",
         decided_by="you",
         outcome="done",
-        what="You pinned your proof on your persona's registry entry on Concordium",
+        what="You pinned your proof on your agent's registry entry on Concordium",
         detail=f"signed in your wallet by {owner}; {paid_by}; transaction {transaction}",
         source=f"concordium:{transaction}",
     )

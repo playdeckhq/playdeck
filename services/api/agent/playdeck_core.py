@@ -25,7 +25,7 @@ def start_playdeck_agent() -> dict:
     """No-op. The global PlaydeckNetworkingAgent is no longer instantiated."""
     return {
         "status": "disabled",
-        "reason": "Global PlaydeckNetworkingAgent is vestigial — per-user personas handle all networking.",
+        "reason": "Global PlaydeckNetworkingAgent is vestigial — per-user agents handle all networking.",
     }
 
 

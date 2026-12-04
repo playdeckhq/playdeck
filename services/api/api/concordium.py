@@ -151,7 +151,7 @@ def _note_switched_off(user_id: str, state: dict) -> dict:
             kind="action",
             decided_by="you",
             outcome="done",
-            what="Switched your persona off on Concordium",
+            what="Switched your agent off on Concordium",
             detail="signed it from your own account",
             source=f"switched-off:{state.get('token_id')}",
         )
@@ -176,7 +176,7 @@ def _wipe_vault(user_id: str) -> None:
         decided_by="vault",
         outcome="done",
         what="Wiped the vault",
-        detail=f"{signed['tokens_wiped']} token(s) deleted inside the vault once the chain showed the persona revoked",
+        detail=f"{signed['tokens_wiped']} token(s) deleted inside the vault once the chain showed the agent revoked",
         source=f"vault:wipe:{signed['hash']}",
     )
 
@@ -259,7 +259,7 @@ async def concordium_badge_check(user_id: str, caller: Caller = Depends(self_or_
     """Concordium's own check of this persona's badge: the agent on chain, its card and the hash."""
     record = await _run(registration.load_record, user_id)
     if not record or not record.get("badge"):
-        raise HTTPException(status_code=409, detail="This persona has no badge yet.")
+        raise HTTPException(status_code=409, detail="This agent has no badge yet.")
     return await _run(service.check_badge, record["badge"])
 
 
@@ -283,7 +283,7 @@ async def concordium_agent_card(user_id: str):
     """
     record = await _run(registration.load_record, user_id)
     if not record or not record.get("card_json"):
-        raise HTTPException(status_code=404, detail="No Agent Card is published for this persona.")
+        raise HTTPException(status_code=404, detail="No Agent Card is published for this agent.")
     return Response(
         # The stored text is sent as it is. Passing it through a JSON encoder could change a
         # byte, and the pinned hash would no longer match.

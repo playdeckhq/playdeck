@@ -290,7 +290,7 @@ async def create_persona(
     # Check if user already has a persona
     existing = sb.table("persona_agents").select("agent_id").eq("user_id", user_id).execute()
     if existing.data:
-        raise ValueError("User already has a registered persona. Delete it first to create a new one.")
+        raise ValueError("User already has a registered agent. Delete it first to create a new one.")
 
     # 1. Get next derivation index
     index = _next_derivation_index()
@@ -437,7 +437,7 @@ async def delete_persona(user_id: str) -> dict:
     result = sb.table("persona_agents").select("*").eq("user_id", user_id).execute()
 
     if not result.data:
-        raise ValueError("No persona found for this user.")
+        raise ValueError("No agent found for this user.")
 
     persona = result.data[0]
     agent_id = persona["agent_id"]
@@ -701,7 +701,7 @@ def update_persona_profile(user_id: str, updates: dict) -> dict:
     sb = _get_supabase()
     existing = sb.table("persona_agents").select("*").eq("user_id", user_id).eq("active", True).execute()
     if not existing.data:
-        raise ValueError("No active persona found for this user.")
+        raise ValueError("No active agent found for this user.")
 
     allowed_fields = {"name", "agent_handle", "description", "capabilities", "profile"}
     patch = {k: v for k, v in updates.items() if k in allowed_fields}
@@ -771,7 +771,7 @@ def init_brief_doc(user_id: str) -> dict:
     """
     persona = get_persona_status(user_id)
     if not persona.get("deployed"):
-        raise ValueError("No active persona — create a persona before using the brief.")
+        raise ValueError("No active agent — create an agent before using the brief.")
     return {
         "doc_id": None,
         "url": "",
@@ -788,7 +788,7 @@ def get_brief(user_id: str) -> dict:
     """
     persona = get_persona_status(user_id)
     if not persona.get("deployed"):
-        raise ValueError("No active persona.")
+        raise ValueError("No active agent.")
 
     content = (persona.get("brief_content") or "").strip()
     return {
@@ -803,7 +803,7 @@ def save_brief_content(user_id: str, content: str) -> dict:
     """Store the persona's brief body as plain text on persona_agents.brief_content."""
     persona = get_persona_status(user_id)
     if not persona.get("deployed"):
-        raise ValueError("No active persona.")
+        raise ValueError("No active agent.")
 
     sb = _get_supabase()
     sb.table("persona_agents").update({

@@ -1,7 +1,7 @@
 
 from __future__ import annotations
 """
-Seed the local network with placeholder personas for testing.
+Seed the local network with placeholder agents for testing.
 
 Creates synthetic auth.users + persona_agents + linkedin_profiles rows so
 matching, discovery, and intro flows can be exercised without real OAuth
@@ -19,16 +19,16 @@ Usage (from the backend/ directory):
     python scripts/seed_personas.py --with-threads   # also create accepted
                                                      #   threads between pairs
 
-A2A v3 note: each seeded persona is registered with its canonical base
+A2A v3 note: each seeded agent is registered with its canonical base
 URL (`/api/persona/{user_id}`); peers fetch the signed card at
 `{base}/.well-known/agent-card.json` and dispatch JSON-RPC at
 `{base}/a2a/v1`. The seeded user_metadata.seeded=true flag also makes
 the orchestrator's external-mode bypass the approval gate for these
-personas (otherwise propose_meeting would dead-end on a card no human
+agents (otherwise propose_meeting would dead-end on a card no human
 will resolve).
 
 NOTE: After seeding, restart the backend so its heartbeat manager picks
-up the new personas. Without heartbeats, the registry eventually marks
+up the new agents. Without heartbeats, the registry eventually marks
 them inactive and search_playdeck_personas stops returning them.
 """
 
@@ -296,7 +296,7 @@ async def seed_one(seed: dict, with_linkedin: bool) -> dict:
 
 async def main_async(args) -> None:
     print("=" * 60)
-    print("Playdeck persona seeder")
+    print("Playdeck agent seeder")
     print(f"Supabase: {config.SUPABASE_URL}")
     print(f"Registry: {config.PLAYDECK_REGISTRY_URL}")
     print("=" * 60)
@@ -351,16 +351,16 @@ async def main_async(args) -> None:
             for i in range(0, len(seed_personas) - 1, 2)
         ]
         if not pairs:
-            print("  (need at least 2 seeded personas to make a pair)")
+            print("  (need at least 2 seeded agents to make a pair)")
         else:
             n = seed_accepted_thread_pairs(pairs)
             print(f"  Created {n} new accepted thread(s).")
 
-    print("\nDone. Restart the backend so the heartbeat manager picks up the new personas.")
+    print("\nDone. Restart the backend so the heartbeat manager picks up the new agents.")
 
 def main() -> None:
     p = argparse.ArgumentParser(
-        description="Seed placeholder personas for testing matching/discovery flows."
+        description="Seed placeholder agents for testing matching/discovery flows."
     )
     p.add_argument("--count", type=int, default=len(SEEDS),
                    help=f"How many to seed (max {len(SEEDS)}).")

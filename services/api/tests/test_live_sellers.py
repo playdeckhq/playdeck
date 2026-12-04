@@ -256,7 +256,7 @@ def _tap_then_pay(world, monkeypatch, reason: str):  # noqa: F811
 def test_after_the_tap_an_unproven_buyer_is_told_the_sellers_reason_in_plain_words(world, veriflow_seller, monkeypatch):  # noqa: F811
     said = _tap_then_pay(world, monkeypatch, "buyer_proof_required")
     assert said == (
-        "veriflow-yrhp.onrender.com turned the payment down: it asks your persona's account to prove who stands behind it"
+        "veriflow-yrhp.onrender.com turned the payment down: it asks your agent's account to prove who stands behind it"
         " before it takes a payment (its reason: “buyer_proof_required”). Nothing was paid."
     )
     assert world["receipts"][-1]["outcome"] == "failed" and world["receipts"][-1]["detail"] == said
@@ -377,7 +377,7 @@ def test_a_body_that_is_too_large_or_not_a_json_object_is_refused_before_anythin
 def test_the_local_paying_script_never_takes_a_body(world, sentinel_seller, monkeypatch):  # noqa: F811
     monkeypatch.setattr(payments, "wallet_available", lambda user_id: False)
     monkeypatch.setattr(payments, "available", lambda: True)
-    with pytest.raises(payments.PaymentError, match="Only your persona's own account can pay for a request with a body"):
+    with pytest.raises(payments.PaymentError, match="Only your agent's own account can pay for a request with a body"):
         payments.buy(USER, SENTINEL_URL, body=MINT, run=lambda request: pytest.fail("the paying script was run"))
 
 

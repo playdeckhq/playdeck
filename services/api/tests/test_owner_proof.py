@@ -158,14 +158,14 @@ def test_only_the_known_facts_can_be_asked_for(world, facts):
 
 
 def test_only_the_account_that_owns_the_persona_can_prove_for_it(world):
-    with pytest.raises(owner_proof.OwnerProofError, match="account that owns this persona"):
+    with pytest.raises(owner_proof.OwnerProofError, match="account that owns this agent"):
         owner_proof.start(USER, STRANGER, ["adult"])
     assert world["sent"] == []
 
 
 def test_a_persona_without_a_badge_cannot_carry_a_proof(world):
     world["persona"].update(badge=None, status="key_bound")
-    with pytest.raises(owner_proof.OwnerProofError, match="Register your persona"):
+    with pytest.raises(owner_proof.OwnerProofError, match="Register your agent"):
         owner_proof.start(USER, OWNER, ["adult"])
 
 
@@ -179,7 +179,7 @@ def test_finishing_keeps_the_checked_record_and_writes_a_receipt(world):
     (row,) = world["database"].rows
     assert row["record"] == world["record"] and row["pin_value"] == PIN_VALUE and row["proved_at"] == "2026-11-21T20:19:10.623Z"
     (receipt,) = world["written"]
-    assert receipt["what"] == "You proved that you are an adult, an EU national, for your persona to carry"
+    assert receipt["what"] == "You proved that you are an adult, an EU national, for your agent to carry"
     assert VRA in receipt["detail"] and VAA in receipt["detail"] and receipt["source"] == f"concordium:{VAA}"
 
 

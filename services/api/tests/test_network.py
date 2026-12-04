@@ -346,7 +346,7 @@ def test_working_now_is_the_calls_still_waiting_named_by_the_peer(client):
 
     assert len(now) == 1
     assert now[0]["id"] == "call:c-1"
-    assert now[0]["title"] == "Quote desk is working on what your persona asked"
+    assert now[0]["title"] == "Quote desk is working on what your agent asked"
     assert now[0]["peer_agent_id"] == "zns:svc:quotes"
 
 
@@ -642,11 +642,11 @@ def conversation(database):
         message.setdefault("sender_type", "agent")
     database.tables["persona_receipts"] = [
         {"user_id": OWNER, "hash": "c1" * 32, "at": ledger.canonical_time(NOW - timedelta(minutes=10, seconds=-2)),
-         "what": "Wrote to the persona agent-ada"},
+         "what": "Wrote to the agent agent-ada"},
         {"user_id": OWNER, "hash": "c2" * 32, "at": ledger.canonical_time(NOW - timedelta(minutes=9)),
          "what": "Sent an email to Sam: “Hi”"},
         {"user_id": OWNER, "hash": "c3" * 32, "at": ledger.canonical_time(NOW - timedelta(hours=3)),
-         "what": "Wrote to the persona agent-ada"},
+         "what": "Wrote to the agent agent-ada"},
     ]
     return database
 

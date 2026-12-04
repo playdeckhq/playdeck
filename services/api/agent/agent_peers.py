@@ -167,7 +167,7 @@ def create(
         raise ValueError(f"Give the agent a name of 1 to {MAX_NAME} characters.")
     live = [peer for peer in list_for(user_id) if peer.revoked_at is None]
     if len(live) >= MAX_PEERS:
-        raise TooManyPeers(f"A persona can have at most {MAX_PEERS} known agents. Revoke one first.")
+        raise TooManyPeers(f"An agent can have at most {MAX_PEERS} known agents. Revoke one first.")
 
     token = new_token()
     row: dict[str, Any] = {

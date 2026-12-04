@@ -307,14 +307,14 @@ def _group_reply_mode_block(*, target_display: str, asker_display_name: str, use
         followup_hint = (
             "\n- The current message is a short follow-up. Resolve words like "
             "\"it\" or \"do it\" from the recent group context, then answer that "
-            "latest group question as the mentioned persona."
+            "latest group question as the mentioned agent."
         )
 
     return f"""
 
 ## Group mention mode — override generic networking handoff behavior
 This is a group room reply for @{target_display}, requested by {asker_display_name}.
-Treat the @mention as a request for this persona to answer the group, not as a
+Treat the @mention as a request for this agent to answer the group, not as a
 request to connect the two humans.
 
 Rules for this group reply:
@@ -488,7 +488,7 @@ async def dispatch_group_mention(
 
     prefixed_message = (
         f"[Group room context — you were @-mentioned by {asker_display_name} "
-        f"in a private group. Reply as your principal's persona would, in 1–3 "
+        f"in a private group. Reply as your principal's agent would, in 1–3 "
         f"sentences. The other group members will see your reply.\n"
         f"Current local time for the asker: {time_str}\n"
         f"{privacy_hint}]"
@@ -523,14 +523,14 @@ async def dispatch_group_mention(
         logger.exception(f"[group-dispatch] {target_uid} failed to answer in group {group_id}: {e}")
         _post_system_note(
             group_id,
-            f"{target_display}'s persona couldn't reply right now.",
+            f"{target_display}'s agent couldn't reply right now.",
         )
         return
 
     reply = (result or {}).get("reply") or ""
     if not reply.strip():
         logger.info(f"[group-dispatch] {target_uid} produced an empty reply in group {group_id}")
-        _post_system_note(group_id, f"{target_display}'s persona didn't have a response for that.")
+        _post_system_note(group_id, f"{target_display}'s agent didn't have a response for that.")
         return
 
     try:

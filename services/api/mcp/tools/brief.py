@@ -36,11 +36,11 @@ def _ensure_brief_doc(user_id: str) -> dict:
         return {
             "ok": False,
             "code": "no_persona",
-            "message": "You haven't deployed a persona yet. Open the Playdeck dashboard and finish onboarding.",
+            "message": "You haven't deployed an agent yet. Open the Playdeck dashboard and finish onboarding.",
         }
     except Exception as e:
         logger.warning(f"[brief] ensure failed: {e}")
-        return {"ok": False, "code": "no_persona", "message": "Couldn't confirm your persona is ready. Try again."}
+        return {"ok": False, "code": "no_persona", "message": "Couldn't confirm your agent is ready. Try again."}
 
 
 def read_my_brief(user_id: str) -> dict:

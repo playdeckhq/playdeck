@@ -57,14 +57,14 @@ _CHECKSUM_BYTES = 4
 # What another agent may ask a persona for. The card says no more than this about its owner:
 # its address is recorded on a public chain, so the owner's profile stays out of it.
 _CARD_DESCRIPTION = (
-    "A persona on Playdeck. It acts for its owner, asks before anything leaves the owner's "
+    "An agent on Playdeck. It acts for its owner, asks before anything leaves the owner's "
     "accounts, and answers only agents that have a verified owner."
 )
 _CARD_SKILLS = [
     {
         "id": "schedule",
         "name": "Schedule a meeting",
-        "description": "Agrees a time with another persona and proposes it to both owners.",
+        "description": "Agrees a time with another agent and proposes it to both owners.",
         "tags": ["calendar"],
     },
     {
@@ -233,7 +233,7 @@ def _build_card(persona: dict, key: PersonaKey, owner: str, token_id: str, url: 
     endpoint = (persona.get("webhook_url") or "").rstrip("/")
     card = service.call(
         "build_agent_card",
-        name=f"{handle}'s persona" if handle else "A Playdeck persona",
+        name=f"{handle}'s agent" if handle else "A Playdeck agent",
         description=_CARD_DESCRIPTION,
         agent_uri=url,
         owner_account=owner,
@@ -373,11 +373,11 @@ def switch_off(user_id: str, owner: str) -> dict:
     chain = read_chain(key)
     record = _sync(user_id, key, chain, load_record(user_id), card_url(user_id))
     if chain.token_id is None:
-        raise RegistrationError("This persona has no agent on Concordium to switch off.")
+        raise RegistrationError("This agent has no agent on Concordium to switch off.")
     if chain.revoked:
-        raise RegistrationError("This persona is already switched off on Concordium.")
+        raise RegistrationError("This agent is already switched off on Concordium.")
     if chain.owner != owner:
-        raise RegistrationError("Only the account that owns this persona can switch it off.")
+        raise RegistrationError("Only the account that owns this agent can switch it off.")
     transaction = service.call("build_revoke", token_id=chain.token_id, reason=_OFF_REASON, sender=owner)
     return {"transaction": transaction, "state": describe(user_id, record)}
 
@@ -405,10 +405,10 @@ def advance(user_id: str, owner: str) -> dict:
 
     if chain.owner is not None and chain.owner != owner:
         raise RegistrationError(
-            f"This persona's key is already bound to another account ({chain.owner}). Use that account, or revoke the binding from it first."
+            f"This agent's key is already bound to another account ({chain.owner}). Use that account, or revoke the binding from it first."
         )
     if chain.revoked:
-        raise RegistrationError("This persona was revoked on Concordium by its owner.")
+        raise RegistrationError("This agent was revoked on Concordium by its owner.")
 
     step: str | None = None
     transaction: dict | None = None

@@ -348,7 +348,7 @@ class TestCurrentLevel:
     @pytest.mark.parametrize(("status", "proofs", "expected"), [("revoked", [_proof()], power.OFF), ("pinned", [], power.VERIFIED)])
     def test_a_chain_that_cannot_be_read_never_raises_a_level(self, database, chain, status, proofs, expected):
         self._stored(database, _entry(status, updated_at=self._read(600)), *proofs)
-        chain["fails"] = RuntimeError("no persona")
+        chain["fails"] = RuntimeError("no agent")
         assert power.current_level(USER, now=NOW) == expected
 
     def test_an_unreadable_record_is_a_visitor_and_reads_no_chain(self, database, chain):

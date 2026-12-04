@@ -158,7 +158,7 @@ class _Vault:
         if not self.up:
             raise vault_client.VaultUnavailable("the vault did not answer")
         if self.wiped:
-            raise vault_client.VaultWiped("the vault refused: this persona was switched off")
+            raise vault_client.VaultWiped("the vault refused: this agent was switched off")
 
     def seal(self, persona, plaintext: bytes) -> bytes:
         self._answer()

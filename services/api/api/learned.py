@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 WEEK_DAYS = 7
-_WIPED = "Memory is off for your persona since you wiped it in the vault."
+_WIPED = "Memory is off for your agent since you wiped it in the vault."
 # Postgres' and PostgREST's codes for a table that does not exist: the lessons migration has not run.
 _MISSING_TABLE = {"42P01", "PGRST205"}
 

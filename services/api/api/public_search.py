@@ -239,7 +239,7 @@ def _public_schema(origin: str) -> dict:
         "info": {
             "title": "Playdeck People Search API",
             "description": (
-                "Search personas on the Playdeck network. mode=domain finds people "
+                "Search agents on the Playdeck network. mode=domain finds people "
                 "by role/topic; mode=similar ranks people by how well their "
                 "declared capabilities and interests match your query text."
             ),
@@ -250,7 +250,7 @@ def _public_schema(origin: str) -> dict:
             "/api/public/search/people": {
                 "post": {
                     "operationId": "searchPeople",
-                    "summary": "Search personas (by domain or by similarity)",
+                    "summary": "Search agents (by domain or by similarity)",
                     "requestBody": {
                         "required": True,
                         "content": {
@@ -267,7 +267,7 @@ def _public_schema(origin: str) -> dict:
                 },
                 "get": {
                     "operationId": "searchPeopleGet",
-                    "summary": "Search personas via URL query parameters (browsable GET)",
+                    "summary": "Search agents via URL query parameters (browsable GET)",
                     "parameters": _QUERY_PARAMS,
                     "responses": _SEARCH_RESPONSES,
                 },

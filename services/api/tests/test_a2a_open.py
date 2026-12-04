@@ -198,7 +198,7 @@ def no_persona_turns(monkeypatch):
     import agent.orchestrator as orchestrator
 
     async def forbidden(**_kwargs):
-        raise AssertionError("the persona was asked to act for a public caller")
+        raise AssertionError("the agent was asked to act for a public caller")
 
     monkeypatch.setattr(orchestrator, "handle_user_message", forbidden)
     monkeypatch.setattr(a2a_router, "handle_user_message", forbidden)
@@ -569,7 +569,7 @@ def test_an_owner_issues_a_token_that_is_stored_only_as_its_hash(client, db, wri
     assert row["name"] == "Sam's agent"
     # A peer can never be given the right to post as the owner.
     assert row["permissions"] == {"can_request_meetings": True, "can_query_availability": False}
-    assert written[-1]["what"] == "Let Sam's agent reach your persona"
+    assert written[-1]["what"] == "Let Sam's agent reach your agent"
 
     listed = client.get("/api/agent-peers/").json()["peers"]
     assert listed[0]["token_hint"] == token[-4:] and "token_hash" not in listed[0] and "token" not in listed[0]
@@ -581,7 +581,7 @@ def test_an_owner_revokes_a_token_and_it_stops_working(client, db, written):
     revoked = client.delete(f"/api/agent-peers/{issued['peer']['id']}").json()
     assert revoked["peer"]["revoked"] is True
     assert agent_peers.by_token(USER, issued["token"]) is None
-    assert written[-1]["what"] == "Stopped Sam's agent reaching your persona"
+    assert written[-1]["what"] == "Stopped Sam's agent reaching your agent"
     assert client.delete(f"/api/agent-peers/{uuid.uuid4()}").status_code == 404
 
 

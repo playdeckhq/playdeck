@@ -61,7 +61,7 @@ _PROTOCOL_VERSION = "0.3.0"
 
 # Said of a persona whose owner wrote no description. AgentCard.description is REQUIRED, and an
 # empty one would be dropped by some v1.0 verifiers before canonicalizing and kept by others.
-DEFAULT_DESCRIPTION = "A persona on Playdeck. It acts for its owner and answers other agents."
+DEFAULT_DESCRIPTION = "An agent on Playdeck. It acts for its owner and answers other agents."
 
 # The extension that carries a persona's per-message authorization (see auth.py). It is optional
 # (§4.6): a standard A2A client without it is still answered, as a verified agent when the gate let it
@@ -78,7 +78,7 @@ _SECURITY_SCHEMES: dict[str, Any] = {
         "type": "http",
         "scheme": "bearer",
         "description": (
-            "A token this persona's owner issued to your agent. With it you are answered as a known peer; "
+            "A token this agent's owner issued to your agent. With it you are answered as a known peer; "
             "without it, as the public, from what the owner shared on their public card."
         ),
     },
@@ -377,14 +377,14 @@ def _extensions(user_id: str, agent_id: str, keypair: Keypair) -> list[dict[str,
     }, {
         "uri": a2a_open.RECEIPT_EXTENSION_URI,
         "description": (
-            "Each answer carries, in its metadata under this URI, the hash of the receipt the persona wrote for "
+            "Each answer carries, in its metadata under this URI, the hash of the receipt the agent wrote for "
             "the exchange on its owner's hash chain, anchored on Concordium: {receiptHash, prevHash, verifyUrl, "
             "trustLevel}. Send your own receiptHash the same way and it is written into ours."
         ),
         "required": False,
     }, {
         "uri": a2a_open.DISCLOSURE_EXTENSION_URI,
-        "description": "Every message this persona sends says whose persona sent it: {sentBy}.",
+        "description": "Every message this agent sends says whose agent sent it: {sentBy}.",
         "required": False,
     }]
     on_chain = concordium_identity.of_user(user_id)
@@ -421,7 +421,7 @@ def _build_skills(
     for cap in capabilities:
         meta = _SKILL_CATALOG.get(cap, {
             "name": cap.replace("_", " ").title(),
-            "description": f"Persona capability: {cap}.",
+            "description": f"Agent capability: {cap}.",
             "examples": [],
         })
         skill: dict[str, Any] = {

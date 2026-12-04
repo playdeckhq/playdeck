@@ -46,7 +46,7 @@ def _classify(raw: str, operation: str) -> tuple[str, str, str]:
 
     provider = (operation or "this service").split()[0]
 
-    if "not connected" in lowered or "no active persona" in lowered:
+    if "not connected" in lowered or "no active agent" in lowered:
         return (
             f"{provider} isn't connected yet",
             "I can't reach it because it hasn't been linked to your account.",

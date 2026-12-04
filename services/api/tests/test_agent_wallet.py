@@ -66,7 +66,7 @@ def test_the_owner_gets_a_call_naming_the_persona_account_with_its_signature(wor
     built = dict(world["calls"])["build_set_agent_wallet"]
     assert built["new_wallet"] == VAULT_ACCOUNT and built["sender"] == OWNER and built["deadline_unix_ms"] == NOW_MS + 600_000
     (receipt,) = world["written"]
-    assert receipt["what"] == "Your persona's account agreed to receive its payments"
+    assert receipt["what"] == "Your agent's account agreed to receive its payments"
 
 
 def test_until_the_vault_is_redeployed_the_wallet_stays_the_owner_account(world):
@@ -100,7 +100,7 @@ def test_no_persona_wallet_or_vault_down_keeps_the_owner_account(world, monkeypa
     assert prepare()["status"] == "unavailable"
 
 
-@pytest.mark.parametrize(("change", "words"), [({"owner_account": STRANGER}, "Only the account"), ({"status": "Revoked"}, "not show this persona as active")])
+@pytest.mark.parametrize(("change", "words"), [({"owner_account": STRANGER}, "Only the account"), ({"status": "Revoked"}, "not show this agent as active")])
 def test_only_the_owner_of_an_active_agent_can_move_its_wallet(world, change, words):
     world["state"]["agent"].update(change)
     with pytest.raises(registration.RegistrationError, match=words):

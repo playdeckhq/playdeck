@@ -141,7 +141,7 @@ async def send(user_id: str, card_url: str, text: str, *, decided_by: str) -> di
     body = _check_text(text)
     persona = await asyncio.to_thread(persona_card.active_persona, user_id)
     if persona is None:
-        raise NoPersona("You have no active persona to send as.")
+        raise NoPersona("You have no active agent to send as.")
     target = await resolve(user_id, card_url)
     owner_name = str(persona.get("name") or "")
 

@@ -518,7 +518,7 @@ def spend_message(sentence: str, link: str) -> tuple[str, dict | None]:
     passkey tap that approves happens there, never in Telegram. Telegram takes no button to an http or localhost
     address, so a development link is written into the text instead.
     """
-    text = f"Your persona wants to pay.\n\n{sentence}"
+    text = f"Your agent wants to pay.\n\n{sentence}"
     if link.startswith("https://") and "://localhost" not in link:
         return text, {"inline_keyboard": [[{"text": SPEND_BUTTON, "url": link}]]}
     return f"{text}\n\nApprove it here: {link}", None

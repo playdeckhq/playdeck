@@ -68,7 +68,7 @@ def derive(developer_seed: bytes, index: int, namespace: str) -> PersonaKey:
     if len(developer_seed) != 32:
         raise ValueError(f"the developer seed must be 32 bytes, got {len(developer_seed)}")
     if index < 0:
-        raise ValueError("a persona's index cannot be negative")
+        raise ValueError("an agent's index cannot be negative")
 
     secret = hashlib.sha512(developer_seed + _DERIVATION_SALT + struct.pack(">I", index)).digest()[:32]
     # Nearly every 32-byte value is a valid key. One that is not (a chance of about 1 in 2**128)

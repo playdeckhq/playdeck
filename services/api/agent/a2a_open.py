@@ -69,9 +69,9 @@ VERIFIED_PER_PERSONA_PER_DAY = 200
 # badges to fill it. Derived from the persona's day above, not measured.
 VERIFIED_PER_BADGE_PER_DAY = 20
 
-NOT_TAKING_QUESTIONS = "This persona is not taking questions from agents it does not know."
-OUT_OF_ANSWERS = "This persona has answered all it can today. Try again tomorrow."
-COULD_NOT_ANSWER = "This persona could not answer just now. Try again in a minute."
+NOT_TAKING_QUESTIONS = "This agent is not taking questions from agents it does not know."
+OUT_OF_ANSWERS = "This agent has answered all it can today. Try again tomorrow."
+COULD_NOT_ANSWER = "This agent could not answer just now. Try again in a minute."
 # What a caller reads when handling its message failed. The exception stays in our log, not in the answer.
 COULD_NOT_TAKE_MESSAGE = "The Playdeck could not take this message. Try again later."
 

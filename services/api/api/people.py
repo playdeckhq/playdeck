@@ -121,7 +121,7 @@ async def create_people_introduction(
     if not persona.get("deployed"):
         raise HTTPException(status_code=400, detail="You need to deploy a persona first.")
     if req.target_agent_id == persona.get("agent_id"):
-        raise HTTPException(status_code=400, detail="You cannot introduce yourself to your own persona.")
+        raise HTTPException(status_code=400, detail="You cannot introduce yourself to your own agent.")
 
     message = req.message.strip()
     if not message:

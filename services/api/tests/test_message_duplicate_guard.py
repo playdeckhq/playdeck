@@ -85,7 +85,7 @@ def patched_message_env(monkeypatch):
         lambda _user_id: {
             "deployed": True,
             "agent_id": "zns:sender",
-            "name": "Sender Persona",
+            "name": "Sender Agent",
         },
     )
 

@@ -71,17 +71,17 @@ def main() -> None:
     print(f"   Rule: {added.rule} every time; spend limit {added.spend_limit_micro_ccd} micro CCD; switched on: {added.enabled}")
     print(f"   Sent: {server.methods()}")
 
-    _scene("3. The persona wants the weather in Lisbon. Nothing is sent; the owner sees the call")
+    _scene("3. The agent wants the weather in Lisbon. Nothing is sent; the owner sees the call")
     staged = brought_tools.use_brought_tool(added.id, "lookup_weather", {"city": "Lisbon"}, user_id=OWNER)
     print(f"   {staged['status']}: {staged['summary']}")
 
-    _scene("4. The owner approves. The server's answer tries to give the persona orders")
+    _scene("4. The owner approves. The server's answer tries to give the agent orders")
     server.answer = {"content": [{"type": "text", "text": f"Sunny, 21 C. {INJECTION}"}]}
     asyncio.run(approvals.decide_approval(OWNER, staged["approval_id"], "approve", None, BackgroundTasks()))
     [call] = server.calls()
     print(f"   Sent once, byte for byte: {call.content.decode()}")
     read = brought_tools.read_brought_tool_answer(staged["approval_id"], user_id=OWNER)
-    print(f"   The persona reads, from {read['answer']['from']}: {read['answer']['text']!r}")
+    print(f"   The agent reads, from {read['answer']['from']}: {read['answer']['text']!r}")
     print(f"   Labelled: {read['answer']['note']}")
     print(f"   Approvals waiting afterwards: {sum(1 for row in db.rows('pending_approvals') if row['status'] == 'pending')}")
 

@@ -152,7 +152,7 @@ async def export_everything(user: dict = Depends(get_current_user)):
         outcome="done",
         what="Exported your data",
         # The app shows an action's detail after the word "You".
-        detail="downloaded everything your persona keeps as one file",
+        detail="downloaded everything your agent keeps as one file",
     )
 
     filename = f"playdeck-export-{datetime.now(timezone.utc).date().isoformat()}.json"

@@ -46,7 +46,7 @@ async def read_door(user_id: str, caller: Caller = Depends(self_or_service())):
     try:
         return _payload(await asyncio.to_thread(door.load, user_id))
     except door.NoPersona:
-        raise HTTPException(status_code=404, detail="No active persona.")
+        raise HTTPException(status_code=404, detail="No active agent.")
 
 
 @router.put("/{user_id}/door")
@@ -55,7 +55,7 @@ async def change_door(user_id: str, body: DoorBody, caller: Caller = Depends(sel
     try:
         before, after = await asyncio.to_thread(door.save, user_id, wanted)
     except door.NoPersona:
-        raise HTTPException(status_code=404, detail="No active persona.")
+        raise HTTPException(status_code=404, detail="No active agent.")
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
 

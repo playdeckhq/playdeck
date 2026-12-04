@@ -42,7 +42,7 @@ async def read_rules(user: dict = Depends(get_current_user)):
     try:
         current = await asyncio.to_thread(owner_rules.load, user["id"])
     except owner_rules.NoPersona:
-        raise HTTPException(status_code=404, detail="No active persona.")
+        raise HTTPException(status_code=404, detail="No active agent.")
     return _payload(current, await asyncio.to_thread(own_sends.mode, user["id"]))
 
 
@@ -54,7 +54,7 @@ async def change_rules(body: RulesBody, user: dict = Depends(get_current_user)):
     try:
         before, after = await asyncio.to_thread(owner_rules.save, user["id"], body.rules)
     except owner_rules.NoPersona:
-        raise HTTPException(status_code=404, detail="No active persona.")
+        raise HTTPException(status_code=404, detail="No active agent.")
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
 

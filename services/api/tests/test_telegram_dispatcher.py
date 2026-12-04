@@ -443,7 +443,7 @@ async def test_who_no_matches(recorder, monkeypatch):
     monkeypatch.setitem(sys.modules, "mcp.tools.playdeck_network", fake)
 
     await tg._handle_who("user_1", 123, "Nobody")
-    assert "No personas found" in recorder.last_text
+    assert "No agents found" in recorder.last_text
 
 
 # ── /connect ──────────────────────────────────────────────────────────
@@ -618,5 +618,5 @@ async def test_dispatcher_routes_at_bot_form(recorder, monkeypatch):
     await tg.process_telegram_message(123, "/help@playdeck_brief_bot")
     # The help handler sends the full HELP_TEXT — check for a distinctive piece.
     text = recorder.last_text
-    assert "Playdeck Persona" in text
+    assert "Playdeck Agent" in text
     assert "/brief" in text

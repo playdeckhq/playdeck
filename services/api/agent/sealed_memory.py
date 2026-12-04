@@ -174,7 +174,7 @@ def _vault_key(user_id: str) -> bytes | None:
         hit = _vault_keys.get(user_id)
     if hit and hit[0] > now:
         if hit[2]:
-            raise MemoryWiped("the owner switched this persona off in the vault")
+            raise MemoryWiped("the owner switched this agent off in the vault")
         return hit[1]
     key: bytes | None = None
     wiped = False
@@ -199,7 +199,7 @@ def _vault_key(user_id: str) -> bytes | None:
             _vault_keys.clear()
         _vault_keys[user_id] = (now + (_VAULT_KEY_SECONDS if key else _VAULT_RETRY_SECONDS), key, wiped)
     if wiped:
-        raise MemoryWiped("the owner switched this persona off in the vault")
+        raise MemoryWiped("the owner switched this agent off in the vault")
     return key
 
 

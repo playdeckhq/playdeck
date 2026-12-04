@@ -305,7 +305,7 @@ def create_budget(
         kind="action",
         decided_by="you",
         outcome="done",
-        what=f"Gave your persona a budget of {tokens.money(cap_micro_ccd, unit)} for {name}",
+        what=f"Gave your agent a budget of {tokens.money(cap_micro_ccd, unit)} for {name}",
         detail=f"set it in the app: {who}{', verified agents only' if verified_only else ''}; {tap}; ends {ends_at:%d %b %Y}",
         source=f"budget:{saved['id']}",
     )
@@ -482,7 +482,7 @@ def _fitting_budget(user_id: str, host: str, payee: str, amount: int, budget_id:
     if budget_id:
         budgets = [b for b in budgets if b["id"] == budget_id]
     if not budgets:
-        return None, "you have no active budget for your persona to spend from"
+        return None, "you have no active budget for your agent to spend from"
     verdicts = [(b, *allows(b, host=host, payee=payee, amount=amount, verified=verified, unit=unit)) for b in budgets]
     allowed = [b for b, ok, _rule, _why in verdicts if ok]
     if allowed:
@@ -493,7 +493,7 @@ def _fitting_budget(user_id: str, host: str, payee: str, amount: int, budget_id:
     if rule == "unit":
         return None, f"none of your active budgets is in {tokens.LONG_LABELS[unit]}"
     if rule == "destination":
-        return None, f"none of your budgets lets your persona pay {host}"
+        return None, f"none of your budgets lets your agent pay {host}"
     return None, why
 
 
@@ -520,7 +520,7 @@ def create_spend_request(
     verified = seller.verified
     unit = tokens.unit_of(offer.asset)
     if unit is None or offer.network != TESTNET:
-        budget, reason = None, f"{host} asks to be paid in {offer.asset} on {offer.network or 'an unnamed network'}, and your persona pays CCD or EUDemo on Concordium testnet only"
+        budget, reason = None, f"{host} asks to be paid in {offer.asset} on {offer.network or 'an unnamed network'}, and your agent pays CCD or EUDemo on Concordium testnet only"
     elif seller.refused:
         budget, reason = None, seller.reason
     else:
@@ -589,7 +589,7 @@ def not_on_allow_list(unit: str, payee: str, payer: str | None) -> str:
     try:
         for account in [a for a in (payer, payee) if a]:
             if not tokens.listed(account, unit):
-                who = "your persona's account" if account == payer else "the seller's account"
+                who = "your agent's account" if account == payer else "the seller's account"
                 return f"{who} {tokens.not_listed(account, unit)}"
     except tokens.TokenStateUnavailable as error:
         # No answer is not a yes: a transfer the chain may refuse is not put to the owner.
@@ -771,12 +771,12 @@ def spend_check(*, payer: str, payee: str, amount_micro_ccd: int, asset: str, me
         known = _table("persona_spend_requests").select("id").eq("payer", payer).limit(1).execute().data
     except Exception as error:
         if _missing(error):
-            return True, "no persona accounts here yet"
+            return True, "no agent accounts here yet"
         raise
     if not known:
-        return True, "not a persona's account"
+        return True, "not an agent's account"
     if not memo_hash:
-        return False, "a persona pays only with the receipt hash in the memo"
+        return False, "an agent pays only with the receipt hash in the memo"
     rows = _table("persona_spend_requests").select("*").eq("payer", payer).eq("status", "paying").execute().data or []
     for row in rows:
         same_unit = tokens.unit_of(asset) is not None and tokens.unit_of(asset) == unit_of_row(row)
