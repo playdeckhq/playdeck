@@ -6,7 +6,7 @@ import type { Handler } from "./handlers";
 import { refuse } from "./http";
 import type { ApiBinding } from "./level-source";
 import { logError } from "./log";
-import { isWellFormedName } from "./names";
+import { isReservedName, isWellFormedName } from "./names";
 import { readPublicFacts } from "./page-facts";
 import { STYLE, renderNotFound, renderPage, type AgentState } from "./page-html";
 
@@ -129,6 +129,19 @@ export function agentNameFromHost(hostname: string, agentDomain: string | undefi
   if (!host.endsWith(suffix)) return null;
   const label = host.slice(0, -suffix.length);
   return isWellFormedName(label) ? label : null;
+}
+
+/**
+ * True when `hostname` is one of our own hosts under the agent domain (`app.`, `api.`, `gate.`, `www.` and the rest of
+ * the reserved names). The wildcard route that brings agents' pages here matches those hosts too, and a route runs
+ * before a host's own Worker or site (workers/configuration/routing/routes: "Routes ... take precedence if configured
+ * on the same hostname"), so the Worker must hand such a request on untouched instead of answering "no agent here".
+ */
+export function isOwnHost(hostname: string, agentDomain: string | undefined): boolean {
+  if (agentDomain === undefined || agentDomain.length === 0) return false;
+  const suffix = `.${agentDomain.toLowerCase()}`;
+  const host = hostname.toLowerCase();
+  return host.endsWith(suffix) && isReservedName(host.slice(0, -suffix.length));
 }
 
 /**

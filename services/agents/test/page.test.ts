@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { ApiBinding } from "../src/level-source";
-import { agentNameFromHost, servePageForHost, servePublicPage, type PageEnv } from "../src/page";
+import { agentNameFromHost, isOwnHost, servePageForHost, servePublicPage, type PageEnv } from "../src/page";
 import { escapeHtml } from "../src/page-html";
 import { TEST_API_KEY } from "./fixtures";
 import { call, makeAgent, uniqueName, uniqueUser } from "./helpers";
@@ -483,6 +483,19 @@ describe("the agent's own hostname", () => {
     const answer = await page;
     expect(answer?.status).toBe(500);
     expect(await answer?.json()).toEqual({ error: "internal" });
+  });
+
+  it("knows our own hosts under the agent domain, so the wildcard route never answers for them", () => {
+    for (const own of ["app", "api", "gate", "www", "mail", "APP"]) {
+      expect(isOwnHost(`${own}.${domain}`, domain)).toBe(true);
+    }
+    // An agent's host, the apex, a deeper host, another domain, and no agent domain at all are not ours to pass on.
+    expect(isOwnHost(`ada.${domain}`, domain)).toBe(false);
+    expect(isOwnHost(domain, domain)).toBe(false);
+    expect(isOwnHost(`x.app.${domain}`, domain)).toBe(false);
+    expect(isOwnHost("app.elsewhere.example", domain)).toBe(false);
+    expect(isOwnHost(`app.${domain}`, undefined)).toBe(false);
+    expect(isOwnHost(`app.${domain}`, "")).toBe(false);
   });
 
   it("leaves every other host to the route table", () => {

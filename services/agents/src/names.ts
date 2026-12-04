@@ -68,6 +68,11 @@ export function checkName(value: unknown): NameCheck {
   return { ok: true, name: value };
 }
 
+/** True for a hostname or mailbox we keep for ourselves (the list above, not the brands). */
+export function isReservedName(value: string): boolean {
+  return RESERVED_NAMES.has(value);
+}
+
 export function isWellFormedName(value: string): boolean {
   return NAME_PATTERN.test(value);
 }

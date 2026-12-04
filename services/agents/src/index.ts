@@ -3,7 +3,7 @@ import type { Env } from "./env";
 import { notFound, refuse } from "./http";
 import { logError, logWarning } from "./log";
 import { handleIncomingMail } from "./mail-in";
-import { servePageForHost } from "./page";
+import { isOwnHost, servePageForHost } from "./page";
 import { matchRoute } from "./routes";
 
 export { AgentBody } from "./body";
@@ -33,6 +33,9 @@ async function refuseUnlessApi(request: Request, env: Env): Promise<Response | n
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    // Our own hosts under the agent domain belong to other Workers and the site. If the wildcard route ever brings one
+    // here, it goes on to its own origin exactly as it came; nothing of this Worker answers for it.
+    if (isOwnHost(new URL(request.url).hostname, env.AGENT_DOMAIN)) return fetch(request);
     // <name>.<AGENT_DOMAIN> is only ever an agent's page, never the route table; its promise never rejects.
     const hostPage = servePageForHost(request, env);
     if (hostPage !== null) return hostPage;

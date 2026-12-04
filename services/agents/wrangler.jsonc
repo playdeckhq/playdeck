@@ -47,9 +47,7 @@
     {
       "binding": "DIRECTORY",
       "database_name": "persona-agents-directory",
-      // Filled in by the lead at deploy, from `wrangler d1 create persona-agents-directory`. Left as a placeholder
-      // so a deploy before that step fails instead of binding some other database.
-      "database_id": "REPLACE_WITH_PERSONA_AGENTS_DIRECTORY_DATABASE_ID",
+      "database_id": "251c2488-1905-467e-9e33-137889f386d9",
       "migrations_dir": "migrations"
     }
   ],

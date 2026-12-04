@@ -34,6 +34,8 @@
         "PLAYDECK_WEBHOOK_BASE_URL": "https://gate.playdeck.co",
         // The API's own calls to the gateway's internal routes; nobody else sees this address.
         "CONCORDIUM_GATEWAY_URL": "https://persona-gate.tech-ff1.workers.dev",
+        // The agent body (services/agents). Its keys are secrets (AGENTS_BODY_KEY, AGENTS_BODY_API_KEYS).
+        "AGENTS_BODY_URL": "https://persona-agents.tech-ff1.workers.dev",
         "CONCORDIUM_MAX_PAYMENT_MICRO_CCD": "50000",
         // Must match the web build's NEXT_PUBLIC_FEATURE_CHAIN_UI: the API hides the Concordium routes the app hides.
         "FEATURE_CHAIN_UI": "true",
