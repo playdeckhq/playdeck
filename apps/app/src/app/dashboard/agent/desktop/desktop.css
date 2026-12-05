@@ -140,6 +140,8 @@
 }
 
 /* ── Menu bar ── */
+/* Glass surfaces name -webkit-backdrop-filter first and the standard property after it. In the other order the
+   production build keeps only the prefixed one, which Chromium does not read, and the glass turns see-through. */
 .dk-menubar {
   position: relative;
   z-index: 300;
@@ -150,8 +152,8 @@
   min-width: 0;
   padding: 0 10px 0 4px;
   background: var(--dk-glass);
-  backdrop-filter: blur(30px) saturate(1.8);
   -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
   color: var(--dk-glass-text);
   user-select: none;
 }
@@ -218,8 +220,8 @@
   padding: 5px;
   border-radius: 8px;
   background: var(--dk-pop);
-  backdrop-filter: blur(40px) saturate(1.8);
   -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  backdrop-filter: blur(40px) saturate(1.8);
   box-shadow: 0 0 0 0.5px var(--dk-pop-edge), 0 12px 36px rgba(0, 0, 0, 0.26);
   color: var(--dk-text);
   font-family: var(--dk-font);
@@ -444,8 +446,8 @@
   padding: 0 7px 7px;
   border-radius: 17px;
   background: var(--dk-dock);
-  backdrop-filter: blur(28px) saturate(1.7);
   -webkit-backdrop-filter: blur(28px) saturate(1.7);
+  backdrop-filter: blur(28px) saturate(1.7);
   box-shadow: 0 0 0 0.5px var(--dk-pop-edge), inset 0 0 0 0.5px rgba(255, 255, 255, 0.28), 0 10px 30px rgba(0, 0, 0, 0.22);
   transform: translateX(-50%);
 }
@@ -470,8 +472,8 @@
   padding: 3px 9px;
   border-radius: 6px;
   background: var(--dk-pop);
-  backdrop-filter: blur(30px);
   -webkit-backdrop-filter: blur(30px);
+  backdrop-filter: blur(30px);
   box-shadow: 0 0 0 0.5px var(--dk-pop-edge), 0 4px 12px rgba(0, 0, 0, 0.18);
   color: var(--dk-text);
   font-size: 12px;
@@ -501,8 +503,8 @@
   padding: 11px 13px 12px 11px;
   border-radius: 16px;
   background: var(--dk-pop);
-  backdrop-filter: blur(40px) saturate(1.8);
   -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  backdrop-filter: blur(40px) saturate(1.8);
   box-shadow: 0 0 0 0.5px var(--dk-pop-edge), 0 8px 28px rgba(0, 0, 0, 0.2);
   pointer-events: auto;
 }
