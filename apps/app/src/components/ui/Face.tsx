@@ -2,16 +2,19 @@
 
 import { useState, type CSSProperties } from "react";
 import { createAvatar } from "@dicebear/core";
-import { notionists, shapes } from "@dicebear/collection";
+import { shapes } from "@dicebear/collection";
 import { hashHue, initials } from "@/app/p/[userId]/utils";
 import { CHAIN_UI } from "@/lib/chainUi";
 import { ownerLabel, ownerMeaning } from "@/lib/owner-words";
 import { TINTS } from "./FaceMaker";
 
-// One face for one persona on every screen. The owner's photo when they set one; otherwise a drawn face
-// ("Notionists" by Zoish, CC0, the set the face maker and the website use) picked by the agent id, on one of the face
-// maker's tints, so the same persona looks the same everywhere and on every device. Services are never drawn as a
-// person: they get a square tile with a shape mark ("Shapes" by Florian Körner, CC0).
+// One face for one persona on every screen. The owner's photo when they set one; otherwise one of the app's glowing
+// busts (public/avatars, in the look of the empty-page pictures) picked by the agent id, on one of the face maker's
+// tints, so the same persona looks the same everywhere and on every device. Services are never drawn as a person:
+// they get a square tile with a shape mark ("Shapes" by Florian Körner, CC0).
+
+/** The glowing busts in public/avatars, each a transparent picture that sits on any tint or theme. */
+const AGENT_PICTURES = 8;
 
 /**
  * How far a peer can be trusted, as the API reads it: the gate's three lanes (green, blue, grey) and a switched-off
@@ -50,18 +53,17 @@ const DRAWN = new Map<string, string>();
 const DRAWN_LIMIT = 300;
 
 /**
- * The drawn face (or service mark) for a seed, as a data URI. `tinted` paints the tint into the picture itself,
- * for places that only take an image address (the sidebar, chat bubbles).
+ * The picture for a seed: a glowing bust for a person, a drawn shape mark (as a data URI) for a service. `tinted`
+ * paints the tint into a service mark, for places that only take an image address; a bust has a clear ground and
+ * shows whatever it is placed on.
  */
 export function drawnFaceUri(seed: string, { kind = "person", tinted = false }: { kind?: FaceKind; tinted?: boolean } = {}): string {
-  const key = `${kind}:${tinted ? "t" : "-"}:${seed}`;
+  if (kind === "person") return `/avatars/agent-${(hashHue(seed) % AGENT_PICTURES) + 1}.webp`;
+  const key = `${tinted ? "t" : "-"}:${seed}`;
   const cached = DRAWN.get(key);
   if (cached) return cached;
   const backgroundColor = tinted ? [TINTS[hashHue(seed) % TINTS.length]] : undefined;
-  const uri =
-    kind === "service"
-      ? createAvatar(shapes, { seed, backgroundColor }).toDataUri()
-      : createAvatar(notionists, { seed, backgroundColor }).toDataUri();
+  const uri = createAvatar(shapes, { seed, backgroundColor }).toDataUri();
   if (DRAWN.size >= DRAWN_LIMIT) DRAWN.clear();
   DRAWN.set(key, uri);
   return uri;
