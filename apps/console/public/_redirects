@@ -1,0 +1,6 @@
+# The site nav sends Proof to the app's page and Vault to the home page's vault section (app/components/SiteNav.tsx).
+# These addresses were linked before and answered 404 on this site; they now go where the nav goes.
+/proof   https://app.playdeck.co/proof   301
+/proof/  https://app.playdeck.co/proof   301
+/vault   /#vault                          301
+/vault/  /#vault                          301

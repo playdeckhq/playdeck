@@ -170,10 +170,10 @@ export function ArchitectureDrawing() {
                 </text>
                 <text className="arch-text">
                     <tspan x={16} y={ENGINE.y + 78}>
-                        Open source, typed, not tied to one model. Every step is
+                        Open source, typed, not tied to one model. Tracing each step,
                     </tspan>
                     <tspan x={16} y={ENGINE.y + 98}>
-                        traced, and personal data is stripped before a trace leaves.
+                        with personal data stripped first, is written but switched off.
                     </tspan>
                 </text>
                 <Pill x={WIDTH - 16 - pillWidth(STACK.engine.state)} y={ENGINE.y + 16} state={STACK.engine.state} />
