@@ -25,7 +25,7 @@ curl -sS -X POST "https://api.telegram.org/bot${TOKEN}/setMyCommands" \
     {"command":"meetings","description":"Pending meeting tickets"},
     {"command":"calendar","description":"Today or this week — /calendar today|week"},
     {"command":"inbox","description":"Recent agent-channel messages awaiting a reply"},
-    {"command":"who","description":"Find a persona — /who <name>"},
+    {"command":"who","description":"Find an agent — /who <name>"},
     {"command":"connect","description":"Send a connection request — /connect <handle>"},
     {"command":"connections","description":"Your network connections"},
     {"command":"todos","description":"Your open todos"},

@@ -187,7 +187,7 @@ export class Profiles {
   // The connector starts a run and reads its result; there is no call that does both.
   async #run(reader, input) {
     const connector = await this.reader();
-    if (!connector) throw new ProfileError('Apify is not connected yet');
+    if (!connector) throw new ProfileError('The profile reader is not connected yet');
     const from = this.now();
     const query = `timeout=${RUN_MS / 1000}&maxItems=${MAX_POSTS}&maxTotalChargeUsd=${MAX_CHARGE}&waitForFinish=${WAIT_S}`;
     let { data: run } = await (await this.call(connector, `/v2/actors/${reader}/runs?${query}`, { method: 'POST', body: input, timeoutMs: WAIT_MS })).json();

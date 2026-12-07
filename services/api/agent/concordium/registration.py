@@ -126,7 +126,7 @@ def _persona(user_id: str) -> dict:
         config.get_supabase().table("persona_agents").select("*").eq("user_id", user_id).eq("active", True).execute()
     )
     if not result.data:
-        raise RegistrationError("Create your persona first.")
+        raise RegistrationError("Create your agent first.")
     return result.data[0]
 
 

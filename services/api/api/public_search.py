@@ -4,7 +4,7 @@ Public search API — unauthenticated people search for external callers.
 One endpoint, one stable path on every deployment (only the host differs):
   POST /api/public/search/people
 
-Callable by ChatGPT Actions, custom agents, or plain curl. No auth by
+Callable by chat apps with custom actions, custom agents, or plain curl. No auth by
 design — the response only exposes what the persona network already makes
 discoverable (name, description, agent_id, avatar), and a light in-memory
 per-IP rate limit keeps the endpoint from being used to hammer the
@@ -115,17 +115,17 @@ async def search_people_get(
     limit: int = Query(10, ge=1, le=40),
 ):
     """GET variant of people search — same behavior, query params in the
-    URL. Exists because ChatGPT's browsing tool only issues GET requests:
+    URL. Exists because some chat apps' browsing tools only issue GET requests:
     a bare link like /api/public/search/people?query=AI+founders can be
-    fetched and read directly, no GPT Action setup needed."""
+    fetched and read directly, no custom action setup needed."""
     if _rate_limited(_client_ip(request), _hits, _WINDOW_SECONDS, _MAX_PER_WINDOW):
         raise HTTPException(status_code=429, detail="Too many requests — slow down.")
     return await _execute_search(query, mode, limit)
 
 
-# ── Minimal OpenAPI schema for ChatGPT Actions ───────────────────────
-# The full /api/openapi.json is ~99KB of 93 routes — ChatGPT's action
-# importer rejects 3.1.x schemas and chokes on near-limit payloads. This
+# ── Minimal OpenAPI schema for chat apps with custom actions ─────────
+# The full /api/openapi.json is ~99KB of 93 routes — a custom-actions
+# importer we target rejects 3.1.x schemas and chokes on near-limit payloads. This
 # hand-built 3.0.2 spec exposes ONLY the public search endpoint (GET and
 # POST), so external callers get a tiny, guaranteed-compatible schema.
 _SEARCH_RESPONSES = {
@@ -323,8 +323,8 @@ def _public_schema(origin: str) -> dict:
 @router.get("/openapi.json", include_in_schema=False)
 @public
 def public_openapi_schema(request: Request):
-    """Minimal OpenAPI 3.0.2 schema for external callers (ChatGPT Actions).
-    Point a custom GPT's Actions tab at /api/public/openapi.json. The
+    """Minimal OpenAPI 3.0.2 schema for external callers (chat apps with custom actions).
+    Point the chat app's custom actions at /api/public/openapi.json. The
     `servers` URL is derived from the requesting host, so dev serves dev
     and prod serves prod."""
     scheme = request.headers.get("x-forwarded-proto", "https")

@@ -747,7 +747,7 @@ def create_thread(user_id: str, req: ThreadCreateRequest, caller: Caller = Depen
 
     persona = get_persona_status(user_id)
     if not persona.get("deployed"):
-        raise HTTPException(status_code=400, detail="You need to deploy a persona first.")
+        raise HTTPException(status_code=400, detail="You need to make your agent first.")
     my_agent_id = persona["agent_id"]
     my_name = persona.get("name") or "Playdeck Agent"
 

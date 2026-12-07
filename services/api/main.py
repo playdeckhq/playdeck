@@ -179,13 +179,14 @@ app = FastAPI(
     lifespan=lifespan,
     # Caddy only routes /api/* to the backend (everything else hits the
     # Next.js web app), so the OpenAPI schema + docs must live under
-    # /api/ or external callers (ChatGPT Actions, curl) get a web-app 404.
+    # /api/ or external callers (chat apps with custom actions, curl) get a web-app 404.
     openapi_url="/api/openapi.json",
     docs_url="/api/docs",
 )
 
-# ChatGPT Actions only accept OpenAPI 3.0.x schemas; FastAPI generates
-# 3.1.0 by default, which fails ChatGPT's schema validation. This is an
+# Custom actions in the chat apps we target only accept OpenAPI 3.0.x
+# schemas; FastAPI generates 3.1.0 by default, which fails their schema
+# validation. This is an
 # ATTRIBUTE (not a constructor kwarg) — the FastAPI docs explicitly say
 # the class doesn't take it as a parameter.
 app.openapi_version = "3.0.2"

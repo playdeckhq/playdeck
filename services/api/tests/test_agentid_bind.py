@@ -132,7 +132,7 @@ def agents(monkeypatch) -> list[str]:
     def key_of(user_id: str) -> keys.PersonaKey:
         asked.append(user_id)
         if user_id not in by_user:
-            raise registration.RegistrationError("Create your persona first.")
+            raise registration.RegistrationError("Create your agent first.")
         return by_user[user_id]
 
     monkeypatch.setattr(registration, "key_of", key_of)

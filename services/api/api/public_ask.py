@@ -250,7 +250,7 @@ async def ask_get(
     mode: Literal["domain", "similar"] | None = Query(None),
     limit: int = Query(DEFAULT_LIMIT, ge=1, le=40),
 ):
-    """GET variant — browsable by ChatGPT's GET-only browser tool."""
+    """GET variant — browsable by chat apps whose browsing tool only issues GET requests."""
     if _rate_limited(_client_ip(request), _ASK_HITS, _ASK_WINDOW_SECONDS, _ASK_MAX_PER_WINDOW):
         raise HTTPException(status_code=429, detail="Too many requests. Wait a minute and try again.")
     return await _handle_ask(question, mode, limit)
