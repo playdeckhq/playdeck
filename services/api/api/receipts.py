@@ -131,9 +131,20 @@ def _check(user_id: str, receipt_hash: str) -> dict:
     own = receipts.own_chain_holds(user_id, receipt_hash)
     answer = gate.check(user_id, receipt_hash)
     if answer is None:
-        return {"found": own is not None, "anchored": False, "own_chain": own, "in_record": None, "on_chain": None, "transaction": None, "sound": False}
+        return {
+            "found": own is not None,
+            "anchored": False,
+            "own_chain": own,
+            "in_record": None,
+            "on_chain": None,
+            "transaction": None,
+            "anchored_head": None,
+            "anchored_count": None,
+            "sound": False,
+        }
     anchored = answer.get("anchored") is True
     in_record, on_chain = answer.get("inRecord"), answer.get("onChain")
+    head, count = answer.get("head"), answer.get("count")
     return {
         "found": answer.get("found") is True or own is not None,
         "anchored": anchored,
@@ -142,6 +153,10 @@ def _check(user_id: str, receipt_hash: str) -> dict:
         "in_record": in_record if anchored else None,
         "on_chain": on_chain if anchored else None,
         "transaction": answer.get("transaction"),
+        # What the transaction itself holds: the record's newest hash when the anchor was made, and how many lines
+        # the record had then. The receipt is covered by it through the hash chain. A gateway too old to say is None.
+        "anchored_head": head if anchored and isinstance(head, str) and _HASH.match(head) else None,
+        "anchored_count": count if anchored and type(count) is int and count > 0 else None,
         # Everything that can be checked was checked, and all of it agrees.
         "sound": anchored and in_record is True and on_chain is True and own is not False,
     }

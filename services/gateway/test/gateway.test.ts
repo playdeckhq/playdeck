@@ -435,7 +435,7 @@ describe("vouching for the API's own receipts", () => {
         expect(await ask(DIGEST)).toEqual({ found: true, anchored: false });
 
         await writeFile(files.anchorsFile, `${JSON.stringify({ at: '2026-11-19T11:00:00.000Z', head, count: 2, transaction: 'tx-1' })}\n`);
-        const sound = { found: true, anchored: true, inRecord: true, onChain: true, transaction: 'tx-1' };
+        const sound = { found: true, anchored: true, inRecord: true, onChain: true, transaction: 'tx-1', head, count: 2 };
         expect(await ask(DIGEST)).toEqual(sound);
         // A decision of the gate is checked by its own hash.
         expect(await ask(lines[0]?.hash ?? '')).toEqual(sound);

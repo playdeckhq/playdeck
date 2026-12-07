@@ -655,9 +655,14 @@ def _last_anchor(receipts_check: dict | None, network: str) -> dict | None:
     receipt_hash, transaction = _hex_hash(details.get("hash")), _hex_hash(details.get("transaction"))
     if receipt_hash is None or transaction is None:
         return None
+    # What the transaction itself holds: the record's head and its line count when the anchor was made. The receipt
+    # is covered by that head through the hash chain; both are None when the gateway did not say them.
+    head, count = _hex_hash(details.get("anchored_head")), details.get("anchored_count")
     return {
         "hash": receipt_hash,
         "at": _moment(details.get("at")),
         **_transaction_link(transaction, network),
+        "head": head,
+        "count": count if head is not None and type(count) is int and count > 0 else None,
         "verdict": _receipt_verdict(receipts_check),
     }

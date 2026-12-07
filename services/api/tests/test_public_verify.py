@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import threading
 
 import httpx
 import pytest
@@ -192,7 +193,81 @@ def test_a_registry_service_that_does_not_answer_is_not_available(world, monkeyp
         raise service.RegistryError("check-badge: the registry service is unreachable (ConnectError)")
 
     monkeypatch.setattr(service, "check_badge", unreachable)
-    assert _by_id(_verify())["owner"]["status"] == "unavailable"
+    owner = _by_id(_verify())["owner"]
+    assert owner["status"] == "unavailable"
+    assert owner["evidence"] == "Concordium's badge check did not answer."
+
+
+def _key_registry_that_fails(times: int):
+    """A Key Registry read that raises for its first `times` calls and then answers; it counts every call."""
+    calls = {"count": 0}
+
+    def read(_key):
+        calls["count"] += 1
+        if calls["count"] <= times:
+            raise service.RegistryError("owner_of_key: the registry service answered 502")
+        return ChainState(owner=OWNER, token_id="42", badge=BADGE)
+
+    return read, calls
+
+
+def test_one_failed_key_registry_read_is_tried_again(world, monkeypatch):
+    read, calls = _key_registry_that_fails(times=1)
+    monkeypatch.setattr(registration, "read_chain", read)
+    assert _by_id(_verify())["owner"]["status"] == "pass"
+    assert calls["count"] == 2
+
+
+def test_a_key_registry_that_does_not_answer_does_not_hide_a_good_badge(world, monkeypatch):
+    read, calls = _key_registry_that_fails(times=99)
+    monkeypatch.setattr(registration, "read_chain", read)
+    owner = _by_id(_verify())["owner"]
+    assert calls["count"] == public_verify._KEY_REGISTRY_TRIES
+    assert owner["status"] == "unavailable"
+    assert owner["evidence"].startswith("Concordium's badge check passed for agent 42, but the Key Registry could not be read")
+    assert "registry service did not answer" not in owner["evidence"]
+    # What the badge check found is still shown; only the binding is unknown.
+    assert (owner["details"]["badge_valid"], owner["details"]["owner_account"], owner["details"]["key_bound_to"]) == (True, OWNER, None)
+
+
+def test_a_key_registry_read_that_runs_over_is_given_up_on_and_tried_once_more(world, monkeypatch):
+    release = threading.Event()
+    calls = {"count": 0}
+
+    def stuck(_key):
+        calls["count"] += 1
+        release.wait(timeout=5.0)
+        return world.chain
+
+    monkeypatch.setattr(public_verify, "_KEY_REGISTRY_READ_SECONDS", 0.05)
+    monkeypatch.setattr(registration, "read_chain", stuck)
+    try:
+        owner = _by_id(_verify())["owner"]
+    finally:
+        release.set()
+    assert calls["count"] == 2
+    assert owner["status"] == "unavailable"
+    assert "did not come back within 0.05 seconds" in owner["evidence"]
+
+
+def test_a_bad_badge_still_fails_when_the_key_registry_does_not_answer(world, monkeypatch):
+    world.badge_check = {**world.badge_check, "badge_valid": False, "issues": ["hash_matches_on_chain failed"]}
+    read, _calls = _key_registry_that_fails(times=99)
+    monkeypatch.setattr(registration, "read_chain", read)
+    owner = _by_id(_verify())["owner"]
+    assert owner["status"] == "fail"
+    assert "hash_matches_on_chain failed" in owner["evidence"]
+
+
+def test_an_agent_with_no_active_key_says_so_and_keeps_the_badge_result(world, monkeypatch):
+    def no_key(_user_id):
+        raise registration.RegistrationError("Create your agent first.")
+
+    monkeypatch.setattr(registration, "key_of", no_key)
+    owner = _by_id(_verify())["owner"]
+    assert owner["status"] == "unavailable"
+    assert "no active key to look up in the Key Registry" in owner["evidence"]
+    assert owner["details"]["badge_valid"] is True
 
 
 def test_a_tampered_card_fails(world):
@@ -231,6 +306,20 @@ def test_a_receipt_the_chain_does_not_carry_fails(world):
     receipts = _by_id(_verify())["receipts"]
     assert receipts["status"] == "fail"
     assert "transaction" in receipts["evidence"]
+
+
+def test_a_sound_receipt_is_said_to_be_covered_through_the_chain_not_carried(world):
+    # The transaction holds the record's head when the anchor was made, not the receipt's own hash.
+    receipts = _by_id(_verify())["receipts"]
+    assert "covered through the hash chain" in receipts["evidence"] and "carried" not in receipts["evidence"]
+    assert "head hash" not in receipts["evidence"]
+
+    head = "c" * 64
+    world.receipt_check = {**world.receipt_check, "anchored_head": head, "anchored_count": 41}
+    public_verify._cache.clear()
+    receipts = _by_id(_verify())["receipts"]
+    assert receipts["evidence"].endswith(f"which holds head hash {head[:10]}…{head[-4:]} (line 41 of the gateway's record).")
+    assert (receipts["details"]["anchored_head"], receipts["details"]["anchored_count"]) == (head, 41)
 
 
 def test_no_anchored_receipt_yet_is_not_available(world):

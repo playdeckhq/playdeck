@@ -400,7 +400,29 @@ def test_a_receipt_whose_record_and_anchor_agree_is_sound(database, monkeypatch)
     _approve()
     saved = _approve(what="Booked the pricing call")
     monkeypatch.setattr(gate, "check", lambda user_id, receipt_hash: {"found": True, "anchored": True, "inRecord": True, "onChain": True, "transaction": "tx-9"})
-    assert _check(saved["hash"]) == {"found": True, "anchored": True, "own_chain": True, "in_record": True, "on_chain": True, "transaction": "tx-9", "sound": True}
+    assert _check(saved["hash"]) == {
+        "found": True,
+        "anchored": True,
+        "own_chain": True,
+        "in_record": True,
+        "on_chain": True,
+        "transaction": "tx-9",
+        "anchored_head": None,
+        "anchored_count": None,
+        "sound": True,
+    }
+
+
+def test_the_anchored_head_and_its_count_are_passed_on_when_the_gateway_says_them(database, monkeypatch):
+    saved = _approve()
+    head = "e" * 64
+    answer = {"found": True, "anchored": True, "inRecord": True, "onChain": True, "transaction": "tx-9", "head": head, "count": 7}
+    monkeypatch.setattr(gate, "check", lambda user_id, receipt_hash: answer)
+    assert (_check(saved["hash"])["anchored_head"], _check(saved["hash"])["anchored_count"]) == (head, 7)
+
+    # Anything else in their place is not shown as what the chain holds.
+    answer.update(head="not a hash", count=True)
+    assert (_check(saved["hash"])["anchored_head"], _check(saved["hash"])["anchored_count"]) == (None, None)
 
 
 def test_a_receipt_that_is_not_anchored_yet_is_not_called_sound(database, monkeypatch):

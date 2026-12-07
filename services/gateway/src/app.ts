@@ -626,7 +626,17 @@ export function createGateway(config: GatewayConfig): Hono {
         if (index === -1) return c.json({ found: false });
         const cover = await coverOf(lines, anchors, index, chain);
         if (!cover.anchored) return c.json({ found: true, anchored: false });
-        return c.json({ found: true, anchored: true, inRecord: cover.inRecord, onChain: cover.onChain, transaction: cover.anchor.transaction });
+        // The transaction holds the record's head when the anchor was made, not this receipt's hash: the receipt is
+        // covered through the hash chain. The head and its count are passed on so the page can show what is on chain.
+        return c.json({
+            found: true,
+            anchored: true,
+            inRecord: cover.inRecord,
+            onChain: cover.onChain,
+            transaction: cover.anchor.transaction,
+            head: cover.anchor.head,
+            count: cover.anchor.count,
+        });
     }
 
     const publicChecks = new OwnerLimiter({ requests: config.receipts?.publicChecksPerMinute ?? PUBLIC_CHECKS_PER_MINUTE, perSeconds: 60 });

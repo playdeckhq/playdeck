@@ -37,6 +37,8 @@ BADGE = "JyP9YKdMU6vqcwZE7jxPm"
 OTHER_BADGE = "Kx7QW2mZp4RtYb9NcVd3s"
 RECEIPT_HASH = "a" * 64
 ANCHOR_TX = "b" * 64
+# The record's head the anchoring transaction holds. The receipt above is covered by it through the hash chain.
+HEAD_HASH = "f" * 64
 OLD_PROOF_TX = "c" * 64
 NEW_PROOF_TX = "d" * 64
 PIN_TX = "e" * 64
@@ -160,8 +162,16 @@ class _World:
         self.receipts = _result(
             "receipts",
             public_verify.PASS,
-            "Newest anchored receipt is carried.",
-            {"hash": RECEIPT_HASH, "at": "2026-11-21T09:00:00+00:00", "kind": "action", "transaction": ANCHOR_TX, "what": PRIVATE_WORDS},
+            "Newest anchored receipt is covered.",
+            {
+                "hash": RECEIPT_HASH,
+                "at": "2026-11-21T09:00:00+00:00",
+                "kind": "action",
+                "transaction": ANCHOR_TX,
+                "anchored_head": HEAD_HASH,
+                "anchored_count": 41,
+                "what": PRIVATE_WORDS,
+            },
         )
         self.proofs: list[dict] = [_proof(["adult"], NEW_PROOF_TX, "2026-11-20T10:00:00+00:00", pin=PIN_TX)]
         self.wallet: str | None = AGENT_ACCOUNT
@@ -357,6 +367,8 @@ def test_a_verified_agent_gets_every_public_fact_never_cached_on_the_way(world):
         "at": "2026-11-21T09:00:00Z",
         "transaction": ANCHOR_TX,
         "url": f"https://ccdexplorer.io/testnet/transaction/{ANCHOR_TX}",
+        "head": HEAD_HASH,
+        "count": 41,
         "verdict": "matches",
     }
     assert body["price"] is None and body["unread"] == []

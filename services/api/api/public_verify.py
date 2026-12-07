@@ -28,6 +28,8 @@ import logging
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeout
 from typing import Any, Callable
 
 import httpx
@@ -67,6 +69,14 @@ _MAX_FRESH_PER_WINDOW = 12
 
 # Fetching the card and the registration file from their public address.
 _FETCH_TIMEOUT_SECONDS = 15.0
+
+# The Key Registry is read over the registry service's MCP endpoint, which now and then leaves a request unanswered
+# while its badge check answers at once. Each read gets this long, and one that fails or runs over gets one more try,
+# so a single dropped request does not leave the binding unchecked, and the page is never held for long.
+_KEY_REGISTRY_READ_SECONDS = 10.0
+_KEY_REGISTRY_TRIES = 2
+# A read that runs over is not waited for; it ends on its own HTTP timeout (agent/concordium/service.py) in one of these.
+_key_registry_readers = ThreadPoolExecutor(max_workers=8, thread_name_prefix="key-registry-read")
 
 # ccdexplorer.io serves one page per transaction for each network, and says plainly when a hash is not on chain.
 _EXPLORER = "https://ccdexplorer.io/{network}/transaction/{transaction}"
@@ -158,7 +168,7 @@ def _check_vault(_user_id: str) -> dict:
 
 def _receipt_failure(answer: dict) -> str:
     if answer.get("on_chain") is False:
-        return "The anchoring transaction does not carry this receipt's record."
+        return "The anchoring transaction does not hold the head hash this receipt is chained to."
     if answer.get("in_record") is False:
         return "The gateway's record no longer leads to the anchored hash."
     if answer.get("own_chain") is False:
@@ -197,17 +207,47 @@ def _check_receipts(user_id: str) -> dict:
         "in_record": answer.get("in_record"),
         "on_chain": answer.get("on_chain"),
         "own_chain": answer.get("own_chain"),
+        # The transaction holds the record's head when the anchor was made, not this receipt's own hash.
+        "anchored_head": answer.get("anchored_head"),
+        "anchored_count": answer.get("anchored_count"),
     }
     link = {"label": "See the transaction", "url": explorer_url(transaction)}
     if not answer.get("sound"):
         return _result("receipts", FAIL, _receipt_failure(answer), details=details, link=link)
+    head, count = details["anchored_head"], details["anchored_count"]
+    held = f", which holds head hash {_short(head)} (line {count} of the gateway's record)" if head and count else ""
     return _result(
         "receipts",
         PASS,
-        f"Newest anchored receipt {_short(newest['hash'])} is carried by transaction {_short(transaction)}.",
+        f"Newest anchored receipt {_short(newest['hash'])} is covered through the hash chain by the anchor in "
+        f"transaction {_short(transaction)}{held}.",
         details=details,
         link=link,
     )
+
+
+class KeyRegistryUnread(RuntimeError):
+    """The Key Registry binding could not be read. The message is the plain reason, fit to stand in a sentence."""
+
+
+def _read_key_binding(user_id: str) -> registration.ChainState:
+    """Where the agent's key stands in the Key Registry, with one more try when the first read fails or runs over."""
+    try:
+        key = registration.key_of(user_id)
+    except registration.RegistrationError as error:
+        raise KeyRegistryUnread("this agent has no active key to look up in the Key Registry") from error
+
+    reason = ""
+    for _ in range(_KEY_REGISTRY_TRIES):
+        attempt = _key_registry_readers.submit(registration.read_chain, key)
+        try:
+            return attempt.result(timeout=_KEY_REGISTRY_READ_SECONDS)
+        except FuturesTimeout:
+            reason = f"the Key Registry read did not come back within {_KEY_REGISTRY_READ_SECONDS:g} seconds"
+        except service.RegistryError as error:
+            logger.info("[verify] a Key Registry read failed for %s: %s", user_id, error)
+            reason = "the Key Registry could not be read through Concordium's registry service"
+    raise KeyRegistryUnread(reason)
 
 
 def _check_owner(user_id: str) -> dict:
@@ -223,10 +263,9 @@ def _check_owner(user_id: str) -> dict:
     }
     try:
         verdict = service.check_badge(badge)
-        bound = registration.read_chain(registration.key_of(user_id))
-    except (service.RegistryError, registration.RegistrationError) as error:
-        logger.warning("[verify] the registry could not be read for %s: %s", user_id, error)
-        return _result("owner", UNAVAILABLE, "Concordium's registry service did not answer.", details={"badge": badge}, link=link)
+    except service.RegistryError as error:
+        logger.warning("[verify] Concordium's badge check did not answer for %s: %s", user_id, error)
+        return _result("owner", UNAVAILABLE, "Concordium's badge check did not answer.", details={"badge": badge}, link=link)
 
     owner = (verdict.get("on_chain") or {}).get("owner_account")
     issues = [str(issue) for issue in (verdict.get("issues") or [])][:5]
@@ -236,17 +275,37 @@ def _check_owner(user_id: str) -> dict:
         "owner_account": owner,
         "key_namespace": record.get("key_namespace"),
         "key_address": record.get("key_address"),
-        "key_bound_to": bound.owner,
+        "key_bound_to": None,
         "badge_valid": verdict.get("badge_valid") is True,
         "issues": issues,
     }
+    badge_failure = f"Concordium's check did not pass: {issues[0] if issues else 'the badge is not valid'}."
+
+    try:
+        bound = _read_key_binding(user_id)
+    except KeyRegistryUnread as error:
+        logger.warning("[verify] the Key Registry could not be read for %s: %s", user_id, error)
+        # The badge check is Concordium's own verdict and stands without the Key Registry, so a read that did not
+        # come back hides neither a badge that passed nor one that failed. Only the key binding is left unchecked.
+        if verdict.get("badge_valid") is not True:
+            return _result("owner", FAIL, badge_failure, details=details, link=link)
+        return _result(
+            "owner",
+            UNAVAILABLE,
+            f"Concordium's badge check passed for agent {verdict.get('token_id')}, but {error}, "
+            "so the binding of the agent's key to its owner was not checked this time.",
+            details=details,
+            link=link,
+        )
+
+    details["key_bound_to"] = bound.owner
     # The badge alone says an owner registered an agent. The binding says the key this persona signs
     # with belongs to that same owner, so the badge cannot be borrowed by another agent.
     key_bound = bound.owner is not None and bound.owner == owner and bound.badge == badge
     if bound.revoked:
         return _result("owner", FAIL, REVOKED_EVIDENCE, details=details, link=link)
     if verdict.get("badge_valid") is not True:
-        return _result("owner", FAIL, f"Concordium's check did not pass: {issues[0] if issues else 'the badge is not valid'}.", details=details, link=link)
+        return _result("owner", FAIL, badge_failure, details=details, link=link)
     if not key_bound:
         return _result("owner", FAIL, "The agent's key is not bound to the badge's owner in the Key Registry.", details=details, link=link)
     return _result(
