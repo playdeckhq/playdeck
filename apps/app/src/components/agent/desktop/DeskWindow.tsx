@@ -6,6 +6,7 @@ import { Minus, Plus, X } from "lucide-react";
 
 import type { DeskApp } from "@/lib/agent-desktop";
 import type { Rect } from "@/lib/agent-desktop-layout";
+import { usePageZoom } from "@/lib/design-scale";
 
 import { ToolbarSlot } from "./window-toolbar";
 
@@ -39,6 +40,9 @@ export function DeskWindow(props: DeskWindowProps) {
   const { app, title, showTitle, tall, rect, min, depth, isFront, isZoomed, isMinimised } = props;
   // The element in the bar where the app inside renders its own controls (see WindowToolbar).
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // The page is drawn zoomed (lib/design-scale.ts), so the pointer travels in zoomed pixels while the window is
+  // placed in the page's own. Without the zoom the window runs ahead of the pointer, or falls behind it.
+  const zoom = usePageZoom();
 
   const className = ["dk-win", isFront && "is-front", isZoomed && "is-zoomed", isMinimised && "is-min", tall && "is-tall"].filter(Boolean).join(" ");
 
@@ -49,6 +53,7 @@ export function DeskWindow(props: DeskWindowProps) {
       position={{ x: rect.x, y: rect.y }}
       size={{ width: rect.w, height: rect.h }}
       bounds="parent"
+      scale={zoom}
       minWidth={min.w}
       minHeight={min.h}
       dragHandleClassName="dk-win-bar"

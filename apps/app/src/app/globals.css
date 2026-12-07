@@ -6069,8 +6069,10 @@ a.inbox-card:hover,
   .app-shell-v2.sidebar-collapsed .app-sidebar .nav-item { padding-block: calc((var(--nav-row) - 24px) / 2 + 2px); }
 }
 /* Shorter still, the space around the rows closes up too, which brings the whole sidebar under 640px: the height
-   the page scale holds the app at in any window shorter than that (DESIGN_HEIGHT). */
-@media (min-width: 901px) and (max-height: 705px) {
+   the page scale holds the app at in any window shorter than that (DESIGN_HEIGHT). The rows are at their
+   smallest once the page is under 666px tall in its own pixels. A media query counts the window's pixels, and
+   at the largest page scale (1.08) 666 of the page's are 720 of the window's. */
+@media (min-width: 901px) and (max-height: 720px) {
   .app-shell-v2 .app-sidebar { padding-top: 10px; }
   .app-shell-v2 .app-sidebar .brand { padding-bottom: 8px; }
   .app-shell-v2 .app-sidebar .nav-group-label { padding: 8px 10px 3px; }
