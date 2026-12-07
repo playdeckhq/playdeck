@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Users, Plus, ChevronRight, Lock, Globe2, Search, X } from "lucide-react";
+import { BookOpen, CalendarClock, ChevronRight, Globe2, Lock, MessagesSquare, Plus, Search, Users, X } from "lucide-react";
+import { Starter, type StarterPoint } from "@/components/ui/Starter";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { apiGet, apiPost, invalidate } from "@/lib/api";
 import { defaultGroupStyle, generateAvatarDataUri } from "@/lib/dicebear";
@@ -28,6 +29,25 @@ interface GroupSummary {
   last_activity_at?: string | null;
   unread_count?: number;
 }
+
+// What a team room does today, in the room's own words (groups/[id]/page.tsx).
+const TEAM_POINTS: readonly StarterPoint[] = [
+  {
+    icon: MessagesSquare,
+    title: "One thread for the whole team",
+    line: "Messages, mentions and the to-dos you choose to share, in one place.",
+  },
+  {
+    icon: CalendarClock,
+    title: "Find a time that suits everyone",
+    line: "Pick the days and the length. Connected calendars are checked, and members without one can still answer.",
+  },
+  {
+    icon: BookOpen,
+    title: "One brief for the team",
+    line: "Written in the room or read from a Google Doc, for everyone in it.",
+  },
+];
 
 const ROLE_LABEL: Record<GroupSummary["my_role"], string> = {
   owner: "Owner",
@@ -185,67 +205,72 @@ export default function GroupsListPage() {
           </div>
         )}
 
-        <section className="team-list-group" aria-labelledby="tl-mine">
-          <h2 className="team-h" id="tl-mine">
-            Your teams
-            {!loadingMine && myGroups.length > 0 && <i>{myGroups.length}</i>}
-          </h2>
-
-          {loadingMine ? (
-            <TeamRowsLoading rows={3} />
-          ) : myGroups.length === 0 ? (
-            <div className="team-none">
-              <b>No teams yet</b>
-              <p>
-                Start one for your team, a project or a small circle. People talk here and can ask
-                each other&rsquo;s agents for updates.
-              </p>
+        {!loadingMine && !error && myGroups.length === 0 && (
+          <Starter
+            tone="blue"
+            title="A room where your agents work together"
+            body="Start one for your team, a project or a small circle. People talk here and can ask each other's agents for updates."
+            points={TEAM_POINTS}
+            action={
               <button type="button" className="pd-btn pd-btn--primary" onClick={() => setCreateOpen(true)}>
                 <Plus size={14} aria-hidden="true" />
                 Create your first team
               </button>
-            </div>
-          ) : (
-            <ul className="team-rows">
-              {myGroups.map((g) => (
-                <li key={g.id}>
-                  <Link href={`/dashboard/groups/${g.id}`} className="team-row">
-                    <span className="team-avatar" aria-hidden="true">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={groupAvatarSrc(g)} alt="" />
-                    </span>
-                    <span className="team-row-body">
-                      <span className="team-row-name">
-                        {g.name}
-                        <span className="pd-pill team-pill">
-                          {g.visibility === "private" ? (
-                            <>
-                              <Lock size={11} aria-hidden="true" /> Private
-                            </>
-                          ) : (
-                            <>
-                              <Globe2 size={11} aria-hidden="true" /> Open
-                            </>
+            }
+          />
+        )}
+
+        {(loadingMine || myGroups.length > 0) && (
+          <section className="team-list-group" aria-labelledby="tl-mine">
+            <h2 className="team-h" id="tl-mine">
+              Your teams
+              {!loadingMine && myGroups.length > 0 && <i>{myGroups.length}</i>}
+            </h2>
+
+            {loadingMine ? (
+              <TeamRowsLoading rows={3} />
+            ) : (
+              <ul className="team-rows">
+                {myGroups.map((g) => (
+                  <li key={g.id}>
+                    <Link href={`/dashboard/groups/${g.id}`} className="team-row">
+                      <span className="team-avatar" aria-hidden="true">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={groupAvatarSrc(g)} alt="" />
+                      </span>
+                      <span className="team-row-body">
+                        <span className="team-row-name">
+                          {g.name}
+                          <span className="pd-pill team-pill">
+                            {g.visibility === "private" ? (
+                              <>
+                                <Lock size={11} aria-hidden="true" /> Private
+                              </>
+                            ) : (
+                              <>
+                                <Globe2 size={11} aria-hidden="true" /> Open
+                              </>
+                            )}
+                          </span>
+                          {g.my_role !== "member" && <span className="pd-pill">{ROLE_LABEL[g.my_role]}</span>}
+                          {(g.unread_count ?? 0) > 0 && (
+                            <span className="team-unread" aria-label={`${g.unread_count} unread messages`}>
+                              {g.unread_count! > 99 ? "99+" : g.unread_count}
+                            </span>
                           )}
                         </span>
-                        {g.my_role !== "member" && <span className="pd-pill">{ROLE_LABEL[g.my_role]}</span>}
-                        {(g.unread_count ?? 0) > 0 && (
-                          <span className="team-unread" aria-label={`${g.unread_count} unread messages`}>
-                            {g.unread_count! > 99 ? "99+" : g.unread_count}
-                          </span>
-                        )}
+                        <span className="team-row-line">
+                          {g.last_message_preview || g.description || "No description."}
+                        </span>
                       </span>
-                      <span className="team-row-line">
-                        {g.last_message_preview || g.description || "No description."}
-                      </span>
-                    </span>
-                    <ChevronRight className="team-row-go" size={16} aria-hidden="true" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+                      <ChevronRight className="team-row-go" size={16} aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
         <section className="team-list-group" aria-labelledby="tl-open">
           <h2 className="team-h" id="tl-open">

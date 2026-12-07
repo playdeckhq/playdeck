@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, RefreshCw } from "lucide-react";
+import { Fingerprint, Plus, ReceiptText, RefreshCw, WalletCards } from "lucide-react";
 import { DotGrid, WaitLine } from "@/components/ui/DotGrid";
 
 import ApprovalSheet from "@/components/wallet/ApprovalSheet";
@@ -11,6 +11,7 @@ import SpendLedger from "@/components/wallet/SpendLedger";
 import TaskCard from "@/components/wallet/TaskCard";
 import WalletSetup from "@/components/wallet/WalletSetup";
 import { EmptyState } from "@/components/ui";
+import { Starter, type StarterPoint } from "@/components/ui/Starter";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { CHAIN_UI } from "@/lib/chainUi";
 import { messageOf } from "@/lib/concordium";
@@ -20,6 +21,25 @@ import { getSpending, moneyOf, setBudgetStatus, type Spending } from "@/lib/budg
 function spendInLink(): string | null {
   return typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("spend");
 }
+
+// What a budget does today, in the words of the form that makes one (components/wallet/BudgetForm.tsx).
+const BUDGET_POINTS: readonly StarterPoint[] = [
+  {
+    icon: WalletCards,
+    title: "A limit for each task",
+    line: "Name the task, set the amount and the day it ends, and say who it may pay.",
+  },
+  {
+    icon: Fingerprint,
+    title: "You decide when it asks",
+    line: "Every spend waits for your fingerprint, face or device PIN, or only the ones above an amount you pick.",
+  },
+  {
+    icon: ReceiptText,
+    title: "Every spend is listed",
+    line: "Each one stays on this page with its price, and links to its receipt.",
+  },
+];
 
 /** /dashboard/wallet. While the chain screens are off, a short notice stands in for the spending page. */
 export default function WalletRoute() {
@@ -148,14 +168,21 @@ function WalletPage() {
 
         {spending && (
           <section className="wal-budgets" aria-labelledby="wal-budgets-title">
-            <h2 className="pd-h" id="wal-budgets-title">
+            <h2 className="pd-h" id="wal-budgets-title" hidden={budgets.length === 0}>
               Budgets
             </h2>
             {budgets.length === 0 ? (
-              <button type="button" className="wal-card wal-card--new" onClick={() => setFormOpen(true)}>
-                <Plus size={18} aria-hidden="true" />
-                <span>Give your agent its first budget</span>
-              </button>
+              <Starter
+                tone="green"
+                title="Let your agent pay, inside a limit you set"
+                body="A budget is money for one task. Your agent can spend inside it and nothing more, and each spend shows you the price first."
+                points={BUDGET_POINTS}
+                action={
+                  <button type="button" className="pd-btn pd-btn--primary" onClick={() => setFormOpen(true)} disabled={!userId}>
+                    <Plus size={14} aria-hidden="true" /> Give your agent its first budget
+                  </button>
+                }
+              />
             ) : (
               <div className="wal-cards">
                 {budgets.map((budget) => (
