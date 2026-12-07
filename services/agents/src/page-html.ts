@@ -199,11 +199,24 @@ function factLine(network: Network, proved: ProvedFact): string {
   return `<p><span class="label">${FACT_WORDS[proved.fact]}</span><br><span class="muted">Proved on ${escapeHtml(day(proved.provedAt))} · anchored in ${transactionLink(network, proved.anchor)}${pin}</span></p>`;
 }
 
+/*
+ * Owner accounts that are test accounts of ours, made by scripts/testnet-accounts.mjs. Their identity is made up and
+ * their proofs are answered by scripts/testnet-owner-proof.mjs, so the facts on their pages are about no real person.
+ */
+const OUR_TEST_OWNERS: ReadonlySet<string> = new Set(["3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s"]);
+
+/* On the test network no identity provider checks a real person, so proved facts must never read as a real person's. */
+function testIdentityNote(facts: PublicFacts): string {
+  if (facts.network !== "testnet") return "";
+  const ours = facts.owner !== null && OUR_TEST_OWNERS.has(facts.owner.account) ? "Its owner is a test account of ours. " : "";
+  return `<p class="muted">${ours}On Concordium's test network the identity behind an account is a made-up test identity, so these facts are about no real person.</p>`;
+}
+
 function factsSection(facts: PublicFacts): string {
   if (!facts.registered && facts.facts.length === 0 && !facts.unread.has("facts")) return "";
   let body: string;
   if (facts.facts.length > 0) {
-    body = `${facts.facts.map((proved) => factLine(facts.network, proved)).join("")}<p class="muted">A proof shows what was true on the day it was made.</p>`;
+    body = `${facts.facts.map((proved) => factLine(facts.network, proved)).join("")}<p class="muted">A proof shows what was true on the day it was made.</p>${testIdentityNote(facts)}`;
   } else if (facts.unread.has("facts")) {
     body = `<p>${UNREAD}</p>`;
   } else {
@@ -225,14 +238,24 @@ function walletSection(network: Network, wallet: WalletFacts | null, unread: boo
   return `<section><h2>Its wallet</h2><div class="row"><span class="label">Account</span>${accountLink(network, wallet.account)}</div>${whose}${readAt(wallet.checkedAt)}</section>`;
 }
 
-/* "Does not match its anchor" only when the anchoring transaction does not carry the receipt; each other failure says what failed. */
+/*
+ * The anchoring transaction holds the record's head when the anchor was made, not the receipt's own hash: the receipt
+ * is covered by that head through the hash chain, and the words say so. "Does not match its anchor" only when the
+ * transaction does not hold that head; each other failure says what failed.
+ */
 const VERDICT_WORDS: Readonly<Record<ReceiptVerdict, string>> = {
-  matches: "Matches its anchor on Concordium.",
+  matches: "Covered by its anchor on Concordium through the hash chain.",
   not_on_chain: "Does not match its anchor on Concordium.",
   record_differs: "The record kept for it no longer leads to its anchor.",
   chain_broken: "An earlier receipt in its owner's chain does not hold.",
   not_matched: "Could not be matched to its anchor on Concordium.",
 };
+
+function anchoredHead(receipt: AnchoredReceipt): string {
+  if (receipt.head === null) return "";
+  return `<div class="row"><span class="label">Head it holds</span><code>${escapeHtml(short(receipt.head.hash))}</code></div>
+<p class="muted">The transaction holds the record's newest hash at line ${receipt.head.count}, not this receipt's own. Each line carries the hash of the one before it, so that hash covers this receipt and every line before it.</p>`;
+}
 
 function receiptSection(network: Network, receipt: AnchoredReceipt | null, checkedAt: Date | null, unread: boolean): string {
   if (receipt === null) {
@@ -240,7 +263,7 @@ function receiptSection(network: Network, receipt: AnchoredReceipt | null, check
   }
   const at = receipt.at === null ? "" : `<p class="muted">Made ${escapeHtml(dayAndTime(receipt.at))}</p>`;
   return `<section><h2>Newest anchored receipt</h2><div class="row"><span class="label">Receipt</span><code>${escapeHtml(short(receipt.hash))}</code></div>
-<div class="row"><span class="label">Anchored in</span>${transactionLink(network, receipt.transaction)}</div><p>${VERDICT_WORDS[receipt.verdict]}</p>${at}<p class="muted">What it says stays with its owner.</p>${readAt(checkedAt)}</section>`;
+<div class="row"><span class="label">Anchored in</span>${transactionLink(network, receipt.transaction)}</div>${anchoredHead(receipt)}<p>${VERDICT_WORDS[receipt.verdict]}</p>${at}<p class="muted">What it says stays with its owner.</p>${readAt(checkedAt)}</section>`;
 }
 
 function priceSection(network: Network, price: PriceFacts | null, unread: boolean): string {

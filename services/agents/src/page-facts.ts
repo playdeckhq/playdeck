@@ -117,6 +117,11 @@ export interface AnchoredReceipt {
   readonly hash: TransactionHash;
   readonly at: Date | null;
   readonly transaction: TransactionHash;
+  /**
+   * What the transaction itself holds: the record's newest hash when the anchor was made, and that record's line count.
+   * The receipt is covered by this head through the hash chain. Null when the API did not say.
+   */
+  readonly head: { readonly hash: TransactionHash; readonly count: number } | null;
   readonly verdict: ReceiptVerdict;
 }
 
@@ -312,7 +317,10 @@ function parseAnchor(value: unknown): AnchoredReceipt | null {
   const verdict = oneOf(RECEIPT_VERDICTS, field(anchor, "verdict"));
   // A receipt is shown only with what its check found: without a verdict the page would have to guess one.
   if (!isTransactionHash(hash) || !isTransactionHash(transaction) || verdict === null) return null;
-  return { hash, at: timeOf(field(anchor, "at")), transaction, verdict };
+  const head = field(anchor, "head");
+  const count = field(anchor, "count");
+  const held = isTransactionHash(head) && typeof count === "number" && Number.isSafeInteger(count) && count > 0 ? { hash: head, count } : null;
+  return { hash, at: timeOf(field(anchor, "at")), transaction, head: held, verdict };
 }
 
 function parseAmount(value: unknown): { readonly unit: Unit; readonly amount: bigint } | null {

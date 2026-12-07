@@ -146,8 +146,12 @@ export function isOwnHost(hostname: string, agentDomain: string | undefined): bo
 
 /**
  * For the Worker's fetch, first, before the route table: an answer for every host under the agent domain, null for any
- * other host (the workers.dev address, and the domain's apex). Under the agent domain only GET / on an agent's name is
- * a page; every other host, path and method there gets the same 404, so no other route is ever reached under it.
+ * other host (the Worker's own address, and the domain's apex). Under the agent domain only GET / on an agent's name is
+ * a page (HEAD / too, with the same headers and no body); every other host, path and method there gets the same 404,
+ * so no other route is ever reached under it.
+ *
+ * Plain http under the agent domain is sent to https with a 301 before anything is read, and every answer over https
+ * carries Strict-Transport-Security, so a browser that saw the page once never asks over plain http again.
  *
  * The promise never rejects. It runs outside the route table's try/catch, so a D1 or body failure is logged and
  * answered here with the same 500 the route table gives, instead of escaping the Worker as an uncaught error.
@@ -157,14 +161,37 @@ export function servePageForHost(request: Request, env: PageEnv): Promise<Respon
   if (domain === undefined || domain.length === 0) return null;
   const url = new URL(request.url);
   if (!url.hostname.toLowerCase().endsWith(`.${domain}`)) return null;
-  return pageForHost(request, url, env, domain).catch((error: unknown) => {
-    logError("route_failed", error, { route: "public_page_host" });
-    return refuse(500, "internal");
-  });
+  if (url.protocol === "http:") return Promise.resolve(toHttps(url));
+  return pageForHost(request, url, env, domain)
+    .catch((error: unknown) => {
+      logError("route_failed", error, { route: "public_page_host" });
+      return refuse(500, "internal");
+    })
+    .then((response) => secured(response, request.method === "HEAD"));
+}
+
+/*
+ * One year. No includeSubDomains: the other hosts under the agent domain belong to other Workers and the site, which
+ * answer for themselves.
+ */
+const HSTS = "max-age=31536000";
+
+function toHttps(url: URL): Response {
+  const secure = new URL(url);
+  secure.protocol = "https:";
+  return new Response(null, { status: 301, headers: { Location: secure.toString(), "Cache-Control": "public, max-age=3600" } });
+}
+
+/** The answer with HSTS added, and without its body for a HEAD request. */
+function secured(response: Response, head: boolean): Response {
+  const headers = new Headers(response.headers);
+  headers.set("Strict-Transport-Security", HSTS);
+  return new Response(head ? null : response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 async function pageForHost(request: Request, url: URL, env: PageEnv, domain: string): Promise<Response> {
   const name = agentNameFromHost(url.hostname, domain);
-  if (name === null || request.method !== "GET" || url.pathname !== "/") return notFoundPage();
+  const readOnly = request.method === "GET" || request.method === "HEAD";
+  if (name === null || !readOnly || url.pathname !== "/") return notFoundPage();
   return servePublicPage(env, name);
 }

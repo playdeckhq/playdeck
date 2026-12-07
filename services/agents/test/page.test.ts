@@ -125,7 +125,10 @@ describe("the agent's public page", () => {
     expect(html).toContain("Its owner is an adult");
     expect(html).toContain("Proved on 20 Nov 2026");
     expect(html).toContain("Its own account on Concordium.");
-    expect(html).toContain("Matches its anchor on Concordium.");
+    expect(html).toContain("Covered by its anchor on Concordium through the hash chain.");
+    expect(html).not.toContain("Matches its anchor");
+    // The API did not say which head the transaction holds, so none is shown.
+    expect(html).not.toContain("Head it holds");
     expect(html).toContain("Read 3 Dec 2026, 10:42 UTC");
     expect(html).not.toContain("Price for a call");
     expect(hrefs(html).filter((href) => !FIXED_LINKS.has(href))).toEqual([
@@ -328,6 +331,39 @@ describe("the agent's public page", () => {
     if (verdict !== "not_on_chain") expect(html).not.toContain("Does not match its anchor");
   });
 
+  it("shows the head the anchoring transaction holds, and that the receipt is covered by it through the chain", async () => {
+    const { name } = await makeAgent();
+    const head = "f".repeat(64);
+    const lastAnchor = { hash: RECEIPT_HASH, at: "2026-11-21T09:00:00Z", transaction: ANCHOR_TX, head, count: 41, verdict: "matches" };
+    const { html } = await render(name, answering({ last_anchor: lastAnchor }).api);
+    expect(html).toContain(`<span class="label">Head it holds</span><code>ffffffff…ffff</code>`);
+    expect(html).toContain("the record's newest hash at line 41, not this receipt's own");
+
+    // A head without a usable count, or a count without a head, is not shown as what the chain holds.
+    for (const changes of [{ count: 0 }, { count: "41" }, { count: 1.5 }, { head: "F".repeat(64) }, { head: undefined }]) {
+      const { html: partial } = await render(name, answering({ last_anchor: { ...lastAnchor, ...changes } }).api);
+      expect(partial).not.toContain("Head it holds");
+      expect(partial).toContain("Covered by its anchor on Concordium through the hash chain.");
+    }
+  });
+
+  it("says under the facts that a test network identity is made up, and names a test owner of ours", async () => {
+    const { name } = await makeAgent();
+    const note = "On Concordium's test network the identity behind an account is a made-up test identity, so these facts are about no real person.";
+    const { html } = await render(name);
+    expect(html).toContain(note);
+    expect(html).not.toContain("test account of ours");
+
+    const ours = "3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s";
+    const { html: oursHtml } = await render(name, answering({ owner: { account: ours, verified: true } }).api);
+    expect(oursHtml).toContain(`Its owner is a test account of ours. ${note}`);
+
+    const { html: mainnet } = await render(name, answering({ network: "mainnet" }).api);
+    expect(mainnet).not.toContain("test identity");
+    const { html: noFacts } = await render(name, answering({ facts: [] }).api);
+    expect(noFacts).not.toContain("test identity");
+  });
+
   it("leaves out a receipt without a verdict instead of guessing one", async () => {
     const { name } = await makeAgent();
     const { html } = await render(name, answering({ last_anchor: { hash: RECEIPT_HASH, transaction: ANCHOR_TX, sound: true } }).api);
@@ -473,6 +509,43 @@ describe("the agent's own hostname", () => {
       const answer = await servePageForHost(request, withDomain);
       expect(answer?.status).toBe(404);
     }
+  });
+
+  it("answers HEAD / like GET / with the same headers and no body", async () => {
+    const { name } = await makeAgent();
+    const withDomain = pageEnv(answering().api, { AGENT_DOMAIN: domain });
+    const get = await servePageForHost(new Request(`https://${name}.${domain}/`), withDomain);
+    const head = await servePageForHost(new Request(`https://${name}.${domain}/`, { method: "HEAD" }), withDomain);
+    expect(head?.status).toBe(200);
+    expect(await head?.text()).toBe("");
+    expect([...(head?.headers.entries() ?? [])]).toEqual([...(get?.headers.entries() ?? [])]);
+
+    const missing = await servePageForHost(new Request(`https://${uniqueName()}.${domain}/`, { method: "HEAD" }), withDomain);
+    expect(missing?.status).toBe(404);
+    expect(await missing?.text()).toBe("");
+  });
+
+  it("sends plain http to https before reading anything, and marks every https answer with HSTS", async () => {
+    const { name } = await makeAgent();
+    const api = answering();
+    const withDomain = pageEnv(api.api, { AGENT_DOMAIN: domain });
+
+    for (const path of ["/", "/health?x=1"]) {
+      const moved = await servePageForHost(new Request(`http://${name}.${domain}${path}`), withDomain);
+      expect(moved?.status).toBe(301);
+      expect(moved?.headers.get("Location")).toBe(`https://${name}.${domain}${path}`);
+    }
+    expect(api.requests).toHaveLength(0);
+
+    const page = await servePageForHost(new Request(`https://${name}.${domain}/`), withDomain);
+    const missing = await servePageForHost(new Request(`https://${name}.${domain}/health`), withDomain);
+    for (const answer of [page, missing]) {
+      expect(answer?.headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
+    }
+    expectSafeHeaders(page ?? new Response());
+    // The route table's own pages, on the Worker's own address, are left as they were.
+    const { response } = await render(name);
+    expect(response.headers.get("Strict-Transport-Security")).toBeNull();
   });
 
   it("answers a failure behind an agent host with the route table's 500, never an uncaught error", async () => {
