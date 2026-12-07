@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, CircleAlert } from "lucide-react";
+import Link from "next/link";
+import { Check, CircleAlert, Plus } from "lucide-react";
 import { DotGrid, WaitLine } from "./ui/DotGrid";
 
 import { useDashboard } from "@/contexts/DashboardContext";
@@ -71,6 +72,23 @@ Recruiters, fundraising calls, and so on.
 
 Anything else my agent should know
 `;
+
+// Lines to start from, one for each heading of the outline and one that shows the to-do form. They are examples
+// of what a playbook says, so each is something the agent reads as guidance, not a rule it enforces.
+const STARTER_LINES: readonly string[] = [
+  "I am building a booking tool for small design studios.",
+  "I would like to meet people who run a studio of five to twenty.",
+  "No recruiters or fundraising calls right now.",
+  "Offer afternoons first. Mornings are for deep work.",
+  "Keep my replies short and plain.",
+  "- [ ] Follow up with Dana about the launch plan",
+];
+
+/** The draft with one more line at its end, on a line of its own. */
+function withLine(draft: string, line: string): string {
+  const kept = draft.trimEnd();
+  return kept.length === 0 ? `${line}\n` : `${kept}\n${line}\n`;
+}
 
 function BriefEditor({
   brief,
@@ -169,43 +187,69 @@ function BriefEditor({
         </button>
       </div>
       <div className="pb-shell">
-        {saveError && (
-          <p className="pb-error" role="alert">
-            {saveError}
-          </p>
-        )}
+        <div className="pb-main">
+          {saveError && (
+            <p className="pb-error" role="alert">
+              {saveError}
+            </p>
+          )}
 
-        <div className="pb-paper">
-          <textarea
-            ref={textareaRef}
-            className="pb-text"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            aria-label="Your playbook"
-            placeholder="Start typing. A few honest lines are enough: what you are working on, who you would like to meet, what to skip."
-          />
+          <div className="pb-paper">
+            <textarea
+              ref={textareaRef}
+              className="pb-text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              aria-label="Your playbook"
+              placeholder="Start typing. A few honest lines are enough: what you are working on, who you would like to meet, what to skip."
+            />
+          </div>
+
+          {startedFromTemplate && draft === DEFAULT_TEMPLATE && (
+            <div className="pb-outline">
+              <span>This is a starting outline. Fill it in, or clear it and write your own.</span>
+              <button
+                type="button"
+                className="pd-btn"
+                onClick={() => {
+                  setDraft("");
+                  textareaRef.current?.focus();
+                }}
+              >
+                Clear the outline
+              </button>
+            </div>
+          )}
+
+          <p className="pb-note">
+            Nothing is kept until you press Save, or Cmd+S (Ctrl+S on Windows). A line like &ldquo;- [ ] follow up
+            with X&rdquo; becomes a to-do.
+          </p>
         </div>
 
-        {startedFromTemplate && draft === DEFAULT_TEMPLATE && (
-          <div className="pb-outline">
-            <span>This is a starting outline. Fill it in, or clear it and write your own.</span>
-            <button
-              type="button"
-              className="pd-btn"
-              onClick={() => {
-                setDraft("");
-                textareaRef.current?.focus();
-              }}
-            >
-              Clear the outline
-            </button>
-          </div>
-        )}
-
-        <p className="pb-note">
-          Nothing is kept until you press Save, or Cmd+S (Ctrl+S on Windows). A line like &ldquo;- [ ] follow up
-          with X&rdquo; becomes a to-do.
-        </p>
+        <aside className="pb-ideas" aria-labelledby="pb-ideas-title">
+          <h2 id="pb-ideas-title">Lines to start from</h2>
+          <p>Add one, then make it yours. Your agent works from this page.</p>
+          <ul>
+            {STARTER_LINES.map((line) => (
+              <li key={line}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft((current) => withLine(current === DEFAULT_TEMPLATE ? "" : current, line));
+                    textareaRef.current?.focus();
+                  }}
+                >
+                  <Plus size={13} aria-hidden="true" />
+                  <span>{line}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="pb-ideas-rules">
+            For what it may never do alone, <Link href="/dashboard/brief/rules">set a rule</Link>.
+          </p>
+        </aside>
       </div>
     </div>
   );

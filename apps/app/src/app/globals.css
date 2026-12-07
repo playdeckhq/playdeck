@@ -10788,11 +10788,13 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
 }
 
 /* ── Playbook: one page of plain writing the persona works from ──── */
+/* The page takes the height the main column has left under the top bar and the tabs. A height worked out from
+   the window forgot the tabs and made the page a tab row taller than the window, so it always scrolled. */
 .pb {
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-height: calc(var(--app-vh, 100vh) - var(--topbar-h));
+  min-height: 0;
   background: var(--v2-surface);
   color: var(--v2-ink);
 }
@@ -10809,10 +10811,20 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
 .pb-state.is-saved { color: var(--v2-ink-secondary); }
 .pb-state.is-saved svg { color: var(--success); }
 .pb-state.is-error { color: var(--danger); }
+/* The sheet on the left grows to the bottom of the window; the lines to start from keep to the side panel. */
 .pb-shell {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) var(--rail-w);
+  column-gap: var(--gutter);
+  align-items: stretch;
   width: 100%;
-  max-width: var(--page-col);
-  padding: 16px 20px 40px;
+  padding: 16px var(--frame-pad) 20px;
+}
+.pb-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 .pb-error {
   margin: 0 0 12px;
@@ -10825,6 +10837,8 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
 }
 /* The page itself: a sheet with room around the text. Focus shows on the sheet, not on the bare text box inside. */
 .pb-paper {
+  display: flex;
+  flex: 1;
   border: 1px solid var(--v2-line);
   border-radius: 14px;
   background: var(--v2-group);
@@ -10836,10 +10850,12 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   border-color: var(--v2-ink);
   box-shadow: 0 0 0 3px var(--v2-accent-glow);
 }
+/* 320px keeps a few lines in view in a very short window, where the page scrolls instead. */
 .pb-text {
   display: block;
+  flex: 1;
   width: 100%;
-  min-height: min(720px, calc(var(--app-vh, 100vh) * 0.68));
+  min-height: 320px;
   padding: 20px 24px 28px;
   border: 0;
   outline: 0;
@@ -10848,7 +10864,7 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   font: inherit;
   font-size: 14px;
   line-height: 1.7;
-  resize: vertical;
+  resize: none;
 }
 .pb-text::placeholder {
   color: var(--v2-ink-muted);
@@ -10870,18 +10886,85 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   --v2-well: var(--v2-well-in);
 }
 .pb-note {
-  margin: 14px 0 0;
+  margin: 12px 0 0;
   color: var(--v2-ink-muted);
   font-size: 12.5px;
   line-height: 1.5;
+}
+/* Lines to start from: the shared side panel, with each line a row that adds itself to the sheet. */
+.pb-ideas {
+  align-self: start;
+  min-width: 0;
+  padding: 16px 8px 14px;
+  border-radius: 14px;
+  background: var(--v2-group);
+}
+.pb-ideas h2 {
+  padding-inline: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.pb-ideas p {
+  margin-top: 4px;
+  padding-inline: 8px;
+  color: var(--v2-ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.pb-ideas ul {
+  display: grid;
+  gap: 2px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pb-ideas button {
+  display: grid;
+  grid-template-columns: 13px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--v2-ink);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.pb-ideas button svg {
+  margin-top: 3px;
+  color: var(--tone-teal);
+}
+.pb-ideas button:hover { background: var(--v2-dent); }
+.pb-ideas button:focus-visible {
+  outline: 2px solid var(--v2-ink);
+  outline-offset: -2px;
+}
+.pb-ideas .pb-ideas-rules { margin-top: 12px; }
+.pb-ideas a {
+  color: var(--v2-ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--v2-border-default);
+  text-underline-offset: 3px;
+}
+@media (max-width: 1000px) {
+  .pb-shell {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 16px;
+  }
 }
 .pb .pd-btn:focus-visible {
   outline: 2px solid var(--v2-ink);
   outline-offset: 2px;
 }
 @media (max-width: 640px) {
-  .pb > .pd-filters { padding-inline: 16px; }
-  .pb-shell { padding: 12px 16px 32px; }
+  .pb-shell { padding-block: 12px 32px; }
   .pb-text { padding: 16px 16px 24px; }
   .pb-outline {
     flex-direction: column;
