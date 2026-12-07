@@ -14,7 +14,6 @@ import { FamilyDinner } from './components/panels/FamilyDinner';
 import { GoogleData } from './components/panels/GoogleData';
 import { Knows } from './components/panels/Knows';
 import { OtherReplicas } from './components/panels/OtherReplicas';
-import { Proof } from './components/panels/Proof';
 import { Receipts } from './components/panels/Receipts';
 import { Rules } from './components/panels/Rules';
 import { Runs } from './components/panels/Runs';
@@ -114,7 +113,7 @@ export default function Home() {
                             <a className="button button--main" href={APP_URL}>
                                 Open the app
                             </a>
-                            <a className="button button--quiet" href="#body">
+                            <a className="button button--quiet" href="#idea">
                                 See what it gets
                             </a>
                         </div>
@@ -165,31 +164,6 @@ export default function Home() {
                             <span className="serif">in four cards.</span>
                         </h2>
                         <Bento />
-                    </div>
-                </section>
-
-                <section className="section classic" id="body">
-                    <div className="container container--wide">
-                        <Title lines={['What it may do', 'follows what you proved.']} />
-                        <p className="lede">
-                            An agent gets its own page, mailbox and computer only when a person stands behind it. That
-                            proof is on Concordium, where anyone can check it, and the more you prove, the more the agent
-                            may do. Press a level, or a part.
-                        </p>
-                        <div className="panels">
-                            <div className="pn pn--proof">
-                                <Proof />
-                            </div>
-                        </div>
-                        <p className="fineprint">
-                            One agent runs this way today: <a href={FIRST_AGENT_URL}>alex.playdeck.co</a>. Its page,
-                            mailbox, computer and schedules are live. It was refused the three parts that need a proved
-                            fact until its owner proved one on 4 Dec; mail out, the open web and the browser have run
-                            for it since, and its wallet has not. Its owner is a test account of ours with a made-up
-                            identity, so its steps were signed from a key file and the facts on its page are about no
-                            real person; no owner has verified through the browser wallet yet. Every check behind it can be repeated
-                            on <a href={PROOF_URL}>the proof page</a>, with no wallet and no account.
-                        </p>
                     </div>
                 </section>
 
