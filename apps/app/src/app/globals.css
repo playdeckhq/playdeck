@@ -10162,16 +10162,18 @@ body:has(.card-page) { background: #fff; }
   display: flex;
   flex: none;
   flex-direction: column;
-  /* 300 for the list itself, plus the frame's side padding it starts after. */
-  width: calc(300px + var(--frame-pad));
+  /* A pale panel inset by the frame's side padding, so it lines up with the page title above it. */
+  width: 300px;
   min-height: 0;
-  border-right: 1px solid var(--v2-line);
+  margin: 6px 0 12px var(--frame-pad);
+  border-radius: 18px;
+  background: var(--v2-group);
+  --v2-well: var(--v2-well-in);
 }
 .convo-find {
   position: relative;
   flex: none;
-  padding: 10px 14px 10px var(--frame-pad);
-  border-bottom: 1px solid var(--v2-line);
+  padding: 12px 12px 6px;
 }
 .convo-find .pd-field { max-width: none; }
 .convo-found {
@@ -10222,7 +10224,7 @@ body:has(.card-page) { background: #fff; }
   flex-direction: column;
   gap: 18px;
   min-height: 0;
-  padding: 14px 14px 14px var(--frame-pad);
+  padding: 10px 12px 14px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -10251,11 +10253,13 @@ body:has(.card-page) { background: #fff; }
 .convo-list {
   margin: 0;
   padding: 0;
-  border: 1px solid var(--v2-line);
-  border-radius: 14px;
-  background: var(--v2-group);
+  border: 0;
+  border-radius: 0;
+  background: none;
   list-style: none;
   --v2-well: var(--v2-well-in);
+  display: grid;
+  gap: 8px;
 }
 .convo-row {
   position: relative;
@@ -10264,14 +10268,12 @@ body:has(.card-page) { background: #fff; }
   align-items: center;
   padding: 10px 12px;
   transition: background 120ms ease;
+  border-radius: 14px;
+  background: var(--v2-surface);
 }
-.convo-row + .convo-row { border-top: 1px solid var(--v2-rule); }
-/* The list is not clipped, so that a focus ring is never cut off: the end rows take its corners. */
-.convo-row:first-child { border-radius: 13px 13px 0 0; }
-.convo-row:last-child { border-radius: 0 0 13px 13px; }
-.convo-row:only-child { border-radius: 13px; }
-.convo-row:not(.is-open):hover { background: color-mix(in srgb, var(--v2-ink) 3.5%, transparent); }
-.convo-row.is-open { background: var(--v2-surface-raised); }
+/* Each conversation is its own white card on the pale list; the open one takes the accent's tint. */
+.convo-row:not(.is-open):hover { box-shadow: inset 0 0 0 1px var(--v2-surface-overlay); }
+.convo-row.is-open { background: var(--v2-accent-soft-bg); box-shadow: inset 0 0 0 1px var(--v2-surface-overlay); }
 .convo-row-main {
   display: flex;
   flex: 1;
@@ -10341,15 +10343,21 @@ body:has(.card-page) { background: #fff; }
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--v2-ink);
-  color: var(--v2-surface);
+  background: var(--look-paint, var(--v2-ink));
+  color: #fff;
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .convo-row-status {
-  color: var(--v2-ink-muted);
+  color: var(--v2-accent);
   font-size: 12px;
+  width: fit-content;
+  margin-top: 3px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--v2-accent-soft-bg);
+  font-weight: 500;
 }
 .convo-row-status.is-wait { color: var(--warning); }
 .convo-row-status.is-stop { color: var(--danger); }
@@ -10364,13 +10372,13 @@ body:has(.card-page) { background: #fff; }
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--v2-line);
+  width: 38px;
+  height: 38px;
+  border: 0;
   border-radius: 50%;
-  background: var(--v2-surface-raised);
-  color: var(--v2-ink-secondary);
-  font-size: 12.5px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tone-violet) 40%, #fff), color-mix(in srgb, var(--tone-pink) 70%, #fff));
+  color: #fff;
+  font-size: 13px;
   font-weight: 600;
   overflow: hidden;
 }
@@ -10379,7 +10387,6 @@ body:has(.card-page) { background: #fff; }
   height: 100%;
   object-fit: cover;
 }
-.convo-row.is-open .convo-avatar { background: var(--v2-surface); }
 a.convo-avatar { transition: border-color 140ms ease; }
 a.convo-avatar:hover { border-color: var(--v2-line); }
 
@@ -10480,6 +10487,7 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
+  background: color-mix(in srgb, var(--v2-group) 55%, var(--v2-surface));
 }
 .convo-scroll > * { flex: none; }
 .convo-alert {
@@ -10535,17 +10543,18 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   max-width: 100%;
   padding: 8px 12px;
   border-radius: 14px 14px 14px 4px;
-  background: var(--v2-surface-raised);
+  background: var(--v2-surface);
   color: var(--v2-ink);
   font-size: 13.5px;
   line-height: 1.5;
   overflow-wrap: anywhere;
+  box-shadow: 0 1px 2px rgb(40 30 70 / 0.06), inset 0 0 0 1px var(--v2-surface-overlay);
 }
 .convo-msg.is-mine .convo-bubble {
   border-radius: 14px 14px 4px 14px;
-  background: var(--v2-ink);
-  /* White on the ink fill, and the dark surface once the theme turns the ink light. */
-  color: var(--v2-surface);
+  background: var(--look-paint, var(--v2-ink));
+  color: #fff;
+  box-shadow: none;
 }
 .convo-msg-meta {
   display: flex;
@@ -10620,10 +10629,11 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px;
-  border: 1px solid var(--v2-line);
-  border-radius: 14px;
-  background: var(--v2-group);
+  border: 0;
+  border-radius: 16px;
+  background: var(--look-art, var(--v2-group));
   --v2-well: var(--v2-well-in);
+  box-shadow: inset 0 0 0 1px var(--v2-surface-overlay);
 }
 .convo-meeting.is-waiting { border-color: transparent; }
 .convo-meeting-top {
@@ -10790,6 +10800,7 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
 .convo-request .convo-actions { justify-content: center; }
 
 /* ── Writing, or the line that says the persona is ─────────────────── */
+/* The thread stands on its own tint, so the composer needs no rule above it. */
 .convo-composer,
 .convo-handled {
   display: flex;
@@ -10798,7 +10809,6 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   gap: 8px 12px;
   align-items: center;
   padding: 10px var(--frame-pad) calc(12px + env(safe-area-inset-bottom)) 20px;
-  border-top: 1px solid var(--v2-line);
 }
 .convo-handled { justify-content: space-between; }
 .convo-handled p {
@@ -10811,17 +10821,16 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   gap: 6px;
   align-items: center;
   min-width: 0;
-  height: 40px;
-  padding: 0 5px 0 12px;
-  border: 1px solid var(--v2-line);
-  border-radius: 10px;
-  background: var(--v2-well);
+  height: 46px;
+  padding: 0 5px 0 16px;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  background: linear-gradient(var(--v2-surface), var(--v2-surface)) padding-box, var(--look-paint, var(--v2-line)) border-box;
   cursor: text;
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 .convo-compose-field:focus-within {
-  border-color: var(--v2-ink);
-  box-shadow: 0 0 0 3px var(--v2-accent-glow);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone-violet) 20%, transparent);
 }
 .convo-compose-field:has(input:disabled) { background: var(--v2-paper); }
 .convo-compose-field input {
@@ -11025,7 +11034,7 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
 }
 
 @media (max-width: 1000px) {
-  .convo-side { width: calc(260px + var(--frame-pad)); }
+  .convo-side { width: 260px; }
 }
 @media (max-width: 900px) {
   /* The small-screen header (56px) sits above the top bar. */
@@ -11039,6 +11048,8 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   /* One at a time: the list, or the conversation picked from it with a way back. */
   .convo-side {
     width: 100%;
+    margin: 0;
+    border-radius: 0;
     border-right: 0;
   }
   .convo.is-open .convo-side,
@@ -11494,8 +11505,8 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
 .team-rows {
   margin: 0;
   padding: 0;
-  border: 1px solid var(--v2-line);
-  border-radius: 14px;
+  border: 0;
+  border-radius: 16px;
   background: var(--v2-group);
   list-style: none;
   overflow: hidden;
@@ -11862,6 +11873,11 @@ textarea.team-input {
   flex-direction: column;
   width: 100%;
 }
+/* The search takes the bar's whole width up to the New team button, as on the other list pages' designs. */
+.team-list .pd-filters .pd-field {
+  flex: 1;
+  max-width: none;
+}
 .team-list-col {
   display: flex;
   flex-direction: column;
@@ -11886,7 +11902,7 @@ textarea.team-input {
   gap: 12px;
   width: 100%;
   min-width: 0;
-  padding: 11px 14px;
+  padding: 13px 16px;
   color: inherit;
 }
 a.team-row { transition: background 120ms ease; }
@@ -16202,7 +16218,7 @@ button .dot-grid { color: inherit; }
 .lrn-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--rail-w);
-  column-gap: var(--gutter);
+  column-gap: 16px;
   align-items: start;
   padding-inline: var(--frame-pad);
   min-height: calc(var(--app-vh, 100vh) - var(--topbar-h));
@@ -16211,9 +16227,13 @@ button .dot-grid { color: inherit; }
 .lrn-main {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 14px;
   min-width: 0;
-  padding: 20px 0 56px;
+  padding: 18px;
+  margin: 6px 0 24px;
+  border-radius: 18px;
+  background: var(--v2-group);
+  --v2-well: var(--v2-well-in);
 }
 .lrn-page :focus-visible {
   outline: 2px solid var(--v2-accent);
@@ -16248,9 +16268,9 @@ button .dot-grid { color: inherit; }
 
 .lrn-week {
   padding: 16px 16px 14px;
-  border: 1px solid var(--v2-line);
-  border-radius: 14px;
-  background: var(--v2-group);
+  border: 0;
+  border-radius: 16px;
+  background: var(--v2-surface);
   box-shadow: none;
   --v2-well: var(--v2-well-in);
 }
@@ -16360,6 +16380,9 @@ button .dot-grid { color: inherit; }
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+  background: var(--v2-surface);
 }
 .lrn-section-head h2 {
   font-size: 19px;
@@ -16375,19 +16398,22 @@ button .dot-grid { color: inherit; }
 }
 
 .lrn-list {
-  border: 1px solid var(--v2-line);
-  border-radius: 14px;
-  background: var(--v2-group);
+  border: 0;
+  border-radius: 0;
+  background: none;
   list-style: none;
   --v2-well: var(--v2-well-in);
+  display: grid;
+  gap: 8px;
 }
 .lrn-row {
   display: flex;
   gap: 14px;
   align-items: flex-start;
   padding: 14px 14px 14px 16px;
+  border-radius: 14px;
+  background: var(--v2-accent-soft-bg);
 }
-.lrn-row + .lrn-row { border-top: 1px solid var(--v2-rule); }
 .lrn-row-main {
   display: flex;
   flex: 1;
@@ -16587,12 +16613,12 @@ button .dot-grid { color: inherit; }
 
 .lrn-none {
   padding: 18px 16px;
-  border: 1px solid var(--v2-line);
-  border-radius: 14px;
+  border: 0;
+  border-radius: 16px;
   color: var(--v2-ink-secondary);
   font-size: 13px;
   line-height: 1.5;
-  background: var(--v2-group);
+  background: var(--v2-surface);
   --v2-well: var(--v2-well-in);
 }
 .lrn-hint {
@@ -16628,10 +16654,10 @@ button .dot-grid { color: inherit; }
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin: 20px 0 24px;
-  padding: 14px;
-  border: 1px solid var(--v2-line);
-  border-radius: 14px;
+  margin: 6px 0 24px;
+  padding: 18px;
+  border: 0;
+  border-radius: 18px;
   background: var(--v2-group);
   box-shadow: none;
   --v2-well: var(--v2-well-in);
@@ -16821,7 +16847,7 @@ button .dot-grid { color: inherit; }
 }
 
 @media (max-width: 640px) {
-  .lrn-main { padding: 18px 0 32px; }
+  .lrn-main { padding: 14px; }
   .lrn-hero h1 { font-size: 23px; }
   .lrn-verify { margin: 0 0 32px; }
   .lrn-row { flex-direction: column; }
