@@ -1,47 +1,45 @@
 /* ── Sign-in (SignIn.tsx) ──────────────────────────────────────────
-   One card on the app's paper grey. Its own si- prefix, because "Who may ask" in globals.css also uses door-
-   and its later .door rule turned this page's column into a grid. */
+   One card on a field of soft cloud: the words and the ways in on the left, a painting on the right, joined by a
+   torn edge. Its own si- prefix, because "Who may ask" in globals.css also uses door- and its later .door rule
+   turned this page's column into a grid. The page has one look; it does not follow the app's dark mode. */
 .si-page {
-  --si-ink: #0f172a;
-  --si-ink-2: #475569;
-  --si-ink-3: #8390a3;
-  --si-line: rgba(15, 23, 42, 0.08);
-  --si-line-strong: rgba(15, 23, 42, 0.14);
-  --si-accent: #2563eb;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
+  --si-ink: #14121a;
+  --si-ink-2: #4b4858;
+  /* The lightest text here that still reads at 4.5:1 on the card's white. */
+  --si-ink-3: #736f86;
+  --si-paper: #fff;
+  /* The page's colours are the painting's: its dusk blue, its violet, the pink of its petals. */
+  --si-dusk: #333c66;
+  --si-violet: #6a4390;
+  --si-petal: #c9508c;
+  --si-wash: #f1ecf8;
+  --si-wash-2: #e6def3;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 16px;
   min-height: var(--app-vh, 100dvh);
-  padding: 24px 16px;
-  background: #f7f8fa;
+  padding: 18px 24px 16px;
+  /* The veil over the picture keeps the clouds pale enough for the brand and the footer to read on them. */
+  background:
+    linear-gradient(rgba(244, 243, 247, 0.4), rgba(244, 243, 247, 0.4)),
+    url("/signin/clouds.webp") center / cover no-repeat,
+    #f3f1f5;
   color: var(--si-ink);
   font-family: var(--font-geist), system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.5;
 }
-.si-card {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  max-width: 400px;
-  padding: 32px;
-  border: 1px solid transparent;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -16px rgba(15, 23, 42, 0.12);
-}
 
 .si-brand {
   display: inline-flex;
-  align-self: flex-start;
+  justify-self: start;
   align-items: center;
   gap: 9px;
   border-radius: 8px;
   color: var(--si-ink);
 }
-/* The wordmark is the logo, drawn as on the website; the serif is only here. */
+/* The wordmark is the logo, drawn as on the website. */
 .si-wordmark {
   font-family: var(--font-fraunces), Georgia, serif;
   font-size: 19px;
@@ -51,50 +49,68 @@
 }
 .si-wordmark b { font-weight: 300; }
 
-.si-title {
-  margin-top: 24px;
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
+/* The card is a container so its type and padding follow its own width, whatever the window's. 132px is the
+   brand row, the footer and the page's own gaps, which have to fit in the window with it. */
+.si-card {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-self: center;
+  width: min(920px, 100%);
+  height: min(760px, calc(var(--app-vh, 100dvh) - 132px));
+  min-height: 560px;
+  overflow: hidden;
+  border-radius: 36px;
+  background: var(--si-paper);
+  box-shadow: 0 40px 90px -50px rgba(86, 52, 96, 0.45);
 }
-.si-lede {
-  margin-top: 8px;
-  color: var(--si-ink-2);
+
+.si-words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(26px, 4.8cqi, 46px) clamp(22px, 4.8cqi, 46px) clamp(20px, 3cqi, 28px);
+}
+.si-title {
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-size: clamp(34px, 5.5cqi, 52px);
+  font-weight: 400;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* The picture takes whatever height the words and the ways in leave. 72px is what is left at the card's least
+   height when every way in is offered and a status line is showing; below that the picture is too small to read. */
+.si-figure {
+  position: relative;
+  flex: 1 1 0;
+  align-self: stretch;
+  min-height: 72px;
+  margin: 4px 0;
+}
+/* The picture has a clear ground, so only the figure and its glow land on the paper. */
+.si-figure img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .si-ways {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 24px;
+  align-items: stretch;
+  gap: 8px;
+  width: min(100%, 300px);
 }
-/* With no passkey here and no other way switched on, the column has no buttons and takes no room. */
 .si-ways:empty { display: none; }
-.si-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: #eff1f5;
-  color: var(--si-ink);
-  font: inherit;
-  font-weight: 600;
-}
-.si-btn:hover:not(:disabled) { background: #e4e8ef; }
-.si-btn:disabled { cursor: progress; opacity: 0.6; }
-.si-btn--main {
-  border-color: transparent;
-  background: var(--si-accent);
-  color: #fff;
-}
-.si-btn--main:hover:not(:disabled) { background: #1d4fd8; }
 
-/* Google draws its own button here. The slot holds that button's height before it arrives, so nothing jumps. */
+/* Google draws its own button here. The slot keeps the button's height while it loads. */
 .si-google {
   display: flex;
   justify-content: center;
@@ -103,150 +119,191 @@
 .si-or {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   color: var(--si-ink-3);
   font-size: 12.5px;
+  line-height: 1;
 }
 .si-or::before,
 .si-or::after {
-  content: "";
   flex: 1;
   height: 1px;
-  background: var(--si-line);
+  background: var(--si-wash-2);
+  content: "";
 }
-.si-alt {
-  color: var(--si-ink-2);
-  font-size: 13px;
-  text-align: center;
-}
-.si-alt button {
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--si-accent);
+
+/* Every way in is the same pill. The one that starts a new agent is filled with the painting's colours; the others
+   wear the same colours as a ring, drawn as a second background because a border cannot take a gradient and keep
+   round corners. */
+.si-btn {
+  --si-paint: linear-gradient(105deg, var(--si-dusk) 0%, var(--si-violet) 52%, var(--si-petal) 100%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 18px;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  background: linear-gradient(var(--si-paper), var(--si-paper)) padding-box, var(--si-paint) border-box;
+  color: var(--si-dusk);
   font: inherit;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+  transition: filter 160ms ease, box-shadow 160ms ease;
 }
-.si-alt button:hover:not(:disabled) { text-decoration: underline; }
-.si-alt button:disabled { cursor: progress; opacity: 0.6; }
-.si-hint {
-  margin-top: -4px;
-  color: var(--si-ink-3);
-  font-size: 12px;
-  line-height: 1.45;
-  text-align: center;
+.si-btn:hover:not(:disabled) {
+  background: linear-gradient(var(--si-wash), var(--si-wash)) padding-box, var(--si-paint) border-box;
+}
+.si-btn:disabled { cursor: progress; opacity: 0.6; }
+.si-btn--main {
+  background: var(--si-paint) border-box;
+  box-shadow: 0 12px 24px -14px rgba(106, 67, 144, 0.75);
+  color: #fff;
+}
+.si-btn--main:hover:not(:disabled) {
+  background: var(--si-paint) border-box;
+  box-shadow: 0 14px 28px -14px rgba(106, 67, 144, 0.9);
+  filter: brightness(1.1);
 }
 
 .si-status,
 .si-error {
-  margin-top: 12px;
+  max-width: 320px;
+  margin-top: 10px;
   font-size: 13px;
+  text-align: center;
 }
 .si-status { color: var(--si-ink-2); }
 .si-error { color: #b91c1c; }
-.si-status + .si-error { margin-top: 6px; }
+.si-status + .si-error { margin-top: 4px; }
 
-.si-example {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 20px;
-  padding: 12px 14px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: #f7f8fa;
-}
-.si-example-face {
-  display: block;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-}
-.si-example-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-width: 0;
-}
-.si-example-name {
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-.si-example-tag {
-  margin-left: 6px;
+.si-lede {
+  max-width: 300px;
+  margin-top: 12px;
   color: var(--si-ink-3);
-  font-size: 12.5px;
-  font-weight: 400;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
 }
-.si-example-line {
+.si-more {
+  display: grid;
+  gap: 2px;
+  margin-top: 8px;
   color: var(--si-ink-2);
   font-size: 13px;
-  line-height: 1.4;
+  text-align: center;
 }
-.si-example-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 6px;
-  padding: 1px 9px 1px 7px;
-  border-radius: 999px;
-  background: #e8f6ee;
-  color: #15803d;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 20px;
-}
-
-.si-help {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid transparent;
-  color: var(--si-ink-2);
-  font-size: 13px;
-}
-.si-help button {
+.si-more button {
   padding: 0;
   border: 0;
   border-radius: 4px;
   background: none;
-  color: var(--si-accent);
+  color: var(--si-violet);
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
-.si-help button:hover:not(:disabled) { text-decoration: underline; }
-.si-help button:disabled { cursor: progress; opacity: 0.6; }
+.si-more button:hover:not(:disabled) { color: var(--si-dusk); }
+.si-more button:disabled { cursor: progress; opacity: 0.6; }
+
+/* The fill is the painting's own dusk blue, seen only until the picture has loaded. */
+.si-art {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: #3a4270;
+}
+/* Held to its left edge: the flowers sit left of the picture's middle, and cropping from the right keeps them whole. */
+.si-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0% 50%;
+}
+/* Each tear overlaps its neighbour by a pixel, so no hairline of painting shows between paper and tear. */
+.si-tear {
+  position: absolute;
+  fill: var(--si-paper);
+}
+.si-tear--side {
+  top: 0;
+  left: -1px;
+  width: 15px;
+  height: 100%;
+}
+.si-tear--foot {
+  display: none;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 13px;
+}
 
 .si-foot {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 6px 16px;
-  color: var(--si-ink-3);
+  gap: 6px 18px;
+  color: var(--si-ink-2);
   font-size: 12.5px;
 }
 .si-foot a {
   border-radius: 4px;
   color: inherit;
 }
-.si-foot a:hover { color: var(--si-ink-2); }
+.si-foot a:hover {
+  color: var(--si-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 .si-page a:focus-visible,
 .si-page button:focus-visible {
-  outline: 2px solid var(--si-accent);
-  outline-offset: 2px;
+  outline: 2px solid var(--si-violet);
+  outline-offset: 3px;
 }
 
-@media (max-width: 640px) {
+/* Too narrow for two halves: the painting becomes a band across the top and the paper tears along its foot. */
+@media (max-width: 760px) {
+  .si-page { padding: 14px 14px 16px; }
   .si-card {
-    max-width: none;
-    padding: 24px 20px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 170px auto;
+    width: min(460px, 100%);
+    height: auto;
+    min-height: 0;
+    border-radius: 28px;
+  }
+  .si-art { order: -1; }
+  .si-art img { object-position: 30% 44%; }
+  .si-tear--side { display: none; }
+  .si-tear--foot { display: block; }
+  .si-words { padding: 20px 22px 22px; }
+  .si-title { font-size: clamp(32px, 9.6cqi, 44px); }
+  .si-figure {
+    flex: none;
+    height: 190px;
+  }
+  /* On a phone the small lines are read at arm's length, so they go up a size. */
+  .si-status,
+  .si-error,
+  .si-lede,
+  .si-more { font-size: 14px; }
+}
+/* The narrowest phones: the longest button label ("Sign in with your passkey") has to stay on one line. */
+@media (max-width: 380px) {
+  .si-btn {
+    gap: 7px;
+    padding: 0 12px;
+    font-size: 14px;
   }
 }

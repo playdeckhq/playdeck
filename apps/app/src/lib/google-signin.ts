@@ -21,7 +21,7 @@ interface ButtonOptions {
   theme: "outline";
   size: "large";
   text: "continue_with";
-  shape: "rectangular";
+  shape: "pill";
   logo_alignment: "center";
   width: number;
 }
@@ -120,7 +120,7 @@ export async function drawGoogleButton(
     theme: "outline",
     size: "large",
     text: "continue_with",
-    shape: "rectangular",
+    shape: "pill",
     logo_alignment: "center",
     // Google draws its button between 200 and 400 pixels wide.
     width: Math.max(200, Math.min(400, Math.floor(width))),

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { Fingerprint, KeyRound, ShieldCheck } from "lucide-react";
+import { Fingerprint, LogIn } from "lucide-react";
 
 import { Monogram } from "@/components/ui";
 import { CHAIN_UI } from "@/lib/chainUi";
@@ -20,6 +20,8 @@ import {
   type WalletSignInConfig,
 } from "@/lib/wallet-signin";
 
+import { SignInArt } from "./SignInArt";
+
 import "./signin.css";
 
 const SITE = "https://www.playdeck.co";
@@ -30,6 +32,8 @@ const LINKEDIN_SIGN_IN = process.env.NEXT_PUBLIC_FEATURE_LINKEDIN_SIGNIN === "tr
 
 // After this long with no answer from the sign-in provider, the button says it is still working.
 const SLOW_AFTER_MS = 3000;
+
+const PASSKEY_HINT = "Passkeys work with Face ID, Touch ID, Windows Hello, Android phones and most password managers.";
 
 type Way = "join" | "enter" | "wallet" | "test-key" | "linkedin" | "google";
 
@@ -239,108 +243,98 @@ export function SignIn() {
   else if (passkey === "none" && walletOffered && CHAIN_UI) line = "This browser cannot use a passkey here. Use a wallet instead, or another device.";
   else if (passkey === "none") line = "This browser cannot use a passkey here. Try another browser or device.";
 
+  const passkeyBusy = busy || passkey === "loading";
+
   return (
     <main className="si-page">
+      <a className="si-brand" href={SITE} aria-label="Playdeck, the website">
+        <Monogram size="sm" />
+        <span className="si-wordmark">
+          play<b>deck</b>
+        </span>
+      </a>
+
       <section className="si-card" aria-labelledby="si-title">
-        <a className="si-brand" href={SITE} aria-label="Playdeck, the website">
-          <Monogram size="sm" />
-          <span className="si-wordmark">
-            play<b>deck</b>
-          </span>
-        </a>
+        <div className="si-words">
+          <h1 id="si-title" className="si-title">
+            An agent that works as you
+          </h1>
 
-        <h1 id="si-title" className="si-title">
-          {GOOGLE_CLIENT_ID ? "Welcome to Playdeck" : "Set up your Playdeck"}
-        </h1>
-        <p className="si-lede">
-          {GOOGLE_CLIENT_ID
-            ? "New here or coming back, it is the same button. No password to remember."
-            : CHAIN_UI
-            ? "Your face, fingerprint or device PIN is all it takes. No wallet, no email, no password."
-            : "Your face, fingerprint or device PIN is all it takes. No email, no password."}
-        </p>
+          {/* A picture of what is being set up, not a control. */}
+          <div className="si-figure" aria-hidden="true">
+            <img src="/signin/agent.webp" alt="" width={720} height={720} />
+          </div>
 
-        <div className="si-ways">
-          {GOOGLE_CLIENT_ID && google !== "failed" && (
-            <>
-              <div ref={googleSlot} className="si-google" aria-busy={google === "loading"} />
-              {passkey !== "none" && <p className="si-or">or</p>}
-            </>
-          )}
-          {GOOGLE_CLIENT_ID && passkey !== "none" && (
-            <>
-              <button type="button" className="si-btn" disabled={busy || passkey === "loading"} onClick={() => withPasskey("join")}>
-                <Fingerprint size={18} aria-hidden="true" />
-                Create with a passkey
-              </button>
-              <p className="si-alt">
-                Made one already?{" "}
-                <button type="button" disabled={busy || passkey === "loading"} onClick={() => withPasskey("enter")}>
-                  Sign in with your passkey
+          <div className="si-ways">
+            {GOOGLE_CLIENT_ID && google !== "failed" && (
+              <>
+                <div ref={googleSlot} className="si-google" aria-busy={google === "loading"} />
+                {passkey !== "none" && <p className="si-or">or</p>}
+              </>
+            )}
+            {passkey !== "none" && (
+              <>
+                <button type="button" className="si-btn si-btn--main" title={PASSKEY_HINT} disabled={passkeyBusy} onClick={() => withPasskey("join")}>
+                  <Fingerprint size={18} aria-hidden="true" />
+                  {GOOGLE_CLIENT_ID ? "Create with a passkey" : "Create my Playdeck"}
                 </button>
-              </p>
-              <p className="si-hint">Passkeys work with Face ID, Touch ID, Windows Hello, Android phones and most password managers.</p>
-            </>
-          )}
-          {!GOOGLE_CLIENT_ID && passkey !== "none" && (
-            <>
-              <button type="button" className="si-btn si-btn--main" disabled={busy || passkey === "loading"} onClick={() => withPasskey("join")}>
-                <Fingerprint size={18} aria-hidden="true" />
-                Create my Playdeck
+                <button type="button" className="si-btn" disabled={passkeyBusy} onClick={() => withPasskey("enter")}>
+                  <LogIn size={17} aria-hidden="true" />
+                  {GOOGLE_CLIENT_ID ? "Sign in with your passkey" : "I already have one"}
+                </button>
+              </>
+            )}
+            {LINKEDIN_SIGN_IN && (
+              <button type="button" className="si-btn" disabled={busy} onClick={withLinkedIn}>
+                <LinkedInLogo />
+                {busyWith === "linkedin" && slow ? "Still going…" : "Continue with LinkedIn"}
               </button>
-              <button type="button" className="si-btn" disabled={busy || passkey === "loading"} onClick={() => withPasskey("enter")}>
-                I already have one
-              </button>
-            </>
+            )}
+          </div>
+
+          {line !== null && (
+            <p className="si-status" aria-live="polite">
+              {line}
+            </p>
           )}
-          {LINKEDIN_SIGN_IN && (
-            <button type="button" className="si-btn" disabled={busy} onClick={withLinkedIn}>
-              <LinkedInLogo />
-              {busyWith === "linkedin" && slow ? "Still going…" : "Continue with LinkedIn"}
-            </button>
+          {!busy && (problem !== null || returnedWithError) && (
+            <p className="si-error" role="alert">
+              {problem ?? "Sign-in did not go through. Try again."}
+            </p>
           )}
-          {testAccount !== null && (
-            <button type="button" className="si-btn" disabled={busy} onClick={() => withTestKey(testAccount)}>
-              <KeyRound size={16} aria-hidden="true" />
-              Sign in with this machine’s test key
-            </button>
+
+          <p className="si-lede">
+            {GOOGLE_CLIENT_ID
+              ? "New here or coming back, it is the same button. No password to remember."
+              : CHAIN_UI
+              ? "Your face, fingerprint or device PIN is all it takes. No wallet, no email, no password."
+              : "Your face, fingerprint or device PIN is all it takes. No email, no password."}
+          </p>
+
+          {(walletOffered || testAccount !== null) && (
+            <div className="si-more">
+              {walletOffered && (
+                <p>
+                  Signed up with a wallet?{" "}
+                  <button type="button" disabled={busy} onClick={withWallet}>
+                    Use the wallet
+                  </button>
+                </p>
+              )}
+              {/* Offered only by a server set up for development, so it stays out of the row of buttons. */}
+              {testAccount !== null && (
+                <p>
+                  Testing on this machine?{" "}
+                  <button type="button" disabled={busy} onClick={() => withTestKey(testAccount)}>
+                    Sign in with its test key
+                  </button>
+                </p>
+              )}
+            </div>
           )}
         </div>
 
-        {line !== null && (
-          <p className="si-status" aria-live="polite">
-            {line}
-          </p>
-        )}
-        {!busy && (problem !== null || returnedWithError) && (
-          <p className="si-error" role="alert">
-            {problem ?? "Sign-in did not go through. Try again."}
-          </p>
-        )}
-
-        {/* A picture of what is being set up, not a control: nothing in it can be clicked. */}
-        <div className="si-example" role="img" aria-label="An example Playdeck with 1 draft waiting for your yes. It asks before acting.">
-          <img className="si-example-face" src="/people/clara.svg" alt="" width={44} height={44} />
-          <div className="si-example-text">
-            <span className="si-example-name">
-              Your Playdeck<span className="si-example-tag">example</span>
-            </span>
-            <span className="si-example-line">1 draft waiting for your yes</span>
-            <span className="si-example-pill">
-              <ShieldCheck size={13} aria-hidden="true" />
-              Asks before acting
-            </span>
-          </div>
-        </div>
-
-        {walletOffered && (
-          <div className="si-help">
-            <span>Signed up with a wallet?</span>
-            <button type="button" disabled={busy} onClick={withWallet}>
-              Use the wallet
-            </button>
-          </div>
-        )}
+        <SignInArt />
       </section>
 
       <footer className="si-foot">
