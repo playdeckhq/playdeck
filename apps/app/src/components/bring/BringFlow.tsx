@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Check, Copy, ExternalLink, Info, Lock } from "lucide-react";
 
 import { SentFee } from "@/app/dashboard/settings/identity/SentFee";
 import {
@@ -29,6 +29,8 @@ import {
 } from "@/lib/bring";
 import { WalletRejected, connectWallet, isRejection, messageOf, type SentStep, type Wallet } from "@/lib/concordium";
 
+import { ShortKey } from "./ShortKey";
+
 type CallStep = Exclude<BringStep, "switch_off">;
 type StepState = { state: "idle" | "working" | "done" | "failed"; sent?: SentStep; note?: string };
 
@@ -43,6 +45,54 @@ const STEP_WORDS: Record<CallStep, string> = {
   register: "Register the agent",
   pin_card: "Pin the agent's card",
 };
+
+/** What each step asks of the owner, in one line. A finished step says what was done there instead. */
+const STEP_ASKS = {
+  owner: "The account that will stand behind the agent.",
+  key: "Its name, what it does, and one signature from its own key.",
+  bind_key: "Your wallet approves a call that ties the agent's key to your account.",
+  register: "Your wallet approves a call that adds the agent to Concordium's Agent Registry.",
+  pin_card: "Your wallet approves a call that pins the agent's card, so anyone can check it has not changed.",
+} as const;
+
+type Stage = "done" | "ready" | "working" | "failed" | "waiting";
+
+const STAGE_WORDS: Record<Stage, string> = {
+  done: "Done",
+  ready: "Ready",
+  working: "Waiting for your wallet and the chain",
+  failed: "Did not go through",
+  waiting: "Waiting for the step before",
+};
+
+interface StepProps {
+  number: number;
+  title: string;
+  summary: ReactNode;
+  stage: Stage;
+  children?: ReactNode;
+}
+
+/** One step as a card: its number, its name, one line about it, and where it stands. Its body is what the owner does there. */
+function Step({ number, title, summary, stage, children }: StepProps) {
+  return (
+    <li className={`bring-step is-${stage}`}>
+      <span className="bring-step-no" aria-hidden="true">
+        {number}
+      </span>
+      <div className="bring-step-head">
+        <h3>{title}</h3>
+        <p>{summary}</p>
+      </div>
+      <span className={`bring-stage is-${stage}`}>
+        {stage === "done" && <Check size={14} aria-hidden="true" />}
+        {stage === "waiting" && <Lock size={13} aria-hidden="true" />}
+        {STAGE_WORDS[stage]}
+      </span>
+      <div className="bring-step-body">{children}</div>
+    </li>
+  );
+}
 
 // The registry's index can take a few seconds to list a new agent after its call is final.
 const INDEX_READS = 6;
@@ -192,9 +242,9 @@ export default function BringFlow({ userId, onBrought }: Props) {
     }
   }
 
-  const statusOf = (step: CallStep, ready: boolean) => {
-    const now = steps[step];
-    return now.state === "done" ? "Done" : now.state === "working" ? "Waiting for your wallet and the chain" : now.state === "failed" ? "Did not go through" : ready ? "Ready" : "Waiting for the step before";
+  const stageOf = (step: CallStep, ready: boolean): Stage => {
+    const now = steps[step].state;
+    return now === "done" ? "done" : now === "working" ? "working" : now === "failed" ? "failed" : ready ? "ready" : "waiting";
   };
 
   const keyReady = started !== null && signature !== null;
@@ -204,116 +254,137 @@ export default function BringFlow({ userId, onBrought }: Props) {
 
   return (
     <section className="bring-flow" aria-labelledby="bring-flow-title">
-      <h2 className="pd-h" id="bring-flow-title">
+      <h2 className="bring-title" id="bring-flow-title">
         Give an agent a verified owner
       </h2>
-      <p className="bring-lede">
-        Any agent that can sign an HTTP request works, for example one whose key lives on Base Sepolia or on Solana devnet.
-        Your Concordium wallet approves three calls. Playdeck pays the fees when this is the account that owns your agent, so it needs
-        no CCD; otherwise your wallet asks you to pay them, and each step says why.
-      </p>
+      <p className="bring-lede">Connect your wallet, prove the agent&apos;s key is yours, and register it on Concordium.</p>
 
       <ol className="bring-steps">
-        <li className={`bring-step${owner ? " is-done" : ""}`}>
-          <h3>Your Concordium account</h3>
-          {owner ? (
-            <p className="bring-note">
-              <Check size={14} aria-hidden="true" /> Connected: <code>{owner.account}</code>
-            </p>
-          ) : (
+        <Step
+          number={1}
+          title="Your Concordium account"
+          stage={owner ? "done" : "ready"}
+          summary={
+            owner ? (
+              <>
+                Connected: <ShortKey value={owner.account} />
+              </>
+            ) : (
+              STEP_ASKS.owner
+            )
+          }
+        >
+          {!owner && (
             <button type="button" className="pd-btn pd-btn--primary" onClick={connectOwner} disabled={busy !== null}>
               {busy === "owner" ? "Waiting for your wallet…" : "Connect Concordium wallet"}
             </button>
           )}
-        </li>
+        </Step>
 
-        <li className={`bring-step${keyReady ? " is-done" : ""}`}>
-          <h3>The agent and its key</h3>
-          <div className="bring-fields">
-            <label className="wal-label">
-              Name
-              <input className="wal-input" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder="Research bot" disabled={keyReady} />
-            </label>
-            <label className="wal-label">
-              What it does
-              <input className="wal-input" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={400} placeholder="Finds and summarises papers." disabled={keyReady} />
-            </label>
-          </div>
-          <fieldset className="wal-fieldset" disabled={keyReady}>
-            <legend>Which key is the agent&apos;s</legend>
-            {(Object.keys(KIND_WORDS) as KeyKind[]).map((choice) => (
-              <label className="wal-check" key={choice}>
-                <input type="radio" name="bring-kind" checked={kind === choice} onChange={() => { setKind(choice); if (choice === "nochain") setMethod("command"); }} />
-                {KIND_WORDS[choice].label}
-                <small className="bring-hint">{KIND_WORDS[choice].hint}</small>
-              </label>
-            ))}
-          </fieldset>
-          {kind !== "evm" && (
-            <p className="bring-note">
-              An ed25519 key is bound under the label {SOLANA_DEVNET} (Solana devnet), even when it lives on no chain: today a gate checks
-              ed25519 signatures only from keys with a Solana label. The key holds nothing on Solana.
-            </p>
-          )}
-          {kind !== "nochain" && !keyReady && (
-            <div className="bring-tabs" role="radiogroup" aria-label="How the key signs">
-              <label className="wal-check">
-                <input type="radio" name="bring-method" checked={method === "wallet"} onChange={() => setMethod("wallet")} />
-                It is in a wallet in this browser
-              </label>
-              <label className="wal-check">
-                <input type="radio" name="bring-method" checked={method === "command"} onChange={() => setMethod("command")} />
-                It is on a server or in a file
-              </label>
-            </div>
-          )}
-          {!keyReady && method === "wallet" && kind !== "nochain" && (
+        <Step
+          number={2}
+          title="The agent and its key"
+          stage={keyReady ? "done" : owner ? "ready" : "waiting"}
+          summary={
+            keyReady && started ? (
+              <>
+                {name.trim()} · Signed by <ShortKey value={started.key.address} /> under {started.key.namespace}
+                {started.bound_to === owner?.account ? ", and already bound to your account" : ""}
+              </>
+            ) : (
+              STEP_ASKS.key
+            )
+          }
+        >
+          {owner && !keyReady && (
             <>
-              <p className="bring-note">
-                {kind === "evm"
-                  ? "Your wallet asks twice: once so Playdeck can read the key's public half, once to sign the statement that names your Concordium account. Neither moves anything."
-                  : "Your Solana wallet signs the statement that names your Concordium account. It moves nothing."}
-              </p>
-              <button type="button" className="pd-btn pd-btn--primary" onClick={signInWallet} disabled={!owner || !named || busy !== null}>
-                {busy === "key" ? "Waiting for the agent's wallet…" : "Sign with the agent's wallet"}
-              </button>
-            </>
-          )}
-          {!keyReady && method === "command" && (
-            <>
-              {kind === "evm" && (
+              <div className="bring-fields">
                 <label className="wal-label">
-                  Chain of the key
-                  <input className="wal-input" value={evmChain} onChange={(event) => setEvmChain(event.target.value.trim())} placeholder="eip155:84532" />
+                  Name
+                  <input className="wal-input" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder="Research bot" disabled={keyReady} />
                 </label>
+                <label className="wal-label">
+                  What it does
+                  <input className="wal-input" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={400} placeholder="Finds and summarises papers." disabled={keyReady} />
+                </label>
+              </div>
+              <fieldset className="wal-fieldset" disabled={keyReady}>
+                <legend>Which key is the agent&apos;s</legend>
+                {(Object.keys(KIND_WORDS) as KeyKind[]).map((choice) => (
+                  <label className="wal-check" key={choice}>
+                    <input type="radio" name="bring-kind" checked={kind === choice} onChange={() => { setKind(choice); if (choice === "nochain") setMethod("command"); }} />
+                    {KIND_WORDS[choice].label}
+                    <small className="bring-hint">{KIND_WORDS[choice].hint}</small>
+                  </label>
+                ))}
+              </fieldset>
+              {kind !== "evm" && (
+                <p className="bring-note">
+                  An ed25519 key is bound under the label {SOLANA_DEVNET} (Solana devnet), even when it lives on no chain: today a gate checks
+                  ed25519 signatures only from keys with a Solana label. The key holds nothing on Solana.
+                </p>
               )}
-              <p className="bring-note">Run this where the agent&apos;s key is. It signs and sends nothing else, and prints one line.</p>
-              <pre className="bring-code">{owner ? signCommand(kind, owner.account, chain) : "Connect your Concordium wallet to see the command."}</pre>
-              <label className="wal-label">
-                The line it printed
-                <textarea className="wal-input bring-paste" value={pasted} onChange={(event) => setPasted(event.target.value)} rows={3} placeholder='{"v":1,"owner":"…","signature_hex":"…"}' />
-              </label>
-              <button type="button" className="pd-btn pd-btn--primary" onClick={usePasted} disabled={!owner || !named || pasted.trim() === "" || busy !== null}>
-                {busy === "key" ? "Checking…" : "Use this signature"}
-              </button>
+              {kind !== "nochain" && !keyReady && (
+                <div className="bring-tabs" role="radiogroup" aria-label="How the key signs">
+                  <label className="wal-check">
+                    <input type="radio" name="bring-method" checked={method === "wallet"} onChange={() => setMethod("wallet")} />
+                    It is in a wallet in this browser
+                  </label>
+                  <label className="wal-check">
+                    <input type="radio" name="bring-method" checked={method === "command"} onChange={() => setMethod("command")} />
+                    It is on a server or in a file
+                  </label>
+                </div>
+              )}
+              {!keyReady && method === "wallet" && kind !== "nochain" && (
+                <>
+                  <p className="bring-note">
+                    {kind === "evm"
+                      ? "Your wallet asks twice: once so Playdeck can read the key's public half, once to sign the statement that names your Concordium account. Neither moves anything."
+                      : "Your Solana wallet signs the statement that names your Concordium account. It moves nothing."}
+                  </p>
+                  <button type="button" className="pd-btn pd-btn--primary" onClick={signInWallet} disabled={!owner || !named || busy !== null}>
+                    {busy === "key" ? "Waiting for the agent's wallet…" : "Sign with the agent's wallet"}
+                  </button>
+                </>
+              )}
+              {!keyReady && method === "command" && (
+                <>
+                  {kind === "evm" && (
+                    <label className="wal-label">
+                      Chain of the key
+                      <input className="wal-input" value={evmChain} onChange={(event) => setEvmChain(event.target.value.trim())} placeholder="eip155:84532" />
+                    </label>
+                  )}
+                  <p className="bring-note">Run this where the agent&apos;s key is. It signs and sends nothing else, and prints one line.</p>
+                  <pre className="bring-code">{owner ? signCommand(kind, owner.account, chain) : "Connect your Concordium wallet to see the command."}</pre>
+                  <label className="wal-label">
+                    The line it printed
+                    <textarea className="wal-input bring-paste" value={pasted} onChange={(event) => setPasted(event.target.value)} rows={3} placeholder='{"v":1,"owner":"…","signature_hex":"…"}' />
+                  </label>
+                  <button type="button" className="pd-btn pd-btn--primary" onClick={usePasted} disabled={!owner || !named || pasted.trim() === "" || busy !== null}>
+                    {busy === "key" ? "Checking…" : "Use this signature"}
+                  </button>
+                </>
+              )}
             </>
           )}
-          {keyReady && started && (
-            <p className="bring-note">
-              <Check size={14} aria-hidden="true" /> Signed by <code>{started.key.address}</code> under {started.key.namespace}
-              {started.bound_to === owner?.account ? ", and already bound to your account." : "."}
-            </p>
-          )}
-        </li>
+        </Step>
 
-        {(["bind_key", "register", "pin_card"] as CallStep[]).map((step) => {
+        {(["bind_key", "register", "pin_card"] as CallStep[]).map((step, index) => {
           const ready = step === "bind_key" ? keyReady : step === "register" ? bound : registered;
           const action = step === "bind_key" ? bind : step === "register" ? register : pin;
           const state = steps[step];
+          const stage = stageOf(step, ready);
           return (
-            <li key={step} className={`bring-step${state.state === "done" ? " is-done" : ""}`}>
-              <h3>{STEP_WORDS[step]}</h3>
-              <p className="bring-status">{statusOf(step, ready)}</p>
+            <Step
+              key={step}
+              // The two steps before these are the account and the key.
+              number={index + 3}
+              title={STEP_WORDS[step]}
+              stage={stage}
+              summary={stage === "done" ? (state.note ?? "Final on Concordium.") : STEP_ASKS[step]}
+            >
               {step === "pin_card" && ready && state.state !== "done" && (
                 <div className="bring-fields">
                   <label className="wal-label">
@@ -331,15 +402,15 @@ export default function BringFlow({ userId, onBrought }: Props) {
                   </p>
                 </div>
               )}
-              {state.state !== "done" && (
+              {stage !== "done" && stage !== "waiting" && (
                 <button type="button" className="pd-btn pd-btn--primary" onClick={action} disabled={!ready || busy !== null}>
                   {busy === step ? "Waiting…" : state.state === "failed" ? "Try again" : "Approve in your wallet"}
                 </button>
               )}
               {state.sent && <SentFee sent={state.sent} />}
-              {state.note && <p className={`bring-note${state.state === "failed" ? " is-problem" : ""}`}>{state.note}</p>}
+              {stage === "failed" && state.note && <p className="bring-note is-problem">{state.note}</p>}
               {step === "pin_card" && toHost && <pre className="bring-code">{toHost}</pre>}
-            </li>
+            </Step>
           );
         })}
       </ol>
@@ -378,6 +449,15 @@ export default function BringFlow({ userId, onBrought }: Props) {
           </button>
         </section>
       )}
+
+      <p className="bring-foot">
+        <Info size={15} aria-hidden="true" />
+        <span>
+          Any agent that can sign an HTTP request works, for example one whose key lives on Base Sepolia or on Solana devnet.
+          Your Concordium wallet approves three calls. Playdeck pays the fees when this is the account that owns your agent, so it
+          needs no CCD; otherwise your wallet asks you to pay them, and each step says why.
+        </span>
+      </p>
     </section>
   );
 }

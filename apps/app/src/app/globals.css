@@ -18487,91 +18487,160 @@ button .dot-grid { color: inherit; }
 .osi-client-line .gtu-more { align-self: baseline; }
 
 /* ── Bring your agent (/dashboard/bring) ─────────────────────────────
-   One screen: the owner's account, the agent's key, three approvals, the result, then the agents brought before.
-   Each step is a row on a rail; a finished step keeps its place and turns its marker solid, so the order stays
-   readable while the owner works down it. */
+   Two pale panels: the five steps on the left, the agents brought before on the right. Each step is a white card
+   with its number, one line about it, and where it stands. Only the step the owner is on opens, and that card
+   is the painted one, so a first visit shows five short lines and one button. */
 
 .bring-page {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--rail-w);
-  gap: 16px var(--gutter);
-  align-items: start;
-  padding: 16px var(--frame-pad) 48px;
+  grid-template-columns: minmax(0, 1fr) minmax(264px, 0.42fr);
+  gap: 16px;
+  padding: 4px var(--frame-pad) 32px;
 }
 /* Everything but the list of agents brought before keeps to the left column. */
 .bring-page > * { grid-column: 1; }
+.bring-flow,
 .bring-page > .bring-list {
-  position: sticky;
-  top: calc(var(--topbar-h) + 16px);
-  grid-column: 2;
-  grid-row: 1 / span 9;
-  padding: 14px;
-  border-radius: 14px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px;
+  border-radius: 18px;
   background: var(--v2-group);
   --v2-well: var(--v2-well-in);
+}
+.bring-page > .bring-list {
+  grid-column: 2;
+  grid-row: 1 / span 9;
 }
 @media (max-width: 1000px) {
   .bring-page { grid-template-columns: minmax(0, 1fr); }
   .bring-page > .bring-list {
-    position: static;
     grid-column: 1;
     grid-row: auto;
   }
 }
+.bring-title {
+  margin: 0;
+  color: var(--v2-ink);
+  font-family: var(--look-head-font);
+  font-size: 26px;
+  font-weight: var(--look-head-weight);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.bring-list .bring-title { font-size: 21px; }
 .bring-lede {
-  margin: 4px 0 18px;
+  margin: -6px 0 4px;
   color: var(--v2-ink-secondary);
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.5;
 }
 .bring-steps {
   display: grid;
-  gap: 0;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
-  counter-reset: bring-step;
 }
 .bring-step {
-  position: relative;
   display: grid;
-  gap: 10px;
-  padding: 0 0 22px 34px;
-  counter-increment: bring-step;
-  border-left: 1px solid var(--v2-line);
-  margin-left: 11px;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--v2-surface);
 }
-.bring-step:last-child { border-left-color: transparent; }
-.bring-step::before {
-  content: counter(bring-step);
-  position: absolute;
-  top: -2px;
-  left: -12px;
+.bring-step.is-ready,
+.bring-step.is-working,
+.bring-step.is-failed {
+  background: var(--look-art, var(--v2-surface));
+  box-shadow: inset 0 0 0 1px var(--v2-surface-overlay);
+}
+.bring-step-no {
   display: grid;
   place-items: center;
-  width: 23px;
-  height: 23px;
-  border: 1px solid var(--v2-line);
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  background: var(--v2-surface-raised);
-  color: var(--v2-ink-muted);
-  font-size: 11.5px;
+  background: var(--v2-group);
+  color: var(--v2-ink-secondary);
+  font-family: var(--look-head-font);
+  font-size: 17px;
   font-variant-numeric: tabular-nums;
 }
-.bring-step.is-done::before {
-  border-color: var(--success);
-  background: var(--success);
-  color: var(--v2-surface);
+.bring-step.is-done .bring-step-no {
+  background: var(--success-soft);
+  color: var(--success);
 }
-.bring-step h3 {
+.bring-step.is-ready .bring-step-no,
+.bring-step.is-working .bring-step-no {
+  background: var(--v2-surface);
+  color: var(--v2-accent);
+}
+.bring-step.is-failed .bring-step-no {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.bring-step-head {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.bring-step-head h3 {
   margin: 0;
   color: var(--v2-ink);
-  font-size: 16px;
-  font-weight: var(--look-head-weight);
   font-family: var(--look-head-font);
-  letter-spacing: -0.012em;
+  font-size: 18px;
+  font-weight: var(--look-head-weight);
+  letter-spacing: -0.015em;
+  line-height: 1.25;
 }
-.bring-step .pd-btn { justify-self: start; }
+.bring-step-head p {
+  margin: 0;
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.bring-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--v2-group);
+  color: var(--v2-ink-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.bring-stage.is-done {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.bring-stage.is-ready,
+.bring-stage.is-working {
+  background: var(--v2-surface);
+  color: var(--v2-accent);
+  font-weight: 600;
+}
+.bring-stage.is-failed {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.bring-step-body {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 12px;
+}
+/* A step that is done or still waiting has nothing to do in it, so its card is the one line. */
+.bring-step-body:empty { display: none; }
+.bring-step-body .pd-btn { justify-self: start; }
+.bring-step-body .identity-progress { margin: 0; }
 .bring-fields {
   display: grid;
   gap: 10px;
@@ -18585,11 +18654,6 @@ button .dot-grid { color: inherit; }
   flex-wrap: wrap;
   gap: 6px 18px;
 }
-.bring-status {
-  margin: 0;
-  color: var(--v2-ink-muted);
-  font-size: 12px;
-}
 .bring-note {
   display: flex;
   flex-wrap: wrap;
@@ -18602,6 +18666,7 @@ button .dot-grid { color: inherit; }
 }
 .bring-note.is-problem { color: var(--danger); }
 .bring-note code,
+.bring-step-head code,
 .bring-row code {
   font-size: 11.5px;
   overflow-wrap: anywhere;
@@ -18610,9 +18675,8 @@ button .dot-grid { color: inherit; }
   margin: 0;
   padding: 10px 12px;
   overflow-x: auto;
-  border: 1px solid var(--v2-line);
-  border-radius: 8px;
-  background: var(--v2-well);
+  border-radius: 12px;
+  background: var(--v2-surface);
   color: var(--v2-ink);
   font-size: 12px;
   line-height: 1.5;
@@ -18629,50 +18693,106 @@ button .dot-grid { color: inherit; }
   display: grid;
   gap: 10px;
   padding: 16px;
-  border: 1px solid var(--success);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--success-soft);
 }
 .bring-result h3 {
   margin: 0;
-  font-size: 14px;
+  font-family: var(--look-head-font);
+  font-size: 17px;
+  font-weight: var(--look-head-weight);
 }
+/* What the whole flow costs and who pays, as one quiet bar under the steps. */
+.bring-foot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--v2-accent-soft-bg);
+  color: var(--v2-ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.bring-foot svg {
+  margin-top: 2px;
+  color: var(--v2-accent);
+}
+.bring-none {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 18px 8px 8px;
+  color: var(--v2-ink-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: center;
+}
+.bring-none p { margin: 0; }
 .bring-rows {
   display: grid;
-  gap: 8px;
-  margin: 12px 0 0;
+  gap: 10px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 .bring-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-columns: 40px minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--v2-line);
-  border-radius: 10px;
-  background: var(--v2-group);
-  --v2-well: var(--v2-well-in);
+  gap: 10px 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--v2-surface);
 }
 .bring-row.is-off { opacity: 0.7; }
+.bring-row-face {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tone-violet) 48%, #fff), var(--tone-violet));
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
 .bring-row-name {
   display: grid;
   gap: 2px;
-  font-size: 13px;
-  font-weight: 500;
+  min-width: 0;
+}
+.bring-row-name strong {
+  overflow: hidden;
+  color: var(--v2-ink);
+  font-family: var(--look-head-font);
+  font-size: 17px;
+  font-weight: var(--look-head-weight);
+  letter-spacing: -0.012em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .bring-row-name small {
   color: var(--v2-ink-muted);
-  font-size: 11.5px;
-  font-weight: 400;
+  font-size: 12px;
 }
+.bring-row-acts {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.bring-row-acts .bring-off { margin-left: auto; }
 .bring-pill {
-  padding: 2px 8px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: var(--v2-border-subtle);
+  background: var(--v2-group);
   color: var(--v2-ink-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
+  font-weight: 500;
 }
 .bring-pill.is-on {
   background: var(--success-soft);
@@ -18683,10 +18803,31 @@ button .dot-grid { color: inherit; }
   color: var(--danger);
 }
 .bring-off:hover:not(:disabled) { color: var(--danger); }
+.bring-page .identity-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--v2-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 @media (max-width: 560px) {
-  .bring-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .bring-row .bring-off { grid-column: 1 / -1; justify-self: start; }
+  .bring-step { grid-template-columns: 34px minmax(0, 1fr); }
+  .bring-step-no {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+  }
+  .bring-stage {
+    grid-column: 2;
+    justify-self: start;
+    margin-top: 8px;
+    white-space: normal;
+  }
+  .bring-step-body { grid-column: 1 / -1; }
 }
 
 /* Your agent: preview of the parts, and the steps to verify */
