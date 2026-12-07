@@ -13,7 +13,6 @@ import Link from "next/link";
 import {
   ArrowUp,
   Send,
-  Sparkles,
   Mic,
   MicOff,
   SlidersHorizontal,
@@ -29,6 +28,8 @@ import { QUICK_PROMPTS } from "./quickPrompts";
 import { getSupabase } from "@/lib/supabase";
 import { apiFailure, apiGet, reach } from "@/lib/api";
 import { suggestSlashCommands, type SlashCommandDef } from "@/lib/services-commands";
+import { ActivityGlow } from "@/components/ui/ActivityGlow";
+import { AgentOrb, type AgentDoing } from "@/components/ui/AgentOrb";
 import { DotGrid } from "@/components/ui/DotGrid";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -155,6 +156,13 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  // The agent's mark moves with what is happening in the box: a reply being written, words or speech coming in,
+  // or nothing yet.
+  const agentDoing: AgentDoing = streaming
+    ? "working"
+    : recording || transcribing || hasText
+      ? "listening"
+      : "waiting";
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -619,6 +627,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
         )}
         <div className={`chat-input-v2 ${hasText ? "has-text" : ""}`}>
           <div className="chat-input-v2-inner">
+            <ActivityGlow />
             <div className="row-1">
               <textarea
                 ref={textareaRef}
@@ -726,7 +735,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                     aria-expanded={addOpen}
                     aria-label="Ways to start"
                   >
-                    <Sparkles />
+                    <AgentOrb doing={agentDoing} />
                   </button>
                   {addOpen && (
                     <div className="tool-popover-menu" role="menu">

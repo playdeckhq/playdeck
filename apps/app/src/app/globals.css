@@ -6903,7 +6903,9 @@ a.inbox-card:hover,
 .app-shell-v2 .today-main .genui-stack { margin-left: 48px; }
 
 /* The box: one field with its tools inside it, and Send beside it. The rows of the markup are flattened so the
-   start menu, the words, the apps and the microphone sit on one line in that order. */
+   agent's mark, the words, the apps and the microphone sit on one line in that order. The field is a pill ringed
+   with the page's gradient; its radius is half its one-line height, so it stays a pill at one line and becomes a
+   rounded box as the words wrap. */
 .app-shell-v2 .today-main .chat-input-frame { flex: none; padding: 0; }
 .app-shell-v2 .today-main .chat-input-frame .chat-input-wrap { max-width: none; }
 .app-shell-v2 .today-main .chat-input-frame .disclaimer:empty { display: none; }
@@ -6921,17 +6923,22 @@ a.inbox-card:hover,
   min-width: 0;
   display: flex;
   align-items: flex-end;
-  gap: 4px;
-  min-height: 40px;
-  padding: 4px 6px;
-  border: 1px solid var(--v2-border-default);
-  border-radius: 10px;
-  background: var(--v2-surface);
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  gap: 6px;
+  min-height: 48px;
+  padding: 6px 8px;
+  border: 1.5px solid transparent;
+  border-radius: 24px;
+  background: linear-gradient(var(--v2-surface), var(--v2-surface)) padding-box,
+    var(--composer-ring, var(--look-paint)) border-box;
+  transition: box-shadow 140ms ease;
 }
 .app-shell-v2 .today-main .chat-input-v2-inner:focus-within {
-  border-color: var(--v2-accent);
-  box-shadow: 0 0 0 3px var(--v2-accent-glow);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone-violet) 20%, transparent);
+}
+/* On a dark page the gradient's own dusk blue is nearly the page's colour, so the ring takes lighter steps of the
+   same three colours. */
+[data-theme="dark"] .app-shell-v2 .today-main .chat-input-v2-inner {
+  --composer-ring: linear-gradient(105deg, #7482d8 0%, #a981e6 52%, #ea6fae 100%);
 }
 .app-shell-v2 .today-main .chat-input-v2 .row-1,
 .app-shell-v2 .today-main .chat-input-v2 .row-2,
@@ -6940,13 +6947,13 @@ a.inbox-card:hover,
   order: 1;
   flex: 1;
   min-width: 0;
-  padding: 5px 4px;
+  padding: 6px 4px;
   font-size: 14px;
 }
 .app-shell-v2 .today-main .chat-input-v2 .tools > .tool-popover:first-child { order: 0; }
 .app-shell-v2 .today-main .chat-input-v2 .tools > .tool-popover:last-child { order: 2; }
 /* Quiet inside the field, where Send is the one filled button. Recording and transcribing keep their own fills. */
-.app-shell-v2 .today-main .chat-input-v2 .mic-btn { order: 3; }
+.app-shell-v2 .today-main .chat-input-v2 .mic-btn { order: 3; width: 32px; height: 32px; border-radius: 50%; }
 .app-shell-v2 .today-main .chat-input-v2 .row-2 .mic-btn:not(.recording):not(.transcribing) {
   background: transparent;
   color: var(--v2-ink-secondary);
@@ -6956,10 +6963,11 @@ a.inbox-card:hover,
   color: var(--v2-ink);
 }
 .app-shell-v2 .today-main .chat-input-v2 .row-2 .tool-add,
-.app-shell-v2 .today-main .chat-input-v2 .row-2 .tool-btn { height: 30px; border: 0; border-radius: 8px; }
-.app-shell-v2 .today-main .chat-input-v2 .row-2 .tool-add { width: 30px; color: var(--tone-violet); }
-.app-shell-v2 .today-main .chat-input-v2 .row-2 .tool-add svg { width: 17px; height: 17px; }
-.app-shell-v2 .today-main .chat-input-v2 .row-2 .tool-btn { padding: 0 8px; font-size: 12.5px; }
+.app-shell-v2 .today-main .chat-input-v2 .row-2 .tool-btn { height: 32px; border: 0; border-radius: 999px; }
+/* A block-level button: as an inline one it sits on a text line, whose descender makes its holder taller than
+   the other tools and the whole field with it. */
+.app-shell-v2 .today-main .chat-input-v2 .row-2 .tool-add { display: flex; width: 32px; }
+.app-shell-v2 .today-main .chat-input-v2 .row-2 .tool-btn { padding: 0 10px; font-size: 12.5px; }
 .chat-input-v2 .tool-logos { display: inline-flex; gap: 4px; }
 .chat-input-v2 .tool-logos img { width: 14px; height: 14px; object-fit: contain; }
 /* The logos already say which apps; their count stays for a screen reader. */
@@ -6975,18 +6983,19 @@ a.inbox-card:hover,
 .app-shell-v2 .today-main .chat-input-v2 .tools > .tool-popover:last-child .tool-popover-menu { right: 0; left: auto; }
 .app-shell-v2 .today-main .chat-input-v2 > .send-btn {
   flex: none;
-  width: 44px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   margin: 0;
   border: 0;
-  border-radius: 10px;
-  background: #2563eb;
+  border-radius: 50%;
+  background: var(--look-paint);
   color: #fff;
-  transition: background 140ms ease, opacity 140ms ease, transform 90ms ease;
+  transition: filter 140ms ease, opacity 140ms ease, transform 90ms ease;
+  box-shadow: 0 8px 18px -10px rgb(106 67 144 / 0.75);
 }
-.app-shell-v2 .today-main .chat-input-v2 > .send-btn:hover:not(:disabled) { background: #1d4ed8; }
+.app-shell-v2 .today-main .chat-input-v2 > .send-btn:hover:not(:disabled) { filter: brightness(1.12); }
 .app-shell-v2 .today-main .chat-input-v2 > .send-btn:active:not(:disabled) { transform: scale(0.96); }
-.app-shell-v2 .today-main .chat-input-v2 > .send-btn:disabled { opacity: 0.55; }
+.app-shell-v2 .today-main .chat-input-v2 > .send-btn:disabled { opacity: 0.55; box-shadow: none; }
 .app-shell-v2 .today-main .chat-input-v2 > .send-btn svg { width: 17px; height: 17px; stroke-width: 2; }
 
 .today-activity,
@@ -7572,6 +7581,23 @@ a.inbox-card:hover,
 .chat-input-v2-inner {
   border-radius: 13px;
   padding: 10px 12px 8px;
+  position: relative;
+  isolation: isolate;
+}
+/* The band of pixels behind the box's words and buttons. `div.` outranks the rule the glow writes for its own
+   root (one attribute selector), which would otherwise put it back in the flow. */
+div.activity-glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.activity-glow-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
 }
 .chat-input-v2 .row-1 {
   display: flex;
