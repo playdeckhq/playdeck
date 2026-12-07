@@ -382,7 +382,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     {
         id: 'sealed',
         title: 'Keeps keys sealed',
-        intro: 'A vault in a confidential machine on Phala Cloud. Sealed means it is in the vault; anything else says where it is. To save machine time the vault is off between demos until 8 December, and the verify page says so while it is.',
+        intro: 'A vault in a confidential machine on Phala Cloud. Sealed means it is in the vault; anything else says where it is. To save machine time the vault is stopped between demos, and the verify page says so while it is.',
         items: [
             {
                 name: 'The vault on Phala',

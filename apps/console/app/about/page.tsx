@@ -144,8 +144,8 @@ export default function About() {
                             agent framework that is typed and not tied to any one model. Mem0, also open source, decides what
                             is worth keeping, and each fact is encrypted with AES-256-GCM under a key of your own, locked by
                             the vault so that only the vault can open it. The app’s server can still ask the vault to open
-                            that memory when it is needed. To save machine time the vault is off between demos until 8
-                            December.
+                            that memory when it is needed. To save machine time the vault is stopped between
+                            demos.
                         </p>
                     </div>
                     <p className="split-note">Playdeck is an independent project. It is not affiliated with Phala or Google.</p>

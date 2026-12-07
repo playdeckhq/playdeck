@@ -203,7 +203,7 @@ export default function Security() {
                             hardware signs which code is inside.
                         </p>
                         <p>
-                            To save machine time the vault is off between demos until 8 December. While it is off, nothing
+                            To save machine time the vault is stopped between demos. While it is off, nothing
                             sealed in it can be opened.
                         </p>
                         <p>

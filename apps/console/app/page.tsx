@@ -255,7 +255,7 @@ export default function Home() {
                             </div>
                         </div>
                         <p className="fineprint">
-                            To save machine time the vault is off between demos until 8 December. While it is off, the verify
+                            To save machine time the vault is stopped between demos. While it is off, the verify
                             page says so, and nothing sealed in it can be opened.
                         </p>
                     </div>
