@@ -51,6 +51,8 @@ export function usePageZoom(): number {
 /**
  * Scales the whole page to the window while the calling screen is mounted, and undoes it when it goes. CSS `zoom`
  * also scales `100vh`, so the window's size in unzoomed pixels is published as `--app-vh` and `--app-vw` for the rules sized to it.
+ * The app's shell floats inside the window as a card and sets those two again as the card's own size, which it
+ * works out from `--win-vh` and `--win-vw`: the same numbers under names nothing overrides.
  */
 export function useDesignScale(): void {
   useEffect(() => {
@@ -64,6 +66,8 @@ export function useDesignScale(): void {
       root.style.zoom = scale === 1 ? "" : scale.toFixed(4);
       root.style.setProperty("--app-vh", `${height / scale}px`);
       root.style.setProperty("--app-vw", `${width / scale}px`);
+      root.style.setProperty("--win-vh", `${height / scale}px`);
+      root.style.setProperty("--win-vw", `${width / scale}px`);
       tellZoomListeners();
     };
     apply();
@@ -73,6 +77,8 @@ export function useDesignScale(): void {
       root.style.zoom = "";
       root.style.removeProperty("--app-vh");
       root.style.removeProperty("--app-vw");
+      root.style.removeProperty("--win-vh");
+      root.style.removeProperty("--win-vw");
       tellZoomListeners();
     };
   }, []);

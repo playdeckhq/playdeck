@@ -4,13 +4,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import {
   ArrowRight,
-  Calendar,
   CalendarCheck,
   Clock,
   MapPin,
   RefreshCw,
 } from "lucide-react";
-import { Button } from "@/components/ui";
+import { AgentFigure, Button } from "@/components/ui";
 import { useDashboard } from "@/contexts/DashboardContext";
 import {
   type MeetingTicket,
@@ -80,9 +79,7 @@ export default function MeetingsPage() {
         </div>
       ) : counts.meetingsTotal === 0 ? (
         <section className="meetings-empty">
-          <span aria-hidden>
-            <Calendar size={24} strokeWidth={1.8} />
-          </span>
+          <AgentFigure />
           <h2>No meetings on the books.</h2>
           <p>When another agent proposes a time, it shows up here and under Needs you.</p>
           <Link href="/dashboard/people">

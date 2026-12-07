@@ -1167,12 +1167,16 @@ export default function VaultPage() {
         ) : (
           <>
             <section className="connections-section">
-              <h2>Connected</h2>
+              <h2>
+                Connected <span>{connectedCards.length}</span>
+              </h2>
               <div className="connectors-grid">{connectedCards.map((c) => c.card)}</div>
             </section>
             {notConnectedCards.length > 0 && (
               <section className="connections-section">
-                <h2>Not connected</h2>
+                <h2>
+                  Not connected <span>{notConnectedCards.length}</span>
+                </h2>
                 <div className="connectors-grid">{notConnectedCards.map((c) => c.card)}</div>
               </section>
             )}

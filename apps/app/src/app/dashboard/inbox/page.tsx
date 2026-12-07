@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   CheckSquare,
   Clock,
-  Inbox as InboxIcon,
   PenLine,
   RefreshCw,
   ShieldCheck,
@@ -22,7 +21,7 @@ import { DotGrid } from "@/components/ui/DotGrid";
 import DraftText from "@/components/DraftText";
 import LearnedToaster from "@/components/learned/LearnedToaster";
 import TodosPanel from "@/components/TodosPanel";
-import { Button } from "@/components/ui";
+import { AgentFigure, Button } from "@/components/ui";
 import { Face } from "@/components/ui/Face";
 import { useDashboard } from "@/contexts/DashboardContext";
 import {
@@ -820,9 +819,7 @@ function ErrorBanner({
 function EmptyInbox({ userId }: { userId?: string }) {
   return (
     <section className="inbox-empty">
-      <span className="inbox-empty-icon" aria-hidden>
-        <InboxIcon size={24} strokeWidth={1.8} />
-      </span>
+      <AgentFigure />
       <h2>Nothing needs you.</h2>
       <p>
         When your agent needs a yes or a no from you, or someone asks to meet or connect, it shows here.

@@ -9,7 +9,6 @@ import {
   Check,
   Info,
   MapPin,
-  MessagesSquare,
   PenLine,
   Search,
   Settings,
@@ -20,6 +19,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import AddToCalendar from "@/components/AddToCalendar";
 import { useNow } from "@/components/network/hooks";
+import { AgentFigure } from "@/components/ui/AgentFigure";
 import { drawnFaceUri } from "@/components/ui/Face";
 import { useDashboardActivity } from "@/contexts/DashboardActivityContext";
 import { getSupabase } from "@/lib/supabase";
@@ -1952,7 +1952,7 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
           </>
         ) : (
           <div className="convo-blank">
-            <MessagesSquare size={18} aria-hidden="true" />
+            <AgentFigure />
             <p>Pick a conversation from the list to read it here, or find someone to start a new one.</p>
           </div>
         )}

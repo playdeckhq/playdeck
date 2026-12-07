@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { Check, Coins, Download, ExternalLink, Fingerprint, Globe, KeyRound, Link2, ReceiptText, RefreshCw, Search, ShieldCheck, ShieldQuestion, ShieldX, X } from "lucide-react";
+import { Check, Coins, Download, ExternalLink, Fingerprint, Globe, KeyRound, Link2, RefreshCw, Search, ShieldCheck, ShieldQuestion, ShieldX, X } from "lucide-react";
+import { AgentFigure } from "@/components/ui/AgentFigure";
 import { DotGrid, PageWait } from "@/components/ui/DotGrid";
 
 import { useDashboard } from "@/contexts/DashboardContext";
@@ -115,7 +116,7 @@ function Mark({ row }: { row: Row }) {
   }
   if (receipt.kind === "call" && receipt.reason === PAYMENT_REQUIRED) {
     return (
-      <span className="pd-rec-ico">
+      <span className="pd-rec-ico pd-rec-ico--pay">
         <Coins size={14} />
       </span>
     );
@@ -123,19 +124,27 @@ function Mark({ row }: { row: Row }) {
   if (receipt.kind === "call") {
     const DoorIcon = DOOR_ICON[callDoor(receipt)];
     return (
-      <span className="pd-rec-ico">
+      <span className="pd-rec-ico pd-rec-ico--door">
         <DoorIcon size={14} />
       </span>
     );
   }
   if (receipt.payment) {
     return (
-      <span className="pd-rec-ico">
+      <span className="pd-rec-ico pd-rec-ico--pay">
         <Coins size={14} />
       </span>
     );
   }
-  return <span className="pd-rec-ico">{receipt.outcome === "done" ? <Check size={14} /> : <X size={14} />}</span>;
+  return receipt.outcome === "done" ? (
+    <span className="pd-rec-ico pd-rec-ico--done">
+      <Check size={14} />
+    </span>
+  ) : (
+    <span className="pd-rec-ico">
+      <X size={14} />
+    </span>
+  );
 }
 
 /** The colour of the pill that says who decided: green for the owner's yes, red for a refusal, grey otherwise. */
@@ -450,9 +459,7 @@ export default function ReceiptsPage() {
           )}
           {!error && record && rows.length === 0 && (
             <section className="receipts-empty">
-              <span aria-hidden>
-                <ReceiptText size={24} strokeWidth={1.8} />
-              </span>
+              <AgentFigure />
               <h2>No receipts yet.</h2>
               <p>
                 When you answer your agent, connect an app, or an agent calls your agent, what was decided shows

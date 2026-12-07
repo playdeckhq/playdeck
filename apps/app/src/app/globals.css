@@ -116,9 +116,15 @@ html { scroll-behavior: smooth; }
    The strip takes the main column's colour (--v2-surface, light and dark), so it reads as part of the column. */
 html:has(.app-shell-v2) {
   scrollbar-gutter: stable;
-  background: #ffffff;
+  /* The sign-in page's cloud field under a pale veil, so the app's card reads as lying on the same ground. */
+  background:
+    linear-gradient(rgba(246, 243, 249, 0.12), rgba(246, 243, 249, 0.12)),
+    url("/signin/clouds.webp") center / cover no-repeat fixed,
+    #f3f1f5;
 }
-html[data-theme="dark"]:has(.app-shell-v2) { background: #121722; }
+html[data-theme="dark"]:has(.app-shell-v2) { background: #0b0a10; }
+/* The body's own fill would cover that ground. */
+body:has(.app-shell-v2) { background: none; }
 
 a       { color: inherit; text-decoration: none; }
 button  { font-family: inherit; border: none; background: none; cursor: pointer; color: inherit; }
@@ -3074,7 +3080,7 @@ textarea.input { resize: vertical; min-height: 88px; }
 .inbox-workspace {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) 296px;
+  grid-template-columns: minmax(0, 1fr) 300px;
 }
 .inbox-list {
   display: flex;
@@ -3089,16 +3095,19 @@ textarea.input { resize: vertical; min-height: 88px; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 .inbox-section-head h2,
 .meetings-column-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: var(--v2-ink-secondary);
-  font-size: 12px;
-  font-weight: 600;
+  gap: 8px;
+  color: var(--v2-ink);
+  font-size: var(--look-sec-size);
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: var(--look-sec-track);
+  line-height: 1.25;
 }
 .inbox-section-head h2 svg { color: var(--v2-ink-muted); }
 .inbox-section-head h2 span,
@@ -3122,12 +3131,12 @@ textarea.input { resize: vertical; min-height: 88px; }
 .inbox-card,
 .meetings-card {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
-  gap: 12px;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 14px;
   align-items: center;
-  padding: 12px;
+  padding: 14px 16px;
   border: 1px solid var(--v2-line);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--v2-group);
   box-shadow: none;
   color: inherit;
@@ -3141,7 +3150,7 @@ a.inbox-card:hover,
 }
 /* A card that asks for a decision keeps its buttons on a row of their own, under what is asked. */
 .inbox-card-action {
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: 36px minmax(0, 1fr);
   align-items: start;
   row-gap: 10px;
 }
@@ -3155,13 +3164,23 @@ a.inbox-card:hover,
 .meetings-card-icon {
   display: inline-grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border: 1px solid var(--v2-line);
-  border-radius: 9px;
-  background: var(--v2-dent);
+  border-radius: 11px;
+  background: var(--v2-surface);
   box-shadow: none;
-  color: var(--v2-ink-secondary);
+  color: var(--v2-accent);
+}
+/* What kind of thing is asking, said in colour: the same tones as the sidebar's tiles. */
+.inbox-card-icon.tone-blue { --tone: var(--tone-blue); }
+.inbox-card-icon.tone-green { --tone: var(--tone-green); }
+.inbox-card-icon.tone-amber { --tone: var(--tone-amber); }
+.inbox-card-icon.tone-rose { --tone: var(--tone-pink); }
+.inbox-card-icon[class*="tone-"] {
+  border-color: transparent;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 48%, #fff), var(--tone));
+  color: #fff;
 }
 .inbox-card-body { min-width: 0; }
 .inbox-card-title-row {
@@ -3174,7 +3193,7 @@ a.inbox-card:hover,
 .meetings-card h3 {
   overflow: hidden;
   color: var(--v2-ink);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -3202,9 +3221,14 @@ a.inbox-card:hover,
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--v2-ink-secondary);
+  color: var(--v2-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.inbox-card-meta a:hover { color: var(--v2-ink); }
+.inbox-card-meta a:hover { color: var(--v2-ink);
+  color: var(--v2-ink);
+}
 .inbox-card-arrow { color: var(--v2-ink-muted); }
 .inbox-card-actions {
   display: inline-flex;
@@ -3222,12 +3246,12 @@ a.inbox-card:hover,
   display: inline-flex;
   align-items: center;
   height: 22px;
-  padding: 0 8px;
-  border-radius: 6px;
+  padding: 0 9px;
+  border-radius: 999px;
   background: var(--v2-surface-raised);
-  color: var(--v2-ink-secondary);
+  color: var(--v2-accent);
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 .inbox-pill.tone-action,
@@ -3243,33 +3267,36 @@ a.inbox-card:hover,
 .inbox-side {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-  border-left: 1px solid var(--v2-line);
-  background: var(--v2-paper);
+  gap: 14px;
+  padding: 16px var(--frame-pad) 16px 0;
+  border-left: 0;
+  background: none;
   --v2-well: var(--v2-well-in);
 }
 .inbox-side-card {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   gap: 10px;
-  padding: 12px;
+  padding: 16px;
   border: 1px solid var(--v2-line);
-  border-radius: 12px;
-  background: transparent;
+  border-radius: 16px;
+  background: var(--v2-group);
   box-shadow: none;
   color: var(--v2-ink-muted);
 }
 .inbox-side-card strong {
   display: block;
   color: var(--v2-ink);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 .inbox-side-card p {
-  margin-top: 2px;
+  margin-top: 6px;
   color: var(--v2-ink-secondary);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.45;
 }
 .inbox-live-dot {
@@ -3290,43 +3317,37 @@ a.inbox-card:hover,
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 40px 24px 96px;
+  padding: 24px 24px 72px;
   text-align: center;
 }
-.inbox-empty-icon,
-.meetings-empty > span,
-.receipts-empty > span {
-  display: inline-grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin-bottom: 14px;
-  border: 1px solid var(--v2-line);
-  border-radius: 10px;
-  background: var(--v2-surface-raised);
-  color: var(--v2-ink-secondary);
-}
-.inbox-empty-icon svg,
-.meetings-empty > span svg,
-.receipts-empty > span svg {
-  width: 18px;
-  height: 18px;
+/* The figure from the sign-in page, the agent at its own computer, for a page with nothing on it yet. Its ground
+   is clear, so only the figure and its glow land on the page. */
+.agent-figure {
+  display: block;
+  flex: none;
+  width: clamp(120px, 22vh, 190px);
+  height: auto;
+  margin-bottom: 6px;
+  user-select: none;
+  pointer-events: none;
 }
 .inbox-empty h2,
 .meetings-empty h2,
 .receipts-empty h2 {
   color: var(--v2-ink);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: 24px;
+  font-weight: var(--look-head-weight);
+  letter-spacing: -0.02em;
+  font-family: var(--look-head-font);
+  line-height: 1.2;
 }
 .inbox-empty p,
 .meetings-empty p,
 .receipts-empty p {
-  max-width: 380px;
-  margin: 6px 0 16px;
+  max-width: 400px;
+  margin: 8px 0 18px;
   color: var(--v2-ink-muted);
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.5;
 }
 .inbox-empty-actions {
@@ -3358,14 +3379,16 @@ a.inbox-card:hover,
 .meetings-board {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 16px 20px;
   align-items: start;
-  max-width: 1080px;
-  padding: 16px 20px 40px;
+  max-width: none;
+  padding: 16px var(--frame-pad) 40px;
 }
 .meetings-column { min-width: 0; }
 .meetings-column.is-muted { opacity: 0.86; }
-.meetings-column-head { margin-bottom: 8px; }
+.meetings-column-head { margin-bottom: 8px;
+  margin-bottom: 10px;
+}
 .meetings-column-list > p {
   padding: 14px 20px 14px 0;
   color: var(--v2-ink-muted);
@@ -3376,6 +3399,7 @@ a.inbox-card:hover,
   flex-direction: column;
   align-items: stretch;
   gap: 0;
+  padding: 16px 18px;
 }
 .meetings-card-top {
   display: flex;
@@ -3383,30 +3407,34 @@ a.inbox-card:hover,
   justify-content: space-between;
   margin-bottom: 10px;
 }
-.meetings-card h3 { white-space: normal; }
+.meetings-card h3 { white-space: normal;
+  font-family: var(--look-head-font);
+  font-size: 18px;
+  font-weight: var(--look-head-weight);
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
 .meetings-card-meta span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 .meetings-card-open {
-  margin-top: 10px;
-  font-size: 12px;
-  font-weight: 500;
+  margin-top: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-left: auto;
 }
 @media (max-width: 980px) {
   .inbox-workspace,
   .meetings-board {
     grid-template-columns: minmax(0, 1fr);
   }
-  .inbox-side {
-    border-top: 1px solid var(--v2-line);
-    border-left: 0;
-  }
+  .inbox-side { padding: 0 var(--frame-pad) 24px; }
 }
 @media (max-width: 760px) {
   .inbox-card .inbox-card-arrow { display: none; }
-  .inbox-card { grid-template-columns: 32px minmax(0, 1fr); }
+  .inbox-card { grid-template-columns: 36px minmax(0, 1fr); }
   .inbox-card > .inbox-card-actions { grid-column: 2; }
 }
 
@@ -3475,9 +3503,11 @@ a.inbox-card:hover,
 }
 .people-section-head h2,
 .people-section > h2 {
-  color: var(--v2-ink-secondary);
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--v2-ink);
+  font-size: 17px;
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.012em;
 }
 .people-section > h2 { margin-bottom: 8px; }
 .people-section-head span {
@@ -4895,17 +4925,17 @@ a.inbox-card:hover,
 .vault-seal {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: 14px;
+  padding: 16px 18px;
   border: 1px solid transparent;
-  border-radius: 12px;
-  background: var(--warning-soft);
+  border-radius: 16px;
+  background: var(--look-art, var(--warning-soft));
   --v2-well: var(--v2-well-in);
 }
 /* The vault runs and its proof holds: the same bar in green. */
 .vault-seal--on {
   border-color: transparent;
-  background: var(--success-soft);
+  background: var(--look-art, var(--success-soft));
 }
 .vault-seal--on .vault-seal-ico { color: var(--success); }
 .vault-checks {
@@ -4928,9 +4958,9 @@ a.inbox-card:hover,
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   background: var(--v2-surface);
   color: var(--warning);
 }
@@ -4940,8 +4970,11 @@ a.inbox-card:hover,
 }
 .vault-seal b {
   display: block;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.012em;
+  line-height: 1.3;
 }
 .vault-seal small {
   display: block;
@@ -4949,6 +4982,7 @@ a.inbox-card:hover,
   color: var(--v2-ink-secondary);
   font-size: 12.5px;
   line-height: 1.45;
+  margin-top: 3px;
 }
 
 /* The panel beside a page's content has one look on every page: a filled, rounded group as wide as --rail-w,
@@ -4958,11 +4992,11 @@ a.inbox-card:hover,
   top: calc(var(--topbar-h) + 16px);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   margin: 16px 0 24px;
-  padding: 14px;
-  border-radius: 14px;
+  padding: 16px;
+  border-radius: 16px;
   background: var(--v2-group);
   --v2-well: var(--v2-well-in);
 }
@@ -4970,16 +5004,18 @@ a.inbox-card:hover,
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  padding: 12px;
+  padding: 14px;
   border: 1px solid var(--v2-line);
-  border-radius: 12px;
-  background: transparent;
+  border-radius: 13px;
+  background: var(--v2-surface);
   box-shadow: none;
 }
 .vault-proof-card h2 {
-  color: var(--v2-ink-secondary);
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--v2-ink);
+  font-size: 16px;
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.01em;
 }
 .vault-proof-card p {
   color: var(--v2-ink-secondary);
@@ -5002,28 +5038,40 @@ a.inbox-card:hover,
 }
 
 .connections-section h2 {
-  margin-bottom: 8px;
-  color: var(--v2-ink-secondary);
-  font-size: 12px;
-  font-weight: 600;
+  margin-bottom: 10px;
+  color: var(--v2-ink);
+  font-size: var(--look-sec-size);
+  font-weight: var(--look-head-weight);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--look-head-font);
+  letter-spacing: var(--look-sec-track);
+  line-height: 1.25;
+}
+.connections-section h2 span {
+  color: var(--v2-ink-muted);
+  font-size: 0.85em;
 }
 .connectors-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: 12px;
 }
-/* One app: its logo on a tile, then its name, what the persona may do with it, and the action. */
+/* One app, as one cell of a grid of equal cells: its logo and name on the first line, then what the agent may do
+   with it across the card's whole width, and the action on the last line however tall its neighbours are. */
 .connector-card {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-  padding: 12px;
+  gap: 10px 12px;
+  align-items: center;
+  padding: 14px;
   border: 1px solid var(--v2-line);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--v2-group);
   box-shadow: none;
   --v2-well: var(--v2-well-in);
+  grid-template-rows: auto 1fr;
 }
 .connector-card > .ico {
   display: grid;
@@ -5031,40 +5079,48 @@ a.inbox-card:hover,
   width: 36px;
   height: 36px;
   border: 1px solid var(--v2-line);
-  border-radius: 9px;
-  background: transparent;
+  border-radius: 11px;
+  background: var(--v2-surface);
   box-shadow: none;
 }
 .connector-card.loading > .ico { opacity: 0.6; }
-.connector-main { min-width: 0; }
+.connector-main { display: contents; }
+.connector-main > :not(.top-row) {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
 .connector-card .top-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   min-height: 22px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 .connector-card .top-row .name {
   flex: 1;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.01em;
 }
 .connector-card .top-row .status {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 22px;
-  padding: 0 8px;
-  border-radius: 6px;
+  padding: 0 9px;
+  border-radius: 999px;
   background: var(--success-soft);
   color: var(--success);
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 .connector-card.disconnected .top-row .status,
 .connector-card.loading .top-row .status {
-  background: var(--v2-surface-raised);
-  color: var(--v2-ink-secondary);
+  background: var(--v2-surface);
+  color: var(--v2-accent);
 }
 .connector-card.pending .top-row .status {
   background: var(--warning-soft);
@@ -5085,10 +5141,11 @@ a.inbox-card:hover,
 }
 .connector-card .description {
   max-width: 68ch;
-  margin-top: 2px;
+  margin-top: 0;
   color: var(--v2-ink-secondary);
   font-size: 12.5px;
   line-height: 1.5;
+  align-self: start;
 }
 .connector-card .what-we-read {
   margin-top: 8px;
@@ -5115,7 +5172,7 @@ a.inbox-card:hover,
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 2px;
   color: var(--v2-ink-muted);
   font-size: 12px;
 }
@@ -5576,12 +5633,56 @@ a.inbox-card:hover,
   --v2-well-in: var(--surface-overlay);
 }
 
-/* The signed-in app wears the look of the product preview on playdeck.co: a paper-grey sidebar
-   beside a white page, cool greys and one blue. Colour is kept for states (done, waiting,
-   refused) and for the things themselves (portraits, app logos), never for decoration.
-   `pd-look` gives the same tokens to a page outside the shell, such as the sign-in page. */
-.app-shell-v2,
-.pd-look {
+/* The signed-in app wears the sign-in page's look: one white card on the cloud field, a serif for titles, and the
+   three paints of that page's main button (dusk blue, violet, petal pink). Colour beyond those is kept for states
+   (done, waiting, refused) and for the things themselves (portraits, app logos, a page's own tile). */
+.app-shell-v2 {
+  --v2-paper: #fbfafd;
+  --v2-surface: #ffffff;
+  --v2-surface-raised: #f1ecf8;
+  --v2-surface-overlay: #e6def3;
+  --v2-ink: #14121a;
+  --v2-ink-secondary: #4b4858;
+  --v2-ink-muted: #736f86;
+  --v2-border-subtle: rgba(51, 60, 102, 0.09);
+  --v2-border-default: rgba(51, 60, 102, 0.16);
+  --v2-accent: #6a4390;
+  --v2-accent-soft-bg: #f1ecf8;
+  --v2-accent-glow: rgba(106, 67, 144, 0.16);
+  --v2-shadow-card: 0 1px 2px rgba(51, 60, 102, 0.05);
+  --v2-rule: rgba(51, 60, 102, 0.08);
+  --v2-group: #f6f2fb;
+  --v2-dent: rgba(106, 67, 144, 0.07);
+
+  /* The look itself. A shared rule reads each of these with what it drew before as its fallback, so a page that
+     keeps the earlier look (the next rule) gets it back by leaving them unset. */
+  --look-paint: linear-gradient(105deg, #333c66 0%, #6a4390 52%, #c9508c 100%);
+  --look-r: 999px;
+  --look-pad: 14px;
+  --look-main: var(--look-paint);
+  --look-main-hover: linear-gradient(105deg, #404a7c 0%, #7b51a6 52%, #d6619b 100%);
+  --look-main-shadow: 0 8px 18px -10px rgba(106, 67, 144, 0.75);
+  --look-main-text-shadow: none;
+  --look-quiet: linear-gradient(var(--v2-surface), var(--v2-surface)) padding-box, var(--look-paint) border-box;
+  --look-quiet-hover:
+    linear-gradient(var(--v2-surface-raised), var(--v2-surface-raised)) padding-box, var(--look-paint) border-box;
+  --look-head-font: var(--font-fraunces), Georgia, serif;
+  --look-head-weight: 500;
+  /* The fill of the one card that leads a page: the sign-in page's cloud field under a pale veil, so the
+     picture colours the card and the words on it still read. */
+  --look-art:
+    linear-gradient(rgba(252, 250, 254, 0.66), rgba(252, 250, 254, 0.66)),
+    url("/signin/clouds.webp") center / cover no-repeat;
+  /* A section's heading inside a page: the serif again, a step under the page title. */
+  --look-sec-size: 19px;
+  --look-sec-ink: var(--v2-ink);
+  --look-sec-track: -0.015em;
+}
+
+/* The palette the app wore before: cool greys and one blue. Today was drawn in it and is kept as it is, and so
+   are the pages outside the shell that borrow the app's tokens (`pd-look`: onboarding, the loader). */
+.pd-look,
+.app-shell-v2 .today {
   --v2-paper: #f7f8fa;
   --v2-surface: #ffffff;
   --v2-surface-raised: #eff1f5;
@@ -5595,32 +5696,40 @@ a.inbox-card:hover,
   --v2-accent-soft-bg: #edf3ff;
   --v2-accent-glow: rgba(37, 99, 235, 0.14);
   --v2-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --v2-rule: rgba(15, 23, 42, 0.07);
+  --v2-group: #f4f5f8;
+  --v2-dent: rgba(15, 23, 42, 0.055);
+}
+.app-shell-v2 .today {
+  --look-r: initial;
+  --look-pad: initial;
+  --look-main: initial;
+  --look-main-hover: initial;
+  --look-main-shadow: initial;
+  --look-main-text-shadow: initial;
+  --look-quiet: initial;
+  --look-quiet-hover: initial;
+  --look-head-font: initial;
+  --look-head-weight: initial;
+  --look-sec-size: initial;
+  --look-sec-ink: initial;
+  --look-sec-track: initial;
+  --look-art: initial;
+}
+
+/* What both palettes share. These are worked out from the palette, so they are stated again wherever a palette is
+   set: a custom property that reads another takes its value where it is declared, not where it is used. */
+.app-shell-v2,
+.pd-look,
+.app-shell-v2 .today {
   /* Nothing is set apart by a drawn line. A group is a soft fill, a field or a quiet button is a fill one step off
      its ground (white inside a group, grey on the page), and only the rows of one list keep a hairline between
      them. Things that float keep an edge in the dark theme alone, where a shadow cannot be seen. */
   --v2-line: transparent;
   --v2-float-line: transparent;
-  --v2-rule: rgba(15, 23, 42, 0.07);
-  --v2-group: #f4f5f8;
-  --v2-dent: rgba(15, 23, 42, 0.055);
   --v2-well-out: var(--v2-surface-raised);
   --v2-well-in: var(--v2-surface);
   --v2-well: var(--v2-well-out);
-  /* The sidebar's width, and the top bar's height with its bottom line. Panes that fill the
-     screen subtract the second. */
-  --sidebar-w: 224px;
-  /* A slim header: at the app's natural size (lib/design-scale.ts) a taller one took height the pages need. */
-  --topbar-h: 64px;
-  /* One frame for every page. Each row of a page (top bar, tabs, toolbar, body) is padded at the sides by
-     --frame-pad, so all of them start and end on the same two edges: the gutter in a window of any usual size,
-     and a centred column of --frame-max on a screen so wide that a row across all of it could not be read.
-     --main-w is the main column's width, worked out from the window so that a row nested anywhere gets the
-     same padding. --rail-w is the one width of a panel beside a page's content. */
-  --gutter: 20px;
-  --rail-w: 320px;
-  --frame-max: 1680px;
-  --main-w: calc(var(--app-vw, 100vw) - var(--sidebar-w));
-  --frame-pad: max(var(--gutter), calc((var(--main-w) - var(--frame-max)) / 2));
 
   --paper:           var(--v2-paper);
   --surface:         var(--v2-surface);
@@ -5658,15 +5767,73 @@ a.inbox-card:hover,
   --accent-coral:   #f97316;
 }
 
+.app-shell-v2,
+.pd-look {
+  /* The sidebar's width, and the top bar's height with its bottom line. Panes that fill the
+     screen subtract the second. */
+  --sidebar-w: 224px;
+  /* A slim header: at the app's natural size (lib/design-scale.ts) a taller one took height the pages need. */
+  --topbar-h: 64px;
+  /* One frame for every page. Each row of a page (top bar, tabs, toolbar, body) is padded at the sides by
+     --frame-pad, so all of them start and end on the same two edges: the gutter in a window of any usual size,
+     and a centred column of --frame-max on a screen so wide that a row across all of it could not be read.
+     --main-w is the main column's width, worked out from the window so that a row nested anywhere gets the
+     same padding. --rail-w is the one width of a panel beside a page's content. */
+  --gutter: 20px;
+  --rail-w: 320px;
+  --frame-max: 1680px;
+  --main-w: calc(var(--app-vw, 100vw) - var(--sidebar-w));
+  --frame-pad: max(var(--gutter), calc((var(--main-w) - var(--frame-max)) / 2));
+}
+
+/* The app is one card floating on the cloud field. The gap around it is taken only from what the window has
+   beyond the size the app is drawn for (1220 by 640, lib/design-scale.ts), so a window of that size, or a phone,
+   gives the app all of itself as before. --win-vh and --win-vw are the window in the page's own pixels; from
+   here down --app-vh and --app-vw are the card's, which is what every pane inside sizes itself from. */
 .app-shell-v2 {
+  --shell-gap: clamp(
+    0px,
+    min(calc((var(--win-vh, 100vh) - 640px) / 2), calc((var(--win-vw, 100vw) - 1220px) / 2)),
+    18px
+  );
+  --app-vh: calc(var(--win-vh, 100vh) - 2 * var(--shell-gap));
+  --app-vw: calc(var(--win-vw, 100vw) - 2 * var(--shell-gap));
   display: grid;
   grid-template-columns: var(--sidebar-w) 1fr;
   min-height: var(--app-vh, 100vh);
+  margin: var(--shell-gap);
+  /* No gap, no rounding: the corners square off as the card grows to fill a small window. */
+  border-radius: min(26px, calc(var(--shell-gap) * 2));
+  overflow: clip;
   background: var(--v2-surface);
+  box-shadow: 0 0 0 1px rgba(51, 60, 102, 0.05), 0 30px 60px -36px rgba(51, 60, 102, 0.4);
 }
 
-[data-theme="dark"] .app-shell-v2,
-[data-theme="dark"] .pd-look {
+[data-theme="dark"] .app-shell-v2 {
+  --v2-paper: #110f17;
+  --v2-surface: #17141f;
+  --v2-surface-raised: #211c2d;
+  --v2-surface-overlay: #2c2540;
+  --v2-ink: #efeaf6;
+  --v2-ink-secondary: #b3abc4;
+  --v2-ink-muted: #8a8399;
+  --v2-border-subtle: rgba(239, 234, 246, 0.08);
+  --v2-border-default: rgba(239, 234, 246, 0.15);
+  --v2-accent: #c4a5ee;
+  --v2-accent-soft-bg: rgba(196, 165, 238, 0.14);
+  --v2-accent-glow: rgba(196, 165, 238, 0.22);
+  --v2-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --v2-float-line: rgba(239, 234, 246, 0.14);
+  --v2-rule: rgba(239, 234, 246, 0.08);
+  --v2-group: #1c1826;
+  --v2-dent: rgba(239, 234, 246, 0.07);
+  --look-main-shadow: 0 8px 18px -10px rgba(0, 0, 0, 0.7);
+  /* The cloud picture is a daylight one, so at night the leading card takes its three colours as a dim wash. */
+  --look-art: linear-gradient(120deg, #262a47 0%, #33264a 55%, #40263f 100%);
+  box-shadow: 0 0 0 1px rgba(239, 234, 246, 0.06);
+}
+[data-theme="dark"] .pd-look,
+[data-theme="dark"] .app-shell-v2 .today {
   --v2-paper: #0b0f17;
   --v2-surface: #121722;
   --v2-surface-raised: #1a2030;
@@ -5684,6 +5851,10 @@ a.inbox-card:hover,
   --v2-rule: rgba(230, 237, 247, 0.08);
   --v2-group: #171d2a;
   --v2-dent: rgba(230, 237, 247, 0.07);
+}
+[data-theme="dark"] .app-shell-v2,
+[data-theme="dark"] .pd-look,
+[data-theme="dark"] .app-shell-v2 .today {
   --v2-well-in: var(--v2-surface-overlay);
 
   --success: #4ade80;
@@ -5754,7 +5925,7 @@ a.inbox-card:hover,
   flex-direction: column;
   height: var(--app-vh, 100vh);
   padding: 14px 10px 10px;
-  border-right: 1px solid var(--v2-line);
+  border-right: 1px solid var(--v2-rule);
   background: var(--v2-paper);
   font-size: 13px;
   line-height: 1.45;
@@ -5835,9 +6006,9 @@ a.inbox-card:hover,
   align-items: center;
   gap: 8px;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--v2-line);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--v2-well);
   color: var(--v2-ink-muted);
   font-size: 12.5px;
@@ -5938,13 +6109,13 @@ a.inbox-card:hover,
    side and the app is shown with the replica's pages. Slate is the app's own, for Settings, which the replica
    does not have. */
 .app-shell-v2 {
-  --tone-amber: #c26a05;
-  --tone-blue: #2563eb;
-  --tone-green: #15803d;
-  --tone-pink: #be185d;
-  --tone-violet: #6d28d9;
-  --tone-teal: #0f766e;
-  --tone-slate: #64748b;
+  --tone-amber: #ee8a3c;
+  --tone-blue: #4f73e6;
+  --tone-green: #3fae6a;
+  --tone-pink: #e2529a;
+  --tone-violet: #9a5fe0;
+  --tone-teal: #2fa79b;
+  --tone-slate: #8f8ca3;
 }
 [data-theme="dark"] .app-shell-v2 {
   --tone-amber: #fbbf24;
@@ -5982,10 +6153,10 @@ a.inbox-card:hover,
   flex: none;
   width: 24px;
   height: 24px;
-  border-radius: 7px;
-  background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 72%, #fff), var(--tone));
+  border-radius: 8px;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 48%, #fff), var(--tone));
   color: #fff;
-  box-shadow: inset 0 0 0 1px rgb(15 23 42 / 0.06), 0 1px 2px color-mix(in srgb, var(--tone) 35%, transparent);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--tone) 35%, transparent);
 }
 /* The dark tones are light, so the tile runs from the tone down and the mark on it is dark. */
 [data-theme="dark"] .app-shell-v2 .app-sidebar .nav-item .nav-icon {
@@ -6007,9 +6178,9 @@ a.inbox-card:hover,
   background: color-mix(in srgb, var(--v2-ink) 5%, transparent);
   color: var(--v2-ink);
 }
-/* The page you are on lies on a wash of its own colour. */
+/* The page you are on lies on the lilac wash, whatever its own colour: the tile already carries that. */
 .app-shell-v2 .app-sidebar .nav-item.active {
-  background: color-mix(in srgb, var(--tone) 13%, var(--v2-surface));
+  background: var(--v2-surface-raised);
   box-shadow: none;
   color: var(--v2-ink);
   font-weight: 600;
@@ -6017,13 +6188,13 @@ a.inbox-card:hover,
 .app-shell-v2 .app-sidebar .nav-item .nav-count {
   display: grid;
   place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--v2-ink);
-  color: var(--v2-surface);
-  font-size: 11px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: var(--v2-surface-overlay);
+  color: var(--v2-ink);
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1;
 }
@@ -6175,10 +6346,10 @@ a.inbox-card:hover,
   flex: none;
   width: 40px;
   height: 40px;
-  border-radius: 11px;
-  background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 72%, #fff), var(--tone));
+  border-radius: 12px;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 48%, #fff), var(--tone));
   color: #fff;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--tone) 35%, transparent);
+  box-shadow: 0 6px 14px -8px var(--tone);
 }
 /* The dark tones are light, so the tile runs from the tone down and the mark on it is dark. */
 [data-theme="dark"] .app-shell-v2 .topbar-v2 .topbar-mark {
@@ -6193,10 +6364,11 @@ a.inbox-card:hover,
 }
 .app-shell-v2 .topbar-v2 h3 {
   color: var(--v2-ink);
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
+  font-family: var(--look-head-font);
+  font-size: 25px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 .app-shell-v2 .topbar-v2 .topbar-note {
   overflow: hidden;
@@ -6243,9 +6415,9 @@ a.inbox-card:hover,
   justify-content: center;
   gap: 7px;
   height: 34px;
-  border: 1px solid var(--v2-border-default);
-  border-radius: 8px;
-  background: var(--v2-surface);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--look-quiet);
   box-shadow: none;
   color: var(--v2-ink);
   font-size: 13px;
@@ -6257,10 +6429,10 @@ a.inbox-card:hover,
   width: 34px;
   color: var(--v2-ink-secondary);
 }
-.app-shell-v2 .topbar-v2 .topbar-btn { padding: 0 12px; }
+.app-shell-v2 .topbar-v2 .topbar-btn { padding: 0 14px; }
 .app-shell-v2 .topbar-v2 .icon-btn:hover,
 .app-shell-v2 .topbar-v2 .topbar-btn:hover {
-  background: var(--v2-surface-raised);
+  background: var(--look-quiet-hover);
   color: var(--v2-ink);
 }
 .app-shell-v2 .topbar-v2 .icon-btn:active,
@@ -6269,10 +6441,11 @@ a.inbox-card:hover,
 }
 .app-shell-v2 .topbar-v2 .topbar-btn.is-primary {
   border-color: transparent;
-  background: #2563eb;
+  background: var(--look-main);
+  box-shadow: var(--look-main-shadow);
   color: #fff;
 }
-.app-shell-v2 .topbar-v2 .topbar-btn.is-primary:hover { background: #1d4ed8; }
+.app-shell-v2 .topbar-v2 .topbar-btn.is-primary:hover { background: var(--look-main-hover); }
 .app-shell-v2 .topbar-v2 .topbar-btn > svg:last-child:not(:first-child) { color: var(--v2-ink-muted); }
 /* A narrow header keeps the buttons and drops their words; each still has its name for a screen reader. */
 @media (max-width: 720px) {
@@ -6323,8 +6496,8 @@ a.inbox-card:hover,
 .app-shell-v2 .btn {
   gap: 6px;
   min-height: 32px;
-  padding: 6px 12px;
-  border-radius: 8px;
+  padding: 6px var(--look-pad, 12px);
+  border-radius: var(--look-r, 8px);
   box-shadow: 0 1px 1px rgba(15, 23, 42, 0.04);
   font-family: inherit;
   font-size: 13px;
@@ -6344,7 +6517,7 @@ a.inbox-card:hover,
 .app-shell-v2 .btn-xs {
   min-height: 26px;
   padding: 3px 9px;
-  border-radius: 7px;
+  border-radius: var(--look-r, 7px);
   font-size: 12px;
 }
 /* The primary button's look is one rule for both kinds of button: see .pd-btn--primary. */
@@ -6354,12 +6527,12 @@ a.inbox-card:hover,
 }
 .app-shell-v2 .btn-secondary {
   border-color: var(--v2-line);
-  background: var(--v2-well);
+  background: var(--look-quiet, var(--v2-well));
   color: var(--v2-ink);
 }
 .app-shell-v2 .btn-secondary:hover:not(:disabled) {
   border-color: var(--v2-line);
-  background: var(--v2-surface-overlay);
+  background: var(--look-quiet-hover, var(--v2-surface-overlay));
   transform: none;
 }
 .app-shell-v2 .btn-tertiary {
@@ -6420,8 +6593,8 @@ a.inbox-card:hover,
 .app-shell-v2 .display-m,
 .app-shell-v2 .display-s,
 .app-shell-v2 .heading {
-  font-family: inherit;
-  font-weight: 600;
+  font-family: var(--look-head-font, inherit);
+  font-weight: var(--look-head-weight, 600);
   letter-spacing: -0.01em;
 }
 .app-shell-v2 .display-l { font-size: 22px; line-height: 1.25; }
@@ -6487,22 +6660,32 @@ a.inbox-card:hover,
 .app-shell-v2 .banner-danger  { border-color: transparent; }
 
 .app-shell-v2 .tabs {
-  gap: 20px;
-  padding: 0 var(--frame-pad);
+  gap: 2px;
+  padding: 3px;
   overflow-x: auto;
   scrollbar-width: none;
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--frame-pad));
+  margin: 2px var(--frame-pad) 0;
+  border-bottom: 0;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--v2-surface-overlay);
 }
 .app-shell-v2 .tabs .tab {
   flex: none;
-  padding: 10px 0;
+  padding: 5px 10px;
   white-space: nowrap;
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
+  margin-bottom: 0;
+  border-bottom: 0;
+  border-radius: 999px;
 }
 .app-shell-v2 .tabs .tab.active {
-  border-bottom-color: var(--v2-ink);
   font-weight: 600;
+  background: var(--v2-surface-raised);
+  color: var(--v2-accent);
 }
 
 .app-shell-v2 .settings-main {
@@ -6534,6 +6717,11 @@ a.inbox-card:hover,
   }
 }
 .app-shell-v2 .settings-header { margin-bottom: 20px; }
+.app-shell-v2 .settings-header h1 {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
 .app-shell-v2 .settings-header .body {
   margin-top: 4px;
   max-width: 68ch;
@@ -9240,9 +9428,11 @@ a.inbox-card:hover,
   gap: 6px;
   align-items: baseline;
   margin: 6px 0 8px;
-  color: var(--v2-ink-secondary);
-  font-size: 12.5px;
-  font-weight: 600;
+  color: var(--v2-ink);
+  font-size: 17px;
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.012em;
 }
 .todos-group h2 i {
   color: var(--v2-ink-muted);
@@ -10015,9 +10205,11 @@ body:has(.card-page) { background: #fff; }
   gap: 6px;
   align-items: baseline;
   margin: 0 0 8px;
-  color: var(--v2-ink-secondary);
-  font-size: 12.5px;
-  font-weight: 600;
+  color: var(--look-sec-ink, var(--v2-ink-secondary));
+  font-size: var(--look-sec-size, 12.5px);
+  font-weight: var(--look-head-weight, 600);
+  font-family: var(--look-head-font, inherit);
+  letter-spacing: var(--look-sec-track, normal);
 }
 .convo-h i {
   color: var(--v2-ink-muted);
@@ -10636,8 +10828,8 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   text-align: center;
 }
 .convo-blank p {
-  max-width: 40ch;
-  font-size: 12.5px;
+  max-width: 42ch;
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -10889,9 +11081,11 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   gap: 6px;
   align-items: baseline;
   margin: 6px 0 8px;
-  color: var(--v2-ink-secondary);
-  font-size: 12.5px;
-  font-weight: 600;
+  color: var(--v2-ink);
+  font-size: 17px;
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.012em;
 }
 .tk-group h2 i {
   color: var(--v2-ink-muted);
@@ -11110,8 +11304,11 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
 }
 .pb-ideas h2 {
   padding-inline: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: var(--look-head-weight);
+  color: var(--v2-ink);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.012em;
 }
 .pb-ideas p {
   margin-top: 4px;
@@ -11245,9 +11442,11 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   align-items: baseline;
   gap: 6px;
   margin: 0;
-  color: var(--v2-ink-secondary);
-  font-size: 12.5px;
-  font-weight: 600;
+  color: var(--look-sec-ink, var(--v2-ink-secondary));
+  font-size: var(--look-sec-size, 12.5px);
+  font-weight: var(--look-head-weight, 600);
+  font-family: var(--look-head-font, inherit);
+  letter-spacing: var(--look-sec-track, normal);
 }
 .team-h i {
   color: var(--v2-ink-muted);
@@ -12863,7 +13062,7 @@ textarea.team-brief-edit { min-height: 240px; }
   container: you / inline-size;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 16px;
 }
 .you-page a:focus-visible,
 .you-page button:focus-visible {
@@ -12898,9 +13097,9 @@ textarea.team-brief-edit { min-height: 240px; }
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  padding: 8px 8px 8px 14px;
+  padding: 10px 10px 10px 16px;
   border: 1px solid var(--v2-line);
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--v2-group);
   --v2-well: var(--v2-well-in);
 }
@@ -12933,20 +13132,31 @@ textarea.team-brief-edit { min-height: 240px; }
 .you-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 344px;
-  gap: 40px;
+  gap: 20px;
   align-items: start;
 }
 .you-form {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 16px;
   min-width: 0;
 }
+/* Each section is one pale panel. What it holds stands on white inside it, so there is never a box inside a box
+   of the same fill. */
 .you-sec {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--v2-group);
+  --v2-well: var(--v2-well-in);
+}
+.you-sec .you-switches,
+.you-sec .you-rows,
+.you-sec .you-none {
+  background: var(--v2-surface);
 }
 .you-sec-head {
   display: flex;
@@ -12960,10 +13170,12 @@ textarea.team-brief-edit { min-height: 240px; }
   min-width: 0;
 }
 .you-h {
-  color: var(--v2-ink-secondary);
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.4;
+  color: var(--look-sec-ink, var(--v2-ink-secondary));
+  font-size: var(--look-sec-size, 12.5px);
+  font-weight: var(--look-head-weight, 600);
+  line-height: 1.25;
+  font-family: var(--look-head-font, inherit);
+  letter-spacing: var(--look-sec-track, normal);
 }
 .you-count {
   margin-left: 2px;
@@ -13034,8 +13246,9 @@ textarea.team-brief-edit { min-height: 240px; }
   flex: none;
   max-width: none;
   height: 36px;
-  border-radius: 9px;
+  border-radius: 11px;
   font-size: 13px;
+  border-color: var(--v2-rule);
 }
 .you-page .pd-field:has(input:disabled),
 .you-textarea:disabled {
@@ -13047,7 +13260,7 @@ textarea.team-brief-edit { min-height: 240px; }
   min-height: 84px;
   padding: 8px 10px;
   border: 1px solid var(--v2-line);
-  border-radius: 9px;
+  border-radius: 12px;
   background: var(--v2-well);
   color: var(--v2-ink);
   font: inherit;
@@ -13055,6 +13268,7 @@ textarea.team-brief-edit { min-height: 240px; }
   line-height: 1.5;
   resize: vertical;
   transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  border-color: var(--v2-rule);
 }
 .you-textarea::placeholder {
   color: var(--v2-ink-muted);
@@ -13200,8 +13414,11 @@ button.you-tag:hover svg { color: var(--v2-ink); }
   top: 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--v2-group);
 }
 .you-side-head {
   display: flex;
@@ -13214,7 +13431,7 @@ button.you-tag:hover svg { color: var(--v2-ink); }
   border: 1px solid var(--v2-line);
   border-radius: 16px;
   background: #fff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 14px 32px -18px rgba(15, 23, 42, 0.35);
+  box-shadow: 0 1px 3px rgba(51, 60, 102, 0.08), 0 14px 32px -18px rgba(51, 60, 102, 0.35);
 }
 /* The public card, shrunk. `zoom` scales the layout as well as the paint, so the card is laid out about
    440px wide, the width it has on its own page, and the frame takes the height of the small card with no
@@ -13633,10 +13850,11 @@ button.you-tag:hover svg { color: var(--v2-ink); }
 .identity-section { margin-top: 28px; }
 .identity-section h2 {
   margin: 0 0 12px;
-  font-family: var(--font-geist), system-ui, sans-serif;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
+  font-family: var(--look-head-font);
+  font-size: 17px;
+  font-weight: var(--look-head-weight);
+  color: var(--v2-ink);
+  letter-spacing: -0.012em;
 }
 .identity-steps {
   list-style: none; margin: 0 0 18px; padding: 0;
@@ -13810,10 +14028,11 @@ button.you-tag:hover svg { color: var(--v2-ink); }
 .pd-page input:focus-visible { outline: 0; }
 
 .pd-h {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
+  font-family: var(--look-head-font);
+  font-size: 17px;
+  font-weight: var(--look-head-weight, 600);
+  letter-spacing: -0.012em;
+  line-height: 1.25;
 }
 
 .pd-filters {
@@ -13833,9 +14052,9 @@ button.you-tag:hover svg { color: var(--v2-ink); }
   flex: 1;
   max-width: 380px;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--v2-line);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--v2-well);
   color: var(--v2-ink-muted);
   font-size: 12.5px;
@@ -13894,9 +14113,10 @@ button.you-tag:hover svg { color: var(--v2-ink); }
   color: var(--v2-ink);
 }
 .pd-chip.is-on {
-  border-color: var(--v2-ink);
-  background: var(--v2-ink);
-  color: var(--v2-surface);
+  border-color: transparent;
+  background: var(--v2-surface-overlay);
+  color: var(--v2-accent);
+  font-weight: 600;
 }
 
 .pd-bar-note {
@@ -13946,17 +14166,18 @@ button.you-tag:hover svg { color: var(--v2-ink); }
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  border-radius: 9px;
-  background: var(--v2-surface-raised);
+  border-radius: 999px;
+  background: var(--v2-surface);
+  box-shadow: inset 0 0 0 1px var(--v2-surface-overlay);
   font-size: 12.5px;
 }
 .pd-seg > button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 7px;
+  height: 26px;
+  padding: 0 13px;
+  border-radius: 999px;
   color: var(--v2-ink-secondary);
   font-weight: 500;
   white-space: nowrap;
@@ -13964,9 +14185,8 @@ button.you-tag:hover svg { color: var(--v2-ink); }
 }
 .pd-seg > button:hover { color: var(--v2-ink); }
 .pd-seg > .is-on {
-  background: var(--v2-surface);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
-  color: var(--v2-ink);
+  background: var(--v2-surface-raised);
+  color: var(--v2-accent);
   font-weight: 600;
 }
 .pd-seg i {
@@ -13980,12 +14200,12 @@ button.you-tag:hover svg { color: var(--v2-ink); }
   display: inline-flex;
   align-items: center;
   height: 22px;
-  padding: 0 8px;
-  border-radius: 6px;
+  padding: 0 9px;
+  border-radius: 999px;
   background: var(--v2-surface-raised);
-  color: var(--v2-ink-secondary);
+  color: var(--v2-accent);
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 .pd-pill--ok   { background: var(--success-soft); color: var(--success); }
@@ -14002,10 +14222,10 @@ button.you-tag:hover svg { color: var(--v2-ink); }
   justify-content: center;
   gap: 6px;
   height: 30px;
-  padding: 0 11px;
+  padding: 0 var(--look-pad, 11px);
   border: 1px solid var(--v2-line);
-  border-radius: 8px;
-  background: var(--v2-well);
+  border-radius: var(--look-r, 8px);
+  background: var(--look-quiet, var(--v2-well));
   box-shadow: none;
   color: var(--v2-ink);
   font-size: 12.5px;
@@ -14015,15 +14235,16 @@ button.you-tag:hover svg { color: var(--v2-ink); }
 }
 .pd-btn:hover:not(:disabled) {
   border-color: var(--v2-line);
-  background: var(--v2-surface-overlay);
+  background: var(--look-quiet-hover, var(--v2-surface-overlay));
 }
 .pd-btn:active:not(:disabled) { transform: scale(0.96); }
 .pd-btn:disabled {
   opacity: 0.55;
   cursor: default;
 }
-/* The main button: one blue under small sunken dots, the texture of the dot grid, lit from above. The same blue in
-   both themes, because the dark theme's paler accent would not carry white words. */
+/* The main button. In the app's look it is the sign-in page's painted pill. Where that look is unset (Today) it is
+   what it was: one blue under small sunken dots, the texture of the dot grid, lit from above. White words in both
+   themes, so neither fill follows the dark theme's paler accent. */
 /* The hover selectors are listed too: the plain buttons' own hover rules paint a fill and would win there. */
 .pd-btn--primary,
 .pd-btn--primary:hover:not(:disabled),
@@ -14032,17 +14253,24 @@ button.you-tag:hover svg { color: var(--v2-ink); }
 [data-theme="dark"] .app-shell-v2 .btn-primary:hover:not(:disabled) {
   --main-fill: #2563eb;
   border-color: transparent;
-  background:
+  background: var(
+    --look-main,
     radial-gradient(rgb(0 0 0 / 0.2) 1px, transparent 1.5px) 0 0 / 6px 6px,
-    linear-gradient(color-mix(in srgb, var(--main-fill) 90%, #fff), var(--main-fill));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 6px 14px -8px var(--main-fill);
+    linear-gradient(color-mix(in srgb, var(--main-fill) 90%, #fff), var(--main-fill))
+  );
+  box-shadow: var(--look-main-shadow, inset 0 1px 0 rgb(255 255 255 / 0.3), 0 6px 14px -8px var(--main-fill));
   color: #fff;
-  text-shadow: 0 1px 1px rgb(0 0 0 / 0.22);
+  text-shadow: var(--look-main-text-shadow, 0 1px 1px rgb(0 0 0 / 0.22));
 }
 .pd-btn--primary:hover:not(:disabled),
 .app-shell-v2 .btn-primary:hover:not(:disabled),
 [data-theme="dark"] .app-shell-v2 .btn-primary:hover:not(:disabled) {
   --main-fill: #1d4ed8;
+  background: var(
+    --look-main-hover,
+    radial-gradient(rgb(0 0 0 / 0.2) 1px, transparent 1.5px) 0 0 / 6px 6px,
+    linear-gradient(color-mix(in srgb, var(--main-fill) 90%, #fff), var(--main-fill))
+  );
 }
 .pd-btn--icon {
   width: 30px;
@@ -14175,19 +14403,21 @@ button .dot-grid { color: inherit; }
   scrollbar-width: thin;
 }
 .pd-day {
-  padding: 14px var(--gutter) 6px var(--frame-pad);
-  color: var(--v2-ink-secondary);
-  font-size: 12px;
-  font-weight: 600;
+  padding: 16px var(--gutter) 8px var(--frame-pad);
+  color: var(--v2-ink);
+  font-size: 16px;
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.012em;
 }
 /* The title column sizes to its text and the pill takes what is left, so the pill is cut before the title is. */
 .pd-rec {
   display: grid;
-  grid-template-columns: 40px 26px minmax(0, max-content) minmax(4rem, 1fr) 78px;
+  grid-template-columns: 40px 28px minmax(0, max-content) minmax(4rem, 1fr) 78px;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 7px var(--gutter) 7px var(--frame-pad);
+  padding: 8px var(--gutter) 8px var(--frame-pad);
   text-align: left;
   transition: background 120ms ease;
 }
@@ -14216,10 +14446,10 @@ button .dot-grid { color: inherit; }
 .pd-rec-ico {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border: 1px solid var(--v2-line);
-  border-radius: 7px;
+  border-radius: 9px;
   background: var(--v2-dent);
   color: var(--v2-ink-secondary);
 }
@@ -14228,15 +14458,26 @@ button .dot-grid { color: inherit; }
   background: var(--danger-soft);
   color: var(--danger);
 }
+/* What was decided, said in colour as well as shape: paid, let in, done. A refusal keeps its red. */
+.pd-rec-ico--pay { --tone: var(--tone-amber); }
+.pd-rec-ico--door { --tone: var(--tone-blue); }
+.pd-rec-ico--done { --tone: var(--tone-green); }
+.pd-rec-ico--pay,
+.pd-rec-ico--door,
+.pd-rec-ico--done {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--tone) 16%, var(--v2-surface));
+  color: var(--tone);
+}
 
 .pd-recside {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-width: 0;
   margin: 6px var(--frame-pad) 16px 0;
-  padding: 14px;
-  border-radius: 14px;
+  padding: 16px;
+  border-radius: 16px;
   background: var(--v2-group);
   overflow-y: auto;
   --v2-well: var(--v2-well-in);
@@ -14712,12 +14953,12 @@ button .dot-grid { color: inherit; }
 .sm-seal {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   margin-bottom: 18px;
-  padding: 12px 14px;
+  padding: 16px 18px;
   border: 1px solid var(--v2-line);
-  border-radius: 12px;
-  background: var(--v2-group);
+  border-radius: 16px;
+  background: var(--look-art);
   --v2-well: var(--v2-well-in);
 }
 .sm-seal > div {
@@ -14726,8 +14967,11 @@ button .dot-grid { color: inherit; }
 }
 .sm-seal b {
   display: block;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
 }
 .sm-seal small {
   display: block;
@@ -14741,10 +14985,10 @@ button .dot-grid { color: inherit; }
   display: grid;
   flex: none;
   place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: var(--v2-accent-soft-bg);
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--v2-surface);
   color: var(--v2-accent);
 }
 
@@ -15104,10 +15348,12 @@ button .dot-grid { color: inherit; }
 }
 .brf-h,
 .dex-h {
-  color: var(--v2-ink-secondary);
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.4;
+  color: var(--look-sec-ink, var(--v2-ink-secondary));
+  font-size: var(--look-sec-size, 12.5px);
+  font-weight: var(--look-head-weight, 600);
+  line-height: 1.25;
+  font-family: var(--look-head-font, inherit);
+  letter-spacing: var(--look-sec-track, normal);
 }
 .brf-sub,
 .dex-sub {
@@ -15256,7 +15502,7 @@ button .dot-grid { color: inherit; }
   letter-spacing: 0;
 }
 :is(.todos-switch-track, .convo-switch-track, .team-switch-track, .you-switch-track, .brf-track).is-on {
-  background: #2563eb;
+  background: var(--look-main, #2563eb);
 }
 :is(.todos-switch-track, .convo-switch-track, .team-switch-track, .you-switch-track, .brf-track).is-on::after {
   content: "On";
@@ -15492,8 +15738,18 @@ button .dot-grid { color: inherit; }
   aspect-ratio: 1;
   margin: 0 auto;
   /* Recency, felt before it is read: the middle of the map is warmest. */
-  background: radial-gradient(circle at 50% 50%, var(--v2-accent-soft-bg) 0%, transparent 42%);
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgb(255 201 181 / 0.5) 0%,
+    rgb(240 182 220 / 0.36) 22%,
+    var(--v2-accent-soft-bg) 40%,
+    transparent 58%
+  );
   border-radius: 50%;
+}
+/* The warm middle is a daylight colour; at night the map keeps to the accent's own glow. */
+[data-theme="dark"] .net-orbit {
+  background: radial-gradient(circle at 50% 50%, var(--v2-accent-soft-bg) 0%, transparent 42%);
 }
 .net-orbit-rings {
   position: absolute;
@@ -15625,10 +15881,12 @@ button .dot-grid { color: inherit; }
 .net-band:last-child { border-bottom: 0; }
 .net-band > h2,
 .net-threads > h2 {
-  margin-bottom: 8px;
-  color: var(--v2-ink-secondary);
-  font-size: 12px;
-  font-weight: 600;
+  margin-bottom: 10px;
+  color: var(--v2-ink);
+  font-size: 16px;
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.012em;
 }
 .net-band > ul,
 .net-threads > ul {
@@ -15907,10 +16165,11 @@ button .dot-grid { color: inherit; }
 .lrn-hero h1 {
   max-width: 22ch;
   color: var(--v2-ink);
-  font-size: 28px;
-  font-weight: 600;
+  font-size: 30px;
+  font-weight: var(--look-head-weight);
   letter-spacing: -0.025em;
   line-height: 1.12;
+  font-family: var(--look-head-font);
 }
 .lrn-hero p {
   max-width: 64ch;
@@ -16042,9 +16301,11 @@ button .dot-grid { color: inherit; }
   gap: 10px;
 }
 .lrn-section-head h2 {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: 19px;
+  font-weight: var(--look-head-weight);
+  letter-spacing: -0.012em;
+  color: var(--v2-ink);
+  font-family: var(--look-head-font);
 }
 .lrn-section-head p {
   margin-top: 2px;
@@ -16320,9 +16581,11 @@ button .dot-grid { color: inherit; }
   align-items: center;
 }
 .lrn-verify-head h2 {
-  color: var(--v2-ink-muted);
-  font-size: 12px;
-  font-weight: 500;
+  color: var(--v2-ink);
+  font-size: 17px;
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.012em;
 }
 .lrn-verify-head b {
   display: block;
@@ -16796,7 +17059,7 @@ button .dot-grid { color: inherit; }
   gap: 12px;
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--warning-soft);
 }
 .wal-waiting b {
@@ -16835,13 +17098,11 @@ button .dot-grid { color: inherit; }
   width: 300px;
   aspect-ratio: 1.586;
   padding: 16px 18px 14px;
-  border-radius: 14px;
-  background:
-    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--v2-accent) 26%, transparent), transparent 60%),
-    var(--v2-ink);
-  color: var(--v2-surface);
+  border-radius: 16px;
+  background: radial-gradient(120% 90% at 100% 0%, rgb(255 255 255 / 0.2), transparent 60%), var(--look-paint);
+  color: #fff;
   scroll-snap-align: start;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12), 0 10px 24px -14px rgba(15, 23, 42, 0.5);
+  box-shadow: 0 1px 2px rgba(51, 60, 102, 0.12), 0 14px 26px -16px rgba(106, 67, 144, 0.7);
 }
 .wal-card.is-off {
   background: var(--v2-surface-raised);
@@ -17253,7 +17514,7 @@ button .dot-grid { color: inherit; }
   position: relative;
   padding: 12px 14px 12px 44px;
   border: 1px solid var(--v2-line);
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--v2-group);
   counter-increment: wal-step;
   --v2-well: var(--v2-well-in);
@@ -17348,7 +17609,7 @@ button .dot-grid { color: inherit; }
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   border: 1px solid var(--v2-line);
-  border-radius: 10px;
+  border-radius: 16px;
   background: var(--v2-group);
   overflow: hidden;
   --v2-well: var(--v2-well-in);
@@ -18279,8 +18540,10 @@ button .dot-grid { color: inherit; }
 .bring-step h3 {
   margin: 0;
   color: var(--v2-ink);
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: var(--look-head-weight);
+  font-family: var(--look-head-font);
+  letter-spacing: -0.012em;
 }
 .bring-step .pd-btn { justify-self: start; }
 .bring-fields {
@@ -18630,8 +18893,9 @@ button .dot-grid { color: inherit; }
 }
 
 /* ── Starter: what a page is for, shown while it holds nothing of the person's own (components/ui/Starter.tsx) ──
-   One filled panel in the page's colour: the words and the first thing to do on the left, what the page does on the
-   right. The marks are the sidebar's colour tiles, so a page's panel and its row in the sidebar read as one thing. */
+   One painted panel, the page's leading card: the words and the first thing to do on the left, what the page does
+   on the right. The marks are the sidebar's colour tiles, so a page's panel and its row in the sidebar read as one
+   thing. */
 .pd-starter {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
@@ -18639,16 +18903,17 @@ button .dot-grid { color: inherit; }
   align-items: center;
   padding: 28px;
   border-radius: 16px;
-  background: color-mix(in srgb, var(--tone) 7%, var(--v2-surface));
+  background: var(--look-art);
   color: var(--v2-ink);
 }
 .pd-starter-words h2 {
-  max-width: 20ch;
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  max-width: 22ch;
+  font-size: 27px;
+  font-weight: var(--look-head-weight);
+  letter-spacing: -0.025em;
   line-height: 1.15;
   text-wrap: balance;
+  font-family: var(--look-head-font);
 }
 .pd-starter-words p {
   max-width: 52ch;
@@ -18687,8 +18952,8 @@ button .dot-grid { color: inherit; }
   place-items: center;
   width: 32px;
   height: 32px;
-  border-radius: 9px;
-  background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 72%, #fff), var(--tone));
+  border-radius: 10px;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 48%, #fff), var(--tone));
   color: #fff;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--tone) 35%, transparent);
 }
