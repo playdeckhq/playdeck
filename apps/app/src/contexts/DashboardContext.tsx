@@ -21,7 +21,7 @@ import {
 import { completePlaydeckOAuth } from "@/lib/playdeck-oauth";
 import { captureSignupMeta } from "@/lib/signup-meta";
 import { authFetch } from "@/lib/api";
-import { getConcordiumState, messageOf } from "@/lib/concordium";
+import { getConcordiumState, isNoAgentYet, messageOf } from "@/lib/concordium";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -124,8 +124,7 @@ async function readOwnerVerified(userId: string): Promise<boolean | null> {
     const state = await getConcordiumState(userId);
     return state.status === "pinned";
   } catch (cause) {
-    // The API answers "Create your persona first." until onboarding has made one.
-    return messageOf(cause).includes("persona first") ? false : null;
+    return isNoAgentYet(messageOf(cause)) ? false : null;
   }
 }
 

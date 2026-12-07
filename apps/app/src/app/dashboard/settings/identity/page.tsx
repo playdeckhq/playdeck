@@ -20,6 +20,7 @@ import {
   connectWallet,
   getConcordiumConfig,
   getConcordiumState,
+  isNoAgentYet,
   messageOf,
   nextConcordiumStep,
   recordSentStep,
@@ -140,8 +141,7 @@ function IdentitySettings() {
       .catch((cause: unknown) => {
         if (cancelled) return;
         const message = messageOf(cause);
-        // The API answers "Create your persona first." until onboarding has made one.
-        if (message.includes("persona first")) setMissingPersona(true);
+        if (isNoAgentYet(message)) setMissingPersona(true);
         else setError(message);
       })
       .finally(() => {

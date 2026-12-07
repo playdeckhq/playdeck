@@ -204,6 +204,14 @@ export function messageOf(error: unknown): string {
   return error.message || "Something went wrong. Try again.";
 }
 
+/**
+ * Whether a failed call means the owner has no agent yet. The API answers "Create your agent first." until
+ * onboarding has made one; an API deployed before 8 Dec 2026 still says "Create your persona first.", so both match.
+ */
+export function isNoAgentYet(message: string): boolean {
+  return message.includes("agent first") || message.includes("persona first");
+}
+
 // ── The owner's wallet ───────────────────────────────────────────────
 
 // Hash of testnet's genesis block. The wallet names the chain it is set to by this hash.

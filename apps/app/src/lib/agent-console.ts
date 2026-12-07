@@ -237,7 +237,7 @@ export function isSettling(phase: ComputerPhase): boolean {
 /**
  * What each mode lets out of the computer, as services/agents/src/network.ts decides it. Some places are refused in
  * every mode (refuseInEveryMode): private, local and reserved IPv4 addresses, every IPv6 literal, Playdeck's own zone,
- * all of workers.dev, and the Binance and WalletConnect hosts. Open lists them, so it never promises more than that.
+ * all of the hosting platform's shared Worker domain, and the Binance and WalletConnect hosts. Open lists them, so it never promises more than that.
  */
 export const MODE_WORDS: Record<NetworkMode, { name: string; meaning: string }> = {
   off: {

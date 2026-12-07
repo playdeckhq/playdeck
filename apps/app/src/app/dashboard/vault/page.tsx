@@ -74,7 +74,7 @@ interface ConnState {
   /** Twitter is username-based, not OAuth: the handle is stored in the
    *  persona profile (profile.twitter), same place the "You" page edits it.
    *  The scrape state lives here too — `read` once real tweets have been
-   *  fetched by the background Apify run. */
+   *  fetched by the background web-data run. */
   twitter: {
     username: string;
     read: boolean;
@@ -154,7 +154,7 @@ export default function VaultPage() {
   const [oauthFlash, setOauthFlash] =
     useState<{ tone: "success" | "danger"; msg: string } | null>(null);
   // True while a background LinkedIn scrape is believed to be in flight —
-  // covers the gap (up to a few minutes: profile + posts actors on Apify)
+  // covers the gap (up to a few minutes: profile + posts actors on the web-data service)
   // between "clicked connect/refresh" and the row actually updating.
   // Without this the card just sat there looking unchanged, which read
   // as "nothing happened."
@@ -325,7 +325,7 @@ export default function VaultPage() {
   // Polls /api/linkedin/me until the scrape that was just kicked off
   // actually lands (real profile fields + a scraped_at newer than
   // `sinceIso`), or gives up after ~3 minutes. That's the realistic upper
-  // bound for the profile + posts Apify actors combined. Without this,
+  // bound for the profile + posts web-data actors combined. Without this,
   // clicking connect/refresh looked like a no-op for however long the
   // scrape actually took.
   const pollLinkedinUntilReady = useCallback(

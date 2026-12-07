@@ -1,9 +1,9 @@
 /**
  * Playdeck OAuth hand-off (front-door flow).
  *
- * When a user arrives via Playdeck's ChatGPT/MCP OAuth, Playdeck redirects them here with a
- * signed `?playdeck_oauth=<req>`. We stash it, let them sign in and finish persona
- * onboarding, then — once onboarding is done — POST the verified Supabase session to
+ * When a user arrives via Playdeck's MCP OAuth (from an MCP client or a chat app with custom
+ * actions), Playdeck redirects them here with a signed `?playdeck_oauth=<req>`. We stash it,
+ * let them sign in and finish agent onboarding, then — once onboarding is done — POST the verified Supabase session to
  * Playdeck's /oauth/complete and redirect the browser back to the original client.
  *
  * The req lives in sessionStorage so it survives the Supabase OAuth bounce (same

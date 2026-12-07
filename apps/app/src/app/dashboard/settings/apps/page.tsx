@@ -17,18 +17,27 @@ type Client = {
 
 const CLIENTS: Client[] = [
   {
-    name: "Claude Desktop",
-    steps: ["Open Settings, then Connectors, then Add custom connector.", "Paste the address, connect, then sign in to Playdeck and approve in your browser."],
+    name: "Desktop AI app",
+    steps: [
+      "In the app's settings, find connectors or MCP servers and add a custom remote server with this address.",
+      "Connect, then sign in to Playdeck and approve in your browser.",
+    ],
     config: (url) => url,
   },
   {
-    name: "Claude Code",
-    steps: ["Run this in your terminal.", "Run /mcp, pick playdeck, then sign in to Playdeck and approve in your browser."],
-    config: (url) => `claude mcp add --scope user --transport http playdeck ${url}`,
+    name: "Coding agent in a terminal",
+    steps: [
+      "Add a remote MCP server named playdeck over HTTP: merge this into the agent's MCP settings file, or give the same name and address to its mcp add command.",
+      "Run the agent's MCP sign-in for playdeck, then sign in to Playdeck and approve in your browser.",
+    ],
+    config: (url) => JSON.stringify({ mcpServers: { playdeck: { type: "http", url } } }, null, 2),
   },
   {
-    name: "ChatGPT",
-    steps: ["In ChatGPT on the web, open Plugins and add a custom MCP server. Not every plan has this.", "Paste the address, connect, then sign in to Playdeck and approve in your browser."],
+    name: "Chat app on the web",
+    steps: [
+      "In the chat app's settings, add a custom MCP server or connector with this address. Not every app or plan has this.",
+      "Connect, then sign in to Playdeck and approve in your browser.",
+    ],
     config: (url) => url,
   },
   {
