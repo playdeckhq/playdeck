@@ -33,7 +33,7 @@ function arc(from: string, to: string, radius: number) {
     return `M ${start.x} ${start.y} A ${radius} ${radius} 0 0 1 ${end.x} ${end.y}`;
 }
 
-/** One night of the replica on a dial of 24 hours, with the same night as a list beside it. */
+/** One night of the agent on a dial of 24 hours, with the same night as a list beside it. */
 export function Awake() {
     const [chosen, setChosen] = useState('04:20');
     const now = NIGHT.find((event) => event.at === chosen) ?? NIGHT[0];

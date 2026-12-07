@@ -1314,7 +1314,7 @@
 
 .pn-vault {
     display: grid;
-    grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.82fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 40px;
     align-items: start;
 }
@@ -1379,8 +1379,6 @@
         'door told';
     gap: 18px 32px;
     align-items: center;
-    padding-left: 40px;
-    border-left: 1px solid rgb(243 255 224 / 0.16);
 }
 
 .pn-vault-app > .pn-vault-head {
@@ -1994,7 +1992,7 @@
 /* ---- the computer of its own ------------------------------------------------------------------------------------ */
 
 /* Centred lines of even length: unbalanced, the section's lede and the note above it end on a word or two alone. */
-#replica .fineprint,
+#your-agent .fineprint,
 #computer .lede {
     text-wrap: balance;
 }

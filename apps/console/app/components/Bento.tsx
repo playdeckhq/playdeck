@@ -1,5 +1,6 @@
 import { BadgeCheck, Brain, CircleHelp, Fingerprint, KeyRound, LockKeyhole, Power, ReceiptText, type LucideIcon } from 'lucide-react';
 
+import { APP_URL } from '../../lib/product';
 import { AppMark, Portrait, type AppId } from './Pictures';
 
 const DOES = [
@@ -119,8 +120,8 @@ export function Bento() {
                         You sign in with a passkey. A visitor on its public page hears only the facts you opened, and
                         anything new waits for your yes.
                     </p>
-                    <a className="button button--dark" href="https://playdeck-b6vx3.sprites.app/demo">
-                        Try the demo
+                    <a className="button button--dark" href={APP_URL}>
+                        Open the app
                     </a>
                 </div>
                 <div className="stack" aria-hidden="true">

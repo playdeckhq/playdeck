@@ -7,7 +7,7 @@ import { AppMark, Portrait, type AppId } from '../Pictures';
 
 const KEYS: AppId[] = ['github', 'gmail', 'slack', 'telegram'];
 
-/** The replica's own computer as a device with a status screen, and the gateway as a key tag that stays outside it. */
+/** The agent's own computer as a device with a status screen, and the gateway as a key tag that stays outside it. */
 export function Runs() {
     const [isOpen, setOpen] = useState(false);
 

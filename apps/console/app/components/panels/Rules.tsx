@@ -78,7 +78,7 @@ const ROWS: [Row, ...Row[]] = [
     },
 ];
 
-/** The rules of the replica, working: each choice says what it would do with the next request. */
+/** The rules of the agent, working: each choice says what it would do with the next request. */
 export function Rules() {
     const [choices, setChoices] = useState<Record<string, Choice>>(Object.fromEntries(ROWS.map((row) => [row.id, row.start])));
     const [last, setLast] = useState(ROWS[0].id);

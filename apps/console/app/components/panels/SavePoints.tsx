@@ -9,7 +9,7 @@ interface SavePoint {
     id: string;
     what: string;
     when: string;
-    /** The moment the replica starts again from, as the going-back line says it. */
+    /** The moment the agent starts again from, as the going-back line says it. */
     from: string;
     kind: Kind;
 }
@@ -24,7 +24,7 @@ const POINTS: SavePoint[] = [
 // Idle, then a passkey touch for one point, then going back to it. Another point's Go back starts over from its own step.
 type Step = { stage: 'idle' } | { stage: 'passkey' | 'going'; id: string };
 
-/** The replica's save points, newest first. Going back to one takes a fresh passkey touch and saves the present first. */
+/** The agent's save points, newest first. Going back to one takes a fresh passkey touch and saves the present first. */
 export function SavePoints() {
     const [step, setStep] = useState<Step>({ stage: 'idle' });
     const trigger = useRef<HTMLButtonElement | null>(null);
@@ -43,7 +43,7 @@ export function SavePoints() {
                 <i className="pn-save-dot" aria-hidden="true" />
                 <span className="pn-save-name">
                     <b>Now</b>
-                    <small>Awake on its own Sprite</small>
+                    <small>Awake on its own computer</small>
                 </span>
             </li>
             {isGoing ? (

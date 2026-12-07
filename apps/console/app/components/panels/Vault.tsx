@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock, FolderLock, KeyRound, Layers, LockKeyhole, RefreshCw, type LucideIcon } from 'lucide-react';
+import { FolderLock, KeyRound, LockKeyhole } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 
 import { VERIFY_URL } from '../../../lib/product';
@@ -26,21 +26,12 @@ const RIM: { id: PartId; text: string; path: string; offset: string }[] = [
     { id: 'anyone', text: 'Anyone: can check the code', path: 'pn-rim-low', offset: '66%' },
 ];
 
-// How the replica on its own Sprite keeps its memory, live today (services/sprite/src/sealed.js and the Memory page).
-const ON_SPRITE: { icon: LucideIcon; text: string }[] = [
-    { icon: LockKeyhole, text: 'Encrypted on its own disk with a key made in your browser.' },
-    { icon: KeyRound, text: 'Opens with your passkey or your recovery key.' },
-    { icon: Clock, text: 'Locks itself after a day, or press Lock now.' },
-    { icon: RefreshCw, text: 'Make a new key and the old one opens nothing.' },
-    { icon: Layers, text: 'Save points keep it sealed inside.' },
-];
-
 const INSIDE: PartId[] = ['memory', 'account'];
 const OUTSIDE: PartId[] = ['tokens', 'rules', 'notice'];
 const DOTS = [20, 70, 110, 160, 200, 250, 290, 340];
 
-/** Where the memory is locked: on the replica's own Sprite, and in the app's vault, drawn as a round door with who can see
- * in written on its rim and what it holds behind its window. */
+/** Where the memory is locked: the app's vault, drawn as a round door with who can see in written on its rim and what
+ * it holds behind its window. */
 export function Vault() {
     const [chosen, setChosen] = useState<PartId>('us');
     const part = PARTS[chosen];
@@ -53,20 +44,6 @@ export function Vault() {
 
     return (
         <div className="pn-vault">
-            <div className="pn-vault-sprite">
-                <h3 className="pn-vault-head">
-                    On its Sprite <em className="pn-state pn-state--live">Live</em>
-                </h3>
-                <ul className="pn-sealed">
-                    {ON_SPRITE.map(({ icon: Icon, text }) => (
-                        <li key={text}>
-                            <Icon size={19} strokeWidth={2.2} aria-hidden />
-                            {text}
-                        </li>
-                    ))}
-                </ul>
-            </div>
-
             <div className="pn-vault-app">
             <h3 className="pn-vault-head">In the app</h3>
             <div className="pn-door">

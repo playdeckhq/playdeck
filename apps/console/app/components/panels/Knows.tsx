@@ -25,7 +25,7 @@ function Face({ fact, size }: { fact: Fact; size: number }) {
     return 'person' in fact.face ? <Portrait who={fact.face.person} size={size} /> : <AppMark app={fact.face.app} size={size - 6} />;
 }
 
-/** What the replica knows, as a stack of facts. The front one says where it came from and who may hear it. */
+/** What the agent knows, as a stack of facts. The front one says where it came from and who may hear it. */
 export function Knows() {
     const [facts, setFacts] = useState(FACTS);
     const [front, ...behind] = facts;

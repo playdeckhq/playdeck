@@ -9,12 +9,11 @@ const COLUMNS: { title: string; links: { href: string; label: string }[] }[] = [
     {
         title: 'Product',
         links: [
-            { href: '/#replica', label: 'Your replica' },
+            { href: '/#your-agent', label: 'Your agent' },
             { href: APP_URL, label: 'Open the app' },
             { href: '/#app', label: 'The app, previewed' },
             { href: '/features', label: 'Features' },
             { href: '/how-it-works', label: 'How it works' },
-            { href: 'https://playdeck-b6vx3.sprites.app/demo', label: 'Try the demo' },
         ],
     },
     {
@@ -31,7 +30,6 @@ const COLUMNS: { title: string; links: { href: string; label: string }[] }[] = [
         links: [
             { href: '/about', label: 'About' },
             { href: '/about#next', label: 'What comes next' },
-            { href: 'https://github.com/0xSY3/playdeck-replica', label: 'The code' },
             { href: '/contact', label: 'Contact' },
         ],
     },

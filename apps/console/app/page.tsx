@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { AppPreview } from './components/AppPreview';
 import { FIRST_AGENT_URL } from '../lib/agent-body';
 import { APP_URL, PROOF_URL } from '../lib/product';
-import { CODE_URL, DEMO_URL } from '../lib/replica-features';
 import { Bento } from './components/Bento';
 import { HeroDrift } from './components/HeroDrift';
 import { MovedAnchors } from './components/MovedAnchors';
@@ -126,11 +125,6 @@ export default function Home() {
                                 That agent has a page of its own:
                                 <a href={FIRST_AGENT_URL}>alex.playdeck.co</a>
                             </p>
-                            <p className="hero-live-row">
-                                A replica also runs on its own Fly.io Sprite:
-                                <a href={DEMO_URL}>Try the demo</a>
-                                <a href={CODE_URL}>Read the code</a>
-                            </p>
                         </div>
                         <p className="hero-for" id="connections">
                             Works with
@@ -182,9 +176,9 @@ export default function Home() {
                     </div>
                 </section>
 
-                <section className="section classic" id="replica">
+                <section className="section classic" id="your-agent">
                     <div className="container container--wide">
-                        <Title lines={['A replica you control.', 'It works by your rules and learns from you.']} />
+                        <Title lines={['An agent you control.', 'It works by your rules and learns from you.']} />
                         <div className="panels">
                             <Panel tone="lime" title="You set the rules." text="What it does alone, what waits for you and what it never does. Plain code checks each one, outside the model. Press one.">
                                 <Rules />
@@ -201,15 +195,11 @@ export default function Home() {
                             <Panel tone="lilac" title="It suggests its own rules." text="The same answer three times, and it offers to stop asking. Nothing changes until you accept.">
                                 <Suggests />
                             </Panel>
-                            <Panel tone="navy" title="A computer of its own." text="It runs on a Fly.io Sprite. The model writes, the gate decides, and the keys to your apps are never on the machine. Its memory opens with your passkey.">
+                            <Panel tone="navy" title="A computer of its own." text="It runs on a Linux machine of its own. The model writes, the gate decides, and the keys to your apps are never on the machine. Its memory opens with your passkey.">
                                 <Runs />
                             </Panel>
                         </div>
-                        <p className="fineprint">
-                            Rules, lessons and briefs are live in the app. The replica is live on its own Fly.io Sprite with
-                            its first owner: it reads the owner’s GitHub and public LinkedIn and X, answers on the web, and
-                            saves itself before it acts.
-                        </p>
+                        <p className="fineprint">Rules, lessons and briefs are live in the app.</p>
                     </div>
                 </section>
 
@@ -217,9 +207,8 @@ export default function Home() {
                     <div className="container container--wide">
                         <Title lines={['It lives on a computer of its own,', 'so it can go back in time.']} />
                         <p className="lede">
-                            Each replica gets its own Fly.io Sprite. Before it acts for you, it saves the whole computer, and
-                            your passkey can take it back. Between jobs it can nap and cost nothing: a new issue on GitHub
-                            wakes it.
+                            Each agent gets a computer of its own. Before it acts for you, it saves the whole computer, and
+                            your passkey can take it back. Between jobs it sleeps, and new work wakes it.
                         </p>
                         <div className="panels">
                             <Panel tone="peach" title="Saved before it acts." text="Before anything it does for you, it saves its whole computer. Going back takes your passkey.">
@@ -228,7 +217,7 @@ export default function Home() {
                             <Panel tone="lilac" title="Family dinner." text="Its past selves answer the same question, each from what you had shared by then. The strangest way to check what it knows.">
                                 <FamilyDinner />
                             </Panel>
-                            <Panel tone="sky" title="Replicas meet replicas." text="Yours can ask someone else’s. Each one answers from what its owner shared, under its owner’s rules.">
+                            <Panel tone="sky" title="Agents meet agents." text="Yours can ask someone else’s. Each one answers from what its owner shared, under its owner’s rules.">
                                 <OtherReplicas />
                             </Panel>
                             <Panel tone="ink" title="In every agent you use." text="Your coding agents ask it about you over MCP. What they learn is only a proposal until you keep it.">
@@ -257,9 +246,8 @@ export default function Home() {
                     <div className="container container--wide">
                         <Title lines={['Its memory is locked with a key', 'that only you, or the vault on Phala, can open.']} />
                         <p className="lede">
-                            On its Sprite, the replica locks its memory with a key made in your browser. In the app, the vault on
-                            Phala holds the key: the hardware keeps it closed and proves which code is inside. Press any part of
-                            the vault to see how far it is.
+                            The vault on Phala holds the key to its memory: the hardware keeps it closed and proves which code
+                            is inside. Press any part of the vault to see how far it is.
                         </p>
                         <div className="panels">
                             <div className="pn pn--forest">
@@ -281,10 +269,6 @@ export default function Home() {
                                 <Trust />
                             </div>
                         </div>
-                        <p className="fineprint">
-                            The replica’s code is public: <a href="https://github.com/0xSY3/playdeck-replica">read it</a>, or{' '}
-                            <a href="https://playdeck-b6vx3.sprites.app/demo">try the demo</a> with a made-up person.
-                        </p>
                     </div>
                 </section>
 

@@ -14,7 +14,7 @@ interface Person {
     answer: string;
 }
 
-// The replica's own example people, as their replicas describe themselves. Each answer stays inside what its owner
+// Example people, as their agents describe themselves. Each answer stays inside what its owner
 // shared: Aiyana and Noor shared what they review, Juno shares no calendar at all.
 const PEOPLE: [Person, ...Person[]] = [
     {
@@ -45,7 +45,7 @@ const PEOPLE: [Person, ...Person[]] = [
 
 const QUESTION = 'Could you review a pull request this week?';
 
-/** Your replica asking someone else's: you pick the person, and the answer comes from what that person opened. */
+/** Your agent asking someone else's: you pick the person, and the answer comes from what that person opened. */
 export function OtherReplicas() {
     const [chosenId, setChosenId] = useState(PEOPLE[0].id);
     const [askedId, setAskedId] = useState<string | null>(PEOPLE[0].id);
@@ -54,7 +54,7 @@ export function OtherReplicas() {
 
     return (
         <div className="pn-meet">
-            <ul className="pn-people" aria-label="Other replicas">
+            <ul className="pn-people" aria-label="Other agents">
                 {PEOPLE.map((person) => (
                     <li key={person.id}>
                         <button type="button" aria-pressed={person === chosen} onClick={() => setChosenId(person.id)}>
@@ -70,7 +70,7 @@ export function OtherReplicas() {
             </ul>
             <div className="pn-meet-ask">
                 <span>
-                    <small>To {chosen.first}’s replica</small>
+                    <small>To {chosen.first}’s agent</small>
                     <b>{QUESTION}</b>
                 </span>
                 <button type="button" onClick={() => setAskedId(chosen.id)}>
@@ -82,7 +82,7 @@ export function OtherReplicas() {
                     <>
                         <p className="pn-meet-from">
                             <Portrait who={chosen.who} size={32} />
-                            <b>{chosen.first}’s replica</b>
+                            <b>{chosen.first}’s agent</b>
                         </p>
                         <p key={chosen.id}>{chosen.answer}</p>
                         <p className="pn-meet-rule">
@@ -91,7 +91,7 @@ export function OtherReplicas() {
                         </p>
                     </>
                 ) : (
-                    <p>Press Ask to hear from {chosen.first}’s replica.</p>
+                    <p>Press Ask to hear from {chosen.first}’s agent.</p>
                 )}
             </div>
         </div>

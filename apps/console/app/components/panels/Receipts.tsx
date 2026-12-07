@@ -12,7 +12,7 @@ const LINES = [
 const CHANGED = 'Posted on Slack';
 const FIRST = '0'.repeat(64);
 
-// The same way the replica does it: each receipt is hashed together with the hash of the one before.
+// The same way the agent does it: each receipt is hashed together with the hash of the one before.
 async function chain(lines: string[]): Promise<string[]> {
     const hashes: string[] = [];
     for (const [index, line] of lines.entries()) {

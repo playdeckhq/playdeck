@@ -24,7 +24,7 @@ const TOLD: Record<Answer, string> = {
     declined: 'Nothing about you changed.',
 };
 
-/** A coding agent at the replica's MCP door: it may ask about its owner, and what it learns waits for the owner's yes. */
+/** A coding agent at the agent's MCP door: it may ask about its owner, and what it learns waits for the owner's yes. */
 export function EveryAgent() {
     const [answer, setAnswer] = useState<Answer>('waiting');
 
@@ -40,7 +40,7 @@ export function EveryAgent() {
                     <span>Your coding agent</span>
                     <em>
                         <Plug size={13} />
-                        Replica over MCP
+                        Playdeck over MCP
                     </em>
                 </div>
                 <div className="pn-editor-in">
@@ -49,7 +49,7 @@ export function EveryAgent() {
                         Open a pull request for the cache fix.
                     </p>
                     <p className="pn-call">
-                        <code>ask_replica</code>
+                        <code>get_my_context</code>
                         How should pull requests look?
                     </p>
                     <p className="pn-heard">The why in the first line, and tests in the same pull request.</p>
