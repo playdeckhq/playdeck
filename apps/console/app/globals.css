@@ -8,14 +8,14 @@
     --ink-2: #4b4858;
     /* The lightest text that still reads at 4.5:1 on white. */
     --ink-3: #736f86;
-    --line: #e6def3;
-    --panel: #f6f2fb;
-    --panel-2: #e6def3;
-    --wash: #f1ecf8;
-    --dusk: #333c66;
+    --line: #e8e8ec;
+    --panel: #f7f7f8;
+    --panel-2: #e8e8ec;
+    --wash: #f4f4f6;
+    --dusk: #1f1d2b;
     --violet: #6a4390;
     --petal: #c9508c;
-    --paint: linear-gradient(105deg, var(--dusk) 0%, var(--violet) 52%, var(--petal) 100%);
+    --paint: var(--dusk);
     --sun: #fde9b8;
     --mint: #dff3e4;
     --sky: #dcd9f6;
@@ -157,12 +157,12 @@ a {
 
 .button--main {
     background: var(--paint) border-box;
-    box-shadow: 0 12px 24px -14px rgb(106 67 144 / 0.75);
+    box-shadow: 0 12px 24px -14px rgb(20 18 26 / 0.75);
     color: #fff;
 }
 
 .button--main:hover {
-    box-shadow: 0 14px 28px -14px rgb(106 67 144 / 0.9);
+    box-shadow: 0 14px 28px -14px rgb(20 18 26 / 0.9);
     filter: brightness(1.1);
 }
 
@@ -171,12 +171,14 @@ a {
 }
 
 .button--quiet {
-    background: linear-gradient(#fff, #fff) padding-box, var(--paint) border-box;
-    color: var(--dusk);
+    border-color: #d8d8de;
+    background: #fff;
+    color: var(--ink);
 }
 
 .button--quiet:hover {
-    background: linear-gradient(var(--wash), var(--wash)) padding-box, var(--paint) border-box;
+    border-color: #c4c4cc;
+    background: var(--wash);
 }
 
 .button--small {
@@ -834,8 +836,8 @@ h3 {
     margin-top: 44px;
     padding: 34px;
     border-radius: var(--r-xl);
-    background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
-    box-shadow: inset 0 1px 0 #fff, 0 26px 50px -34px rgb(20 18 26 / 0.4);
+    background: #fff;
+    box-shadow: inset 0 0 0 1px var(--line), 0 26px 50px -34px rgb(20 18 26 / 0.25);
 }
 
 .checker {
@@ -1179,7 +1181,8 @@ h3 {
 .list {
     padding: 28px;
     border-radius: var(--r-lg);
-    background: var(--panel);
+    background: #fff;
+    box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .list li {
@@ -1276,6 +1279,71 @@ h3 {
     color: #8a1416;
 }
 
+/* ---- the classic sections -------------------------------------------------------------------------------------- */
+
+/* The four cards and the story panels keep the look they had on 4 Dec, by the owner's choice: the site's first
+   palette and faces (Sora, Source Serif 4) and its black and outline buttons. The tokens are reset on the section,
+   so the restored rules below and in panels.css read the values they were written for. */
+.classic {
+    --ink: #101114;
+    --ink-2: #4a4d57;
+    --ink-3: #868994;
+    --line: #e6e7eb;
+    --panel: #f4f5f7;
+    --panel-2: #e9ebef;
+    --sun: #ffe680;
+    --coral: #ff9a9c;
+    --mint: #d6f3a2;
+    --sky: #c3d0ff;
+    --pass: #0d7a55;
+    --note: #9a6400;
+    --sans: var(--font-classic-sans), ui-sans-serif, system-ui, sans-serif;
+    --serif: var(--font-classic-serif), 'Iowan Old Style', Georgia, serif;
+    font-family: var(--sans);
+}
+
+.classic h2 {
+    font-family: var(--sans);
+    font-weight: 600;
+    letter-spacing: -0.04em;
+}
+
+.classic h2 .serif {
+    font-family: var(--serif);
+    font-size: 1.04em;
+}
+
+.classic .lede {
+    color: rgb(16 17 20 / 0.82);
+    font-family: var(--serif);
+    font-size: 1.12rem;
+    line-height: 1.5;
+}
+
+.classic .button--dark {
+    background: var(--ink);
+    box-shadow: none;
+    color: #fff;
+}
+
+.classic .button--dark:hover {
+    background: #26282f;
+}
+
+.classic .button--dark:active {
+    transform: translateY(1px);
+}
+
+.classic .button--line {
+    background: #fff;
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+    color: var(--ink);
+}
+
+.classic .button--line:hover {
+    background: var(--panel);
+}
+
 /* ---- the idea in four cards -------------------------------------------------------------------------------------- */
 
 .section--tight {
@@ -1311,15 +1379,13 @@ h3 {
     padding: 26px 28px 0;
     border-radius: 30px;
     overflow: hidden;
-    box-shadow: 0 30px 50px -38px rgb(86 52 96 / 0.5);
+    box-shadow: 0 30px 50px -36px rgb(16 17 20 / 0.45), inset 0 0 0 1px rgb(255 255 255 / 0.5);
 }
 
 .bento-card h3 {
-    font-family: var(--serif);
-    font-size: clamp(1.3rem, 1.7vw, 1.55rem);
-    font-weight: 500;
+    font-size: clamp(1.2rem, 1.55vw, 1.4rem);
     line-height: 1.15;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.035em;
 }
 
 .bento-card p {
@@ -1327,16 +1393,14 @@ h3 {
     margin-top: 8px;
     font-size: 0.92rem;
     line-height: 1.45;
-    color: var(--ink-2);
+    color: rgb(16 17 20 / 0.74);
 }
 
-/* The four cards take their fills from the cloud field: its peach, its pink and its lilac, each pale enough to carry
-   dark words. One card alone wears the paints at full strength. */
 .bento-does {
     grid-area: does;
     display: flex;
     flex-direction: column;
-    background: linear-gradient(180deg, #fdf1ea 0%, #f8dfea 100%);
+    background: linear-gradient(180deg, #ffec99 0%, #fdd33e 100%);
 }
 
 .bento-list {
@@ -1358,8 +1422,8 @@ h3 {
     width: 26px;
     height: 26px;
     border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 2px 5px rgb(86 52 96 / 0.22);
+    background: #fff8d8;
+    box-shadow: 0 2px 5px rgb(120 86 0 / 0.25);
 }
 
 .bento-list li::after {
@@ -1386,10 +1450,10 @@ h3 {
     margin: 18px auto 0;
     padding: 14px 14px 0;
     overflow: hidden;
-    border: 9px solid #262240;
+    border: 9px solid #1b1c20;
     border-bottom: 0;
     border-radius: 44px 44px 0 0;
-    background: var(--paper);
+    background: #fbf9ff;
 }
 
 .phone-bar {
@@ -1407,7 +1471,7 @@ h3 {
     width: 76px;
     height: 20px;
     border-radius: 12px;
-    background: #262240;
+    background: #1b1c20;
     translate: -50% 0;
 }
 
@@ -1429,7 +1493,7 @@ h3 {
     margin-top: 12px;
     border-radius: 18px;
     background: #fff;
-    box-shadow: 0 0 0 1px rgb(51 60 102 / 0.06), 0 10px 20px -16px rgb(86 52 96 / 0.5);
+    box-shadow: 0 0 0 1px rgb(16 17 20 / 0.06), 0 10px 20px -16px rgb(16 17 20 / 0.5);
 }
 
 .phone-card {
@@ -1464,7 +1528,7 @@ h3 {
 .phone-row small {
     display: block;
     color: var(--ink-3);
-    font-size: 0.75rem;
+    font-size: 0.74rem;
 }
 
 .phone-card p {
@@ -1485,21 +1549,21 @@ h3 {
 .phone-acts i {
     padding: 4px 13px;
     border-radius: var(--r-pill);
-    background: var(--paint);
+    background: var(--ink);
     color: #fff;
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     font-style: normal;
     font-weight: 600;
 }
 
 .phone-acts i {
-    background: var(--wash);
-    color: var(--violet);
+    background: var(--panel);
+    color: var(--ink);
 }
 
 .bento-sealed {
     grid-area: sealed;
-    background: linear-gradient(150deg, var(--dusk) 0%, var(--violet) 58%, var(--petal) 118%);
+    background: linear-gradient(180deg, #ff7b85 0%, #ee3d55 100%);
     color: #fff;
 }
 
@@ -1518,8 +1582,8 @@ h3 {
     height: 150px;
     padding: 14px 14px 0;
     border-radius: 18px 18px 0 0;
-    background: linear-gradient(180deg, #f1ecf8 0%, #cfc2e6 100%);
-    box-shadow: inset 0 2px 0 #fff, 0 -10px 30px -12px rgb(20 18 26 / 0.55);
+    background: linear-gradient(180deg, #e7eaf0 0%, #bcc2cd 100%);
+    box-shadow: inset 0 2px 0 #fff, 0 -10px 30px -12px rgb(60 0 10 / 0.5);
 }
 
 /* One sealed key per connected app: the logo says whose it is, the dots say nobody can read it. */
@@ -1560,13 +1624,13 @@ h3 {
     height: 46px;
     border-radius: 50%;
     background: var(--ink);
-    box-shadow: 0 0 0 4px #fff, 0 12px 20px -10px rgb(20 18 26 / 0.7);
+    box-shadow: 0 0 0 4px #fff, 0 12px 20px -10px rgb(16 17 20 / 0.7);
     color: #fff;
 }
 
 .bento-human {
     grid-area: human;
-    background: linear-gradient(180deg, #f3eefa 0%, #dfd3f3 100%);
+    background: linear-gradient(180deg, #e6fabf 0%, #a9e86d 100%);
 }
 
 .keys {
@@ -1575,8 +1639,8 @@ h3 {
     gap: 12px;
     margin-top: 16px;
     padding-bottom: 18px;
-    color: var(--ink-2);
-    font-size: 0.78rem;
+    color: rgb(16 17 20 / 0.7);
+    font-size: 0.76rem;
     text-align: center;
 }
 
@@ -1587,16 +1651,16 @@ h3 {
     max-width: 72px;
     margin: 0 auto 8px;
     border-radius: 16px;
-    background: linear-gradient(180deg, #ffffff 0%, #f6f2fb 100%);
-    box-shadow: 0 9px 0 #b9a3df, 0 18px 22px -10px rgb(106 67 144 / 0.55);
-    color: var(--violet);
+    background: linear-gradient(180deg, #ffffff 0%, #eef9df 100%);
+    box-shadow: 0 9px 0 #8fcf5a, 0 18px 22px -10px rgb(40 90 0 / 0.5);
+    color: #1d4d12;
     line-height: 0;
     transition: translate 120ms ease, box-shadow 120ms ease;
 }
 
 .key:hover {
     translate: 0 5px;
-    box-shadow: 0 4px 0 #b9a3df, 0 10px 14px -8px rgb(106 67 144 / 0.55);
+    box-shadow: 0 4px 0 #8fcf5a, 0 10px 14px -8px rgb(40 90 0 / 0.5);
 }
 
 .bento-agents {
@@ -1606,7 +1670,7 @@ h3 {
     gap: 24px;
     align-items: center;
     padding-bottom: 24px;
-    background: linear-gradient(180deg, #f6f2fb 0%, #ebe3f7 100%);
+    background: linear-gradient(180deg, #e6ecff 0%, #c2d3ff 100%);
 }
 
 .bento-agents .button {
@@ -1625,7 +1689,7 @@ h3 {
     padding: 8px 14px 8px 8px;
     border-radius: 18px;
     background: #fff;
-    box-shadow: 0 18px 30px -20px rgb(86 52 96 / 0.55);
+    box-shadow: 0 18px 30px -18px rgb(40 60 140 / 0.55);
 }
 
 /* The three calls step down and to the left, like cards dealt onto a table. */
@@ -1648,13 +1712,13 @@ h3 {
     width: 40px;
     height: 40px;
     border-radius: 12px;
-    background: var(--dusk);
+    background: var(--ink);
     color: #fff;
     line-height: 0;
 }
 
 .stack-face--unknown {
-    border: 1.5px dashed rgb(51 60 102 / 0.3);
+    border: 1.5px dashed rgb(16 17 20 / 0.25);
     background: var(--panel);
     color: var(--ink-3);
 }
@@ -1677,20 +1741,18 @@ h3 {
     color: var(--ink-3);
 }
 
-/* The app's small pill: lilac with violet words. A refusal keeps its own colour, as a state. */
 .stack-card em {
     padding: 6px 14px;
     border-radius: var(--r-pill);
-    background: var(--wash);
-    color: var(--violet);
+    background: var(--ink);
+    color: #fff;
     font-size: 0.82rem;
     font-style: normal;
     font-weight: 600;
 }
 
 .stack-card em.is-no {
-    background: #fde8e8;
-    color: #b91c1c;
+    background: var(--stop);
 }
 
 
@@ -1806,8 +1868,8 @@ h3 {
 .foot-word {
     display: inline-block;
     margin-bottom: -0.2em;
-    /* A faint lilac on the white page: the wordmark is a backdrop for the footer, not a heading to read. */
-    color: #efe8f7;
+    /* A faint grey on the white page: the wordmark is a backdrop for the footer, not a heading to read. */
+    color: #f0f0f3;
     font-size: clamp(5rem, 23.5vw, 23rem);
     font-weight: 700;
     line-height: 0.82;

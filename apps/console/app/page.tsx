@@ -158,7 +158,7 @@ export default function Home() {
                     </div>
                 </section>
 
-                <section className="section section--tight" id="idea">
+                <section className="section section--tight classic" id="idea">
                     <div className="container container--wide">
                         <h2>
                             <span>The whole idea,</span>
@@ -168,7 +168,7 @@ export default function Home() {
                     </div>
                 </section>
 
-                <section className="section" id="body">
+                <section className="section classic" id="body">
                     <div className="container container--wide">
                         <Title lines={['What it may do', 'follows what you proved.']} />
                         <p className="lede">
@@ -208,26 +208,26 @@ export default function Home() {
                     </div>
                 </section>
 
-                <section className="section" id="replica">
+                <section className="section classic" id="replica">
                     <div className="container container--wide">
                         <Title lines={['A replica you control.', 'It works by your rules and learns from you.']} />
                         <div className="panels">
-                            <Panel tone="wash" title="You set the rules." text="What it does alone, what waits for you and what it never does. Plain code checks each one, outside the model. Press one.">
+                            <Panel tone="lime" title="You set the rules." text="What it does alone, what waits for you and what it never does. Plain code checks each one, outside the model. Press one.">
                                 <Rules />
                             </Panel>
-                            <Panel tone="dusk" title="It asks, and it learns." text="You read the exact words, change them or say no. Each change you make teaches it how you write.">
+                            <Panel tone="ink" title="It asks, and it learns." text="You read the exact words, change them or say no. Each change you make teaches it how you write.">
                                 <Asks />
                             </Panel>
-                            <Panel tone="mist" title="It knows you, with sources." text="Every fact keeps where it came from and who may hear it. What you said outweighs what an outsider wrote. Press a card.">
+                            <Panel tone="sky" title="It knows you, with sources." text="Every fact keeps where it came from and who may hear it. What you said outweighs what an outsider wrote. Press a card.">
                                 <Knows />
                             </Panel>
-                            <Panel tone="blush" title="Awake while you sleep." text="One night of it. What your rules allow gets done, the rest waits for your morning.">
+                            <Panel tone="peach" title="Awake while you sleep." text="One night of it. What your rules allow gets done, the rest waits for your morning.">
                                 <Awake />
                             </Panel>
                             <Panel tone="lilac" title="It suggests its own rules." text="The same answer three times, and it offers to stop asking. Nothing changes until you accept.">
                                 <Suggests />
                             </Panel>
-                            <Panel tone="night" title="A computer of its own." text="It runs on a Fly.io Sprite. The model writes, the gate decides, and the keys to your apps are never on the machine. Its memory opens with your passkey.">
+                            <Panel tone="navy" title="A computer of its own." text="It runs on a Fly.io Sprite. The model writes, the gate decides, and the keys to your apps are never on the machine. Its memory opens with your passkey.">
                                 <Runs />
                             </Panel>
                         </div>
@@ -239,7 +239,7 @@ export default function Home() {
                     </div>
                 </section>
 
-                <section className="section" id="computer">
+                <section className="section classic" id="computer">
                     <div className="container container--wide">
                         <Title lines={['It lives on a computer of its own,', 'so it can go back in time.']} />
                         <p className="lede">
@@ -248,23 +248,23 @@ export default function Home() {
                             wakes it.
                         </p>
                         <div className="panels">
-                            <Panel tone="blush" title="Saved before it acts." text="Before anything it does for you, it saves its whole computer. Going back takes your passkey.">
+                            <Panel tone="peach" title="Saved before it acts." text="Before anything it does for you, it saves its whole computer. Going back takes your passkey.">
                                 <SavePoints />
                             </Panel>
                             <Panel tone="lilac" title="Family dinner." text="Its past selves answer the same question, each from what you had shared by then. The strangest way to check what it knows.">
                                 <FamilyDinner />
                             </Panel>
-                            <Panel tone="mist" title="Replicas meet replicas." text="Yours can ask someone else’s. Each one answers from what its owner shared, under its owner’s rules.">
+                            <Panel tone="sky" title="Replicas meet replicas." text="Yours can ask someone else’s. Each one answers from what its owner shared, under its owner’s rules.">
                                 <OtherReplicas />
                             </Panel>
-                            <Panel tone="dusk" title="In every agent you use." text="Your coding agents ask it about you over MCP. What they learn is only a proposal until you keep it.">
+                            <Panel tone="ink" title="In every agent you use." text="Your coding agents ask it about you over MCP. What they learn is only a proposal until you keep it.">
                                 <EveryAgent />
                             </Panel>
                         </div>
                     </div>
                 </section>
 
-                <section className="section" id="receipts">
+                <section className="section classic" id="receipts">
                     <div className="container container--wide">
                         <Title lines={['Every decision leaves a receipt', 'that you can check.']} />
                         <p className="lede">
@@ -272,14 +272,14 @@ export default function Home() {
                             nobody, including us, can rewrite one quietly. Try it below.
                         </p>
                         <div className="panels">
-                            <div className="pn pn--paper">
+                            <div className="pn pn--grey">
                                 <Receipts />
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <section className="section" id="vault">
+                <section className="section classic" id="vault">
                     <div className="container container--wide">
                         <Title lines={['Its memory is locked with a key', 'that only you, or the vault on Phala, can open.']} />
                         <p className="lede">
@@ -288,7 +288,7 @@ export default function Home() {
                             the vault to see how far it is.
                         </p>
                         <div className="panels">
-                            <div className="pn pn--plum">
+                            <div className="pn pn--forest">
                                 <Vault />
                             </div>
                         </div>
@@ -299,11 +299,11 @@ export default function Home() {
                     </div>
                 </section>
 
-                <section className="section" id="limits">
+                <section className="section classic" id="limits">
                     <div className="container container--wide">
                         <Title lines={['What you can check,', 'and what you still have to trust.']} />
                         <div className="panels">
-                            <div className="pn pn--dawn">
+                            <div className="pn pn--butter">
                                 <Trust />
                             </div>
                         </div>
@@ -314,7 +314,7 @@ export default function Home() {
                     </div>
                 </section>
 
-                <section className="section" id="google">
+                <section className="section classic" id="google">
                     <div className="container container--wide">
                         <Title lines={['Your Google account,', 'used only for what you ask.']} />
                         <p className="lede">
@@ -323,7 +323,7 @@ export default function Home() {
                             Connecting Google is optional, and you choose which parts.
                         </p>
                         <div className="panels">
-                            <Panel tone="paper" title="Why it asks for Google." text="Each permission is there for one job you can see in the app, and nothing reads your calendar or files unless you connect them.">
+                            <Panel tone="grey" title="Why it asks for Google." text="Each permission is there for one job you can see in the app, and nothing reads your calendar or files unless you connect them.">
                                 <GoogleData />
                             </Panel>
                         </div>

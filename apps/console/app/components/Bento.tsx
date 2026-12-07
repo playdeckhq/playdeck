@@ -119,7 +119,7 @@ export function Bento() {
                         You sign in with a passkey. A visitor on its public page hears only the facts you opened, and
                         anything new waits for your yes.
                     </p>
-                    <a className="button button--main" href="https://playdeck-b6vx3.sprites.app/demo">
+                    <a className="button button--dark" href="https://playdeck-b6vx3.sprites.app/demo">
                         Try the demo
                     </a>
                 </div>
