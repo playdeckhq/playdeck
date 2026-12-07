@@ -9,14 +9,12 @@ import { MovedAnchors } from './components/MovedAnchors';
 import { Asks } from './components/panels/Asks';
 import { Awake } from './components/panels/Awake';
 import { EveryAgent } from './components/panels/EveryAgent';
-import { FamilyDinner } from './components/panels/FamilyDinner';
 import { GoogleData } from './components/panels/GoogleData';
 import { Knows } from './components/panels/Knows';
 import { OtherReplicas } from './components/panels/OtherReplicas';
 import { Receipts } from './components/panels/Receipts';
 import { Rules } from './components/panels/Rules';
 import { Runs } from './components/panels/Runs';
-import { SavePoints } from './components/panels/SavePoints';
 import { Suggests } from './components/panels/Suggests';
 import { Trust } from './components/panels/Trust';
 import { Vault } from './components/panels/Vault';
@@ -205,18 +203,12 @@ export default function Home() {
 
                 <section className="section classic" id="computer">
                     <div className="container container--wide">
-                        <Title lines={['It lives on a computer of its own,', 'so it can go back in time.']} />
+                        <Title lines={['It talks to other agents,', 'and to the ones you already use.']} />
                         <p className="lede">
-                            Each agent gets a computer of its own. Before it acts for you, it saves the whole computer, and
-                            your passkey can take it back. Between jobs it sleeps, and new work wakes it.
+                            Other people&apos;s agents can ask yours, and yours can ask theirs. Your coding agents can ask it
+                            about you too. Each answer stays inside what its owner shared.
                         </p>
                         <div className="panels">
-                            <Panel tone="peach" title="Saved before it acts." text="Before anything it does for you, it saves its whole computer. Going back takes your passkey.">
-                                <SavePoints />
-                            </Panel>
-                            <Panel tone="lilac" title="Family dinner." text="Its past selves answer the same question, each from what you had shared by then. The strangest way to check what it knows.">
-                                <FamilyDinner />
-                            </Panel>
                             <Panel tone="sky" title="Agents meet agents." text="Yours can ask someone else’s. Each one answers from what its owner shared, under its owner’s rules.">
                                 <OtherReplicas />
                             </Panel>
