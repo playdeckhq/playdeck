@@ -18205,6 +18205,55 @@ button .dot-grid { color: inherit; }
   gap: 12px;
   min-width: 0;
 }
+/* On the overview the block opens with what an agent is, in the page's colour, beside the list of its parts:
+   the same two halves as the starter panel of the other pages (.pd-starter). */
+.agp--first {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 12px;
+  align-items: stretch;
+}
+.agp-hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 28px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--tone) 7%, var(--v2-surface));
+}
+.agp-hero h2 {
+  max-width: 16ch;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.agp-hero > p {
+  max-width: 44ch;
+  margin-top: 10px;
+  color: var(--v2-ink-secondary);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.agp-hero .agp-next { margin-top: 18px; }
+.agp-watch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  align-self: flex-start;
+  margin-top: 16px;
+  color: var(--tone);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.agp-watch:hover { text-decoration: underline; text-underline-offset: 3px; }
+.agp--first .agp-groups { grid-template-columns: minmax(0, 1fr); }
+.agp--first .agp-group { padding: 16px 18px; border-radius: 16px; }
+.agp--first .agp-group:not(.agp-group--wide) .agp-parts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.agp--first .agp-parts { gap: 12px 20px; }
+.agp--first .agp-part svg { color: var(--tone); }
 .agp-lead {
   margin: 0;
   color: var(--v2-ink-secondary);
@@ -18292,9 +18341,14 @@ button .dot-grid { color: inherit; }
   font-size: 12.5px;
 }
 
+@media (max-width: 1000px) {
+  .agp--first { grid-template-columns: minmax(0, 1fr); }
+  .agp-hero { padding: 20px; }
+}
 @media (max-width: 640px) {
   .agp-groups,
-  .agp-group--wide .agp-parts { grid-template-columns: minmax(0, 1fr); }
+  .agp-group--wide .agp-parts,
+  .agp--first .agp-group:not(.agp-group--wide) .agp-parts { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Settings, Verified owner: what a newcomer needs before the three approvals (settings/identity/page.tsx). One soft

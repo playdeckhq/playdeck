@@ -7,6 +7,7 @@ import {
   Lock,
   Mail,
   MessagesSquare,
+  Play,
   Send,
   Terminal,
   WalletCards,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 
 import type { AgentLevel } from "@/lib/agent-console";
+import { FIRST_AGENT_RECORDING } from "@/lib/agent-desktop-recording";
 
 /** The tabs of the agent's console that stand for a part of it. */
 export type AgentTab = "computer" | "mail" | "schedules" | "browser" | "channels";
@@ -111,35 +113,64 @@ interface AgentPreviewProps {
 export function AgentPreview({ level, tab }: AgentPreviewProps) {
   const ownerProved = level === "verified" || level === "facts";
   const lit = tab ? TAB_PARTS[tab] : NO_PARTS;
+  const groups = (
+    <div className="agp-groups">
+      <PartGroup title="Needs a verified owner" proved={ownerProved} parts={FOR_A_VERIFIED_OWNER} lit={lit} wide />
+      <PartGroup
+        title="Also needs a proved fact, such as being an adult"
+        proved={level === "facts"}
+        parts={FOR_A_PROVED_FACT}
+        lit={lit}
+      />
+    </div>
+  );
+  const next = (
+    <div className="agp-next">
+      {ownerProved ? (
+        <>
+          <Link className="pd-btn pd-btn--primary" href="/dashboard/agent">
+            Choose a name
+          </Link>
+          <p>Your agent starts once it has a name.</p>
+        </>
+      ) : (
+        <>
+          <Link className="pd-btn pd-btn--primary" href="/dashboard/settings/identity">
+            Prove you own it
+          </Link>
+          <p>Three approvals in your Concordium wallet, about five minutes.</p>
+        </>
+      )}
+    </div>
+  );
+
+  // The overview has the room to say what an agent is before listing its parts. A tab keeps to the short form:
+  // its own heading already says what the part is.
+  if (tab === undefined) {
+    return (
+      <section className="agp agp--first" data-tone="pink" aria-label="What your agent gets">
+        <div className="agp-hero">
+          <h2>An agent with a computer of its own</h2>
+          <p>You have no agent yet. This is what it gets, and what each part needs from you.</p>
+          {next}
+          {/* The Desktop tab plays the recording only when the build carries one. */}
+          {FIRST_AGENT_RECORDING !== null && (
+            <Link className="agp-watch" href="/dashboard/agent/desktop">
+              <Play size={11} fill="currentColor" aria-hidden="true" />
+              Watch a recording of the first agent at work
+            </Link>
+          )}
+        </div>
+        {groups}
+      </section>
+    );
+  }
+
   return (
     <section className="agp" aria-label="What your agent gets">
       <p className="agp-lead">You have no agent yet. This is what it gets, and what each part needs from you.</p>
-      <div className="agp-groups">
-        <PartGroup title="Needs a verified owner" proved={ownerProved} parts={FOR_A_VERIFIED_OWNER} lit={lit} wide />
-        <PartGroup
-          title="Also needs a proved fact, such as being an adult"
-          proved={level === "facts"}
-          parts={FOR_A_PROVED_FACT}
-          lit={lit}
-        />
-      </div>
-      <div className="agp-next">
-        {ownerProved ? (
-          <>
-            <Link className="pd-btn pd-btn--primary" href="/dashboard/agent">
-              Choose a name
-            </Link>
-            <p>Your agent starts once it has a name.</p>
-          </>
-        ) : (
-          <>
-            <Link className="pd-btn pd-btn--primary" href="/dashboard/settings/identity">
-              Prove you own it
-            </Link>
-            <p>Three approvals in your Concordium wallet, about five minutes.</p>
-          </>
-        )}
-      </div>
+      {groups}
+      {next}
     </section>
   );
 }
