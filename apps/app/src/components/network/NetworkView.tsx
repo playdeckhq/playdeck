@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, IdCard, Users } from "lucide-react";
+import { AgentFigure } from "@/components/ui/AgentFigure";
+import { FirstSteps, type FirstStep } from "@/components/ui/FirstSteps";
 import { getAgentThreads, getPeers, getSteps, type Peer } from "@/lib/network";
 import { Activity } from "./Activity";
 import { AgentThreads } from "./AgentThreads";
@@ -18,6 +20,16 @@ const PEERS_EVERY_MS = 60_000;
 const THREADS_EVERY_MS = 30_000;
 // Countdowns are shown to the minute, so a tick every 15 s keeps them right without redrawing every second.
 const CLOCK_EVERY_MS = 15_000;
+
+/** While nobody is around the agent yet: the ways people come to it besides searching. */
+function networkSteps(userId: string | undefined): FirstStep[] {
+  const team: FirstStep = { href: "/dashboard/groups", icon: Users, title: "Start a team", text: "Bring the people you work with into one room." };
+  if (!userId) return [team];
+  return [
+    { href: `/p/${userId}`, icon: IdCard, title: "Share your card", text: "Anyone who opens it can ask your agent.", outside: true },
+    team,
+  ];
+}
 
 function summaryOf(peers: Peer[]): string {
   if (peers.length === 0) return "Nobody yet";
@@ -99,14 +111,19 @@ export function NetworkView({ userId, lead, onFindPeople }: NetworkViewProps) {
       ) : (
         <div className="net-body">
           <section className="net-map" aria-label="Who your agent deals with">
-            <Orbit me={me} peers={peers} selected={selectedId} onSelect={setSelectedId} />
+            {peers.length > 0 ? (
+              <Orbit me={me} peers={peers} selected={selectedId} onSelect={setSelectedId} />
+            ) : (
+              <AgentFigure scene="network" className="net-figure" />
+            )}
             {peers.length > 0 && <PeerStrip peers={peers} selected={selectedId} onSelect={setSelectedId} />}
             {peers.length === 0 ? (
               <div className="net-caption">
                 <p>Nobody yet. Everyone your agent talks to or calls for you gathers around it here.</p>
-                <button type="button" className="pd-btn" onClick={onFindPeople}>
+                <button type="button" className="pd-btn pd-btn--primary" onClick={onFindPeople}>
                   Find people
                 </button>
+                <FirstSteps steps={networkSteps(userId)} label="Other ways to start" />
               </div>
             ) : (
               <p className="net-caption">

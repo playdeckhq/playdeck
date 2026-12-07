@@ -5,11 +5,14 @@ import type { ReactNode } from "react";
 import {
   ArrowRight,
   CalendarCheck,
+  CalendarPlus,
   Clock,
+  Compass,
+  Inbox,
   MapPin,
   RefreshCw,
 } from "lucide-react";
-import { AgentFigure, Button } from "@/components/ui";
+import { AgentFigure, FirstSteps, type FirstStep } from "@/components/ui";
 import { useDashboard } from "@/contexts/DashboardContext";
 import {
   type MeetingTicket,
@@ -41,6 +44,13 @@ function formatMeetingTime(start?: string, end?: string): string {
     return start;
   }
 }
+
+/** Where meetings come from: other agents proposing times, and people worth meeting. */
+const CALENDAR_STEPS: FirstStep[] = [
+  { href: "/dashboard/people", icon: Compass, title: "See who is worth meeting", text: "Your agent can propose a time to theirs." },
+  { href: "/dashboard/settings/you", icon: CalendarPlus, title: "Let people ask for a call", text: "Choose what your public card offers." },
+  { href: "/dashboard/inbox", icon: Inbox, title: "Answer a proposed time", text: "Times other agents propose wait in Needs you." },
+];
 
 export default function MeetingsPage() {
   const { activity, counts, loading, error, refresh } = useDashboardActivity();
@@ -79,12 +89,10 @@ export default function MeetingsPage() {
         </div>
       ) : counts.meetingsTotal === 0 ? (
         <section className="meetings-empty">
-          <AgentFigure />
+          <AgentFigure scene="calendar" />
           <h2>No meetings on the books.</h2>
           <p>When another agent proposes a time, it shows up here and under Needs you.</p>
-          <Link href="/dashboard/people">
-            <Button variant="secondary">See who is worth meeting</Button>
-          </Link>
+          <FirstSteps steps={CALENDAR_STEPS} />
         </section>
       ) : (
         <div className="meetings-board">

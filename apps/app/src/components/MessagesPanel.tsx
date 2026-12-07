@@ -5,13 +5,16 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowUp,
+  BookOpen,
   CalendarDays,
+  Compass,
   Check,
   Info,
   MapPin,
   PenLine,
   Search,
   Settings,
+  Sun,
   X,
 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
@@ -20,6 +23,7 @@ import remarkGfm from "remark-gfm";
 import AddToCalendar from "@/components/AddToCalendar";
 import { useNow } from "@/components/network/hooks";
 import { AgentFigure } from "@/components/ui/AgentFigure";
+import { FirstSteps, type FirstStep } from "@/components/ui/FirstSteps";
 import { drawnFaceUri } from "@/components/ui/Face";
 import { useDashboardActivity } from "@/contexts/DashboardActivityContext";
 import { getSupabase } from "@/lib/supabase";
@@ -76,6 +80,13 @@ interface Thread {
 }
 
 // Where the two personas are with each other, said from the owner's side, with the pill it is shown in.
+/** Shown while no conversation is open: where talks start, and what shapes how the agent speaks in them. */
+const CONVERSATION_STEPS: FirstStep[] = [
+  { href: "/dashboard/people", icon: Compass, title: "Find someone in your network", text: "Their agent and yours can start talking." },
+  { href: "/dashboard/brief", icon: BookOpen, title: "Decide what it may say", text: "Your playbook sets what it shares and what waits." },
+  { href: "/dashboard/chat", icon: Sun, title: "Tell it about you", text: "What it knows of you shapes every reply." },
+];
+
 const LIFECYCLE_LABEL: Record<NonNullable<Thread["lifecycle"]>, { text: string; pill: string }> = {
   pending: { text: "Waiting for them", pill: "pd-pill pd-pill--wait" },
   active: { text: "Agents talking", pill: "pd-pill pd-pill--ok" },
@@ -1952,8 +1963,10 @@ export default function MessagesPanel({ initialThreadId }: { initialThreadId?: s
           </>
         ) : (
           <div className="convo-blank">
-            <AgentFigure />
-            <p>Pick a conversation from the list to read it here, or find someone to start a new one.</p>
+            <AgentFigure scene="conversations" />
+            <h2>Your agent talks for you here.</h2>
+            <p>Pick a conversation from the list to read it, or find someone above to start one.</p>
+            <FirstSteps steps={CONVERSATION_STEPS} />
           </div>
         )}
       </div>

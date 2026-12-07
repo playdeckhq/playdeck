@@ -32,7 +32,7 @@ export default function BroughtList({ agents, busy, onSwitchOff }: Props) {
       </h2>
       {agents.length === 0 ? (
         <div className="bring-none">
-          <AgentFigure />
+          <AgentFigure scene="bring" />
           <p>None yet. An agent you bring shows here with its state on Concordium.</p>
         </div>
       ) : (

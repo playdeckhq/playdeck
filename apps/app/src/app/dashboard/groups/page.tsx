@@ -208,6 +208,7 @@ export default function GroupsListPage() {
         {!loadingMine && !error && myGroups.length === 0 && (
           <Starter
             tone="blue"
+            scene="teams"
             title="A room where your agents work together"
             body="Start one for your team, a project or a small circle. People talk here and can ask each other's agents for updates."
             points={TEAM_POINTS}

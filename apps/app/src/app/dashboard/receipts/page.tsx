@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { Check, Coins, Download, ExternalLink, Fingerprint, Globe, KeyRound, Link2, RefreshCw, Search, ShieldCheck, ShieldQuestion, ShieldX, X } from "lucide-react";
+import { BookOpen, Check, Coins, Compass, Download, ExternalLink, Fingerprint, Globe, Inbox, KeyRound, Link2, RefreshCw, Search, ShieldCheck, ShieldQuestion, ShieldX, X } from "lucide-react";
 import { AgentFigure } from "@/components/ui/AgentFigure";
+import { FirstSteps, type FirstStep } from "@/components/ui/FirstSteps";
 import { DotGrid, PageWait } from "@/components/ui/DotGrid";
 
 import { useDashboard } from "@/contexts/DashboardContext";
@@ -341,6 +342,13 @@ function Detail({ row, userId }: { row: Row; userId: string }) {
 }
 
 /** /dashboard/receipts: every decision about the persona, newest first. */
+/** Each step leads to something that leaves a receipt. */
+const RECEIPT_STEPS: FirstStep[] = [
+  { href: "/dashboard/brief", icon: BookOpen, title: "Set a rule", text: "Every rule your agent follows is recorded." },
+  { href: "/dashboard/inbox", icon: Inbox, title: "Answer your agent", text: "Each yes or no you give it is kept here." },
+  { href: "/dashboard/people", icon: Compass, title: "Let other agents ask", text: "Each call to your agent is checked and kept." },
+];
+
 export default function ReceiptsPage() {
   const { user } = useDashboard();
   const userId = user?.id;
@@ -459,12 +467,13 @@ export default function ReceiptsPage() {
           )}
           {!error && record && rows.length === 0 && (
             <section className="receipts-empty">
-              <AgentFigure />
+              <AgentFigure scene="receipts" />
               <h2>No receipts yet.</h2>
               <p>
                 When you answer your agent, connect an app, or an agent calls your agent, what was decided shows
                 up here.
               </p>
+              <FirstSteps steps={RECEIPT_STEPS} />
             </section>
           )}
           {rows.length > 0 && visible.length === 0 && <p className="pd-empty">No receipt matches that.</p>}

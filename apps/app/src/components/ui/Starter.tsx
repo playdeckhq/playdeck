@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Tone } from "@/app/dashboard/nav";
+import { AgentFigure, type FigureScene } from "./AgentFigure";
 
 export interface StarterPoint {
   icon: LucideIcon;
@@ -18,16 +19,19 @@ interface StarterProps {
   action?: ReactNode;
   /** What the page does once it is in use, as two to four plain facts. Each title must differ: it is the row's key. */
   points: readonly StarterPoint[];
+  /** The page's own picture, drawn above the title. */
+  scene?: FigureScene;
 }
 
 /**
  * What a page is for, shown while it holds nothing of the person's own. A first visit otherwise meets an empty list,
  * which says neither what would be listed nor why to start. Every line here has to be true of the product today.
  */
-export function Starter({ tone, title, body, action, points }: StarterProps) {
+export function Starter({ tone, title, body, action, points, scene }: StarterProps) {
   return (
     <section className="pd-starter" data-tone={tone}>
       <div className="pd-starter-words">
+        {scene && <AgentFigure scene={scene} className="pd-starter-figure" />}
         <h2>{title}</h2>
         <p>{body}</p>
         {action && <div className="pd-starter-action">{action}</div>}

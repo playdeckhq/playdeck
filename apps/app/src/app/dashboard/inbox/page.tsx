@@ -6,6 +6,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
+  BookOpen,
+  Compass,
+  IdCard,
+  MessageCircle,
   ArrowRight,
   CalendarCheck,
   CheckCircle2,
@@ -21,7 +25,7 @@ import { DotGrid } from "@/components/ui/DotGrid";
 import DraftText from "@/components/DraftText";
 import LearnedToaster from "@/components/learned/LearnedToaster";
 import TodosPanel from "@/components/TodosPanel";
-import { AgentFigure, Button } from "@/components/ui";
+import { AgentFigure, Button, FirstSteps, type FirstStep } from "@/components/ui";
 import { Face } from "@/components/ui/Face";
 import { useDashboard } from "@/contexts/DashboardContext";
 import {
@@ -817,23 +821,21 @@ function ErrorBanner({
 }
 
 function EmptyInbox({ userId }: { userId?: string }) {
+  const steps: FirstStep[] = [
+    { href: "/dashboard/chat", icon: MessageCircle, title: "Tell your agent about you", text: "What you do and how you like to work, in Today." },
+    { href: "/dashboard/brief", icon: BookOpen, title: "Set its rules", text: "What it may do alone and what waits for your yes." },
+    userId
+      ? { href: `/p/${userId}`, icon: IdCard, title: "Share your card", text: "People and their agents reach yours from it.", outside: true }
+      : { href: "/dashboard/people", icon: Compass, title: "Find people", text: "Anyone your agent could work with." },
+  ];
   return (
     <section className="inbox-empty">
-      <AgentFigure />
+      <AgentFigure scene="needs-you" />
       <h2>Nothing needs you.</h2>
       <p>
         When your agent needs a yes or a no from you, or someone asks to meet or connect, it shows here.
       </p>
-      <div className="inbox-empty-actions">
-        {userId && (
-          <Link href={`/p/${userId}`} target="_blank" rel="noopener noreferrer">
-            <Button>Open public card</Button>
-          </Link>
-        )}
-        <Link href="/dashboard/people">
-          <Button variant="secondary">Find people</Button>
-        </Link>
-      </div>
+      <FirstSteps steps={steps} />
     </section>
   );
 }

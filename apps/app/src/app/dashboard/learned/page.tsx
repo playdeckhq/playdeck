@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
+import { Inbox, ShieldCheck, Sun } from "lucide-react";
+import { AgentFigure, FirstSteps, type FirstStep } from "@/components/ui";
 
 import CorrectFact from "@/components/learned/CorrectFact";
 import FactSource, { dayOf } from "@/components/learned/FactSource";
@@ -27,6 +28,12 @@ function isSince(iso: string | null, since: string): boolean {
 }
 
 /** /dashboard/learned: what the persona learned from its owner in the last seven days, and the owner's say over it. */
+/** The two ways it learns, as the empty week says. */
+const LEARN_STEPS: FirstStep[] = [
+  { href: "/dashboard/chat", icon: Sun, title: "Tell me about yourself", text: "In Today, in your own words." },
+  { href: "/dashboard/inbox", icon: Inbox, title: "Edit a draft before you approve it", text: "I learn how you would have said it." },
+];
+
 export default function LearnedPage() {
   const { user } = useDashboard();
   const userId = user?.id;
@@ -151,6 +158,7 @@ export default function LearnedPage() {
       <div className="lrn-page">
         <div className="lrn-main">
           <Header since={week.since} until={week.until} />
+          <AgentFigure scene="learned" className="lrn-figure" />
           <p className="lrn-none">
             {week.wiped
               ? "Memory is off since you wiped your agent in the vault. I keep nothing new and open nothing I kept until the vault holds a key for you again."
@@ -182,10 +190,14 @@ export default function LearnedPage() {
         )}
 
         {quiet && (
-          <p className="lrn-none">
-            Nothing new this week. Edit a draft before you approve it, or tell me about yourself in chat, and what I
-            learn shows up here for you to keep, correct or remove.
-          </p>
+          <section className="lrn-quiet">
+            <AgentFigure scene="learned" />
+            <p className="lrn-none">
+              Nothing new this week. Edit a draft before you approve it, or tell me about yourself in chat, and what
+              I learn shows up here for you to keep, correct or remove.
+            </p>
+            <FirstSteps steps={LEARN_STEPS} />
+          </section>
         )}
 
         {active.length > 0 && (
