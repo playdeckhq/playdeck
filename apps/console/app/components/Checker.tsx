@@ -235,7 +235,7 @@ export function Checker() {
                             value={value}
                             onChange={(event) => setValue(event.target.value)}
                         />
-                        <button type="submit" className="button button--dark" disabled={busy || value.trim().length === 0}>
+                        <button type="submit" className="button button--main" disabled={busy || value.trim().length === 0}>
                             {busy ? 'Checking' : 'Check agent'}
                         </button>
                     </div>

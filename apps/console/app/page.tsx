@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { ReplicaPreview } from './components/ReplicaPreview';
+import { AppPreview } from './components/AppPreview';
 import { FIRST_AGENT_URL } from '../lib/agent-body';
 import { APP_URL, PROOF_URL } from '../lib/product';
 import { CODE_URL, DEMO_URL } from '../lib/replica-features';
@@ -64,37 +64,37 @@ export default function Home() {
             <main id="content">
                 <section className="hero">
                     <HeroDrift>
-                        <span className="drift-up-left" style={{ left: 'max(28px, calc(50% - 610px))', top: '16%' }}>
+                        <span className="drift-up-left" style={{ left: 'max(28px, calc(50% - 620px))', top: '17%' }}>
                             <span className="float" style={{ rotate: '-8deg' }}>
-                                <AppMark app="github" size={86} />
+                                <AppMark app="github" size={64} />
                             </span>
                             <em className="float-note">Two issues need you</em>
                         </span>
-                        <span className="drift-left" style={{ left: 'max(20px, calc(50% - 680px))', top: '48%' }}>
-                            <span className="float float--face">
-                                <Portrait who="clara" size={84} />
+                        <span className="drift-left" style={{ left: 'max(20px, calc(50% - 690px))', top: '47%' }}>
+                            <span className="float-chip">
+                                <Portrait who="clara" size={36} />
+                                Verified on Concordium
                             </span>
-                            <em className="float-note">Verified on Concordium</em>
                         </span>
-                        <span className="drift-down-left" style={{ left: 'max(40px, calc(50% - 560px))', top: '78%' }}>
+                        <span className="drift-down-left" style={{ left: 'max(40px, calc(50% - 560px))', top: '77%' }}>
                             <span className="float" style={{ rotate: '7deg' }}>
-                                <AppMark app="notion" size={76} />
+                                <AppMark app="notion" size={58} />
                             </span>
                         </span>
-                        <span className="drift-up-right" style={{ left: 'min(calc(100% - 116px), calc(50% + 510px))', top: '18%' }}>
-                            <span className="float float--face">
-                                <Portrait who="noah" size={88} />
+                        <span className="drift-up-right" style={{ right: 'max(28px, calc(50% - 640px))', top: '19%' }}>
+                            <span className="float-chip">
+                                <Portrait who="noah" size={36} />
+                                Draft ready
                             </span>
-                            <em className="float-note float-note--left">Draft ready</em>
                         </span>
-                        <span className="drift-right" style={{ left: 'min(calc(100% - 104px), calc(50% + 600px))', top: '50%' }}>
+                        <span className="drift-right" style={{ right: 'max(24px, calc(50% - 690px))', top: '50%' }}>
                             <span className="float" style={{ rotate: '8deg' }}>
-                                <AppMark app="drive" size={78} />
+                                <AppMark app="drive" size={60} />
                             </span>
                         </span>
-                        <span className="drift-down-right" style={{ left: 'min(calc(100% - 120px), calc(50% + 480px))', top: '68%' }}>
+                        <span className="drift-down-right" style={{ right: 'max(40px, calc(50% - 600px))', top: '69%' }}>
                             <span className="float" style={{ rotate: '-6deg' }}>
-                                <AppMark app="telegram" size={72} />
+                                <AppMark app="telegram" size={56} />
                             </span>
                             <em className="float-note float-note--left">Approve from your phone</em>
                         </span>
@@ -102,8 +102,8 @@ export default function Home() {
 
                     <div className="hero-copy">
                         <h1 className="hero-title">
-                            <span className="hero-title-serif">An agent of your own,</span>
-                            <span className="hero-title-sans">with a real person behind it.</span>
+                            <span>An agent of your own,</span>
+                            <span>with a real person behind it.</span>
                         </h1>
                         <p className="hero-sub">
                             It gets its own page, mail address, computer and chat channels, and works by your rules.
@@ -111,10 +111,10 @@ export default function Home() {
                             One transaction switches it off.
                         </p>
                         <div className="hero-cta">
-                            <a className="button button--dark" href={APP_URL}>
+                            <a className="button button--main" href={APP_URL}>
                                 Open the app
                             </a>
-                            <a className="button button--line" href="#body">
+                            <a className="button button--quiet" href="#body">
                                 See what it gets
                             </a>
                         </div>
@@ -197,14 +197,13 @@ export default function Home() {
                     <div className="container container--wide">
                         <Title lines={['It handles the routine,', 'and asks before anything leaves your account.']} />
                         <p className="lede">
-                            These are the replica&apos;s own pages, with a made-up owner called Alex. Pick a page and try it:
-                            approve a draft, change a rule, ask its past selves at family dinner. Nothing is sent anywhere.
-                            The <a href={DEMO_URL}>live demo</a> on its Fly.io Sprite answers anything you type.
+                            These are the app&apos;s pages, with a made-up owner called Alex. Pick a page and try it:
+                            approve a draft, answer a meeting, check a receipt. Nothing is sent anywhere.
                         </p>
-                        <ReplicaPreview />
+                        <AppPreview />
                         <p className="fineprint">
-                            The same pages a replica serves from its Sprite. Alex and the other people are made up, the
-                            answers were recorded from the live demo, and nothing you do here is sent or stored.
+                            A preview of the app, built by hand for this page. Alex and the other people are made up,
+                            the agent&apos;s answers here are scripted, and nothing you do is sent or stored.
                         </p>
                     </div>
                 </section>
@@ -213,22 +212,22 @@ export default function Home() {
                     <div className="container container--wide">
                         <Title lines={['A replica you control.', 'It works by your rules and learns from you.']} />
                         <div className="panels">
-                            <Panel tone="lime" title="You set the rules." text="What it does alone, what waits for you and what it never does. Plain code checks each one, outside the model. Press one.">
+                            <Panel tone="wash" title="You set the rules." text="What it does alone, what waits for you and what it never does. Plain code checks each one, outside the model. Press one.">
                                 <Rules />
                             </Panel>
-                            <Panel tone="ink" title="It asks, and it learns." text="You read the exact words, change them or say no. Each change you make teaches it how you write.">
+                            <Panel tone="dusk" title="It asks, and it learns." text="You read the exact words, change them or say no. Each change you make teaches it how you write.">
                                 <Asks />
                             </Panel>
-                            <Panel tone="sky" title="It knows you, with sources." text="Every fact keeps where it came from and who may hear it. What you said outweighs what an outsider wrote. Press a card.">
+                            <Panel tone="mist" title="It knows you, with sources." text="Every fact keeps where it came from and who may hear it. What you said outweighs what an outsider wrote. Press a card.">
                                 <Knows />
                             </Panel>
-                            <Panel tone="peach" title="Awake while you sleep." text="One night of it. What your rules allow gets done, the rest waits for your morning.">
+                            <Panel tone="blush" title="Awake while you sleep." text="One night of it. What your rules allow gets done, the rest waits for your morning.">
                                 <Awake />
                             </Panel>
                             <Panel tone="lilac" title="It suggests its own rules." text="The same answer three times, and it offers to stop asking. Nothing changes until you accept.">
                                 <Suggests />
                             </Panel>
-                            <Panel tone="navy" title="A computer of its own." text="It runs on a Fly.io Sprite. The model writes, the gate decides, and the keys to your apps are never on the machine. Its memory opens with your passkey.">
+                            <Panel tone="night" title="A computer of its own." text="It runs on a Fly.io Sprite. The model writes, the gate decides, and the keys to your apps are never on the machine. Its memory opens with your passkey.">
                                 <Runs />
                             </Panel>
                         </div>
@@ -249,16 +248,16 @@ export default function Home() {
                             wakes it.
                         </p>
                         <div className="panels">
-                            <Panel tone="peach" title="Saved before it acts." text="Before anything it does for you, it saves its whole computer. Going back takes your passkey.">
+                            <Panel tone="blush" title="Saved before it acts." text="Before anything it does for you, it saves its whole computer. Going back takes your passkey.">
                                 <SavePoints />
                             </Panel>
                             <Panel tone="lilac" title="Family dinner." text="Its past selves answer the same question, each from what you had shared by then. The strangest way to check what it knows.">
                                 <FamilyDinner />
                             </Panel>
-                            <Panel tone="sky" title="Replicas meet replicas." text="Yours can ask someone else’s. Each one answers from what its owner shared, under its owner’s rules.">
+                            <Panel tone="mist" title="Replicas meet replicas." text="Yours can ask someone else’s. Each one answers from what its owner shared, under its owner’s rules.">
                                 <OtherReplicas />
                             </Panel>
-                            <Panel tone="ink" title="In every agent you use." text="Your coding agents ask it about you over MCP. What they learn is only a proposal until you keep it.">
+                            <Panel tone="dusk" title="In every agent you use." text="Your coding agents ask it about you over MCP. What they learn is only a proposal until you keep it.">
                                 <EveryAgent />
                             </Panel>
                         </div>
@@ -273,7 +272,7 @@ export default function Home() {
                             nobody, including us, can rewrite one quietly. Try it below.
                         </p>
                         <div className="panels">
-                            <div className="pn pn--grey">
+                            <div className="pn pn--paper">
                                 <Receipts />
                             </div>
                         </div>
@@ -289,7 +288,7 @@ export default function Home() {
                             the vault to see how far it is.
                         </p>
                         <div className="panels">
-                            <div className="pn pn--forest">
+                            <div className="pn pn--plum">
                                 <Vault />
                             </div>
                         </div>
@@ -304,7 +303,7 @@ export default function Home() {
                     <div className="container container--wide">
                         <Title lines={['What you can check,', 'and what you still have to trust.']} />
                         <div className="panels">
-                            <div className="pn pn--butter">
+                            <div className="pn pn--dawn">
                                 <Trust />
                             </div>
                         </div>
@@ -324,7 +323,7 @@ export default function Home() {
                             Connecting Google is optional, and you choose which parts.
                         </p>
                         <div className="panels">
-                            <Panel tone="grey" title="Why it asks for Google." text="Each permission is there for one job you can see in the app, and nothing reads your calendar or files unless you connect them.">
+                            <Panel tone="paper" title="Why it asks for Google." text="Each permission is there for one job you can see in the app, and nothing reads your calendar or files unless you connect them.">
                                 <GoogleData />
                             </Panel>
                         </div>
@@ -336,7 +335,7 @@ export default function Home() {
                         <span>An agent of your own,</span>
                         <span className="serif">with a real person behind it.</span>
                     </h2>
-                    <a className="button button--dark" href={APP_URL}>
+                    <a className="button button--main" href={APP_URL}>
                         Open the app
                     </a>
                 </section>

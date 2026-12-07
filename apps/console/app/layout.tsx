@@ -1,18 +1,17 @@
 import type { Metadata, Viewport } from 'next';
-import { Fraunces, Geist, Geist_Mono, Nunito, Sora, Source_Serif_4 } from 'next/font/google';
+import { Fraunces, Geist, Geist_Mono, Nunito } from 'next/font/google';
 import type { ReactNode } from 'react';
 
 import './globals.css';
 import './panels.css';
+import './preview.css';
 import './replica-diagrams.css';
 
-const sans = Sora({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
-const serif = Source_Serif_4({ subsets: ['latin'], variable: '--font-serif', display: 'swap' });
+// The site is set in the app's own two faces, so the two read as one product: Geist for text, Fraunces for titles.
+const sans = Geist({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
+// Titles use 400 and 500. 900 is the wordmark's weight, and nothing else uses it.
+const serif = Fraunces({ subsets: ['latin'], weight: ['400', '500', '900'], variable: '--font-serif', display: 'swap' });
 const mono = Geist_Mono({ subsets: ['latin'], variable: '--font-mono', display: 'swap' });
-// The app preview is set in the face the app itself uses, so it reads as the product and not as part of this page.
-const app = Geist({ subsets: ['latin'], variable: '--font-app', display: 'swap' });
-// Only the wordmark uses this face, so only its one heavy weight is loaded.
-const brand = Fraunces({ subsets: ['latin'], weight: '900', variable: '--font-brand', display: 'swap' });
 // Only the diagrams use this face, and they are all on one page, so the other pages do not preload it.
 const diagram = Nunito({ subsets: ['latin'], variable: '--font-diagram', display: 'swap', preload: false });
 
@@ -43,7 +42,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <html
             lang="en"
             data-scroll-behavior="smooth"
-            className={`${sans.variable} ${serif.variable} ${mono.variable} ${brand.variable} ${app.variable} ${diagram.variable}`}
+            className={`${sans.variable} ${serif.variable} ${mono.variable} ${diagram.variable}`}
         >
             <body>{children}</body>
         </html>

@@ -16,11 +16,11 @@ export function Closing({ title, href, label }: ClosingProps) {
                 <span className="serif">{title[1]}</span>
             </h2>
             {href.startsWith('http') ? (
-                <a className="button button--dark" href={href}>
+                <a className="button button--main" href={href}>
                     {label}
                 </a>
             ) : (
-                <Link className="button button--dark" href={href}>
+                <Link className="button button--main" href={href}>
                     {label}
                 </Link>
             )}

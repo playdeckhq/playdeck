@@ -74,23 +74,23 @@ export function SiteFooter() {
                         2026 Playdeck. An independent project, not affiliated with the companies it names.
                     </p>
                     <p className="foot-small">
-                        App names and logos belong to their owners and are shown only to say what your replica can connect to.
+                        App names and logos belong to their owners and are shown only to say what your agent can connect to.
                     </p>
                 </div>
             </div>
             <div className="foot-giant" aria-hidden="true">
                 <span className="foot-word">playdeck</span>
                 <span className="foot-float foot-float--a">
-                    <AppMark app="gmail" size={74} />
+                    <AppMark app="gmail" size={60} />
                 </span>
                 <span className="foot-float foot-float--b">
-                    <Portrait who="clara" size={80} />
+                    <Portrait who="clara" size={40} />
                 </span>
                 <span className="foot-float foot-float--c">
-                    <Portrait who="noah" size={76} />
+                    <Portrait who="noah" size={40} />
                 </span>
                 <span className="foot-float foot-float--d">
-                    <AppMark app="github" size={68} />
+                    <AppMark app="github" size={56} />
                 </span>
             </div>
         </footer>

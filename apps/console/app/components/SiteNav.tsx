@@ -37,7 +37,7 @@ export function SiteNav({ current = null }: { current?: NavPage | null }) {
                     ))}
                 </nav>
                 <div className="nav-end">
-                    <a className="button button--dark button--small" href={APP_URL}>
+                    <a className="button button--main button--small" href={APP_URL}>
                         Open the app
                     </a>
                     <NavMenu links={LINKS.map((link) => ({ href: link.href, label: link.label, isCurrent: link.page !== null && link.page === current }))} />

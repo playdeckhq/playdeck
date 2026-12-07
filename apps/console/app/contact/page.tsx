@@ -46,7 +46,7 @@ export default function Contact() {
             lede="There is no form on this site. Write an email, and say plainly what you need: one person reads this inbox."
         >
             <div className="container contact">
-                <a className="button button--dark" href={`mailto:${ADDRESS}`}>
+                <a className="button button--main" href={`mailto:${ADDRESS}`}>
                     {ADDRESS}
                 </a>
 

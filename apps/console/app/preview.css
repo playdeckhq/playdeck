@@ -1,0 +1,2192 @@
+/* ---- app preview --------------------------------------------------------------------------------------------------
+   The frame on the home page (components/AppPreview.tsx and components/preview). It wears the app's own look, taken
+   from apps/app (`.app-shell-v2` in its globals.css): a white card, a paper sidebar with coloured tiles, serif page
+   titles, pale lilac panels with white rows, and pill buttons in the three paints. Every size below is in the frame's
+   own pixels, because the whole frame is scaled as one picture. */
+
+.ap-track {
+    --enter: 1;
+    --fit: 1;
+    margin-top: 40px;
+}
+
+/* Until the script has measured the screen the frame is full size, so anything past the edge is cut, not scrolled. */
+.ap-stage {
+    overflow-x: clip;
+}
+
+/* The app is laid out once at 1220 by 720 and scaled as a whole, so every screen shows the same picture. Script
+   sets --fit (1 or less). This box takes the scaled size, so the page around it flows as if the frame were small. */
+.ap-fit {
+    width: calc(1220px * var(--fit));
+    height: calc(720px * var(--fit));
+    margin-inline: auto;
+}
+
+/* On a wide screen the track is taller than the screen and the stage sticks, so the frame holds still for a short
+   stretch of scrolling: long enough to try it before the page moves on. */
+.ap-track.is-pinned {
+    height: calc(100vh + 70vh);
+}
+
+.ap-track.is-pinned .ap-stage {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 100vh;
+    padding-top: 64px;
+}
+
+.ap-track.is-pinned .ap-fit {
+    transform-origin: 50% 0;
+    transform: perspective(1600px) rotateX(calc((1 - var(--enter)) * 14deg)) scale(calc(0.9 + var(--enter) * 0.1));
+}
+
+.ap {
+    --a-ink: #14121a;
+    --a-ink-2: #4b4858;
+    --a-ink-3: #736f86;
+    --a-paper: #fbfafd;
+    --a-group: #f6f2fb;
+    --a-wash: #f1ecf8;
+    --a-wash-2: #e6def3;
+    --a-rule: rgb(51 60 102 / 0.08);
+    --a-line: rgb(51 60 102 / 0.16);
+    --a-violet: #6a4390;
+    --a-dusk: #333c66;
+    --a-paint: linear-gradient(105deg, #333c66 0%, #6a4390 52%, #c9508c 100%);
+    --a-ok: #15803d;
+    --a-ok-soft: #e6f5eb;
+    --a-wait: #9a5b00;
+    --a-wait-soft: #fdf1cf;
+    --a-stop: #b91c1c;
+    --a-stop-soft: #fde8e8;
+    position: relative;
+    display: grid;
+    grid-template-columns: 212px minmax(0, 1fr);
+    grid-template-rows: 34px minmax(0, 1fr);
+    width: 1220px;
+    height: 720px;
+    transform-origin: 0 0;
+    transform: scale(var(--fit));
+    border-radius: 26px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgb(51 60 102 / 0.05), 0 30px 60px -36px rgb(51 60 102 / 0.4);
+    color: var(--a-ink);
+    font-size: 13px;
+    line-height: 1.45;
+    text-align: left;
+    overflow: hidden;
+}
+
+/* The frame's own ground rules. `:where` keeps them weightless, so any class below overrides them. */
+:where(.ap) :is(h3, h4, h5, p, ul, ol, dl, dd, pre) {
+    margin: 0;
+}
+
+:where(.ap) :is(button, input, textarea) {
+    font: inherit;
+    color: inherit;
+}
+
+:where(.ap) button {
+    cursor: pointer;
+}
+
+:where(.ap) small {
+    font-size: 12.5px;
+}
+
+.ap :focus-visible {
+    outline: 2px solid var(--a-violet);
+    outline-offset: 2px;
+}
+
+/* The line that says what this is. It sits inside the frame, so it is in every picture taken of it. */
+.ap-note {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: var(--a-wash);
+    color: var(--a-dusk);
+    font-size: 12.5px;
+}
+
+.ap-note b {
+    font-weight: 600;
+}
+
+.ap-note button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--a-violet);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+
+/* ---- sidebar ---- */
+
+.ap-side {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 14px 10px 10px;
+    border-right: 1px solid var(--a-rule);
+    background: var(--a-paper);
+}
+
+.ap-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 6px 10px;
+    font-family: var(--serif);
+    font-size: 17px;
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    line-height: 1;
+}
+
+.ap-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 999px;
+    background: var(--a-wash);
+    color: var(--a-ink-3);
+}
+
+.ap-search input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    outline: 0;
+}
+
+.ap-search:focus-within {
+    box-shadow: 0 0 0 2px var(--a-violet);
+}
+
+.ap-group > p {
+    padding: 9px 8px 3px;
+    color: var(--a-ink-3);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ap-group:last-of-type {
+    margin-top: 6px;
+}
+
+.ap-nav {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 31px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    text-align: left;
+}
+
+.ap-nav:hover {
+    background: var(--a-wash);
+}
+
+.ap-nav.is-on {
+    background: var(--a-wash);
+    font-weight: 600;
+}
+
+.ap-nav span:nth-of-type(2) {
+    flex: 1;
+    min-width: 0;
+}
+
+.ap-nav b {
+    display: grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 7px;
+    background: var(--a-wash-2);
+    font-size: 12px;
+    font-weight: 600;
+    animation: ap-pop 320ms ease;
+}
+
+@keyframes ap-pop {
+    40% {
+        transform: scale(1.25);
+    }
+}
+
+.ap-side-none {
+    padding: 10px 8px;
+    color: var(--a-ink-3);
+}
+
+.ap-me {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: auto;
+    padding: 6px 8px 2px;
+}
+
+.ap-me span:last-child {
+    display: grid;
+    line-height: 1.3;
+}
+
+.ap-me b {
+    font-weight: 600;
+}
+
+.ap-me small {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--a-ok);
+}
+
+/* ---- the page area ---- */
+
+.ap-main {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    min-height: 0;
+    padding: 18px 22px 20px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--a-wash-2) transparent;
+    animation: ap-in 220ms ease both;
+}
+
+@keyframes ap-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+.ap-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.ap-head-words h3 {
+    font-family: var(--serif);
+    font-size: 25px;
+    font-weight: 500;
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+}
+
+.ap-head-words p {
+    color: var(--a-ink-2);
+}
+
+.ap-head-acts {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+/* A heading in the serif, with the number of things under it beside it. */
+.ap-h {
+    font-family: var(--serif);
+    font-size: 19px;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+}
+
+.ap-h i {
+    margin-left: 8px;
+    color: var(--a-ink-3);
+    font-style: normal;
+}
+
+.ap-label {
+    color: var(--a-ink-3);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+/* ---- pieces ---- */
+
+.ap-face {
+    flex: none;
+    display: block;
+    border-radius: 50%;
+    overflow: hidden;
+}
+
+.ap-face img {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.ap-apptile {
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 28%;
+    background: #fff;
+    box-shadow: 0 0 0 1px var(--a-rule);
+}
+
+/* The app's coloured tile. The seven colours are the app's `--tone-*`. */
+.ap-tile {
+    --tone: #8f8ca3;
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 48%, #fff), var(--tone));
+    color: #fff;
+}
+
+.ap-head .ap-tile {
+    box-shadow: 0 6px 14px -8px var(--tone);
+}
+
+.ap-tone--amber { --tone: #ee8a3c; }
+.ap-tone--blue { --tone: #4f73e6; }
+.ap-tone--green { --tone: #3fae6a; }
+.ap-tone--pink { --tone: #e2529a; }
+.ap-tone--violet { --tone: #9a5fe0; }
+.ap-tone--teal { --tone: #2fa79b; }
+.ap-tone--slate { --tone: #8f8ca3; }
+
+.ap-pill {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: var(--a-wash);
+    color: var(--a-violet);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ap-pill--ok {
+    background: var(--a-ok-soft);
+    color: var(--a-ok);
+}
+
+.ap-pill--wait {
+    background: var(--a-wait-soft);
+    color: var(--a-wait);
+}
+
+.ap-pill--stop {
+    background: var(--a-stop-soft);
+    color: var(--a-stop);
+}
+
+.ap-pill--quiet {
+    background: #efeef3;
+    color: var(--a-ink-2);
+}
+
+/* A pill on a lilac panel needs a deeper fill than the panel's own. */
+.ap-panel .ap-pill--plain,
+.ap-item .ap-pill--plain,
+.ap-card .ap-pill--plain {
+    background: var(--a-wash-2);
+}
+
+.ap-white .ap-pill--plain {
+    background: var(--a-wash);
+}
+
+.ap-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 13px;
+    border: 1.5px solid transparent;
+    border-radius: 999px;
+    background: linear-gradient(#fff, #fff) padding-box, var(--a-paint) border-box;
+    color: var(--a-dusk);
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: filter 160ms ease;
+}
+
+.ap-btn--quiet:hover {
+    background: linear-gradient(var(--a-wash), var(--a-wash)) padding-box, var(--a-paint) border-box;
+}
+
+.ap-btn--main {
+    background: var(--a-paint) border-box;
+    box-shadow: 0 8px 18px -10px rgb(106 67 144 / 0.75);
+    color: #fff;
+}
+
+.ap-btn--main:hover {
+    filter: brightness(1.1);
+}
+
+.ap-btn--danger {
+    background: linear-gradient(#fff, #fff) padding-box, linear-gradient(#eeb4b4, #eeb4b4) border-box;
+    color: var(--a-stop);
+}
+
+.ap-btn--danger:hover {
+    background: linear-gradient(var(--a-stop-soft), var(--a-stop-soft)) padding-box, linear-gradient(#eeb4b4, #eeb4b4) border-box;
+}
+
+.ap-link,
+.ap-strip a {
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--a-violet);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+}
+
+.ap-link:hover,
+.ap-strip a:hover {
+    color: var(--a-dusk);
+}
+
+.ap-acts {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* What was decided, in place of the buttons that decided it. */
+.ap-did {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--a-ok);
+    font-size: 12.5px;
+    font-weight: 600;
+    animation: ap-in 220ms ease both;
+}
+
+.ap-did--no {
+    color: var(--a-ink-2);
+}
+
+.ap-check {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+}
+
+.ap-check i {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 17px;
+    height: 17px;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1.5px var(--a-line);
+    color: #fff;
+}
+
+.ap-check.is-on i {
+    background: var(--a-violet);
+    box-shadow: none;
+}
+
+.ap-check.is-on span {
+    color: var(--a-ink-3);
+    text-decoration: line-through;
+}
+
+.ap-switch {
+    flex: none;
+    position: relative;
+    width: 38px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: var(--a-paint);
+}
+
+.ap-switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 19px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: left 140ms ease;
+}
+
+.ap-switch.is-off {
+    background: #d5cfe0;
+}
+
+.ap-switch.is-off::after {
+    left: 3px;
+}
+
+/* The app's pill of choices: the chosen one is lilac with violet words. */
+.ap-seg {
+    flex: none;
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: inset 0 0 0 1px var(--a-line);
+}
+
+.ap-seg button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--a-ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.ap-seg button.is-on {
+    background: var(--a-wash-2);
+    color: var(--a-violet);
+    font-weight: 600;
+}
+
+.ap-seg i {
+    font-style: normal;
+    font-weight: 600;
+}
+
+.ap-seg--wide {
+    display: flex;
+}
+
+.ap-seg--wide button {
+    flex: 1 1 auto;
+    padding: 0 8px;
+}
+
+.ap-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px;
+    border-radius: 16px;
+    background: var(--a-group);
+}
+
+.ap-panel-note {
+    color: var(--a-ink-2);
+}
+
+/* A panel stretches what is in it. A button or a link keeps its own width. */
+.ap-panel > .ap-btn,
+.ap-panel > .ap-link {
+    align-self: flex-start;
+}
+
+.ap-white {
+    border-radius: 12px;
+    background: #fff;
+}
+
+.ap-strip {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 12px;
+    background: var(--a-wash);
+    color: var(--a-ink-2);
+}
+
+.ap-strip svg {
+    flex: none;
+    color: var(--a-violet);
+}
+
+.ap-strip b {
+    color: var(--a-ink);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ap-strip a {
+    margin-left: auto;
+}
+
+.ap-strip--wait {
+    flex: none;
+    background: var(--a-wait-soft);
+}
+
+.ap-strip--wait svg {
+    color: var(--a-wait);
+}
+
+.ap-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ap-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--a-wash);
+    color: var(--a-ink-3);
+}
+
+.ap-field--big {
+    flex: 1;
+    height: 38px;
+}
+
+.ap-field input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--a-ink);
+    outline: 0;
+}
+
+.ap-field:focus-within {
+    box-shadow: 0 0 0 2px var(--a-violet);
+}
+
+.ap-push {
+    flex: 1;
+}
+
+.ap-mono,
+.ap code,
+.ap time {
+    font-family: var(--mono);
+    font-size: 12px;
+}
+
+.ap-ok {
+    color: var(--a-ok);
+}
+
+.ap-quote {
+    font-style: italic;
+}
+
+.ap-count {
+    display: grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--a-wash-2);
+    color: var(--a-violet);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.ap-meter {
+    display: block;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--a-wash-2);
+    overflow: hidden;
+}
+
+.ap-meter i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--a-paint);
+    transition: width 300ms ease;
+}
+
+/* ---- layouts shared by the pages ---- */
+
+.ap-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 290px;
+    align-items: start;
+    gap: 16px;
+}
+
+.ap-split--wide {
+    grid-template-columns: minmax(0, 1fr) 316px;
+}
+
+.ap-split--even {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.ap-col,
+.ap-sec {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.ap-col {
+    gap: 14px;
+}
+
+.ap-sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    color: var(--a-ink-2);
+}
+
+.ap-list,
+.ap-stack {
+    display: grid;
+    gap: 6px;
+}
+
+.ap-stack {
+    gap: 10px;
+}
+
+.ap-grid {
+    display: grid;
+    gap: 10px;
+}
+
+.ap-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ap-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ap-grid--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+/* One thing in a list: a lilac row with a face or tile, two lines of words and its buttons. */
+.ap-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 9px 12px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--a-group);
+    text-align: left;
+}
+
+.ap-item--tight {
+    gap: 10px;
+    min-height: 50px;
+    padding: 7px 10px;
+}
+
+button.ap-item:hover,
+button.ap-item.is-on {
+    background: var(--a-wash-2);
+}
+
+.ap-item-when {
+    flex: none;
+    color: var(--a-ink-3);
+}
+
+.ap-row-words {
+    flex: 1;
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+}
+
+.ap-row-words b {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.ap-row-words small {
+    color: var(--a-ink-2);
+}
+
+.ap-rows {
+    display: grid;
+}
+
+.ap-rows > li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+}
+
+.ap-rows > li + li {
+    border-top: 1px solid var(--a-rule);
+}
+
+.ap-rows--white {
+    gap: 5px;
+}
+
+.ap-rows--white > li {
+    min-height: 44px;
+    padding: 5px 12px;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.ap-rows--white > li + li {
+    border-top: 0;
+}
+
+.ap-facts {
+    display: grid;
+}
+
+.ap-facts > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 30px;
+}
+
+.ap-facts > div + div {
+    border-top: 1px solid var(--a-rule);
+}
+
+.ap-facts dt {
+    color: var(--a-ink-2);
+}
+
+.ap-facts dd {
+    font-weight: 600;
+    text-align: right;
+}
+
+.ap-facts--white {
+    gap: 5px;
+}
+
+.ap-facts--white > div {
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.ap-facts--white > div + div {
+    border-top: 0;
+}
+
+.ap-table {
+    gap: 5px;
+    padding: 8px;
+}
+
+.ap-table > li,
+.ap-table button {
+    display: grid;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 40px;
+    padding: 4px 12px;
+    border: 0;
+    text-align: left;
+}
+
+.ap-table > li {
+    grid-template-columns: 116px 84px minmax(0, 1fr) 110px 86px;
+}
+
+.ap-table .ap-pill {
+    justify-self: start;
+}
+
+.ap-table time {
+    color: var(--a-ink-3);
+}
+
+.ap-table--receipts > li {
+    display: block;
+    min-height: 0;
+    padding: 0;
+}
+
+.ap-table--receipts button {
+    grid-template-columns: 40px 28px minmax(0, 1fr) 132px 76px;
+}
+
+.ap-table--receipts button:hover,
+.ap-table--receipts button.is-on {
+    box-shadow: inset 0 0 0 1.5px var(--a-violet);
+}
+
+.ap-table code {
+    color: var(--a-ink-3);
+}
+
+.ap-receipt-text {
+    font-family: var(--serif);
+    font-size: 17px;
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+}
+
+.ap-amount {
+    flex: none;
+    font-family: var(--serif);
+    font-size: 19px;
+    font-weight: 500;
+}
+
+/* A message box: a white pill with the paints on its send button. */
+.ap-composer {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 42px;
+    padding: 0 6px 0 16px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: inset 0 0 0 1px var(--a-line);
+}
+
+.ap-composer:focus-within {
+    box-shadow: inset 0 0 0 1.5px var(--a-violet);
+}
+
+.ap-composer input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    outline: 0;
+}
+
+.ap-send {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--a-paint);
+    color: #fff;
+}
+
+.ap-send:disabled {
+    background: var(--a-wash-2);
+    color: var(--a-ink-3);
+    cursor: default;
+}
+
+/* Today's box is the app's (`.chat-input-v2` under `.today-main` in its globals.css): a field 48px tall whose
+   radius is half of that, ringed with the three paints, the agent's dotted mark at its head, and a round Send of
+   the same height beside it. */
+.ap-composer--today {
+    gap: 10px;
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+
+.ap-composer--today:focus-within {
+    box-shadow: none;
+}
+
+.ap-composer-field {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    height: 48px;
+    padding: 0 18px 0 13px;
+    border: 1.5px solid transparent;
+    border-radius: 24px;
+    background: linear-gradient(#fff, #fff) padding-box, var(--a-paint) border-box;
+    font-size: 14px;
+    transition: box-shadow 140ms ease;
+}
+
+.ap-composer-field:focus-within {
+    box-shadow: 0 0 0 4px rgb(154 95 224 / 0.2);
+}
+
+/* The agent's mark: a ball of violet dots, drawn as a dot grid that fades out toward the rim. */
+.ap-dotorb {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #9a5fe0 1.2px, transparent 1.6px) 50% 50% / 6px 6px;
+    -webkit-mask: radial-gradient(circle, #000 46%, transparent 72%);
+    mask: radial-gradient(circle, #000 46%, transparent 72%);
+}
+
+.ap-composer--today .ap-send {
+    width: 48px;
+    height: 48px;
+    box-shadow: 0 8px 18px -10px rgb(106 67 144 / 0.75);
+}
+
+.ap-composer--today .ap-send:disabled {
+    background: var(--a-paint);
+    box-shadow: none;
+    color: #fff;
+    opacity: 0.55;
+}
+
+.ap-thread {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.ap-bubble {
+    max-width: 78%;
+    padding: 9px 13px;
+    border-radius: 16px 16px 16px 5px;
+    background: #fff;
+}
+
+.ap-bubble small {
+    display: block;
+    color: var(--a-ink-3);
+    font-weight: 600;
+}
+
+.ap-bubble--mine {
+    align-self: flex-end;
+    border-radius: 16px 16px 5px 16px;
+    background: var(--a-wash-2);
+}
+
+/* A part of the app the preview does not rebuild. */
+.ap-inapp {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 6px;
+    flex: 1;
+    min-height: 240px;
+    padding: 24px;
+    border-radius: 16px;
+    background: var(--a-group);
+    text-align: center;
+}
+
+.ap-inapp b {
+    font-family: var(--serif);
+    font-size: 19px;
+    font-weight: 500;
+}
+
+.ap-inapp p {
+    max-width: 46ch;
+    color: var(--a-ink-2);
+}
+
+/* ---- Today ---- */
+
+/* The page is as tall as the frame leaves it. The chat fills its column; the cards beside it scroll on their own. */
+.ap-today {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 316px;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 16px;
+    min-height: 0;
+}
+
+.ap-today-main {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+}
+
+.ap-today-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.ap-today-line svg {
+    color: var(--a-violet);
+}
+
+.ap-stats {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.ap-stats li {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    align-items: center;
+    gap: 0 9px;
+    height: 54px;
+    padding: 0 11px;
+    border-radius: 12px;
+    background: var(--a-group);
+}
+
+.ap-stats svg {
+    grid-row: span 2;
+    color: var(--a-violet);
+}
+
+.ap-stats span {
+    align-self: end;
+    color: var(--a-ink-2);
+    font-size: 12px;
+}
+
+.ap-stats b {
+    align-self: start;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.2;
+    animation: ap-pop 320ms ease;
+}
+
+.ap-chat {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    padding: 14px;
+    border-radius: 16px;
+    background: var(--a-group);
+}
+
+.ap-asks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ap-asks button {
+    height: 30px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
+    color: var(--a-violet);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.ap-asks button:hover {
+    background: var(--a-wash-2);
+}
+
+.ap-today-side {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--a-wash-2) transparent;
+}
+
+.ap-today-side > * {
+    flex: none;
+}
+
+.ap-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--a-group);
+}
+
+.ap-card > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.ap-card h4 {
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.ap-card-empty {
+    color: var(--a-ink-2);
+}
+
+.ap-card .ap-row-words small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ap-card > .ap-link {
+    align-self: flex-start;
+}
+
+.ap-logos {
+    display: flex;
+    gap: 5px;
+}
+
+.ap-feed {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+}
+
+.ap-feed button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 34px;
+    padding: 0 8px 0 6px;
+    border: 0;
+    border-radius: 10px;
+    background: #fff;
+    text-align: left;
+}
+
+.ap-feed time {
+    flex: none;
+    width: 34px;
+    color: var(--a-ink-3);
+}
+
+.ap-feed time + span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ap-feed svg:last-child {
+    flex: none;
+    color: var(--a-ink-3);
+}
+
+.ap-quick {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.ap-quick button {
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    padding: 9px 4px 7px;
+    border: 0;
+    border-radius: 12px;
+    background: #fff;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+.ap-quick button:hover {
+    background: var(--a-wash-2);
+}
+
+.ap-start {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 11px;
+}
+
+/* ---- Conversations ---- */
+
+.ap-talks {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 16px;
+    min-height: 0;
+}
+
+.ap-talks-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.ap-talks-list .ap-h {
+    margin-top: 4px;
+    font-size: 16px;
+}
+
+.ap-talks-list .ap-row-words small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ap-talk {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    padding: 14px;
+    border-radius: 16px;
+    background: var(--a-group);
+}
+
+.ap-talk-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ap-switch-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--a-ink-2);
+}
+
+.ap-round {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: inset 0 0 0 1px var(--a-line);
+    color: var(--a-ink-2);
+}
+
+.ap-round--yes {
+    background: var(--a-paint);
+    box-shadow: none;
+    color: #fff;
+}
+
+.ap-meet {
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+    padding: 10px 12px;
+}
+
+/* ---- Calendar ---- */
+
+.ap-cal {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 296px;
+    align-items: start;
+    gap: 16px;
+}
+
+.ap-meetcard {
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.ap-meetcard h5 {
+    font-family: var(--serif);
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+}
+
+.ap-meetcard-line {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.ap-meetcard-line svg {
+    color: var(--a-violet);
+}
+
+.ap-meetcard footer {
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 30px;
+    margin-top: 4px;
+}
+
+.ap-booked {
+    gap: 5px;
+    padding: 8px;
+}
+
+.ap-booked li {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 8px 11px;
+    animation: ap-in 220ms ease both;
+}
+
+.ap-date {
+    flex: none;
+    display: grid;
+    justify-items: center;
+    width: 38px;
+    padding: 3px 0;
+    border-radius: 10px;
+    background: var(--a-wash);
+    color: var(--a-violet);
+    line-height: 1.2;
+}
+
+.ap-date b {
+    font-size: 15px;
+}
+
+/* ---- Network ---- */
+
+.ap-orbit-panel {
+    padding: 10px 14px 14px;
+}
+
+.ap-orbit {
+    position: relative;
+    height: 290px;
+    overflow: hidden;
+}
+
+/* Three rings round the agent: spoken with today, this week, earlier. */
+.ap-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    border: 1px dashed rgb(106 67 144 / 0.28);
+    border-radius: 50%;
+    translate: -50% -50%;
+}
+
+.ap-ring--1 { width: 36%; height: 46%; background: rgb(255 255 255 / 0.7); }
+.ap-ring--2 { width: 66%; height: 80%; background: rgb(255 255 255 / 0.45); }
+.ap-ring--3 { width: 98%; height: 118%; background: rgb(255 255 255 / 0.3); }
+
+.ap-ring-name {
+    position: absolute;
+    top: 50%;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--a-group);
+    color: var(--a-ink-3);
+    font-size: 12px;
+    translate: -50% -50%;
+}
+
+.ap-ring-name--1 { left: 32%; }
+.ap-ring-name--2 { left: 17%; }
+.ap-ring-name--3 { left: 4.5%; }
+
+.ap-orb {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 28%, #f3b6d6 0%, #9a5fe0 46%, #333c66 100%);
+    box-shadow: 0 0 0 6px rgb(154 95 224 / 0.14), 0 12px 24px -10px rgb(106 67 144 / 0.7);
+    color: #fff;
+    translate: -50% -50%;
+}
+
+.ap-orb--still {
+    position: static;
+    flex: none;
+    translate: none;
+}
+
+.ap-orb-name {
+    position: absolute;
+    left: 50%;
+    top: calc(50% + 38px);
+    font-size: 12px;
+    font-weight: 600;
+    translate: -50% 0;
+}
+
+.ap-node {
+    position: absolute;
+    translate: -50% -50%;
+}
+
+.ap-node .ap-face {
+    box-shadow: 0 0 0 2px #fff, 0 6px 12px -6px rgb(51 60 102 / 0.5);
+}
+
+.ap-node-ok {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--a-ok);
+    box-shadow: 0 0 0 2px #fff;
+    color: #fff;
+}
+
+.ap-act {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 7px 12px;
+}
+
+.ap-pulse {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--a-ok);
+    animation: ap-pulse 1600ms ease-in-out infinite;
+}
+
+@keyframes ap-pulse {
+    50% {
+        box-shadow: 0 0 0 6px rgb(21 128 61 / 0.14);
+    }
+}
+
+/* ---- Bring your agent ---- */
+
+.ap-steps {
+    display: grid;
+    gap: 6px;
+    padding: 0;
+    list-style: none;
+}
+
+.ap-step {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 9px 14px;
+}
+
+.ap-step > i {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--a-wash);
+    color: var(--a-violet);
+    font-style: normal;
+    font-weight: 600;
+}
+
+.ap-step--done > i {
+    background: var(--a-ok-soft);
+    color: var(--a-ok);
+}
+
+.ap-step--ready {
+    box-shadow: inset 0 0 0 1.5px rgb(106 67 144 / 0.35);
+}
+
+.ap-step--locked .ap-row-words b {
+    color: var(--a-ink-2);
+}
+
+.ap-brought {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 10px;
+    padding: 11px 12px;
+}
+
+.ap-brought .ap-acts {
+    grid-column: 2;
+    gap: 10px;
+}
+
+/* ---- Playbook ---- */
+
+.ap-doc {
+    display: grid;
+    gap: 14px;
+    padding: 18px 20px;
+}
+
+.ap-doc h5 {
+    margin-bottom: 4px;
+    font-family: var(--serif);
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.ap-doc p {
+    color: var(--a-ink-2);
+    font-size: 13.5px;
+}
+
+.ap-doc .ap-check ~ p {
+    margin-top: 5px;
+}
+
+/* ---- Vault ---- */
+
+.ap-appcard {
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.ap-appcard b {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.ap-appcard small {
+    flex: 1;
+    color: var(--a-ink-2);
+}
+
+.ap-appcard--small {
+    gap: 7px;
+    padding: 11px 12px;
+}
+
+.ap-appcard--small b {
+    font-size: 13px;
+}
+
+/* ---- Spending ---- */
+
+.ap-budget {
+    gap: 8px;
+}
+
+.ap-budget h5 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--serif);
+    font-size: 17px;
+    font-weight: 500;
+}
+
+.ap-budget dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 14px;
+}
+
+.ap-budget dl div {
+    display: flex;
+    gap: 6px;
+}
+
+.ap-budget dt {
+    color: var(--a-ink-2);
+    font-weight: 600;
+}
+
+.ap-budget .ap-acts,
+.ap-budget .ap-did {
+    align-self: flex-end;
+}
+
+/* ---- Your agent ---- */
+
+.ap-agentcard {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+}
+
+/* Two classes, to outweigh the row's own rule for a bold line. */
+.ap .ap-agentname {
+    font-family: var(--serif);
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+}
+
+.ap-mini {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 13px 14px;
+}
+
+.ap-mini h5 {
+    font-family: var(--serif);
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.ap-mini .ap-meter {
+    align-self: stretch;
+}
+
+.ap-mini small {
+    color: var(--a-ink-2);
+}
+
+.ap-mini .ap-btn {
+    margin-top: auto;
+}
+
+/* The agent's own desktop, on the same cloud field the app stands on. */
+.ap-desk {
+    position: relative;
+    flex: 1;
+    min-height: 460px;
+    border-radius: 16px;
+    background: url('/clouds.webp') center / cover no-repeat, #e9e2f3;
+    overflow: hidden;
+}
+
+.ap-desk-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 28px;
+    padding: 0 14px;
+    background: rgb(255 255 255 / 0.72);
+    font-size: 12.5px;
+}
+
+.ap-desk-bar b {
+    font-weight: 700;
+}
+
+.ap-desk-bar i {
+    margin-left: auto;
+    font-style: normal;
+}
+
+.ap-win {
+    position: absolute;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgb(51 60 102 / 0.1), 0 24px 40px -20px rgb(51 60 102 / 0.55);
+    overflow: hidden;
+}
+
+.ap-win-bar {
+    height: 28px;
+    padding: 0 12px;
+    background: var(--a-group);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 28px;
+}
+
+.ap-win--term {
+    left: 6%;
+    top: 62px;
+    width: 46%;
+    background: #221f38;
+    color: #ece6f6;
+}
+
+.ap-win--term .ap-win-bar {
+    background: #2e2a4a;
+}
+
+.ap-win--term pre {
+    padding: 12px 14px 16px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+.ap-win--mail {
+    right: 6%;
+    top: 124px;
+    width: 40%;
+}
+
+.ap-win--mail li {
+    display: grid;
+    padding: 9px 12px;
+}
+
+.ap-win--mail li + li {
+    border-top: 1px solid var(--a-rule);
+}
+
+.ap-win--mail b {
+    font-weight: 600;
+}
+
+.ap-win--mail span {
+    color: var(--a-ink-2);
+}
+
+.ap-dock {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    display: flex;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 16px;
+    background: rgb(255 255 255 / 0.66);
+    translate: -50% 0;
+}
+
+/* ---- What I learned ---- */
+
+.ap-week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+}
+
+.ap-week li {
+    display: grid;
+    justify-items: center;
+    gap: 7px;
+    padding: 8px 4px 10px;
+    border-radius: 10px;
+    font-weight: 500;
+}
+
+.ap-week li.is-on {
+    background: var(--a-wash-2);
+    font-weight: 600;
+}
+
+.ap-dots {
+    display: flex;
+    gap: 4px;
+    min-height: 9px;
+}
+
+.ap-dot {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+}
+
+.ap-dot--lesson { background: #9a5fe0; }
+.ap-dot--fact { background: #4f73e6; }
+.ap-dot--correction { background: #3fae6a; }
+.ap-dot--draft { background: #e2529a; }
+
+.ap-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    color: var(--a-ink-2);
+}
+
+.ap-legend li {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* ---- Settings ---- */
+
+.ap-linkbar-url {
+    flex: 1;
+    color: var(--a-violet);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.ap-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px 12px;
+}
+
+.ap-form label {
+    position: relative;
+    display: grid;
+    gap: 3px;
+    color: var(--a-ink-2);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.ap-form-wide {
+    grid-column: 1 / -1;
+}
+
+.ap-form input,
+.ap-form textarea {
+    width: 100%;
+    padding: 7px 11px;
+    border: 1px solid var(--a-line);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--a-ink);
+    font-size: 13px;
+    font-weight: 400;
+    resize: none;
+}
+
+.ap-form textarea {
+    padding-bottom: 20px;
+}
+
+.ap-form label small {
+    position: absolute;
+    right: 10px;
+    bottom: 6px;
+    color: var(--a-ink-3);
+    font-weight: 400;
+}
+
+.ap-idcard {
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    padding: 22px 20px;
+    border-radius: 18px;
+    box-shadow: 0 20px 36px -26px rgb(51 60 102 / 0.5);
+    color: var(--a-ink-2);
+    text-align: center;
+}
+
+.ap-idcard .ap-agentname {
+    margin-top: 4px;
+    color: var(--a-ink);
+}
+
+.ap-idcard p {
+    max-width: 30ch;
+    margin: 4px 0 6px;
+}
+
+.ap-idcard .ap-btn {
+    justify-self: stretch;
+    height: 36px;
+    margin-top: 8px;
+}
+
+/* ---- confirmation ----
+   What was just done, said once at the foot of the page area, then gone. 716px is the middle of that area: the 212px
+   sidebar plus half of what is left. Its length matches TOAST_MS in AppPreview.tsx. */
+.ap-toast {
+    position: absolute;
+    left: 716px;
+    bottom: 18px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    max-width: 620px;
+    padding: 9px 16px 9px 10px;
+    border-radius: 999px;
+    background: #262240;
+    box-shadow: 0 16px 30px -14px rgb(51 60 102 / 0.7);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    pointer-events: none;
+    translate: -50% 0;
+    animation: ap-toast 2600ms ease both;
+}
+
+.ap-toast svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    padding: 4px;
+    border-radius: 50%;
+    background: #86e0a4;
+    color: #0b3d1c;
+}
+
+.ap-toast--no svg {
+    background: rgb(255 255 255 / 0.24);
+    color: #fff;
+}
+
+.ap-toast small {
+    color: rgb(255 255 255 / 0.7);
+}
+
+@keyframes ap-toast {
+    0% {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    7%,
+    90% {
+        opacity: 1;
+        transform: none;
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+
+/* The frame's sidebar is too small to tap on a narrow screen, so the same pages are listed under it at full size. */
+.ap-tabs {
+    display: none;
+}
+
+@media (max-width: 999px) {
+    .ap-tabs {
+        display: flex;
+        gap: 6px;
+        margin: 16px -24px 0;
+        padding: 2px 24px;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .ap-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .ap-tabs button {
+        flex: none;
+        min-height: 40px;
+        padding: 0 15px;
+        border: 0;
+        border-radius: var(--r-pill);
+        background: #fff;
+        box-shadow: inset 0 0 0 1px var(--line);
+        color: var(--ink-2);
+        font: inherit;
+        font-size: 0.93rem;
+        cursor: pointer;
+    }
+
+    .ap-tabs button.is-on {
+        background: var(--wash);
+        box-shadow: inset 0 0 0 1.5px var(--violet);
+        color: var(--violet);
+        font-weight: 600;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ap-main,
+    .ap-did,
+    .ap-nav b,
+    .ap-stats b,
+    .ap-booked li,
+    .ap-pulse,
+    .ap-toast {
+        animation: none;
+    }
+
+    .ap-btn,
+    .ap-composer-field,
+    .ap-meter i,
+    .ap-switch::after {
+        transition: none;
+    }
+}
