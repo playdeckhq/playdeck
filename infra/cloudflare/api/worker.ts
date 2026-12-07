@@ -1,6 +1,7 @@
 import { Container, getContainer } from '@cloudflare/containers';
 
 import { settings, settingsFingerprint } from '../src/environment';
+import { MODEL_RELAY_PREFIX, relayModel } from '../src/model-relay';
 
 // Everything the API reads from its environment that this deployment sets. The secrets are put in with
 // `wrangler secret put`, the rest is `vars` in wrangler.jsonc. Names not listed here never reach the container.
@@ -117,6 +118,10 @@ export class PersonaApi extends Container<Env> {
 
 export default {
     fetch(request, env) {
+        if (new URL(request.url).pathname.startsWith(MODEL_RELAY_PREFIX)) {
+            const [key] = Object.values(settings(env, ['CUSTOM_LLM_API_KEY']));
+            return relayModel(request, { AI: env.AI, CUSTOM_LLM_API_KEY: key });
+        }
         return getContainer(env.PERSONA_API).fetch(request);
     },
 } satisfies ExportedHandler<Env>;

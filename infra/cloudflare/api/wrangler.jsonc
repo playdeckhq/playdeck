@@ -19,6 +19,8 @@
         }
     ],
     "durable_objects": { "bindings": [{ "name": "PERSONA_API", "class_name": "PersonaApi" }] },
+    // The model the API talks to is reached through this binding (src/model-relay.ts), so no account token is kept.
+    "ai": { "binding": "AI" },
     "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PersonaApi"] }],
     "vars": {
         "CONCORDIUM_NETWORK": "testnet",

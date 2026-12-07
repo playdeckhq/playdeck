@@ -5,8 +5,9 @@ The composer records audio with MediaRecorder and POSTs the blob here. Two backe
 
 - Groq's OpenAI-compatible `/audio/transcriptions` (Whisper large v3 turbo), when GROQ_API_KEY is set.
 - Otherwise the account behind CUSTOM_LLM_BASE_URL, when that is a Workers AI OpenAI-compatible base
-  (`.../accounts/<id>/ai/v1`). The same account serves Whisper large v3 turbo on its native `/ai/run`
-  route, so a server that already answers chat can read voice notes with no second key.
+  (`.../accounts/<id>/ai/v1`) or the API Worker's own model relay (`https://<host>/model-relay/ai/v1`, see
+  infra/cloudflare/src/model-relay.ts). Either serves Whisper large v3 turbo on its `/ai/run` route, so a
+  server that already answers chat can read voice notes with no second key.
 
 Neither backend is ever named to the person; a failure is logged with the backend's own answer.
 """
@@ -30,9 +31,13 @@ router = APIRouter()
 # keeps a stuck "stop" button from drowning the backend in a giant blob.
 MAX_AUDIO_BYTES = 25 * 1024 * 1024  # 25 MB, OpenAI's Whisper limit
 
-# Matches a Workers AI OpenAI-compatible base URL and keeps everything up to `/ai`, so `/run/<model>` can be
-# appended: https://api.cloudflare.com/client/v4/accounts/<32 hex>/ai/v1
-_WORKERS_AI_BASE = re.compile(r"^(https://api\.cloudflare\.com/client/v4/accounts/[0-9a-f]{32}/ai)/v1/?$")
+# Matches a Workers AI OpenAI-compatible base URL, or the API Worker's model relay that answers the same paths, and
+# keeps everything up to `/ai`, so `/run/<model>` can be appended:
+#   https://api.cloudflare.com/client/v4/accounts/<32 hex>/ai/v1
+#   https://<host>/model-relay/ai/v1
+_WORKERS_AI_BASE = re.compile(
+    r"^(https://(?:api\.cloudflare\.com/client/v4/accounts/[0-9a-f]{32}|[a-z0-9.-]+/model-relay)/ai)/v1/?$"
+)
 WORKERS_AI_SPEECH_MODEL = "@cf/openai/whisper-large-v3-turbo"
 
 _UNREADABLE = "The recording could not be read. Try again."

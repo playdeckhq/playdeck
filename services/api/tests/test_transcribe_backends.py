@@ -58,6 +58,24 @@ def test_the_chat_model_account_reads_the_recording(monkeypatch):
     assert result == {"text": "Find me an hour."}
 
 
+def test_the_model_relay_reads_the_recording(monkeypatch):
+    # given the chat model reached through the API Worker's own relay
+    monkeypatch.setattr(config, "GROQ_API_KEY", "")
+    monkeypatch.setattr(config, "CUSTOM_LLM_BASE_URL", "https://api.example.test/model-relay/ai/v1")
+    monkeypatch.setattr(config, "CUSTOM_LLM_API_KEY", "k")
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        return httpx.Response(200, json={"success": True, "result": {"text": "Hello"}})
+
+    # when a recording comes in
+    result = _run(handler, monkeypatch)
+    # then the speech model is asked through the same relay
+    assert seen["url"] == "https://api.example.test/model-relay/ai/run/@cf/openai/whisper-large-v3-turbo"
+    assert result == {"text": "Hello"}
+
+
 def test_a_refusal_from_the_backend_stays_in_the_log(monkeypatch):
     monkeypatch.setattr(config, "GROQ_API_KEY", "")
     monkeypatch.setattr(config, "CUSTOM_LLM_BASE_URL", ACCOUNT_BASE)
