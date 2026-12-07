@@ -345,17 +345,12 @@ a {
 
 /* ---- hero ------------------------------------------------------------------------------------------------------ */
 
-/* The hero stands on the app's cloud field. The veil keeps the clouds pale enough to read on, and the first layer
-   fades the field into the white page below it. */
+/* The page stays white; the theme's colours are kept for the buttons, pills and cards that sit on it. */
 .hero {
     position: relative;
     padding: 150px 24px 84px;
     overflow: hidden;
-    background:
-        linear-gradient(to bottom, rgb(255 255 255 / 0) 64%, var(--bg) 100%),
-        linear-gradient(rgb(244 243 247 / 0.4), rgb(244 243 247 / 0.4)),
-        url('/clouds.webp') center top / cover no-repeat,
-        #f3f1f5;
+    background: var(--bg);
 }
 
 .hero-floats {
@@ -1271,14 +1266,9 @@ h3 {
     width: min(100% - 48px, 1220px);
 }
 
-/* The app preview floats on the app's cloud field, as the app itself does. The first layer fades the field into
-   the white page above and below; the second is the veil that keeps the heading readable on it. */
 .section--preview {
     padding-top: 64px;
-    background:
-        linear-gradient(to bottom, var(--bg) 0%, rgb(255 255 255 / 0) 14%, rgb(255 255 255 / 0) 86%, var(--bg) 100%),
-        linear-gradient(rgb(244 243 247 / 0.4), rgb(244 243 247 / 0.4)),
-        url('/clouds.webp') center / cover no-repeat;
+    background: var(--bg);
 }
 
 .tag--stop {
@@ -1733,8 +1723,7 @@ h3 {
     position: relative;
     margin-top: 40px;
     padding-top: 72px;
-    /* The cloud field's own lilac and pink, deep enough at the foot for the white wordmark to stand on. */
-    background: linear-gradient(180deg, #fff 0%, #ece2f7 36%, #c5a9e3 78%, #dc9cc4 100%);
+    background: var(--bg);
     overflow: hidden;
 }
 
@@ -1817,12 +1806,12 @@ h3 {
 .foot-word {
     display: inline-block;
     margin-bottom: -0.2em;
-    color: #fff;
+    /* A faint lilac on the white page: the wordmark is a backdrop for the footer, not a heading to read. */
+    color: #efe8f7;
     font-size: clamp(5rem, 23.5vw, 23rem);
     font-weight: 700;
     line-height: 0.82;
     letter-spacing: -0.06em;
-    text-shadow: 0 10px 40px rgb(106 67 144 / 0.3);
 }
 
 .foot-float {
