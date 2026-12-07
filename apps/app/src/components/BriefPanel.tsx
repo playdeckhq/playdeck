@@ -194,6 +194,9 @@ function BriefEditor({
             </p>
           )}
 
+          <span className="pb-label" aria-hidden="true">
+            Your playbook
+          </span>
           <div className="pb-paper">
             <textarea
               ref={textareaRef}

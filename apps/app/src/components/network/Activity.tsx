@@ -187,6 +187,7 @@ export function Activity({ steps, error, peersById, now, onChanged }: ActivityPr
 
   return (
     <>
+      <h2 className="net-side-title">Activity</h2>
       {error && (
         <p className="net-stale" role="status">
           Showing the last activity that loaded. {error}
@@ -194,7 +195,7 @@ export function Activity({ steps, error, peersById, now, onChanged }: ActivityPr
       )}
 
       <section className="net-band" aria-labelledby="net-now">
-        <h2 id="net-now">Working now</h2>
+        <h3 id="net-now">Working now</h3>
         {steps.now.length === 0 ? (
           <p className="net-quiet">Nothing in progress.</p>
         ) : (
@@ -224,7 +225,7 @@ export function Activity({ steps, error, peersById, now, onChanged }: ActivityPr
       </section>
 
       <section className="net-band" aria-labelledby="net-next">
-        <h2 id="net-next">Next</h2>
+        <h3 id="net-next">Next</h3>
         {steps.next.length === 0 ? (
           <p className="net-quiet">Nothing planned. Approvals and meetings your agent lines up show here, where you can stop them.</p>
         ) : (
@@ -237,7 +238,7 @@ export function Activity({ steps, error, peersById, now, onChanged }: ActivityPr
       </section>
 
       <section className="net-band" aria-labelledby="net-done">
-        <h2 id="net-done">Done</h2>
+        <h3 id="net-done">Done</h3>
         {steps.done.length === 0 && !steps.overnight ? (
           <p className="net-quiet">Nothing yet. Each thing your agent does shows up here with its receipt.</p>
         ) : steps.done.length === 0 ? null : (
