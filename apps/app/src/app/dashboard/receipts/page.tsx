@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { BookOpen, Check, Coins, Compass, Download, ExternalLink, Fingerprint, Globe, Inbox, KeyRound, Link2, RefreshCw, Search, ShieldCheck, ShieldQuestion, ShieldX, X } from "lucide-react";
+import { BookOpen, Check, Coins, Compass, Download, ExternalLink, Fingerprint, Globe, Inbox, KeyRound, Link2, RefreshCw, Search, ShieldCheck, ShieldQuestion, ShieldX, X } from "@/components/ui/icons";
 import { AgentFigure } from "@/components/ui/AgentFigure";
 import { FirstSteps, type FirstStep } from "@/components/ui/FirstSteps";
 import { DotGrid, PageWait } from "@/components/ui/DotGrid";

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CircleDashed, ExternalLink, Fingerprint } from "lucide-react";
+import { CircleDashed, ExternalLink, Fingerprint } from "@/components/ui/icons";
 
 import { UNITS, ZERO, accountLink, ccdOf, moneyOf, shortHash, transactionLink, unitOf, type Passkey, type Spend, type SpendStatus, type Unit } from "@/lib/budgets";
 

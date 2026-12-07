@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Bot, Globe, Moon, Package, PowerOff, Sun, Sunrise, Sunset, WifiOff, type LucideIcon } from "lucide-react";
+import { Bot, Globe, Moon, Package, PowerOff, Sun, Sunrise, Sunset, WifiOff, type IconComponent } from "@/components/ui/icons";
 
 import { AgentPreview } from "@/components/agent/AgentPreview";
 import { WaitLine } from "@/components/ui/DotGrid";
@@ -172,7 +172,7 @@ function PageBody({ data, loading, onChanged }: { data: PageData; loading: boole
   return <ComputerView answer={computer} level={overview.level} loading={loading} onChanged={onChanged} />;
 }
 
-const PHASE: Record<ComputerPhase, { icon: LucideIcon; words: string }> = {
+const PHASE: Record<ComputerPhase, { icon: IconComponent; words: string }> = {
   asleep: { icon: Moon, words: "Asleep" },
   starting: { icon: Sunrise, words: "Starting" },
   awake: { icon: Sun, words: "Awake" },
@@ -370,7 +370,7 @@ function saveWords(savedAt: number | null, bytes: number | null, hasUnsaved: boo
   return hasUnsaved ? `${when}. Work since then is not saved yet.` : when;
 }
 
-const MODE_ICONS: Record<NetworkMode, LucideIcon> = { off: WifiOff, packages: Package, open: Globe };
+const MODE_ICONS: Record<NetworkMode, IconComponent> = { off: WifiOff, packages: Package, open: Globe };
 
 interface InternetAccessProps {
   current: NetworkMode;

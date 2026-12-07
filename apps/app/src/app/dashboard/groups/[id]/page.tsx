@@ -26,9 +26,9 @@ import {
   Sparkles,
   Share2,
   ListChecks,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { DotGrid, PageWait, WaitLine } from "@/components/ui/DotGrid";
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui";
 import { defaultGroupStyle, generateAvatarDataUri } from "@/lib/dicebear";
 import { useDashboard } from "@/contexts/DashboardContext";
@@ -88,7 +88,7 @@ interface Message {
 
 type PanelId = "people" | "brief" | "schedule" | "memory" | "tasks";
 
-const PANEL_TABS: Array<{ id: PanelId; label: string; icon: LucideIcon }> = [
+const PANEL_TABS: Array<{ id: PanelId; label: string; icon: IconComponent }> = [
   { id: "people", label: "Members", icon: Users },
   { id: "brief", label: "Brief", icon: NotebookText },
   { id: "schedule", label: "Schedule", icon: CalendarDays },

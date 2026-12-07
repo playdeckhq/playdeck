@@ -19,7 +19,7 @@ import {
   Tag,
   PhoneCall,
   Sparkles,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { DotGrid } from "../ui/DotGrid";
 import type { ServicesPanelPayload } from "./types";
 import GenUiResult from "./GenUiResult";

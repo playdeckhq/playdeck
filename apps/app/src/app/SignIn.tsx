@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { Fingerprint, LogIn } from "lucide-react";
+import { Fingerprint, LogIn } from "@/components/ui/icons";
 
 import { Monogram } from "@/components/ui";
 import { CHAIN_UI } from "@/lib/chainUi";

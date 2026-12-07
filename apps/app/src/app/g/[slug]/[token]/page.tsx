@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Users, Lock, Globe2, ArrowRight } from "lucide-react";
+import { Users, Lock, Globe2, ArrowRight } from "@/components/ui/icons";
 import { Button } from "@/components/ui";
 import { getSupabase } from "@/lib/supabase";
 import { apiFailure, apiPost, invalidate } from "@/lib/api";

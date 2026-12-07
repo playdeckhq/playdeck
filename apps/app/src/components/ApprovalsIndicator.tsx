@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { Bell } from "@/components/ui/icons";
 import { useDashboardActivity } from "@/contexts/DashboardActivityContext";
 
 /**

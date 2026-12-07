@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { PenLine, X } from "lucide-react";
+import { PenLine, X } from "@/components/ui/icons";
 
 import { messageOf } from "@/lib/concordium";
 import { decideLesson, onLessonsLearned, type Lesson } from "@/lib/learned";

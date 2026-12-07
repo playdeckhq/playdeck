@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, Copy, ExternalLink, Fingerprint } from "lucide-react";
+import { Check, Copy, ExternalLink, Fingerprint } from "@/components/ui/icons";
 
 import { WaitLine } from "@/components/ui/DotGrid";
 import { useDashboard } from "@/contexts/DashboardContext";

@@ -6147,26 +6147,17 @@ a.inbox-card:hover,
 .app-shell-v2 [data-tone="violet"] { --tone: var(--tone-violet); }
 .app-shell-v2 [data-tone="teal"] { --tone: var(--tone-teal); }
 .app-shell-v2 [data-tone="slate"] { --tone: var(--tone-slate); }
+/* No tile: the icon stands on its own in its own colour (see .pd-icon at the end of this file). */
 .app-shell-v2 .app-sidebar .nav-item .nav-icon {
   display: grid;
   place-items: center;
   flex: none;
   width: 24px;
   height: 24px;
-  border-radius: 8px;
-  background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 48%, #fff), var(--tone));
-  color: #fff;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--tone) 35%, transparent);
-}
-/* The dark tones are light, so the tile runs from the tone down and the mark on it is dark. */
-[data-theme="dark"] .app-shell-v2 .app-sidebar .nav-item .nav-icon {
-  background: linear-gradient(155deg, var(--tone), color-mix(in srgb, var(--tone) 78%, #000));
-  color: #0b0f17;
 }
 .app-shell-v2 .app-sidebar .nav-item .nav-icon svg {
-  width: 15px;
-  height: 15px;
-  stroke-width: 2;
+  width: 21px;
+  height: 21px;
 }
 .app-shell-v2 .app-sidebar .nav-item .nav-label {
   flex: 1;
@@ -6178,7 +6169,7 @@ a.inbox-card:hover,
   background: color-mix(in srgb, var(--v2-ink) 5%, transparent);
   color: var(--v2-ink);
 }
-/* The page you are on lies on the lilac wash, whatever its own colour: the tile already carries that. */
+/* The page you are on lies on the lilac wash, whatever its own colour: the icon already carries that. */
 .app-shell-v2 .app-sidebar .nav-item.active {
   background: var(--v2-surface-raised);
   box-shadow: none;
@@ -6340,21 +6331,17 @@ a.inbox-card:hover,
   -webkit-backdrop-filter: saturate(180%) blur(14px);
   backdrop-filter: saturate(180%) blur(14px);
 }
+/* No tile, as in the sidebar: the page's icon on its own, in its own colour. */
 .app-shell-v2 .topbar-v2 .topbar-mark {
   display: grid;
   place-items: center;
   flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 48%, #fff), var(--tone));
-  color: #fff;
-  box-shadow: 0 6px 14px -8px var(--tone);
+  width: 36px;
+  height: 36px;
 }
-/* The dark tones are light, so the tile runs from the tone down and the mark on it is dark. */
-[data-theme="dark"] .app-shell-v2 .topbar-v2 .topbar-mark {
-  background: linear-gradient(155deg, var(--tone), color-mix(in srgb, var(--tone) 78%, #000));
-  color: #0b0f17;
+.app-shell-v2 .topbar-v2 .topbar-mark svg {
+  width: 34px;
+  height: 34px;
 }
 .app-shell-v2 .topbar-v2 .topbar-words {
   flex: 1;
@@ -8184,7 +8171,8 @@ div.activity-glow {
   /* Topbar shrinks: mobile-header already shows the brand, so trim padding
    * + title weight. Avatar + approvals stay accessible. */
   .app-shell-v2 { --topbar-h: 58px; }
-  .app-shell-v2 .topbar-v2 .topbar-mark { width: 32px; height: 32px; border-radius: 9px; }
+  .app-shell-v2 .topbar-v2 .topbar-mark { width: 30px; height: 30px; }
+  .app-shell-v2 .topbar-v2 .topbar-mark svg { width: 28px; height: 28px; }
   .app-shell-v2 .topbar-v2 h3 { font-size: 20px; }
 
   /* Bubbles + thread: give content more room on narrow screens. */
@@ -19365,3 +19353,48 @@ img.agt-hero-figure {
   margin: 12px auto 0;
 }
 .lrn-figure.agent-figure--scene { margin: 4px auto 0; }
+
+/* ── Icons (components/ui/icons.tsx) ──────────────────────────────────
+   Each icon with a hue draws in its own colour; the second tone is a lighter shade of it. The hue outweighs the
+   grey that older card and row rules give every svg (a class plus the attribute), and the boxes listed at the end
+   hand their own colour back to the icon. */
+:root {
+  --hue-indigo: #6366f1;
+  --hue-violet: #8b5cf6;
+  --hue-sky: #0ea5e9;
+  --hue-blue: #3b82f6;
+  --hue-cyan: #06b6d4;
+  --hue-teal: #14b8a6;
+  --hue-emerald: #10b981;
+  --hue-amber: #f59e0b;
+  --hue-orange: #f97316;
+  --hue-rose: #f43f5e;
+  --hue-pink: #ec4899;
+}
+[data-theme="dark"] {
+  --hue-indigo: #818cf8;
+  --hue-violet: #a78bfa;
+  --hue-sky: #38bdf8;
+  --hue-blue: #60a5fa;
+  --hue-cyan: #22d3ee;
+  --hue-teal: #2dd4bf;
+  --hue-emerald: #34d399;
+  --hue-amber: #fbbf24;
+  --hue-orange: #fb923c;
+  --hue-rose: #fb7185;
+  --hue-pink: #f472b6;
+}
+.pd-icon { flex-shrink: 0; }
+.pd-icon[data-hue="indigo"] { color: var(--hue-indigo); }
+.pd-icon[data-hue="violet"] { color: var(--hue-violet); }
+.pd-icon[data-hue="sky"] { color: var(--hue-sky); }
+.pd-icon[data-hue="blue"] { color: var(--hue-blue); }
+.pd-icon[data-hue="cyan"] { color: var(--hue-cyan); }
+.pd-icon[data-hue="teal"] { color: var(--hue-teal); }
+.pd-icon[data-hue="emerald"] { color: var(--hue-emerald); }
+.pd-icon[data-hue="amber"] { color: var(--hue-amber); }
+.pd-icon[data-hue="orange"] { color: var(--hue-orange); }
+.pd-icon[data-hue="rose"] { color: var(--hue-rose); }
+.pd-icon[data-hue="pink"] { color: var(--hue-pink); }
+/* A filled button or a coloured tile already chose the icon's colour (white on a fill, the tile's own tone). */
+:is(.pd-btn--primary, [class*="tone-"], .dk-icon, .send-btn, .topbar-btn.is-primary, .wal-card, .pd-starter-ico) .pd-icon[data-hue] { color: inherit; }

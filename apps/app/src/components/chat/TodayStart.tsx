@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays } from "@/components/ui/icons";
 import { useToday, type CalendarEvent } from "@/components/today/TodayContext";
 import { useDashboardActivity } from "@/contexts/DashboardActivityContext";
 import { AgentFace, MsgWho } from "./MsgHead";

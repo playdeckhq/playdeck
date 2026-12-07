@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Rnd } from "react-rnd";
-import { Minus, Plus, X } from "lucide-react";
+import { Minus, Plus, X } from "@/components/ui/icons";
 
 import type { DeskApp } from "@/lib/agent-desktop";
 import type { Rect } from "@/lib/agent-desktop-layout";

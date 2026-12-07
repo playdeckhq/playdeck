@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Calendar, Clock, PenLine } from "lucide-react";
+import { Calendar, Clock, PenLine } from "@/components/ui/icons";
 import DraftText from "@/components/DraftText";
 import { Button } from "@/components/ui";
 import { changedFields, draftFieldsFor, draftValues, isSendable, type DraftValues } from "@/lib/drafts";

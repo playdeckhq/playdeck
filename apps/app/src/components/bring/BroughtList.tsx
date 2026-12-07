@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, Power } from "lucide-react";
+import { ExternalLink, Power } from "@/components/ui/icons";
 
 import { AgentFigure } from "@/components/ui/AgentFigure";
 import { checkBadgeUrl, type BroughtAgent } from "@/lib/bring";

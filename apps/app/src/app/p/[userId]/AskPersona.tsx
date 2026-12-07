@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { BadgeCheck, FileText, IdCard, LockKeyhole, MessagesSquare } from "lucide-react";
+import { BadgeCheck, FileText, IdCard, LockKeyhole, MessagesSquare } from "@/components/ui/icons";
 
 import { ApiError } from "@/lib/api";
 import { messageOf } from "@/lib/concordium";

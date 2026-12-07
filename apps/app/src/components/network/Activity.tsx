@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Check, Hourglass, Moon, X } from "lucide-react";
+import { Check, Hourglass, Moon, X } from "@/components/ui/icons";
 import { Face } from "@/components/ui/Face";
 import { messageOf } from "@/lib/concordium";
 import { shortOf } from "@/lib/receipts";

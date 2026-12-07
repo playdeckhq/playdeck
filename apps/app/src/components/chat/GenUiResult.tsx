@@ -25,7 +25,7 @@ import {
   Check,
   ChevronDown,
   Braces,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import type { ServiceCallResult } from "@/lib/services-commands";
 
 // ── value helpers ───────────────────────────────────────────────────────

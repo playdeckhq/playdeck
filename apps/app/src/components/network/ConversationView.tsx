@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, MessageCircle, RefreshCw } from "lucide-react";
+import { ArrowLeft, MessageCircle, RefreshCw } from "@/components/ui/icons";
 import { DotGrid } from "@/components/ui/DotGrid";
 import { Face, TRUST_WORDS, type FaceTrust } from "@/components/ui/Face";
 import { messageOf } from "@/lib/concordium";

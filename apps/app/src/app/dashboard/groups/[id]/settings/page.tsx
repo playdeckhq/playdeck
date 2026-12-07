@@ -18,8 +18,8 @@ import {
   Calendar,
   FileText,
   MessageCircle,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+} from "@/components/ui/icons";
+import type { IconComponent } from "@/components/ui/icons";
 import { DotGrid, PageWait, WaitLine } from "@/components/ui/DotGrid";
 import { Avatar, AvatarPicker } from "@/components/ui";
 import { useDashboard } from "@/contexts/DashboardContext";
@@ -686,7 +686,7 @@ const PERM_TOGGLES: Array<{
   key: "can_see_member_briefs" | "can_see_group_brief" | "can_query_calendar" | "can_post";
   label: string;
   help: string;
-  icon: LucideIcon;
+  icon: IconComponent;
 }> = [
   {
     key: "can_see_member_briefs",

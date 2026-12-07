@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { ExternalLink } from "@/components/ui/icons";
 
 import { transactionLink } from "@/lib/budgets";
 import type { SentStep } from "@/lib/concordium";

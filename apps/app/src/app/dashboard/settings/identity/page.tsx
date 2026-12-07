@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, ExternalLink, ReceiptText, ShieldCheck, X } from "lucide-react";
+import { Check, ExternalLink, ReceiptText, ShieldCheck, X } from "@/components/ui/icons";
 import { PageWait } from "@/components/ui/DotGrid";
 
 import DoorPanel from "@/components/DoorPanel";

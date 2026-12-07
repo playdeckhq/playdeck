@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Shield, X } from "lucide-react";
+import { Shield, X } from "@/components/ui/icons";
 import { Avatar, Button } from "@/components/ui";
 import type { PersonaHit } from "./types";
 

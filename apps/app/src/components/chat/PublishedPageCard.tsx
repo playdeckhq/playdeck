@@ -8,7 +8,7 @@ import {
   Globe,
   FileText,
   Link as LinkIcon,
-} from "lucide-react";
+} from "@/components/ui/icons";
 
 export interface PublishedPage {
   slug: string;

@@ -1,11 +1,11 @@
-import type { LucideIcon } from "lucide-react";
+import type { IconComponent } from "@/components/ui/icons";
 import type { ReactNode } from "react";
 
 import type { Tone } from "@/app/dashboard/nav";
 import { AgentFigure, type FigureScene } from "./AgentFigure";
 
 export interface StarterPoint {
-  icon: LucideIcon;
+  icon: IconComponent;
   title: string;
   line: string;
 }

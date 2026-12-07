@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Brush, Camera, Dices, Glasses, Hand, Palette, Scissors, Shirt, Smile } from "lucide-react";
+import { Brush, Camera, Dices, Glasses, Hand, Palette, Scissors, Shirt, Smile } from "@/components/ui/icons";
 import { createAvatar } from "@dicebear/core";
 import { notionists } from "@dicebear/collection";
 

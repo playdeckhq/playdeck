@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, Check, LockKeyhole, LockKeyholeOpen, X } from "lucide-react";
+import { BadgeCheck, Check, LockKeyhole, LockKeyholeOpen, X } from "@/components/ui/icons";
 import { Banner, Button, Input, FieldLabel, Tag } from "@/components/ui";
 import { getSupabase } from "@/lib/supabase";
 import { useDashboard } from "@/contexts/DashboardContext";

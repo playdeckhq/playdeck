@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Bot, Check, Copy, Send } from "lucide-react";
+import { Bot, Check, Copy, Send } from "@/components/ui/icons";
 
 import { useDashboard } from "@/contexts/DashboardContext";
 import {

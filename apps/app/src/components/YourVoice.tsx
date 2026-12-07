@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PenLine } from "lucide-react";
+import { PenLine } from "@/components/ui/icons";
 
 import { useDashboard } from "@/contexts/DashboardContext";
 import { apiGet } from "@/lib/api";

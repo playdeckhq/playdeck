@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarCheck, CalendarClock, CalendarX, Hourglass, MapPin, MessageSquare } from "lucide-react";
+import { CalendarCheck, CalendarClock, CalendarX, Hourglass, MapPin, MessageSquare } from "@/components/ui/icons";
 
 import { getSupabase } from "@/lib/supabase";
 import { meetingStatusLabel } from "@/lib/meetingStatus";

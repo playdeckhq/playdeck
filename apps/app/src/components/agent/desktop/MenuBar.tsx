@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Menubar } from "radix-ui";
-import { Check, ChevronRight, Globe, Maximize2, Minimize2, Play, ShieldCheck } from "lucide-react";
+import { Check, ChevronRight, Globe, Maximize2, Minimize2, Play, ShieldCheck } from "@/components/ui/icons";
 
 import { Monogram } from "@/components/ui";
 import { MODE_WORDS, NETWORK_MODES, isNetworkMode, levelWords, type AgentLevel, type ComputerStatus, type NetworkMode } from "@/lib/agent-console";

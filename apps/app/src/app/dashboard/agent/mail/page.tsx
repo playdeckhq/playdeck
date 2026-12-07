@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { Bot } from "lucide-react";
+import { Bot } from "@/components/ui/icons";
 
 import { AgentPreview } from "@/components/agent/AgentPreview";
 import { WaitLine } from "@/components/ui/DotGrid";

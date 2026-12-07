@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Plus, RefreshCw, X } from "lucide-react";
+import { Check, Plus, RefreshCw, X } from "@/components/ui/icons";
 import { DotGrid, WaitLine } from "@/components/ui/DotGrid";
 
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";

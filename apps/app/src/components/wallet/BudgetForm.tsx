@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/ui/icons";
 
 import { messageOf } from "@/lib/concordium";
 import { UNITS, UNIT_NAMES, ZERO, createBudget, microOf, type Budget, type Unit } from "@/lib/budgets";

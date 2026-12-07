@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, CircleAlert, Plus } from "lucide-react";
+import { Check, CircleAlert, Plus } from "@/components/ui/icons";
 import { DotGrid, WaitLine } from "./ui/DotGrid";
 
 import { useDashboard } from "@/contexts/DashboardContext";

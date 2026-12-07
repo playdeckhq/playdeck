@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Bot, ExternalLink, MonitorSmartphone } from "lucide-react";
+import { Bot, ExternalLink, MonitorSmartphone } from "@/components/ui/icons";
 
 import { AgentPreview } from "@/components/agent/AgentPreview";
 import { WaitLine } from "@/components/ui/DotGrid";

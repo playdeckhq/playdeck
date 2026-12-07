@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { Sparkles } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui";
 import { whenOf } from "@/lib/when";
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Inbox, ShieldCheck, Sun } from "lucide-react";
+import { Inbox, ShieldCheck, Sun } from "@/components/ui/icons";
 import { AgentFigure, FirstSteps, type FirstStep } from "@/components/ui";
 
 import CorrectFact from "@/components/learned/CorrectFact";

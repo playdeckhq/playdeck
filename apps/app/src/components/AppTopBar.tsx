@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { History, MessageSquarePlus, ReceiptText, Sparkles } from "lucide-react";
+import { History, MessageSquarePlus, ReceiptText, Sparkles } from "@/components/ui/icons";
 import { useChat } from "@/contexts/ChatContext";
 import {
   useDashboardActivity,

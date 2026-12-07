@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, Blocks, CalendarDays, CreditCard, MessageCircle, ReceiptText, Sparkles, type LucideIcon } from "lucide-react";
+import { Bell, Blocks, CalendarDays, CreditCard, MessageCircle, ReceiptText, Sparkles, type IconComponent } from "@/components/ui/icons";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { useDashboardActivity } from "@/contexts/DashboardActivityContext";
 import { CHAIN_UI } from "@/lib/chainUi";
@@ -15,7 +15,7 @@ interface Stat {
   /** What the number counts, for the tile's tooltip. */
   hint: string;
   href: string;
-  icon: LucideIcon;
+  icon: IconComponent;
 }
 
 /** What the agent does for its owner, said in one line so the chat keeps the height. */

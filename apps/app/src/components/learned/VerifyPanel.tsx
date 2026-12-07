@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, ExternalLink, LockKeyhole, RefreshCw, X } from "lucide-react";
+import { Check, ExternalLink, LockKeyhole, RefreshCw, X } from "@/components/ui/icons";
 import { DotGrid } from "@/components/ui/DotGrid";
 import { Ticks } from "@/components/ui/Ticks";
 

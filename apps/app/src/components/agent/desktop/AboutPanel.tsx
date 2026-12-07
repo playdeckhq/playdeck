@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { X } from "@/components/ui/icons";
 
 import { MODE_WORDS, levelWords, type AgentLevel, type ComputerStatus } from "@/lib/agent-console";
 

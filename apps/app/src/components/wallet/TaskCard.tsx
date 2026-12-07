@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Pause, Play } from "lucide-react";
+import { Ban, Pause, Play } from "@/components/ui/icons";
 
 import { ZERO, ccdOf, moneyOf, percentUsed, shortHash, unitOf, type Budget, type BudgetState } from "@/lib/budgets";
 

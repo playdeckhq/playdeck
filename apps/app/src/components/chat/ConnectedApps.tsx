@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check } from "lucide-react";
+import { Check } from "@/components/ui/icons";
 
 import { apiGet } from "@/lib/api";
 import { WaitLine } from "@/components/ui/DotGrid";

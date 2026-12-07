@@ -20,7 +20,7 @@ import {
   ShieldCheck,
   UserPlus,
   Users,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { DotGrid } from "@/components/ui/DotGrid";
 import DraftText from "@/components/DraftText";
 import LearnedToaster from "@/components/learned/LearnedToaster";

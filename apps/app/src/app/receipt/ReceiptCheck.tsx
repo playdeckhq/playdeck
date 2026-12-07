@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CircleCheck, CircleMinus, CircleX, Clock, ExternalLink } from "lucide-react";
+import { CircleCheck, CircleMinus, CircleX, Clock, ExternalLink } from "@/components/ui/icons";
 
 import { explorerTransaction } from "@/lib/explorer";
 import { checkReceiptAnchor, receiptHashOf, type AnchorAnswer, type Unavailable } from "@/lib/receipt-anchor";

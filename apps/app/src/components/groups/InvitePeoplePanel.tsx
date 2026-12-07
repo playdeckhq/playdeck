@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Search, UserPlus, X as XIcon } from "lucide-react";
+import { Search, UserPlus, X as XIcon } from "@/components/ui/icons";
 import { Avatar } from "@/components/ui";
 import {
   createGroupInvitation,

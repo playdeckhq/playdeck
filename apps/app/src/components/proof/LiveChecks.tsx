@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CircleCheck, CircleMinus, CircleX, ExternalLink, Globe, Server } from "lucide-react";
+import { CircleCheck, CircleMinus, CircleX, ExternalLink, Globe, Server } from "@/components/ui/icons";
 import {
   DEMO_AGENT,
   OUTSIDE_AGENTS,

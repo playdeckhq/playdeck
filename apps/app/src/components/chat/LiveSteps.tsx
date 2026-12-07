@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check, X } from "@/components/ui/icons";
 import { DotGrid } from "../ui/DotGrid";
 import { restLabel } from "./stepLabels";
 import type { ToolCallState } from "./types";

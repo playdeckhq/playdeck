@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { Send } from "@/components/ui/icons";
 import { PageWait, WaitLine } from "@/components/ui/DotGrid";
 
 import { useDashboard } from "@/contexts/DashboardContext";

@@ -16,7 +16,7 @@ import {
   RefreshCw,
   Share2,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { DotGrid, PageWait } from "@/components/ui/DotGrid";
 import { AvatarPicker, Monogram } from "@/components/ui";
 import DeleteAccountModal from "@/components/settings/DeleteAccountModal";

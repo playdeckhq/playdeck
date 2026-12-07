@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Download } from "lucide-react";
+import { Download } from "@/components/ui/icons";
 
 import DeleteAccountModal from "@/components/settings/DeleteAccountModal";
 import { useDashboard } from "@/contexts/DashboardContext";

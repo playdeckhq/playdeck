@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BadgeCheck, Check, ExternalLink, Fingerprint, X } from "lucide-react";
+import { BadgeCheck, Check, ExternalLink, Fingerprint, X } from "@/components/ui/icons";
 
 import { messageOf } from "@/lib/concordium";
 import {

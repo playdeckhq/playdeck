@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, PlugZap } from "lucide-react";
+import { Check, Copy, PlugZap } from "@/components/ui/icons";
 
 // The MCP endpoint is served by the memory service. A server that runs without it has no address to give, and
 // the page says so instead of showing one that does not answer.

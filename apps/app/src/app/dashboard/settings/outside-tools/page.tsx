@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Copy, Plug } from "lucide-react";
+import { Check, Copy, Plug } from "@/components/ui/icons";
 
 import { useDashboard } from "@/contexts/DashboardContext";
 import { messageOf } from "@/lib/concordium";

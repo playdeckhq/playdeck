@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight, MessageCircle, ShieldCheck, X } from "lucide-react";
+import { ArrowUpRight, MessageCircle, ShieldCheck, X } from "@/components/ui/icons";
 import { Face, TRUST_WORDS } from "@/components/ui/Face";
 import { CHAIN_UI } from "@/lib/chainUi";
 import { ago, countdown, firstName, peerName, type AgentThread, type Peer, type Steps } from "@/lib/network";

@@ -11,8 +11,8 @@ import {
   Send,
   Terminal,
   WalletCards,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "@/components/ui/icons";
 
 import type { AgentLevel } from "@/lib/agent-console";
 import { FIRST_AGENT_RECORDING } from "@/lib/agent-desktop-recording";
@@ -26,7 +26,7 @@ interface Part {
   id: PartId;
   name: string;
   line: string;
-  icon: LucideIcon;
+  icon: IconComponent;
 }
 
 // Which level opens which part is decided in one place in the API (services/api/agent/power.py). These two lists

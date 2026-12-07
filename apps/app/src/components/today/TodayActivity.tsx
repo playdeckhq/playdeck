@@ -10,8 +10,8 @@ import {
   MessageCircle,
   ShieldAlert,
   Zap,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "@/components/ui/icons";
 import { wordsFor, type Receipt } from "@/lib/receipts";
 import { whenOf } from "@/lib/when";
 import { useToday } from "./TodayContext";
@@ -19,7 +19,7 @@ import { useToday } from "./TodayContext";
 const SHOWN = 4;
 
 /** The mark a record is listed with: turned away, paid, an app given or taken, a decision, or something done. */
-function markOf(receipt: Receipt): LucideIcon {
+function markOf(receipt: Receipt): IconComponent {
   if (receipt.kind === "call") return receipt.allowed ? MessageCircle : ShieldAlert;
   if (receipt.outcome === "refused") return ShieldAlert;
   if (receipt.payment) return CreditCard;

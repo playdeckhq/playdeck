@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { Check } from "@/components/ui/icons";
 
 import { useDashboard } from "@/contexts/DashboardContext";
 import { CHAIN_UI } from "@/lib/chainUi";

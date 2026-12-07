@@ -3,8 +3,8 @@ import {
   Eye,
   MessageCircle,
   CalendarPlus,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "@/components/ui/icons";
 
 export type QuickPrompt = {
   id: "people" | "radar" | "think" | "schedule";
@@ -12,7 +12,7 @@ export type QuickPrompt = {
   /** One line under the label saying what comes back. */
   hint: string;
   send: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   tone: "amber" | "blue" | "green" | "pink";
 };
 

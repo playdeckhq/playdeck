@@ -15,8 +15,8 @@ import {
   UserPlus,
   Users,
   Wallet,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "@/components/ui/icons";
 import RightRail from "@/components/RightRail";
 import { stepNow } from "@/components/chat/stepLabels";
 import { useChat } from "@/contexts/ChatContext";
@@ -33,7 +33,7 @@ import { useToday } from "./TodayContext";
 
 interface Waiting {
   id: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   title: string;
   line: string;
   /** What the button says, and the page where the owner answers. */
@@ -45,7 +45,7 @@ const SHOWN_WAITING = 3;
 const SHOWN_APPS = 5;
 
 // Three tiles on one row: the column also holds the latest records, and has no height for a list of links.
-const QUICK: { label: string; does: string; href: string; icon: LucideIcon }[] = [
+const QUICK: { label: string; does: string; href: string; icon: IconComponent }[] = [
   { label: "Calendar", does: "Open calendar", href: "/dashboard/meetings", icon: CalendarDays },
   { label: "Receipts", does: "View receipts", href: "/dashboard/receipts", icon: ReceiptText },
   { label: "Playbook", does: "Edit playbook", href: "/dashboard/brief", icon: BookOpen },

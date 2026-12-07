@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink } from "@/components/ui/icons";
 import { Monogram } from "@/components/ui";
 import { LiveChecks } from "@/components/proof/LiveChecks";
 import { CHAIN_UI } from "@/lib/chainUi";

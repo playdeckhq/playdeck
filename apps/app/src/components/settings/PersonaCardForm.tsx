@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/ui/icons";
 import { Avatar, Button, Input, Textarea } from "@/components/ui";
 
 export interface PersonaDraft {

@@ -12,8 +12,8 @@ import {
   Minus,
   ReceiptText,
   TriangleAlert,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "@/components/ui/icons";
 import {
   Avatar,
   Button,
@@ -71,7 +71,7 @@ const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 // Subcomponents
 // ─────────────────────────────────────────────────────────────────────
 
-const SUMMARY_MARKS: Record<ActionSummaryItem["status"], LucideIcon> = {
+const SUMMARY_MARKS: Record<ActionSummaryItem["status"], IconComponent> = {
   done: CircleCheck,
   pending: Clock,
   waiting: Clock,

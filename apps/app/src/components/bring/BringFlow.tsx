@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Check, Copy, ExternalLink, Info, Lock } from "lucide-react";
+import { Check, Copy, ExternalLink, Info, Lock } from "@/components/ui/icons";
 
 import { SentFee } from "@/app/dashboard/settings/identity/SentFee";
 import {

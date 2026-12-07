@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus } from "lucide-react";
+import { CalendarPlus } from "@/components/ui/icons";
 import { icsFileName, meetingIcs } from "@/lib/ics";
 
 interface AddToCalendarProps {

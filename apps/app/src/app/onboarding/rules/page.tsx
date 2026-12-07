@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ReceiptText, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { ReceiptText, ShieldCheck, SlidersHorizontal } from "@/components/ui/icons";
 import RulesPanel from "@/components/RulesPanel";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { patchOnboardingMeta, stepToPath } from "@/lib/onboarding";

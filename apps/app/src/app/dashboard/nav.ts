@@ -22,8 +22,8 @@ import {
   Sun,
   Users,
   WalletCards,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "@/components/ui/icons";
 import { CHAIN_UI } from "@/lib/chainUi";
 
 /** The colour of a page's tile in the sidebar. The names and values are the replica's (globals.css, --tone-*). */
@@ -32,7 +32,7 @@ export type Tone = "amber" | "blue" | "green" | "pink" | "violet" | "teal" | "sl
 export type NavItem = {
   href: string;
   label: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   /** Left out for a page that has no row in the sidebar. */
   tone?: Tone;
   badge?: "inbox" | "meetings";

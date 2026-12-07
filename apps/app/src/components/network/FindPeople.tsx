@@ -18,7 +18,7 @@ import {
   Sparkles,
   Users,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { DotGrid } from "@/components/ui/DotGrid";
 import { Button, EmptyState } from "@/components/ui";
 import { Face } from "@/components/ui/Face";

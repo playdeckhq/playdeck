@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch, type RefObject } from "react";
 import { ContextMenu } from "radix-ui";
-import { HardDrive } from "lucide-react";
+import { HardDrive } from "@/components/ui/icons";
 
 import {
   MODE_WORDS,

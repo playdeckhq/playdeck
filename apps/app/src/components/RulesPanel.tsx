@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AtSign, CalendarClock, CalendarPlus, Coins, Globe, Lock, Mail, Megaphone, Terminal, type LucideIcon } from "lucide-react";
+import { AtSign, CalendarClock, CalendarPlus, Coins, Globe, Lock, Mail, Megaphone, Terminal, type IconComponent } from "@/components/ui/icons";
 
 import { apiGet, apiPut } from "@/lib/api";
 import { CHAIN_UI } from "@/lib/chainUi";
@@ -27,7 +27,7 @@ const OWN_SENDS_LABEL: Record<OwnSends, string> = {
 type Proof = "verified" | "facts";
 
 interface AbilityWords {
-  icon: LucideIcon;
+  icon: IconComponent;
   name: string;
   does: string;
   /** The most this page ever offers for the ability. It narrows what the server offers and can never widen it. */

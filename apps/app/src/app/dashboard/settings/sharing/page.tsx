@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { Check, Copy, Link as LinkIcon, MessageCircleQuestion } from "lucide-react";
+import { Check, Copy, Link as LinkIcon, MessageCircleQuestion } from "@/components/ui/icons";
 
 import { useDashboard } from "@/contexts/DashboardContext";
 import { ApiError, apiGet } from "@/lib/api";

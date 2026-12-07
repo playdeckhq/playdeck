@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, Copy, DoorClosed } from "lucide-react";
+import { Check, Copy, DoorClosed } from "@/components/ui/icons";
 
 import { useDashboard } from "@/contexts/DashboardContext";
 import { ApiError } from "@/lib/api";

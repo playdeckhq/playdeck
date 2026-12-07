@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowUpRight, IdCard, Users } from "lucide-react";
+import { ArrowUpRight, IdCard, Users } from "@/components/ui/icons";
 import { AgentFigure } from "@/components/ui/AgentFigure";
 import { FirstSteps, type FirstStep } from "@/components/ui/FirstSteps";
 import { getAgentThreads, getPeers, getSteps, type Peer } from "@/lib/network";

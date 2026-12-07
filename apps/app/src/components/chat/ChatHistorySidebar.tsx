@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { X } from "@/components/ui/icons";
 import { getSupabase } from "@/lib/supabase";
 import { useChat, type ChatSession } from "@/contexts/ChatContext";
 import { DotGrid } from "@/components/ui/DotGrid";

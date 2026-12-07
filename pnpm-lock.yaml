@@ -40,9 +40,6 @@ importers:
       '@xterm/xterm':
         specifier: 6.0.0
         version: 6.0.0
-      lucide-react:
-        specifier: ^1.11.0
-        version: 1.75.0(@types/react@19.3.0)(react@19.2.4)
       motion:
         specifier: 14.14.0
         version: 14.14.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
@@ -77,6 +74,9 @@ importers:
         specifier: 0.5.0
         version: 0.5.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
     devDependencies:
+      '@iconify-json/solar':
+        specifier: ^1.2.18
+        version: 1.2.18
       '@tailwindcss/postcss':
         specifier: ^4
         version: 4.3.5
@@ -1421,6 +1421,9 @@ packages:
 
   '@iconify-json/logos@1.2.20':
     resolution: {integrity: sha512-HDSte2/+sgGNn9i/eYMiIRDbdigWxZe6EFauQGtxfRG/4sUtUBFgLIdxotKQysKNsFJlLYDFzPILOs3mh9viRQ==}
+
+  '@iconify-json/solar@1.2.18':
+    resolution: {integrity: sha512-eF1s/laFsO8l/5a//vrfaCUfiDsuKPpZ1/rWhO0th2EOu9UvxOlRyMw4Ivik6EJgguz6+/NJuepSbPVOm666rg==}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -7096,6 +7099,10 @@ snapshots:
     dependencies:
       '@iconify/types': 2.0.0
 
+  '@iconify-json/solar@1.2.18':
+    dependencies:
+      '@iconify/types': 2.0.0
+
   '@iconify/types@2.0.0': {}
 
   '@img/colour@1.1.0': {}
@@ -10567,12 +10574,6 @@ snapshots:
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
-
-  lucide-react@1.75.0(@types/react@19.3.0)(react@19.2.4):
-    dependencies:
-      react: 19.2.4
-    optionalDependencies:
-      '@types/react': 19.3.0
 
   lucide-react@1.75.0(@types/react@19.3.0)(react@19.3.1):
     dependencies:

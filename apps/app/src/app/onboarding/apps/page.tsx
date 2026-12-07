@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ExternalLink, MessageSquareText, Unplug } from "lucide-react";
+import { Check, ExternalLink, MessageSquareText, Unplug } from "@/components/ui/icons";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { authFetch, getOAuthConnectCode, getTelegramLinkCode } from "@/lib/api";
 import { patchOnboardingMeta, stepToPath } from "@/lib/onboarding";

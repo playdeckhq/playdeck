@@ -13,8 +13,8 @@ import {
   ReceiptText,
   Server,
   Vault,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "@/components/ui/icons";
 import { DotGrid } from "@/components/ui/DotGrid";
 import {
   checkCardInBrowser,
@@ -46,7 +46,7 @@ const PLANNED: { id: CheckId; name: string }[] = [
 const CHAIN_CHECKS: ReadonlySet<CheckId> = new Set<CheckId>(["receipts", "owner", "registration"]);
 const isShown = (check: { id: CheckId }) => CHAIN_UI || !CHAIN_CHECKS.has(check.id);
 
-const ICONS: Record<CheckId, LucideIcon> = {
+const ICONS: Record<CheckId, IconComponent> = {
   vault: Vault,
   receipts: ReceiptText,
   owner: BadgeCheck,

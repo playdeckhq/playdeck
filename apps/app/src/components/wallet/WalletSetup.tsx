@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, Copy, ExternalLink, Fingerprint, KeyRound, Lock } from "lucide-react";
+import { Check, Copy, ExternalLink, Fingerprint, KeyRound, Lock } from "@/components/ui/icons";
 
 import { messageOf } from "@/lib/concordium";
 import { accountLink, addPasskey, bindWallet, importWallet, shortHash, unlockName, type Passkey, type PersonaWallet } from "@/lib/budgets";

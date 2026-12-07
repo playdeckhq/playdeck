@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookOpen, CalendarClock, ChevronRight, Globe2, Lock, MessagesSquare, Plus, Search, Users, X } from "lucide-react";
+import { BookOpen, CalendarClock, ChevronRight, Globe2, Lock, MessagesSquare, Plus, Search, Users, X } from "@/components/ui/icons";
 import { Starter, type StarterPoint } from "@/components/ui/Starter";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { apiGet, apiPost, invalidate } from "@/lib/api";

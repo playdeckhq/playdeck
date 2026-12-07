@@ -19,7 +19,7 @@ import {
   CheckCircle,
   AlertTriangle,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { getSupabase } from "@/lib/supabase";
 
 type Tone = "info" | "success" | "warn" | "danger";

@@ -20,7 +20,7 @@ import {
   ArrowUpRight,
   Code2,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import ConnectedApps from "./ConnectedApps";
 import { reachLine, useConnectedApps } from "@/lib/connected-apps";
 import { useDashboard } from "@/contexts/DashboardContext";

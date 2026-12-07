@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
+import { ExternalLink } from "@/components/ui/icons";
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui";

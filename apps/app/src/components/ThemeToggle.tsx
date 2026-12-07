@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Check, ChevronDown, Moon, Sun, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, Moon, Sun, type IconComponent } from "@/components/ui/icons";
 
 type Theme = "light" | "dark";
 
@@ -9,7 +9,7 @@ type Theme = "light" | "dark";
 const STORAGE_KEY = "playdeck-theme";
 const CHANGED = "playdeck-theme-changed";
 
-const THEMES: { id: Theme; name: string; icon: LucideIcon }[] = [
+const THEMES: { id: Theme; name: string; icon: IconComponent }[] = [
   { id: "light", name: "Light", icon: Sun },
   { id: "dark", name: "Dark", icon: Moon },
 ];

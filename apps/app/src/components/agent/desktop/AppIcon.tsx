@@ -1,8 +1,8 @@
-import { Activity, CalendarClock, Compass, Folder, Mail, MessageCircle, Terminal, type LucideIcon } from "lucide-react";
+import { Activity, CalendarClock, Compass, Folder, Mail, MessageCircle, Terminal, type IconComponent } from "@/components/ui/icons";
 
 import type { DeskApp } from "@/lib/agent-desktop";
 
-const GLYPHS: Record<DeskApp, LucideIcon> = {
+const GLYPHS: Record<DeskApp, IconComponent> = {
   chat: MessageCircle,
   terminal: Terminal,
   files: Folder,

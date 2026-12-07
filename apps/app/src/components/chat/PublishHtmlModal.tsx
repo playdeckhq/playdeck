@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown, X } from "@/components/ui/icons";
 import { Button } from "@/components/ui";
 import { apiPatch, apiPost } from "@/lib/api";
 import PublishedPageCard, { type PublishedPage } from "./PublishedPageCard";

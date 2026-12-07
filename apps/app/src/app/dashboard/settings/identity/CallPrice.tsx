@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ReceiptText } from "lucide-react";
+import { ReceiptText } from "@/components/ui/icons";
 
 import { Button, Input } from "@/components/ui";
 import { ccdOf, getCallPrice, messageOf, microCcdOf, setCallPrice } from "@/lib/concordium";

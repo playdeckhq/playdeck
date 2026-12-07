@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, Inbox, LockKeyhole, Sun, Users, X, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Inbox, LockKeyhole, Sun, Users, X, type IconComponent } from "@/components/ui/icons";
 
 import { Monogram } from "@/components/ui";
 import { useDashboard } from "@/contexts/DashboardContext";
@@ -24,7 +24,7 @@ const VIEWPORT_MARGIN = 16;
 const POINTER_INSET = 30;
 const VERIFY_HREF = "/dashboard/settings/identity";
 
-const ICONS: Record<TourIcon, LucideIcon> = {
+const ICONS: Record<TourIcon, IconComponent> = {
   today: Sun,
   "needs-you": Inbox,
   people: Users,

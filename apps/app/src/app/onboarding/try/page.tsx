@@ -11,8 +11,8 @@ import {
   FileText,
   MessageCircleQuestion,
   Sparkles,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "@/components/ui/icons";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { authFetch } from "@/lib/api";
 import { FIRST_TASK_KEY, patchOnboardingMeta } from "@/lib/onboarding";
@@ -23,7 +23,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 const APP_NAMES: Record<NonNullable<Task["needs"]>, string> = { calendar: "Calendar", drive: "Drive", notion: "Notion" };
 
 interface Task {
-  icon: LucideIcon;
+  icon: IconComponent;
   title: string;
   hint: string;
   /** What is sent to the assistant, in the owner's voice. */

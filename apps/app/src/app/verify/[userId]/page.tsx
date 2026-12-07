@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "@/components/ui/icons";
 import { Monogram } from "@/components/ui";
 import { Face } from "@/components/ui/Face";
 import { normalizeAvatar, type PublicPersona } from "@/app/p/[userId]/utils";

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { LockKeyhole, Search, X } from "lucide-react";
+import { LockKeyhole, Search, X } from "@/components/ui/icons";
 
 import CorrectFact from "@/components/learned/CorrectFact";
 import FactSource from "@/components/learned/FactSource";

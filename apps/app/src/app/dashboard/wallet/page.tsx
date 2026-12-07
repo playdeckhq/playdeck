@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Fingerprint, Plus, ReceiptText, RefreshCw, WalletCards } from "lucide-react";
+import { Fingerprint, Plus, ReceiptText, RefreshCw, WalletCards } from "@/components/ui/icons";
 import { DotGrid, WaitLine } from "@/components/ui/DotGrid";
 
 import ApprovalSheet from "@/components/wallet/ApprovalSheet";

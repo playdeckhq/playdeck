@@ -25,7 +25,7 @@ import {
   UserCheck,
   Vault,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { QrCode as QrCodeImage } from "@/components/QrCode";
 import { Monogram } from "@/components/ui";
 import { Face, faceTint } from "@/components/ui/Face";

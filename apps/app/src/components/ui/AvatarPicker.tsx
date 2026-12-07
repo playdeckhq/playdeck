@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Shuffle, X } from "lucide-react";
+import { Shuffle, X } from "@/components/ui/icons";
 import {
   generateAvatarDataUri,
   GROUP_STYLES,

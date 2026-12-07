@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Copy, Check, FileText, Globe } from "lucide-react";
+import { Copy, Check, FileText, Globe } from "@/components/ui/icons";
 
 interface PublicPage {
   slug: string;

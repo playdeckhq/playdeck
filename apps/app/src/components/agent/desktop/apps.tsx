@@ -20,8 +20,8 @@ import {
   RotateCw,
   Send,
   X,
-  type LucideIcon,
-} from "lucide-react";
+  type IconComponent,
+} from "@/components/ui/icons";
 
 import { messageOf } from "@/lib/concordium";
 import { getHandoff, isLiveViewLink } from "@/lib/agent-browser";
@@ -128,7 +128,7 @@ function ToolButton({ label, title, off = false, pushed = false, onPress, childr
 }
 
 interface SideRowProps {
-  icon: LucideIcon;
+  icon: IconComponent;
   label: string;
   count?: number;
   isCurrent: boolean;
@@ -608,7 +608,7 @@ export function BrowserApp({ name, browser, canTakeOver, onReload }: BrowserProp
 type Box = "waiting" | "sent" | "unsent" | "inbox" | "held";
 
 const BOX_ORDER: readonly Box[] = ["waiting", "sent", "unsent", "inbox", "held"];
-const BOX_ICON: Record<Box, LucideIcon> = { waiting: Hourglass, sent: Send, unsent: CircleSlash, inbox: Inbox, held: Hand };
+const BOX_ICON: Record<Box, IconComponent> = { waiting: Hourglass, sent: Send, unsent: CircleSlash, inbox: Inbox, held: Hand };
 const DRAFT_BOX: Record<MailDraft["state"], Box> = { writing: "waiting", waiting: "waiting", sent: "sent", declined: "unsent", refused: "unsent" };
 const DRAFT_TONE: Record<MailDraft["state"], Tone> = { writing: "plain", waiting: "warn", sent: "good", declined: "plain", refused: "bad" };
 

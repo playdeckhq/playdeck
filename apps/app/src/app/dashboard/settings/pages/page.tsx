@@ -11,7 +11,7 @@ import {
   Trash2,
   Plus,
   Pencil,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { PageWait } from "@/components/ui/DotGrid";
 import { apiFailure } from "@/lib/api";
 import { getSupabase } from "@/lib/supabase";

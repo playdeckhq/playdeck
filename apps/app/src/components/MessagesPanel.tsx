@@ -16,7 +16,7 @@ import {
   Settings,
   Sun,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import type { User } from "@supabase/supabase-js";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";

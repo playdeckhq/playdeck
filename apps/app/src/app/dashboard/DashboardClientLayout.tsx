@@ -13,7 +13,7 @@ import {
   Search,
   Share2,
   X,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { DashboardProvider, useDashboard } from "@/contexts/DashboardContext";
 import {
   DashboardActivityProvider,

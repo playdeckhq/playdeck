@@ -11,7 +11,7 @@ import {
   Inbox,
   MapPin,
   RefreshCw,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { AgentFigure, FirstSteps, type FirstStep } from "@/components/ui";
 import { useDashboard } from "@/contexts/DashboardContext";
 import {

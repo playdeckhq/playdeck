@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Info, CheckCircle, AlertTriangle, X } from "lucide-react";
+import { Info, CheckCircle, AlertTriangle, X } from "@/components/ui/icons";
 
 type Tone = "info" | "success" | "warning" | "danger";
 

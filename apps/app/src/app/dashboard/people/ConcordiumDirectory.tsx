@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { BadgeCheck, Bot, Search } from "lucide-react";
+import { BadgeCheck, Bot, Search } from "@/components/ui/icons";
 
 import {
   listDirectory,

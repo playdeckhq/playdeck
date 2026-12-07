@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { X } from "lucide-react";
+import { X } from "@/components/ui/icons";
 
 import type { DeskApp } from "@/lib/agent-desktop";
 

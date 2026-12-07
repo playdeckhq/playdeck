@@ -12,7 +12,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, MailOpen } from "lucide-react";
+import { ExternalLink, MailOpen } from "@/components/ui/icons";
 import Link from "next/link";
 import { Button } from "@/components/ui";
 import type { IncomingRequest } from "./types";

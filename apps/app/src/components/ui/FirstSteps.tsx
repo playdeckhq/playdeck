@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, type LucideIcon } from "lucide-react";
+import { ArrowRight, type IconComponent } from "@/components/ui/icons";
 
 export type FirstStep = {
   href: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   title: string;
   text: string;
   /** Opens in a new tab, for a page outside the app such as the public card. */
