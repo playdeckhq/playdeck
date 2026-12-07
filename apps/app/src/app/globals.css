@@ -111,6 +111,14 @@ html, body {
 }
 
 html { scroll-behavior: smooth; }
+/* The signed-in app keeps room for the page's scrollbar whether or not the page scrolls. Without it the frame was a
+   scrollbar narrower on a long page than on a short one, so the top bar's buttons moved sideways from page to page.
+   The strip takes the main column's colour (--v2-surface, light and dark), so it reads as part of the column. */
+html:has(.app-shell-v2) {
+  scrollbar-gutter: stable;
+  background: #ffffff;
+}
+html[data-theme="dark"]:has(.app-shell-v2) { background: #121722; }
 
 a       { color: inherit; text-decoration: none; }
 button  { font-family: inherit; border: none; background: none; cursor: pointer; color: inherit; }
@@ -557,10 +565,6 @@ textarea.input { resize: vertical; min-height: 88px; }
 .app-sidebar .user-card .logout svg   { width: 14px; height: 14px; stroke-width: 1.5; }
 
 .app-main {
-  /* The widest a page's own column grows. The app is scaled to the window, so the main column is about 1000 to 1060
-     wide in every desktop window and the pages fill it; the cap only matters past 2000 wide, where a full-width row
-     would be too long to read across. */
-  --page-col: 1120px;
   display: flex;
   flex-direction: column;
   background: var(--paper);
@@ -3095,8 +3099,7 @@ textarea.input { resize: vertical; min-height: 88px; }
   flex-direction: column;
   gap: 20px;
   min-width: 0;
-  max-width: var(--page-col);
-  padding: 16px 20px 40px;
+  padding: 16px var(--frame-pad) 40px;
 }
 .inbox-section.is-muted { opacity: 0.82; }
 .inbox-section-head {
@@ -3355,8 +3358,7 @@ a.inbox-card:hover,
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: var(--page-col);
-  padding: 16px 20px;
+  padding: 16px var(--frame-pad);
 }
 .inbox-skeleton span,
 .meetings-skeleton span {
@@ -3437,7 +3439,7 @@ a.inbox-card:hover,
 }
 /* Everything under the bar keeps the same side padding as the bar. */
 .people-discover-shell > :not(.pd-filters) {
-  margin-inline: 20px;
+  margin-inline: var(--frame-pad);
 }
 .people-bar { flex-wrap: wrap; }
 .people-presets {
@@ -3702,7 +3704,6 @@ a.inbox-card:hover,
 }
 .directory-list {
   display: grid;
-  max-width: var(--page-col);
   border: 1px solid var(--v2-line);
   border-radius: 12px;
   overflow: hidden;
@@ -4870,10 +4871,9 @@ a.inbox-card:hover,
 }
 
 /* ── Settings shell ──────────────────────────────────────────────── */
-.settings-body {
-  flex: 1;
-  overflow-y: auto;
-}
+/* The page scrolls, not this box. As a scroll box of its own it never scrolled, and it stopped the note beside a
+   settings page from staying in view. */
+.settings-body { flex: 1; }
 .settings-main {
   padding: 32px 48px 48px;
   max-width: 820px;
@@ -4895,8 +4895,11 @@ a.inbox-card:hover,
 /* ── Vault: the apps the persona can use, and the proof beside them ── */
 .vault-page {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) var(--rail-w);
+  column-gap: var(--gutter);
+  align-items: start;
   min-height: calc(var(--app-vh, 100vh) - var(--topbar-h));
+  padding-inline: var(--frame-pad);
   color: var(--v2-ink);
 }
 .vault-main {
@@ -4904,8 +4907,7 @@ a.inbox-card:hover,
   flex-direction: column;
   gap: 16px;
   min-width: 0;
-  max-width: 860px;
-  padding: 16px 20px 40px;
+  padding: 16px 0 40px;
 }
 /* The state of the vault, said before anything else on the page. */
 .vault-seal {
@@ -4967,14 +4969,19 @@ a.inbox-card:hover,
   line-height: 1.45;
 }
 
+/* The panel beside a page's content has one look on every page: a filled, rounded group as wide as --rail-w,
+   set in from the window's edge by the frame, that stays in view under the top bar while the content scrolls. */
 .vault-proof {
+  position: sticky;
+  top: calc(var(--topbar-h) + 16px);
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: 16px;
-  border-left: 1px solid var(--v2-line);
-  background: var(--v2-paper);
+  margin: 16px 0 24px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--v2-group);
   --v2-well: var(--v2-well-in);
 }
 .vault-proof-card {
@@ -5156,8 +5163,8 @@ a.inbox-card:hover,
 @media (max-width: 1000px) {
   .vault-page { grid-template-columns: minmax(0, 1fr); }
   .vault-proof {
-    border-top: 1px solid var(--v2-line);
-    border-left: 0;
+    position: static;
+    margin: 0 0 32px;
   }
 }
 /* On a phone the words take the row beside the icon, and the button drops under them at full width. */
@@ -5623,6 +5630,16 @@ a.inbox-card:hover,
   --sidebar-w: 224px;
   /* A slim header: at the app's natural size (lib/design-scale.ts) a taller one took height the pages need. */
   --topbar-h: 64px;
+  /* One frame for every page. Each row of a page (top bar, tabs, toolbar, body) is padded at the sides by
+     --frame-pad, so all of them start and end on the same two edges: the gutter in a window of any usual size,
+     and a centred column of --frame-max on a screen so wide that a row across all of it could not be read.
+     --main-w is the main column's width, worked out from the window so that a row nested anywhere gets the
+     same padding. --rail-w is the one width of a panel beside a page's content. */
+  --gutter: 20px;
+  --rail-w: 320px;
+  --frame-max: 1680px;
+  --main-w: calc(var(--app-vw, 100vw) - var(--sidebar-w) - 296px);
+  --frame-pad: max(var(--gutter), calc((var(--main-w) - var(--frame-max)) / 2));
 
   --paper:           var(--v2-paper);
   --surface:         var(--v2-surface);
@@ -5696,7 +5713,10 @@ a.inbox-card:hover,
   --danger-soft:  rgba(248, 113, 113, 0.12);
 }
 
-.app-shell-v2.no-rail { grid-template-columns: var(--sidebar-w) 1fr; }
+.app-shell-v2.no-rail {
+  grid-template-columns: var(--sidebar-w) 1fr;
+  --main-w: calc(var(--app-vw, 100vw) - var(--sidebar-w));
+}
 
 /* Collapsed sidebar: icons only. Wide screens only. Below 900px the sidebar is a drawer that
    opens at full width, so these rules must not reach it. */
@@ -6032,6 +6052,32 @@ a.inbox-card:hover,
   line-height: 1;
 }
 
+/* A short window: the list of pages has to fit without scrolling, so its rows close up. With every page showing,
+   the sidebar is fourteen rows and about 246px of everything else (brand, search, the two headings, the owner's
+   row). A row is what is left of the window's height shared between the fourteen, never under 30px and never
+   over the 36px it is drawn at. The height is read from --app-vh, not a media query: that is the window in the
+   page's own pixels, which a media query does not see while the page is scaled (lib/design-scale.ts). Wider
+   than a phone only: there the sidebar is a drawer, and it scrolls. */
+@media (min-width: 901px) {
+  .app-shell-v2 .app-sidebar { --nav-row: clamp(30px, calc((var(--app-vh, 100vh) - 246px) / 14), 36px); }
+  .app-shell-v2 .app-sidebar .nav-item {
+    min-height: var(--nav-row);
+    /* The tile is 24px, so this is what the row has left above and below it. */
+    padding-block: calc((var(--nav-row) - 24px) / 2);
+  }
+  /* Collapsed to its tiles, a row is drawn 4px taller (8px above and below the tile at full height). */
+  .app-shell-v2.sidebar-collapsed .app-sidebar .nav-item { padding-block: calc((var(--nav-row) - 24px) / 2 + 2px); }
+}
+/* Shorter still, the space around the rows closes up too, which brings the whole sidebar under 640px: the height
+   the page scale holds the app at in any window shorter than that (DESIGN_HEIGHT). */
+@media (min-width: 901px) and (max-height: 705px) {
+  .app-shell-v2 .app-sidebar { padding-top: 10px; }
+  .app-shell-v2 .app-sidebar .brand { padding-bottom: 8px; }
+  .app-shell-v2 .app-sidebar .nav-group-label { padding: 8px 10px 3px; }
+  .app-shell-v2 .app-sidebar .sidebar-footer { gap: 4px; padding-top: 4px; }
+  .app-shell-v2 .app-sidebar .user-card { padding-top: 8px; }
+}
+
 /* Settings and the owner, held at the bottom while the page list scrolls. */
 .app-shell-v2 .app-sidebar .sidebar-footer {
   flex: none;
@@ -6139,7 +6185,7 @@ a.inbox-card:hover,
   gap: 12px;
   flex: none;
   height: var(--topbar-h);
-  padding: 0 28px;
+  padding: 0 var(--frame-pad);
   border-bottom: 1px solid var(--v2-line);
   background: color-mix(in srgb, var(--v2-surface) 88%, transparent);
   -webkit-backdrop-filter: saturate(180%) blur(14px);
@@ -6416,10 +6462,14 @@ a.inbox-card:hover,
 
 .app-shell-v2 .tabs {
   gap: 20px;
-  padding: 0 20px;
+  padding: 0 var(--frame-pad);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .app-shell-v2 .tabs .tab {
+  flex: none;
   padding: 10px 0;
+  white-space: nowrap;
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -6430,8 +6480,32 @@ a.inbox-card:hover,
 }
 
 .app-shell-v2 .settings-main {
-  max-width: 760px;
-  padding: 24px 24px 48px;
+  max-width: none;
+  margin: 0;
+  padding: 20px var(--frame-pad) 48px;
+}
+/* A settings page that opens with a note (.sm-seal) sets the note beside its content, as the panel other pages
+   have there. The note spans every row, so the content beside it flows as it did in one column. */
+@media (min-width: 1001px) {
+  .app-shell-v2 .settings-main:has(> .sm-seal) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--rail-w);
+    column-gap: var(--gutter);
+    align-content: start;
+  }
+  .app-shell-v2 .settings-main:has(> .sm-seal) > * { grid-column: 1; }
+  .app-shell-v2 .settings-main > .sm-seal {
+    position: sticky;
+    top: calc(var(--topbar-h) + 16px);
+    grid-column: 2;
+    grid-row: 1 / span 99;
+    flex-direction: column;
+    align-items: flex-start;
+    align-self: start;
+    margin: 0;
+    padding: 14px;
+    border-radius: 14px;
+  }
 }
 .app-shell-v2 .settings-header { margin-bottom: 20px; }
 .app-shell-v2 .settings-header .body {
@@ -7661,6 +7735,8 @@ a.inbox-card:hover,
   .app-shell-v2,
   .app-shell-v2.no-rail {
     grid-template-columns: minmax(0, 1fr);
+    --main-w: var(--app-vw, 100vw);
+    --gutter: 16px;
   }
   .app-shell-v2 .app-main {
     width: 100%;
@@ -7683,7 +7759,6 @@ a.inbox-card:hover,
 
   /* Topbar shrinks: mobile-header already shows the brand, so trim padding
    * + title weight. Avatar + approvals stay accessible. */
-  .app-shell-v2 .app-main .topbar-v2 { padding: 0 16px; }
   .app-shell-v2 { --topbar-h: 58px; }
   .app-shell-v2 .topbar-v2 .topbar-mark { width: 32px; height: 32px; border-radius: 9px; }
   .app-shell-v2 .topbar-v2 h3 { font-size: 20px; }
@@ -7761,7 +7836,8 @@ a.inbox-card:hover,
   /* Hide secondary topbar actions if they'd cause overflow; keep avatar
    * + approvals which are the operative ones. */
   .app-shell-v2 .topbar-v2 .upgrade-btn { display: none; }
-  .app-shell-v2 .app-main .topbar-v2 { padding: 10px 12px; }
+  .app-shell-v2,
+  .app-shell-v2.no-rail { --gutter: 12px; }
 }
 
 @media (max-width: 360px) {
@@ -8251,10 +8327,7 @@ a.inbox-card:hover,
   flex-direction: column;
   min-height: calc(var(--app-vh, 100vh) - var(--topbar-h));
 }
-.dashboard-pages > :not(.pd-filters) {
-  max-width: var(--page-col);
-  margin: 16px 20px 0;
-}
+.dashboard-pages > :not(.pd-filters) { margin: 16px var(--frame-pad) 0; }
 
 .dashboard-pages-error {
   padding: 9px 12px;
@@ -8850,14 +8923,14 @@ a.inbox-card:hover,
 
 /* ── To-dos, the second view of Needs you ─────────────────────────── */
 .inbox-bar { flex-wrap: wrap; row-gap: 8px; }
-.inbox-bar .pd-seg { margin-right: 8px; }
+/* Two classes, to win over `.pd-filters > .pd-seg`, which pushes a bar's switch to the right. */
+.pd-filters.inbox-bar > .pd-seg { margin-left: 0; margin-right: 8px; }
 .todos {
   display: flex;
   flex-direction: column;
   gap: 14px;
   width: 100%;
-  max-width: var(--page-col);
-  padding: 18px 20px 48px;
+  padding: 18px var(--frame-pad) 48px;
   color: var(--v2-ink);
   font-size: 13.5px;
 }
@@ -9065,13 +9138,9 @@ a.inbox-card:hover,
   .todo-remove { opacity: 1; }
 }
 
-/* ── Pages that moved into Settings sit in the same centred column as the other sections ─ */
-/* 712 is the text width of `.app-shell-v2 .settings-main`: 760 less its 24px sides. Without it these two tabs
-   started at the left edge while the rest were centred, so the content jumped sideways between tabs. */
+/* ── Pages that moved into Settings keep the frame's sides, as every other section does ─ */
 .settings-body .dashboard-pages { min-height: 0; }
-.settings-body .dashboard-pages > .pd-filters { padding-inline: max(24px, calc((100% - 712px) / 2)); }
-.settings-body .dashboard-pages > :not(.pd-filters) { width: auto; max-width: 712px; margin-inline: max(24px, calc((100% - 712px) / 2)); }
-.settings-body .mcp-page { max-width: 760px; margin-inline: auto; padding-inline: 24px; }
+.settings-body .mcp-page { padding-inline: var(--frame-pad); }
 @media (max-width: 760px) {
   .tabs {
     gap: 20px;
@@ -9080,9 +9149,6 @@ a.inbox-card:hover,
     scrollbar-width: none;
   }
   .tabs .tab { flex: none; }
-  .settings-body .dashboard-pages > .pd-filters { padding-inline: 16px; }
-  .settings-body .dashboard-pages > :not(.pd-filters) { margin-inline: 16px; }
-  .settings-body .mcp-page { padding-inline: 16px; }
 }
 
 /* ── Rules, the second half of the Playbook ───────────────────────── */
@@ -9090,8 +9156,7 @@ a.inbox-card:hover,
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: var(--page-col);
-  padding: 20px 32px 56px;
+  padding: 20px var(--frame-pad) 56px;
   color: var(--v2-ink);
   font-size: 13.5px;
   line-height: 1.5;
@@ -9672,14 +9737,15 @@ body:has(.card-page) { background: #fff; }
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 320px;
+  /* 300 for the list itself, plus the frame's side padding it starts after. */
+  width: calc(300px + var(--frame-pad));
   min-height: 0;
   border-right: 1px solid var(--v2-line);
 }
 .convo-find {
   position: relative;
   flex: none;
-  padding: 10px 14px;
+  padding: 10px 14px 10px var(--frame-pad);
   border-bottom: 1px solid var(--v2-line);
 }
 .convo-find .pd-field { max-width: none; }
@@ -9731,7 +9797,7 @@ body:has(.card-page) { background: #fff; }
   flex-direction: column;
   gap: 18px;
   min-height: 0;
-  padding: 14px;
+  padding: 14px 14px 14px var(--frame-pad);
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -9906,7 +9972,7 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   gap: 10px;
   align-items: center;
   min-height: 52px;
-  padding: 8px 20px;
+  padding: 8px var(--frame-pad) 8px 20px;
   border-bottom: 1px solid var(--v2-line);
 }
 .convo-back { display: none; }
@@ -9970,7 +10036,7 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
 .convo-tabs {
   display: flex;
   flex: none;
-  padding: 8px 20px;
+  padding: 8px var(--frame-pad) 8px 20px;
   border-bottom: 1px solid var(--v2-line);
   overflow-x: auto;
   scrollbar-width: none;
@@ -9983,7 +10049,7 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   flex-direction: column;
   gap: 10px;
   min-height: 0;
-  padding: 18px 20px;
+  padding: 18px var(--frame-pad) 18px 20px;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -10304,7 +10370,7 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   flex-wrap: wrap;
   gap: 8px 12px;
   align-items: center;
-  padding: 10px 20px calc(12px + env(safe-area-inset-bottom));
+  padding: 10px var(--frame-pad) calc(12px + env(safe-area-inset-bottom)) 20px;
   border-top: 1px solid var(--v2-line);
 }
 .convo-handled { justify-content: space-between; }
@@ -10532,7 +10598,7 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
 }
 
 @media (max-width: 1000px) {
-  .convo-side { width: 280px; }
+  .convo-side { width: calc(260px + var(--frame-pad)); }
 }
 @media (max-width: 900px) {
   /* The small-screen header (56px) sits above the top bar. */
@@ -10586,8 +10652,7 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   flex-direction: column;
   gap: 14px;
   width: 100%;
-  max-width: var(--page-col);
-  padding: 18px 20px 48px;
+  padding: 18px var(--frame-pad) 48px;
   color: var(--v2-ink);
   font-size: 13.5px;
 }
@@ -11275,8 +11340,7 @@ textarea.team-input {
   flex-direction: column;
   gap: 22px;
   width: 100%;
-  max-width: var(--page-col);
-  padding: 18px 20px 48px;
+  padding: 18px var(--frame-pad) 48px;
 }
 .team-list-group {
   display: flex;
@@ -11479,14 +11543,12 @@ a.team-row:focus-visible { outline-offset: -2px; }
   color: var(--v2-ink-muted);
   font-size: 12px;
 }
-/* One column, 720px of content. */
 .team-settings-col {
   display: flex;
   flex-direction: column;
   gap: 28px;
   width: 100%;
-  max-width: var(--page-col);
-  padding: 22px 20px 64px;
+  padding: 22px var(--frame-pad) 64px;
 }
 .team-sec {
   display: flex;
@@ -12497,8 +12559,7 @@ textarea.team-brief-edit { min-height: 240px; }
    page's own `card-*` classes, so it changes when that page does. */
 .you-page {
   width: 100%;
-  max-width: 1040px;
-  padding: 20px 32px 56px;
+  padding: 20px var(--frame-pad) 56px;
   color: var(--v2-ink);
   font-size: 13.5px;
   line-height: 1.5;
@@ -13468,7 +13529,7 @@ button.you-tag:hover svg { color: var(--v2-ink); }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 20px;
+  padding: 10px var(--frame-pad);
   border-bottom: 1px solid var(--v2-line);
 }
 .pd-filters > .pd-seg { margin-left: auto; }
@@ -13804,7 +13865,9 @@ button .dot-grid { color: inherit; }
 .pd-ledger {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  /* The panel's own right margin is the frame's side padding, so the column holds both. In a very wide window
+     that padding is wider than the panel, and inside a column of the panel's width alone it crushed it. */
+  grid-template-columns: minmax(0, 1fr) calc(var(--rail-w) + var(--frame-pad));
   min-height: 0;
 }
 /* With no receipt picked there is no detail panel, so the list takes the whole width instead of leaving an empty
@@ -13820,7 +13883,7 @@ button .dot-grid { color: inherit; }
   scrollbar-width: thin;
 }
 .pd-day {
-  padding: 14px 20px 6px;
+  padding: 14px var(--gutter) 6px var(--frame-pad);
   color: var(--v2-ink-secondary);
   font-size: 12px;
   font-weight: 600;
@@ -13832,10 +13895,13 @@ button .dot-grid { color: inherit; }
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 7px 20px;
+  padding: 7px var(--gutter) 7px var(--frame-pad);
   text-align: left;
   transition: background 120ms ease;
 }
+/* With no panel beside it, the list runs to the frame's right edge. */
+.pd-ledger.is-single .pd-day,
+.pd-ledger.is-single .pd-rec { padding-right: var(--frame-pad); }
 .pd-rec:not(.is-on):hover { background: color-mix(in srgb, var(--v2-ink) 3.5%, transparent); }
 .pd-rec.is-on { background: var(--v2-accent-soft-bg); }
 .pd-rec > b {
@@ -13876,9 +13942,10 @@ button .dot-grid { color: inherit; }
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: 16px;
-  border-left: 1px solid var(--v2-line);
-  background: var(--v2-paper);
+  margin: 6px var(--frame-pad) 16px 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--v2-group);
   overflow-y: auto;
   --v2-well: var(--v2-well-in);
 }
@@ -13953,9 +14020,10 @@ button .dot-grid { color: inherit; }
   }
   .pd-recside {
     max-height: calc(var(--app-vh, 100vh) * 0.44);
-    border-top: 1px solid var(--v2-line);
-    border-left: 0;
+    margin: 0 var(--frame-pad) 12px;
   }
+  .pd-day,
+  .pd-rec { padding-right: var(--frame-pad); }
   .pd-rec { grid-template-columns: 40px 26px minmax(0, max-content) minmax(4rem, 1fr); }
   .pd-rec code { display: none; }
 }
@@ -15070,7 +15138,8 @@ button .dot-grid { color: inherit; }
   grid-template-areas:
     "map side"
     "threads side";
-  grid-template-columns: minmax(0, 1fr) 320px;
+  /* The panel's right margin is the frame's side padding, so the column holds both (see .pd-ledger). */
+  grid-template-columns: minmax(0, 1fr) calc(var(--rail-w) + var(--frame-pad));
   grid-template-rows: auto 1fr;
   min-height: 0;
   overflow-y: auto;
@@ -15079,19 +15148,20 @@ button .dot-grid { color: inherit; }
 .net-map {
   grid-area: map;
   min-width: 0;
-  padding: 8px 20px 4px;
+  padding: 8px var(--gutter) 4px var(--frame-pad);
 }
-/* The activity stays in view while the orbit and the conversations scroll. 51px is the bar above: two 10px
-   paddings, a 30px button and its border. */
+/* The activity stays in view while the orbit and the conversations scroll. 51px is the bar above (two 10px
+   paddings, a 30px button and its border) and 22px is the panel's own space above and below. */
 .net-side {
   position: sticky;
-  top: 0;
+  top: 6px;
   grid-area: side;
   align-self: start;
   min-width: 0;
-  height: calc(var(--app-vh, 100vh) - var(--topbar-h) - 51px);
-  border-left: 1px solid var(--v2-line);
-  background: var(--v2-paper);
+  height: calc(var(--app-vh, 100vh) - var(--topbar-h) - 51px - 22px);
+  margin: 6px var(--frame-pad) 16px 0;
+  border-radius: 14px;
+  background: var(--v2-group);
   overflow-y: auto;
   scrollbar-width: thin;
   --v2-well: var(--v2-well-in);
@@ -15422,7 +15492,7 @@ button .dot-grid { color: inherit; }
 .net-threads {
   grid-area: threads;
   min-width: 0;
-  padding: 12px 20px 24px;
+  padding: 12px var(--gutter) 24px var(--frame-pad);
   border-top: 1px solid var(--v2-line);
 }
 .net-thread {
@@ -15471,8 +15541,7 @@ button .dot-grid { color: inherit; }
   .net-side {
     position: static;
     height: auto;
-    border-top: 1px solid var(--v2-line);
-    border-left: 0;
+    margin: 0 var(--frame-pad) 8px;
     overflow: visible;
   }
 }
@@ -15523,8 +15592,10 @@ button .dot-grid { color: inherit; }
 
 .lrn-page {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) var(--rail-w);
+  column-gap: var(--gutter);
   align-items: start;
+  padding-inline: var(--frame-pad);
   min-height: calc(var(--app-vh, 100vh) - var(--topbar-h));
   color: var(--v2-ink);
 }
@@ -15533,8 +15604,7 @@ button .dot-grid { color: inherit; }
   flex-direction: column;
   gap: 22px;
   min-width: 0;
-  max-width: 820px;
-  padding: 26px 28px 56px;
+  padding: 20px 0 56px;
 }
 .lrn-page :focus-visible {
   outline: 2px solid var(--v2-accent);
@@ -15942,11 +16012,11 @@ button .dot-grid { color: inherit; }
 
 .lrn-verify {
   position: sticky;
-  top: 16px;
+  top: calc(var(--topbar-h) + 16px);
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin: 26px 20px 24px 0;
+  margin: 20px 0 24px;
   padding: 14px;
   border: 1px solid var(--v2-line);
   border-radius: 14px;
@@ -16132,15 +16202,14 @@ button .dot-grid { color: inherit; }
   .lrn-page { grid-template-columns: minmax(0, 1fr); }
   .lrn-verify {
     position: static;
-    max-width: 820px;
-    margin: 0 28px 40px;
+    margin: 0 0 40px;
   }
 }
 
 @media (max-width: 640px) {
-  .lrn-main { padding: 18px 16px 32px; }
+  .lrn-main { padding: 18px 0 32px; }
   .lrn-hero h1 { font-size: 23px; }
-  .lrn-verify { margin: 0 16px 32px; }
+  .lrn-verify { margin: 0 0 32px; }
   .lrn-row { flex-direction: column; }
   .lrn-actions { align-self: flex-end; }
   .lrn-days { gap: 2px; }
@@ -16408,7 +16477,7 @@ button .dot-grid { color: inherit; }
 }
 .wal-scroll > section,
 .wal-scroll > details {
-  padding: 16px 20px 0;
+  padding: 16px var(--frame-pad) 0;
 }
 .wal-scroll .pd-h { margin-bottom: 10px; }
 
@@ -16881,10 +16950,12 @@ button .dot-grid { color: inherit; }
 }
 
 /* ── Setup: the persona's account and a passkey ────────────────────── */
+/* The steps sit side by side while each has room for its own line, and one under the other when not. */
 .wal-steps {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  align-items: start;
   gap: 10px;
-  max-width: 640px;
   counter-reset: wal-step;
   list-style: none;
 }
@@ -17845,9 +17916,30 @@ button .dot-grid { color: inherit; }
 
 .bring-page {
   display: grid;
-  gap: 28px;
-  max-width: 760px;
-  padding: 8px 16px 48px;
+  grid-template-columns: minmax(0, 1fr) var(--rail-w);
+  gap: 16px var(--gutter);
+  align-items: start;
+  padding: 16px var(--frame-pad) 48px;
+}
+/* Everything but the list of agents brought before keeps to the left column. */
+.bring-page > * { grid-column: 1; }
+.bring-page > .bring-list {
+  position: sticky;
+  top: calc(var(--topbar-h) + 16px);
+  grid-column: 2;
+  grid-row: 1 / span 9;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--v2-group);
+  --v2-well: var(--v2-well-in);
+}
+@media (max-width: 1000px) {
+  .bring-page { grid-template-columns: minmax(0, 1fr); }
+  .bring-page > .bring-list {
+    position: static;
+    grid-column: 1;
+    grid-row: auto;
+  }
 }
 .bring-lede {
   margin: 4px 0 18px;
