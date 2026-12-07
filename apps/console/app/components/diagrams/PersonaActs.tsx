@@ -19,7 +19,7 @@ const NOTES: Note[] = [
 export function PersonaActs() {
     return (
         <Diagram
-            id="when-the-persona-acts"
+            id="when-the-agent-acts"
             title={['When the agent wants to act,', 'your rules decide.']}
             lead="The AI only proposes. Rules written in plain code decide, and every outcome leaves a receipt, a blocked attempt included."
             today={[

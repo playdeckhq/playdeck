@@ -70,10 +70,12 @@ export function SevenSteps() {
             title={['Getting started,', 'in seven steps.']}
             lead="Read each step across: what you do, what the sealed vault does with it, and what is written on Concordium."
             today={[
-                { state: 'In build', text: 'Step 4 without the vault: an agent is registered on Concordium from inside the app. Run with a test key; step left: a real owner’s wallet.' },
                 { state: 'Live', text: 'Step 1, wallet sign-in.' },
-                { state: 'Live', text: 'The vault itself on Phala Cloud, with a proof anyone can check on the verify page.' },
-                { state: 'Designed', text: 'The vault’s part in each step, and steps 2, 3, 5, 6 and 7.' },
+                { state: 'Live', text: 'Step 3: the vault on Phala Cloud, with a proof anyone can check on the verify page. To save machine time it is stopped between demos.' },
+                { state: 'Live', text: 'Steps 5 and 6 without the vault: apps connected on each one’s own page, and your rules. Step 7 for one agent, alex.playdeck.co (agent 1259 on testnet), whose owner is a test account of ours; paying is still in build.' },
+                { state: 'In build', text: 'Step 2, an owner proving a fact with Concordium’s Verify and Access: deployed, and the live agent’s owner has proved one from a key file. Step left: the first proof from a real owner’s wallet.' },
+                { state: 'In build', text: 'Step 4 without the vault: an agent is registered on Concordium from inside the app. Run with a test key; step left: a real owner’s wallet.' },
+                { state: 'Designed', text: 'The vault’s part in each step.' },
             ]}
         >
             <div className="dg-steps">

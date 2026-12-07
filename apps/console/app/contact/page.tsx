@@ -20,12 +20,6 @@ const TOPICS: { title: string; body: string; subject: string; link: string }[] =
         link: 'Write about early access',
     },
     {
-        title: 'You want a replica of your own',
-        body: 'Its code is public, and one command sets up a replica on a computer of its own. If a step does not work for you, or you want it to do something it cannot, tell us.',
-        subject: 'A replica of my own',
-        link: 'Write about your replica',
-    },
-    {
         title: 'You found a security problem',
         body: 'Say what you found, how to reproduce it and what it puts at risk. The security page says what is public today.',
         subject: 'Security report',

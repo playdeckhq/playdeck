@@ -45,7 +45,7 @@ export const REPO_URL = '';
 export type BuildState = 'Live' | 'In build' | 'Designed';
 
 export const STATE_MEANING: Record<BuildState, string> = {
-    Live: 'Running today: for the live agent, on the replica’s own computer, or there for a visitor to see on a public page or demo',
+    Live: 'Running today: for the live agent, or there for a visitor to see on a public page',
     'In build': 'Written and tested, not yet run live; the one step left is named',
     Designed: 'Drawn, not written yet',
 };
@@ -130,7 +130,7 @@ export interface NextFeature {
 export const NEXT: NextFeature[] = [
     {
         name: 'A memory only you unlock',
-        does: 'The facts your agent keeps in the app, locked with a key that only you hold, the way the replica’s own computer does it now.',
+        does: 'The facts your agent keeps in the app, locked with a key that only you hold.',
         why: 'Today our server can still ask the vault to open your memory when the agent needs it.',
     },
     {
@@ -159,11 +159,6 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
                 name: 'Web research',
                 does: 'Looks up people, companies and news on the open web and reads the links you send. Each answer names the pages it came from. Only your own agent searches; other people’s agents cannot use it.',
                 state: 'Live',
-            },
-            {
-                name: 'Always on',
-                does: 'A small computer of its own that your replica runs on, kept awake day and night when you ask for that. Its model, rules, memory, receipts and graph of what it knows run there now, private. Step left: its first owner moving in.',
-                state: 'In build',
             },
             {
                 name: 'Mail, and drafts waiting in Gmail',

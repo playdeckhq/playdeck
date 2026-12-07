@@ -7,18 +7,18 @@ import { PageShell } from '../components/PageShell';
 export const metadata = pageMetadata({
     title: 'Privacy at Playdeck',
     description:
-        'What this website collects, what the replica keeps, and what the Playdeck app does with your data, including the Google data it reads when you connect your calendar, mail or Drive.',
+        'What this website collects, and what the Playdeck app does with your data, including the Google data it reads when you connect your calendar, mail or Drive.',
     path: '/privacy',
 });
 
 export default function Privacy() {
     return (
         <PageShell
-            title={['Privacy,', 'in three parts.']}
-            lede="The first part covers this website. The second covers the replica that runs on its own computer. The third covers the Playdeck app at app.playdeck.co, including exactly what it does with the Google data you let it read."
+            title={['Privacy,', 'in two parts.']}
+            lede="The first part covers this website. The second covers the Playdeck app at app.playdeck.co, including exactly what it does with the Google data you let it read."
         >
             <div className="container legal">
-                <p className="legal-date">Last updated 26 November 2026</p>
+                <p className="legal-date">Last updated 8 December 2026</p>
 
                 <section className="legal-part" id="website">
                     <h2>Part one: this website</h2>
@@ -59,68 +59,8 @@ export default function Privacy() {
                     </p>
                 </section>
 
-                <section className="legal-part" id="replica">
-                    <h2>Part two: the replica</h2>
-                    <p>
-                        The replica runs on a small computer of its own and works for one owner. Its code is public at{' '}
-                        <a href="https://github.com/0xSY3/playdeck-replica">github.com/0xSY3/playdeck-replica</a>.
-                    </p>
-
-                    <h3>Its owner</h3>
-                    <ul>
-                        <li>
-                            <strong>Signing in.</strong> The owner signs in with a passkey. The replica keeps its public half,
-                            which cannot sign in as anyone.
-                        </li>
-                        <li>
-                            <strong>What it knows of you</strong>, and every draft that answers a mail, is encrypted on its disk
-                            with a key made in your browser. The key opens with your passkey or your recovery key. While the
-                            memory is open, its key is in the computer’s working memory; locked, the disk alone gives nothing
-                            away.
-                        </li>
-                        <li>
-                            <strong>Your talks with it</strong> are not written down, except the facts it learns from your own
-                            words. Each fact keeps its source, stays private until you open it, and can be forgotten.
-                        </li>
-                        <li>
-                            <strong>Receipts</strong>: a line for each decision and act. A receipt keeps a hash of the words, not
-                            the words.
-                        </li>
-                        <li>
-                            <strong>Your own pages</strong>, if you give them for a head start: your GitHub, LinkedIn, X or a web
-                            page is read once, and nothing from it is kept until you tick it.
-                        </li>
-                        <li>
-                            <strong>Mail</strong>, if you connect it, is read only while your memory is open. A reply goes only
-                            to the mail’s own sender and thread.
-                        </li>
-                    </ul>
-
-                    <h3>Visitors to its public page</h3>
-                    <p>
-                        The public page takes messages only while its owner has opened it. What you write there and what the
-                        replica answers are kept on its computer so the conversation can go on, up to the 200 newest
-                        conversations, and its owner can read them. A note you leave is kept for its owner until they mark it
-                        done. Your address is used only in the computer’s working memory, to limit how many messages one
-                        address can send; it is not written to disk.
-                    </p>
-
-                    <h3>Who else receives what</h3>
-                    <ul>
-                        <li>
-                            <strong>The model service</strong> receives what each answer needs: the message, and the facts the
-                            replica may use for it.
-                        </li>
-                        <li>
-                            <strong>The apps it reaches</strong>, such as GitHub, Gmail, Slack and Telegram, receive the calls its
-                            owner’s rules allow. Their sign-ins are held by the gateway the calls go through, never on the
-                            replica’s computer.
-                        </li>
-                    </ul>
-                </section>
-
                 <section className="legal-part" id="app">
-                    <h2>Part three: the Playdeck app</h2>
+                    <h2>Part two: the Playdeck app</h2>
                     <p>
                         The app at app.playdeck.co gives you an agent: an assistant that works for you, with the apps you
                         connect, and asks you before it acts. It is in early access.

@@ -67,8 +67,8 @@ export function WhoHoldsWhat() {
             title={['Who holds what,', 'in four zones.']}
             lead="The design: secrets exist only inside the sealed vault. You hold the keys that sign for you, your apps stay where they are, and Concordium is the public notary under all of it. Today the vault holds two of those keys; the line under the drawing says which."
             today={[
-                { state: 'Live', text: 'The Agent Registry and Key Registry on Concordium testnet, with two agents registered.' },
-                { state: 'Live', text: 'The vault on Phala Cloud, its proof on the verify page, and the two keys it holds today: your memory key and the agent’s own account.' },
+                { state: 'Live', text: 'The Agent Registry and Key Registry on Concordium testnet, with agents registered in them, among them agent 1259, the live agent at alex.playdeck.co.' },
+                { state: 'Live', text: 'The vault on Phala Cloud, its proof on the verify page, and the two keys it holds today: your memory key and the agent’s own account. To save machine time it is stopped between demos.' },
                 { state: 'In build', text: 'Registering from a real owner’s wallet, paying and being paid at the public address, and app tokens moving into the vault.' },
                 { state: 'Designed', text: 'The rest of the vault as drawn: the front door, rules, receipts and the model inside it.' },
             ]}

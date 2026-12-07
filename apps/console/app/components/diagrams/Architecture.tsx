@@ -285,7 +285,7 @@ const NOTES: Note[] = [
 function today(): { state: BuildState; text: string }[] {
     const lines: { state: BuildState; text: string }[] = [
         { state: 'Live', text: 'Wallet sign-in, the app on its public address, and the gate with its anchor on Concordium testnet.' },
-        { state: 'Live', text: 'The Phala vault, holding your memory key and the agent’s own account, with its proof on the verify page.' },
+        { state: 'Live', text: 'The Phala vault, holding your memory key and the agent’s own account, with its proof on the verify page. To save machine time it is stopped between demos.' },
         { state: STACK.memory.state, text: 'Sealed memory.' },
         { state: STACK.engine.state, text: 'The Pydantic AI engine.' },
         { state: STACK.voice.state, text: 'The agent voice.' },
