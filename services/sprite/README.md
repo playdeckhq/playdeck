@@ -29,13 +29,13 @@ screens are laid out were Playdeck's before the event, and the pages here were w
 - Locked memory: what it knows of the owner, and every draft that answers a mail, is encrypted on disk (`src/sealed.js`)
   with a key made in the owner's browser, opened with a passkey or a recovery key. Other drafts stay readable on the disk
   until the owner decides, so they can be held while the memory is locked. Talks with the owner are not written down.
-- Mail: through Composio's Gmail, only while the memory is open. A reply goes to the mail's own sender and thread, never to
+- Mail: Gmail, through the app-connection service, only while the memory is open. A reply goes to the mail's own sender and thread, never to
   an address the model chose, and once the model has read someone's words no rule lets it act without a yes.
 - Meetings: asked for a time with someone, it offers their replica a few of the owner's free times, and theirs says
   which of them suit. The earliest time both have waits for the owner's yes. All of it is arithmetic on times
   (`src/meet.js`) with no model in it, and neither side learns why a time does not suit. Another replica reaches it at
   `POST /meet`, only through an open door and a rule that allows it.
-- Calendar: through Composio's Google Calendar, if connected. The times it shows as busy count when times are offered,
+- Calendar: Google Calendar, through the app-connection service, if connected. The times it shows as busy count when times are offered,
   and a meeting the owner approved is added with nobody invited. What the events are about is never read.
 - Looking things up: asked by the owner, it searches the Notion pages they shared with the connector, and finds files in
   their Google Drive by name or by the words in them. Both only read. What they bring back was written by other people,
@@ -77,10 +77,10 @@ Connectors are set up in the Sprites dashboard and granted to Sprites with the l
   asked to be posted goes out as them and notes to the owner come from the bot.
 - `notion`, if wanted: the dashboard's own Notion connector. It reaches the pages shared with it in Notion, and the
   replica looks in them only once that is switched on under Connections.
-- Apify, if wanted: the dashboard's own Apify connector. Only the owner's own LinkedIn and X profiles are read with it,
+- A web-data service, if wanted: the dashboard's own connector for it. Only the owner's own LinkedIn and X profiles are read with it,
   when the owner asks; GitHub and web pages are read without it.
-- Composio, if wanted, for Gmail, Google Calendar and Google Drive: a project of its own with only those connected.
-  Composio then holds the Google sign-in.
+- The app-connection service, if wanted, for Gmail, Google Calendar and Google Drive: a project of its own with only
+  those connected. That service then holds the Google sign-in.
 - `playdeck-telegram`, if wanted: a custom API connector to the Bot API with the token in the URL path.
 
 ## What is not ours

@@ -26,9 +26,11 @@ export interface BodyPart {
 // with a made-up identity (its owner steps were signed from a key file, not a browser wallet). A part says Live once
 // it has run for that agent; change the state here and nowhere else.
 export const FIRST_AGENT_URL = 'https://alex.playdeck.co';
-// On 4 Dec 2026 the body refused the agent all three fact parts while its owner had proved no fact. The owner then
-// proved one, and these two parts ran; the wallet did not, because the agent has no account of its own yet.
-const AFTER_THE_PROOF = 'The live agent was refused this until its owner proved a fact on 4 Dec, and has used it since.';
+// On 4 Dec 2026 the body refused the agent all three fact parts while its owner had proved no fact. The test owner then
+// proved one by script (scripts/testnet-owner-proof.mjs, not a wallet), and these two parts ran; the wallet did not,
+// because the agent has no account of its own yet. A real owner's proof from a browser wallet has not run.
+const AFTER_THE_PROOF =
+    'The live agent was refused this until its test owner proved a fact by script on 4 Dec, and has used it since. A real owner’s proof from a wallet is still the step left.';
 
 // Which level opens which part is decided in one place in the API (services/api/agent/power.py); this list follows it.
 export const BODY_PARTS: BodyPart[] = [

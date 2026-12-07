@@ -276,7 +276,7 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
             },
             {
                 name: 'Owner facts',
-                does: 'An owner proves one fact with Concordium’s Verify and Access: 18 or older, lives in the EU, or EU national. No name and no birth date leave the wallet. The gate checks the proof again against a Concordium node before it lets a caller in, and the fact shows as proved on the day it was proved. Deployed. Step left: the first proof from a real owner’s wallet.',
+                does: 'An owner proves one fact with Concordium’s Verify and Access: 18 or older, lives in the EU, or EU national. No name and no birth date leave the wallet. The gate checks the proof again against a Concordium node before it lets a caller in, and the fact shows as proved on the day it was proved. Deployed. On 4 Dec the live agent’s owner, a test account of ours with a made-up testnet identity, proved all three by script in place of a wallet. Step left: the first proof from a real owner’s wallet.',
                 state: 'In build',
             },
         ],
@@ -386,12 +386,12 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
         items: [
             {
                 name: 'The vault on Phala',
-                does: 'One small program in a confidential machine on Phala Cloud (Intel TDX). Its memory is closed to the cloud host and to us. It holds two things today: the key to your memory and the key to the agent’s own account.',
+                does: 'One small program in a confidential machine on Phala Cloud (Intel TDX). Its memory is closed to the cloud host and to us. It holds two things today: the key to your memory and the key to the agent’s own account. Built and attested; it is stopped between demos and started for each one. While it is stopped the agent cannot pay, and new memory is encrypted with a key our server holds.',
                 state: 'Live',
             },
             {
                 name: 'Proof of the code',
-                does: 'The hardware signs a statement of which code is inside, bound to the vault’s own key and a fresh challenge. Our server checks it, and the verify page shows the result with the evidence so anyone can repeat it. The packages the vault installs at start are not pinned by hash yet, so the published hash covers our code and not all of theirs.',
+                does: 'The hardware signs a statement of which code is inside, bound to the vault’s own key and a fresh challenge. Our server checks it, and the verify page shows the result with the evidence so anyone can repeat it, while the vault runs; between demos the page says it is stopped. The packages the vault installs at start are not pinned by hash yet, so the published hash covers our code and not all of theirs.',
                 state: 'Live',
             },
             {

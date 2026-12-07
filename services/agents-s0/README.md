@@ -1,6 +1,6 @@
 # S0: one Linux computer per agent
 
-A throwaway Worker that proves the risky Cloudflare parts of plan section 4.4 before S1/S2 build on them.
+A throwaway Worker that proves the risky hosting-platform parts of plan section 4.4 before S1/S2 build on them.
 It is outside the pnpm workspace on purpose (own `package.json`, exact pins, `npm`).
 
 ## What it proves
@@ -11,7 +11,7 @@ It is outside the pnpm workspace on purpose (own `package.json`, exact pins, `np
 | Run commands | `exec` runs `bash -lc 'timeout --kill-after=5 <s> bash -lc "$1"'`, at most 300 s, two at once, output capped at 64 KB each |
 | Sleep when idle | an alarm every 60 s; after `IDLE_LIMIT_MS` (default 10 min) without a command it saves `/workspace` and destroys the container; a checkpoint save every 15 min while in use; a 5-min inactivity timeout as the backstop |
 | Files survive | `/workspace` goes to R2 with `DirectoryBackup` (tar + zstd, SHA-256 checked) and is restored on the next start |
-| Outbound control | started with `enableInternet: false`; one catch-all HTTP + HTTPS handler decides by mode: `off`, `packages` (GET/HEAD to npm, PyPI, Debian, GitHub, plus the `git-upload-pack` POST so `git clone` and `git fetch` work from github.com; `git push` is refused), `open` (any public host, push included). Private ranges, IPv6 literals, `*.workers.dev`, `*.playdeck.co` and `localhost` are refused in every mode |
+| Outbound control | started with `enableInternet: false`; one catch-all HTTP + HTTPS handler decides by mode: `off`, `packages` (GET/HEAD to npm, PyPI, Debian, GitHub, plus the `git-upload-pack` POST so `git clone` and `git fetch` work from github.com; `git push` is refused), `open` (any public host, push included). Private ranges, IPv6 literals, the platform's shared Worker domain, `*.playdeck.co` and `localhost` are refused in every mode |
 | No wallet session | Binance and WalletConnect hosts (`binance.com`, `binance.org`, `walletconnect.com`, `walletconnect.org` and every name under them, `relay.walletconnect.*`) are refused in every mode, `open` included: the BNB Chain rules forbid a wallet session on our server |
 | Secrets stay outside | for `https://httpbin.org` only, the handler adds `X-S0-Injected: <S0_INJECT>`; the value never exists in the container's env or files |
 
@@ -19,8 +19,8 @@ Routes, all under `/s0/<agentId>/`, all need header `S0-Key: <S0_KEY>` (401 othe
 `POST start`, `POST exec {cmd, timeoutSec?}`, `GET status`, `POST save`, `POST stop`, `POST mode {mode}`, `POST forget` (teardown: stop without saving, delete the archive and the object's state).
 
 `GET /s0/_/reach` (same key) asks the Worker itself, not a container, to fetch `https://api.playdeck.co/health` and
-`https://persona-api.tech-ff1.workers.dev/health` with a 5 s timeout each, and returns `{url, status, ms, cloudflareError?, error?}`
-per URL. A Worker fetching another Worker on the same zone can get Cloudflare error 1042 (`cloudflareError: 1042`); that
+the API Worker's own `/health` on the platform's shared Worker domain, with a 5 s timeout each, and returns `{url, status, ms, cloudflareError?, error?}`
+per URL. A Worker fetching another Worker on the same zone can get the platform's error 1042 (`cloudflareError: 1042`); that
 answer is the measurement, not a fault of this Worker.
 
 ## Deploy
@@ -41,7 +41,7 @@ openssl rand -hex 16 | npx wrangler secret put S0_INJECT  # never stored or show
 ## Measure
 
 ```sh
-S0_URL=https://persona-s0.<subdomain>.workers.dev S0_KEY="$(cat ~/.persona-s0-key)" node scripts/measure.mjs
+S0_URL=<the Worker's deployed address> S0_KEY="$(cat ~/.persona-s0-key)" node scripts/measure.mjs
 ```
 
 It uses a fresh agent each run (`S0_AGENT` to choose one), writes `RESULTS.md`, and deletes the agent's archive at the

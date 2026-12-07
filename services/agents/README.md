@@ -1,6 +1,6 @@
 # playdeck-agents: the body
 
-Stages S1, S2, S6 (Telegram), S9 and the mail part of S4 of `BUILD-PLAN-COMPUTER.md`. A Cloudflare Worker that holds one **body** per agent: a Durable Object
+Stages S1, S2, S6 (Telegram), S9 and the mail part of S4 of `BUILD-PLAN-COMPUTER.md`. A Worker on the hosting platform that holds one **body** per agent: a Durable Object
 (`AgentBody`, Agents SDK `Agent` class, its own SQLite database) addressed by the agent's name. The API (FastAPI,
 `services/api`) stays the brain and decides every turn (decision D3, shape A). The body keeps the agent's state, its
 daily caps, "Stop now" and the last level the API gave it, and it refuses anything that state does not allow.
@@ -56,7 +56,7 @@ its owner through a manager bot (below, "Telegram"). Discord and Slack come next
 | Rule | Where |
 |---|---|
 | Names: 3 to 30 characters, a-z 0-9 and single hyphens, no hyphen at either end. `services/api/agent/body_client.py` checks the same length and characters before it sends a name (its tests read `NAME_PATTERN` from `src/names.ts`) | `src/names.ts` |
-| Reserved: www, mail, api, admin, abuse, postmaster, support, cf-bounce, app, gate; the other mailboxes a certificate authority may mail to prove the domain (administrator, hostmaster, webmaster); security, noc, root, noreply, no-reply, mailer-daemon, mta-sts, autoconfig, autodiscover. Also any name containing playdeck, concordium, binance, bnb, cloudflare, telegram, discord or slack. Checked only at create, and names are never released, so add to this list before a name is claimed | `src/names.ts` |
+| Reserved: www, mail, api, admin, abuse, postmaster, support, cf-bounce, app, gate; the other mailboxes a certificate authority may mail to prove the domain (administrator, hostmaster, webmaster); security, noc, root, noreply, no-reply, mailer-daemon, mta-sts, autoconfig, autodiscover. Also any name containing playdeck, concordium, binance, bnb, the hosting platform's name, telegram, discord or slack (the list in `src/names.ts`). Checked only at create, and names are never released, so add to this list before a name is claimed | `src/names.ts` |
 | No agent without a verified owner: create needs level `verified` or `facts` | `createAgent` |
 | One live agent per user: at most one agent that is creating or active. Once it is off, its owner may make a new one under a new name. A name stays taken for good after its agent is off, its own owner included, so nobody can wear a switched-off agent's name | D1 partial unique index `agents_one_live_per_user` (`user_id WHERE state != 'off'`), name `PRIMARY KEY`, `claimName` |
 | Invite list while `INVITE_ONLY` is anything but the exact string `false` | `createAgent` |
@@ -68,10 +68,10 @@ its owner through a manager bot (below, "Telegram"). Discord and Slack come next
 | A re-check that answers `off` switches the body off, destroys its computer without a save, and marks the D1 row off. The D1 write is recorded as owed in the same transaction, so a failed write is retried by the next guard on that body | `#applyReading`, `#afterSelfSwitchOff`, `directory_off_pending` |
 | Computer: one per agent, reached only through its body. Every command re-checks the level first (`computer_run`, verified). Two commands at once at most, each under `timeout --kill-after=5`, 120 s by default and 300 s at most, output capped at 64 KiB per stream | `computerExec`, `src/computer.ts` |
 | Network mode: `packages` by default. `open` needs facts; a level below facts moves an open computer back to `packages` at once | `computerSetMode`, `#writeLevel` |
-| Refused in every mode: anything but http and https, IPv6 literals, private, loopback and reserved IPv4 ranges, our own zones (playdeck.co, workers.dev, localhost) and wallet hosts (binance.com, binance.org, walletconnect.com/.org/.io, reown.com, web3modal.com/.org, any `relay.walletconnect.*`) | `src/network.ts` |
+| Refused in every mode: anything but http and https, IPv6 literals, private, loopback and reserved IPv4 ranges, our own zones (playdeck.co, the hosting platform's shared Worker domain, localhost) and wallet hosts (binance.com, binance.org, walletconnect.com/.org/.io, reown.com, web3modal.com/.org, any `relay.walletconnect.*`) | `src/network.ts` |
 | Schedules: at most 20 per agent, each one time (UTC, 1 minute to 366 days ahead) or daily at HH:MM UTC. Made only while active and at verified or above; a fire re-checks the level and is refused while stopped, off or below verified, without asking the API to run anything. The body never wakes the computer for a schedule | `createOwnerSchedule`, `runOwnerSchedule` |
 | Mail in: one Email Routing rule per agent address on `MAIL_DOMAIN` (the only place the domain is written is `wrangler.jsonc`). The local part is lower-cased and a `+tag` is dropped. Among addresses that reach the Worker, unknown, half-made, off and malformed names get one identical permanent rejection, and size (2 MiB) and an unreadable message are judged before the directory is read. An address with no routing rule never reaches the Worker: Email Routing refuses it with its own reply, which differs from the Worker's, so a sender can tell an address that has a rule (an agent's, also one switched off whose rule is still there) from one that never had. Agent names are public on their pages anyway | `src/mail-in.ts` |
-| Known mail needs all three: Email Routing's own DMARC result is `pass` (the first `Authentication-Results` field, `authserv-id` `mx.cloudflare.net`, and every DMARC result in it must carry `header.from` equal to the From domain; a pass that names no domain is not a pass), the one From address is on the owner's known senders, and `guard("mail_in")` passes (verified, not stopped). Anything else is held. Held mail never reaches the brain; only its from and subject reach the API, for the owner's receipt. The same Message-ID from the same sender is kept once, also when two copies arrive at once (one per recipient address) | `receiveMail` |
+| Known mail needs all three: the mail routing service's own DMARC result is `pass` (the first `Authentication-Results` field, whose `authserv-id` is the routing service's own, `ROUTING_AUTHSERV_ID` in `src/mail.ts`, and every DMARC result in it must carry `header.from` equal to the From domain; a pass that names no domain is not a pass), the one From address is on the owner's known senders, and `guard("mail_in")` passes (verified, not stopped). Anything else is held. Held mail never reaches the brain; only its from and subject reach the API, for the owner's receipt. The same Message-ID from the same sender is kept once, also when two copies arrive at once (one per recipient address) | `receiveMail` |
 | Mail out: owner-approved only (the API stages every send), `guard("mail_out")` (facts) before each send, From is always the agent's own address, exactly one recipient, `mail_sent` counted in the same transaction. A send the mail service refused gives its count back; one whose fate is unknown keeps it | `sendMail` |
 | Computer seconds and outbound requests count against the daily caps: a command reserves its time limit before it starts and is charged what it ran (at least 1 s); the time the computer is up with no command running (start and restore, saves, idle minutes, anything a command left in the background) is charged by its alarm every minute, and once the day's seconds are used up the computer saves and stops; each request the handler lets through counts 1 | `#reserveSeconds`, `chargeComputerAwakeTime`, `admitOutbound` |
 
@@ -82,7 +82,7 @@ its owner through a manager bot (below, "Telegram"). Discord and Slack come next
 | `GET /health` | anyone | `200 {"ok":true}` |
 | `GET /a/:name` | anyone | `200 {"name","state":"active"\|"stopped","level"}`, `Cache-Control: public, max-age=15`, never a cookie. Unknown, half-made, off or malformed names all get the same empty 404 |
 | `GET /p/:name` | anyone | the agent's public page, HTML (`src/page.ts`): badge, owner, proved facts, wallet, price and last anchor, each linked to where it can be checked on Concordium. `Cache-Control: public, max-age=60`, or `max-age=10` when a check could not be read. No cookie, script, font or image; the CSP carries the hash of its one style block. Unknown, half-made and malformed names get the same 404 page and the API is not asked. An off agent's page still renders and says it was switched off |
-| `GET /` on `<name>.<AGENT_DOMAIN>` | anyone | the same page. Any other path or method on an agent host gets that 404 page; hosts outside `AGENT_DOMAIN` (the workers.dev address, the apex) go to this table |
+| `GET /` on `<name>.<AGENT_DOMAIN>` | anyone | the same page. Any other path or method on an agent host gets that 404 page; hosts outside `AGENT_DOMAIN` (the platform's shared Worker address, the apex) go to this table |
 | `POST /internal/agents` | API | create |
 | `GET /internal/agents/:name` | API | state, level, today's caps |
 | `GET /internal/agents/by-user/:user_id` | API | the same, for the owner's live agent (added for `services/api/agent/body_client.py`, which reads `name` from it) |
@@ -266,7 +266,7 @@ already off, and sending again is safe.
 
 ## The computer
 
-Ported from `services/agents-s0`, where every part was measured on Cloudflare (`services/agents-s0/RESULTS.md`, run
+Ported from `services/agents-s0`, where every part was measured on the hosting platform (`services/agents-s0/RESULTS.md`, run
 3 Dec 2026). The S0 Worker stays as the record; the S2 changes are listed at the top of `src/computer.ts`.
 
 **Life of a computer.**
@@ -342,7 +342,7 @@ Accept: application/json
 ```
 
 - **Path.** Through the service binding `API` to the Worker `persona-api` (`wrangler.jsonc`, `services`), never over
-  the public internet. A Worker fetching another Worker of the same account on its workers.dev name gets Cloudflare
+  the public internet. A Worker fetching another Worker of the same account on its shared platform name gets the platform's
   error 1042 (measured 3 Dec 2026, `services/agents-s0/RESULTS.md`, last section). The URL's host is
   `https://api.internal`: a binding ignores it, and only the path and query matter. `persona-api` passes every path
   to the API container.
@@ -633,7 +633,7 @@ Authorization: Bearer <API_KEY>
 - **After S2: the computer.**
   - The API calls the computer routes as the agent's tools (D3) and writes the receipts.
   - A route to set keys in `computer_keys`, when the first host needs one.
-  - Measure on Cloudflare what the fake cannot show: idle stop, Stop now's SIGTERM reaching the command through
+  - Measure on the hosting platform what the fake cannot show: idle stop, Stop now's SIGTERM reaching the command through
     `timeout`, the extra round trip of asking the body for every outbound request, and the awake-time charge against a
     real process left running in the background.
   - A clean-up job for archives of agents that are off.
@@ -644,7 +644,7 @@ Authorization: Bearer <API_KEY>
     for it. The reserved names already keep the domain-validation mailboxes away from agents.
   - Decide whether `GET /a/:name` stays: `GET /p/:name` is the real page with live chain checks.
   - Mail is in (above). Still to do: make and delete each agent's routing rule at create and off (by hand until
-    then), and measure on Cloudflare what the tests cannot show: the real `Authentication-Results` field, a reply
+    then), and measure on the hosting platform what the tests cannot show: the real `Authentication-Results` field, a reply
     threading in a real client, the service's `E_` codes, and the account's sending quota.
 - **S6 and S10: channels.** Telegram, Discord and Slack are in (above). The S1 placeholder table `channels` in the
   body is unused: channel state lives in `AgentChannels`. Measure what the fakes cannot show: a real managed bot's
@@ -654,7 +654,7 @@ Authorization: Bearer <API_KEY>
   remove a Slack install at once (`forgetDiscordOfOffAgent`, `removeSlackOfOffAgent`, from `src/handlers.ts`); until
   then both go at the agent's next event there.
 - **Schedules (S9).** An agent switched off keeps its schedule rows until their next fire clears them (that fire is
-  refused and sends nothing). Measure on Cloudflare what the tests cannot show: the alarm firing on time after an
+  refused and sends nothing). Measure on the hosting platform what the tests cannot show: the alarm firing on time after an
   eviction, and a daily cron across a UTC midnight.
 - **New schema.** A later stage adds its own list to `MIGRATIONS` in `src/body.ts` and its own numbered file under
   `migrations/`. A schema version that has shipped is never edited.

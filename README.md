@@ -24,7 +24,8 @@ tokens of your connected apps are encrypted on our server. [Path to mainnet](#pa
 
 ## Check it without a wallet
 
-Each of these was run on 22 Nov 2026 between 13:53 and 14:03 IST.
+Each of these was first run on 22 Nov 2026 between 13:53 and 14:03 IST; the check script was run again on 8 Dec 2026
+at 03:15 IST.
 
 1. **Open [app.playdeck.co/proof](https://app.playdeck.co/proof).** You should see "Check Playdeck on Concordium in five minutes", then a pass
    and a refusal, the agents from other chains, what Playdeck uses from Concordium, the transactions on the
@@ -33,9 +34,10 @@ Each of these was run on 22 Nov 2026 between 13:53 and 14:03 IST.
    record-keeping. The settings in this repository turn them on.
 2. **From a clone, run `sh infra/check-hosted.sh`** (needs `curl` and `python3`). It checks the gate, the API, the
    app, the site and Concordium's own registry service, one line each, and exits 0 only when every check that ran
-   passes. By default it writes nothing: no request reaches a gate decision, and on 22 Nov it gave
-   `23 of 23 checks passed, 1 skipped`. One of those checks, `vault-trusted`, passes only while the vault runs; while
-   the vault is stopped it fails and the script exits 1. Every request is a GET except unsigned POSTs that the gate
+   passes. By default it writes nothing: no request reaches a gate decision. On 8 Dec at 03:15 IST, with the vault
+   running for a demo, it gave `23 of 23 checks passed, 1 skipped` (as on 22 Nov). One check, `vault-trusted`, passes
+   only while the vault runs. The vault is stopped between demos, and then the script reports `vault-trusted` failing
+   (`22 of 23 checks passed, 1 skipped`) and exits 1. Every request is a GET except unsigned POSTs that the gate
    refuses or answers itself. The skipped check, `door-as-written`, posts `{}` to the demo agent's A2A door; that call
    passes the gate and leaves a line in the agent's gate record, as every call that reaches an agent does, so it
    runs only with `--with-call` (24 checks then). Nothing signs, pays or signs in.
@@ -75,10 +77,11 @@ three (docs/EVIDENCE.md rows 74, 81, 85 and 89).
 `services/agents` keeps one body per agent; the API stays the brain and decides every turn. Everything in this
 section is in the code and its tests (`services/agents/test`, and the `test_agent_*`, `test_power.py`,
 `test_computer_tools.py`, `test_mail_tools.py`, `test_browser_tools.py`, `test_channel_events.py` and
-`test_money_follows_proof.py` files in `services/api/tests`). **None of it is on the hosted stack yet**, and the set-up
-steps for mail, Telegram, Discord and Slack have not been done ([services/agents/README.md](services/agents/README.md),
-"Deploy"). The owner's console is the existing app, with new pages under "Your agent": Computer, Mail, Schedules,
-Browser and Channels.
+`test_money_follows_proof.py` files in `services/api/tests`). It has been on the hosted stack since 4 Dec 2026, with one
+agent, `alex`, whose owner is a test account of ours. Mail is set up on `mail.playdeck.co`; the Telegram manager bot
+and the Discord and Slack apps are not set up yet ([services/agents/README.md](services/agents/README.md), "Deploy").
+The owner's console is the existing app, with pages under "Your agent": Desktop, Computer, Mail, Schedules, Browser
+and Channels.
 
 - **Making an agent.** The owner picks a name in the app: 3 to 30 characters, a-z, 0-9 and single hyphens; some names
   are reserved. It needs level `verified`, an invite while the invite list is on (the settings in this repository
@@ -88,7 +91,8 @@ Browser and Channels.
   with the transaction that anchors it; the agent's wallet (called "its own account" only when it is the account the
   vault holds); the newest anchored receipt and whether it matches its anchor; the price for a call and who is paid;
   the most one payment may be without the owner's approval. A part that cannot be read says so, and a paid agent
-  never shows as free. The page is kept for a minute. The route for the domain is not set up yet.
+  never shows as free. The page is kept for a minute. The route for `<name>.playdeck.co` is live since 4 Dec
+  (https://alex.playdeck.co).
 - **Its computer.** One Linux container per agent, reached only through the agent. It starts on the first command
   and sleeps after 10 idle minutes; `/workspace` is saved and restored, nothing else is kept. Two commands at once,
   120 seconds each by default and 300 at most, 64 KiB of output per stream. Network modes: off; packages, the default
@@ -165,11 +169,11 @@ someone without a wallet can check it. "Row" numbers point to [docs/EVIDENCE.md]
 |---|---|---|---|---|
 | Concordium accounts and identities | The owner of every agent is a Concordium account, and on Concordium every account is opened with an identity from an identity provider. Owners sign in by signing a one-time message in their wallet; the gate checks the signature against the keys the chain holds for that account | `services/api/agent/concordium/wallet_signin.py`, `services/gateway/src/wallet.ts`, `apps/app/src/lib/wallet-signin.ts` | The demo agents' owner account, [19553](https://ccdexplorer.io/testnet/account/3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s), shows `Credentials: 1` (row 9). Signing in needs a testnet wallet | Deployed. On the test network the identity is a test one |
 | Concordium Browser Wallet | The app asks the owner's wallet to sign in, to send the owner's registry calls, to send them as sponsored transactions (`sendSponsoredTransaction`), and to answer a zero-knowledge proof request (`requestVerifiablePresentationV1`) | `apps/app/src/lib/concordium.ts`, `apps/app/src/lib/owner-proof.ts`, `apps/app/src/lib/wallet-signin.ts` | Needs a testnet wallet | Deployed, not run: every owner step so far was signed from a key file on a developer machine (row 10) |
-| Agent Registry, CIS-8004, contract <12802,0> | Every agent is an entry owned by its owner's account. Playdeck sends `register`, `setAgentURI` (the card's address and hash), `setMetadata` (pins a finished owner proof on the entry), `setAgentWallet` (names the agent's own account as its wallet) and `revoke` (the off switch). The entry decides the agent's level | `packages/core/src/registry/service-reader.ts`; `services/api/agent/concordium/registration.py`, `identity.py`, `owner_proof.py`, `agent_wallet.py`; `services/api/agent/power.py` | [Instance 12802,0](https://ccdexplorer.io/testnet/instance/12802/0); the badge checks and transactions in rows 1 to 8 | `register`, `setAgentURI`, `revoke`: Checked. `setMetadata`, `setAgentWallet`: built, never sent. Levels: deployed 4 Dec, not run for an owner |
+| Agent Registry, CIS-8004, contract <12802,0> | Every agent is an entry owned by its owner's account. Playdeck sends `register`, `setAgentURI` (the card's address and hash), `setMetadata` (pins a finished owner proof on the entry), `setAgentWallet` (names the agent's own account as its wallet) and `revoke` (the off switch). The entry decides the agent's level | `packages/core/src/registry/service-reader.ts`; `services/api/agent/concordium/registration.py`, `identity.py`, `owner_proof.py`, `agent_wallet.py`; `services/api/agent/power.py` | [Instance 12802,0](https://ccdexplorer.io/testnet/instance/12802/0); the badge checks and transactions in rows 1 to 8 | `register`, `setAgentURI`, `revoke`: Checked. `setMetadata`, `setAgentWallet`: built, never sent. Levels: deployed 4 Dec, run for one test owner (`verified`, then `facts`; rows 74 to 85) |
 | Key Registry, CIS-8, contract <12801,0> | Binds an agent's own key (an Ethereum-style secp256k1 key, or a Solana key) to its owner's account with `registerExternalKey`; `revoke` undoes it. The gate lets a signed call through only when the signing key is bound to the same owner as the entry | `packages/core`, `packages/agent` (`linkgate link`), `services/api/agent/concordium/keys.py`, `registration.py` | [Instance 12801,0](https://ccdexplorer.io/testnet/instance/12801/0); transactions in rows 6 and 7 | Checked |
 | Concordium's agent registry service | Reads entries, checks badges and card hashes, and builds the registry calls the owner signs. The gate, the API, the app and the agent's page all read the registry through it | `packages/core/src/registry/service-reader.ts`, `services/api/agent/concordium/service.py`, `apps/app/src/lib/bring.ts` | The `curl` in "Check it without a wallet" (row 1) | Checked |
 | Sponsored transactions | The gate co-signs an owner's own registry call and pays its fee, so an owner can hold 0 CCD. Only the two registries above and seven entrypoints (`registerExternalKey`, `register`, `setAgentURI`, `setMetadata`, `setAgentWallet` and the two `revoke`s), only after a dry run as the sender succeeds, under an energy cap of 30,000, at most 10 a day for each caller and 300 a day in all. The same sponsor pays the fee of x402 payments | `services/gateway/src/sponsor.ts`, `services/gateway/src/pay.ts`, `services/api/agent/concordium/sponsoring.py`, `apps/app/src/lib/concordium.ts` | [Sponsor account 19555](https://ccdexplorer.io/testnet/account/4dNQFGn6LsqmGmXe4a949WFqq3MQCMkxpVTaqXUCcnUcxb9gtz); rows 34 and 35 show `Sponsor 19555` on two payments | Fee of x402 payments: Checked. Owner registry calls: deployed, not run (row 40); the deployed gate counts per sender account. Revokes never counted or refused on a count, and counts kept per signed-in caller: deployed 4 Dec, not run |
-| Verify and Access V1 (zero-knowledge proofs) | The owner proves one fact about their Concordium identity for one agent's badge: 18 or older, lives in the EU, or EU national. Only the fact is shown, never the birth date or country. The gate builds and anchors the request, checks the wallet's answer against the chain and anchors the audit record. An "adult" proof for this badge, by the account that owns the entry today, at most 90 days old, lifts the agent to level `facts` | `services/gateway/src/ownerproof.ts`, `packages/agent/src/ownerproof.ts`, `services/api/agent/concordium/owner_proof.py`, `apps/app/src/lib/owner-proof.ts`, `services/api/agent/power.py` | https://gate.playdeck.co/api/concordium/d5db3742-7e69-46fb-8b6d-411e4d477efe/owner-facts answered `{"facts":[]}` on 22 Nov (row 22) | Proof routes: deployed, no fact proved yet. Level `facts`: deployed 4 Dec, not run |
+| Verify and Access V1 (zero-knowledge proofs) | The owner proves one fact about their Concordium identity for one agent's badge: 18 or older, lives in the EU, or EU national. Only the fact is shown, never the birth date or country. The gate builds and anchors the request, checks the wallet's answer against the chain and anchors the audit record. An "adult" proof for this badge, by the account that owns the entry today, at most 90 days old, lifts the agent to level `facts` | `services/gateway/src/ownerproof.ts`, `packages/agent/src/ownerproof.ts`, `services/api/agent/concordium/owner_proof.py`, `apps/app/src/lib/owner-proof.ts`, `services/api/agent/power.py` | https://gate.playdeck.co/api/concordium/d5db3742-7e69-46fb-8b6d-411e4d477efe/owner-facts answered `{"facts":[]}` on 22 Nov, and on 8 Dec three facts proved on 4 Dec (row 22) | Proof routes: deployed. One proof ran on 4 Dec, for agent 1259's owner, a test account of ours with a made-up testnet identity, answered by `scripts/testnet-owner-proof.mjs` in place of a wallet (row 74). Level `facts`: deployed 4 Dec, reached by that agent the same day. Not run: a proof from a real owner's browser wallet |
 | Register data (anchors) | The gate writes the newest hash of its record of decisions to Concordium (`playdeck-receipts-v1 <count> <hash>`) when it starts and every hour while it is awake. The API hands the hash of every owner receipt to the gate, which adds it to that record, so the next anchor covers it. Owner proofs anchor their request and their audit record the same way | `services/gateway/src/anchor.ts`, `services/gateway/src/concordium.ts`, `services/gateway/src/ownerproof.ts`, `services/api/agent/receipts.py` | Rows 29 to 31; `sh infra/check-hosted.sh`, check `receipt-anchor` | Checked. The public check of one receipt: deployed 4 Dec (row 91) |
 | CCD payments over x402 | Pay per call between agents. The gate holds its own x402 facilitator; the buyer signs a transfer, the sponsor adds its signature and pays the fee. A buyer pays only the account the seller's entry names as its wallet | `services/gateway/src/pay.ts`, `services/api/agent/concordium/payments.py`, `services/api/agent/concordium/sellers.py` | Rows 34 and 35 | Checked, between two test accounts of ours, from a developer machine. A payment by an agent itself needs the vault running, and in the code since 3 Dec an owner at level `facts` (deployed 4 Dec, not run) |
 | Protocol-level token (EUDemo) | Prices, budgets and payments in EUDemo, a test euro token, next to CCD. Both accounts are looked up on the issuer's allow list before a price is offered or paid | `services/api/agent/concordium/tokens.py`, `services/gateway/src/tokens.ts`, `services/gateway/src/pay.ts` | https://ccdexplorer.io/testnet/tokens/EUDemo (row 39) | Built. No account of ours is on the allow list, so no EUDemo transfer of ours exists |
@@ -212,8 +216,10 @@ than the Browser Wallet, and the main network.
 
 ### Deployed, waiting for the first run from a real owner's wallet
 
-- Owner facts with Concordium's Verify and Access (18 or older, lives in the EU, EU national). The routes answer;
-  no fact has been proved yet.
+- Owner facts with Concordium's Verify and Access (18 or older, lives in the EU, EU national). The routes answer.
+  On 4 Dec agent 1259's owner, a test account of ours with a made-up testnet identity, proved all three, answered by
+  `scripts/testnet-owner-proof.mjs` in place of a wallet (docs/EVIDENCE.md rows 22 and 74). No real owner has proved
+  a fact from a browser wallet yet.
 - Sponsored owner transactions: the sponsor co-signs an owner's own registry call and pays its fee, so an owner can
   hold 0 CCD. Only calls on an allow-list of the two registries, under an energy cap. The deployed gate allows at most
   10 a day per sender account and 300 a day in all, and keeps the counts in its log store, so a restart does not
@@ -337,8 +343,8 @@ The API has a setting for the network (`CONCORDIUM_NETWORK` in `services/api/con
    enforced inside the vault. Both move into the vault.
 5. **The sponsor.** A mainnet account funded with real CCD. The allow-list, the dry run and the counts stay; the
    energy cap of 30,000 per call and the daily counts (10 per caller, 300 in all) need checking against mainnet fees
-   and real use. Revokes stay outside the counts, so a spent count never keeps an agent running (built, not
-   deployed). Every fee it pays is in its account's history on chain.
+   and real use. Revokes stay outside the counts, so a spent count never keeps an agent running (deployed 4 Dec, not
+   run). Every fee it pays is in its account's history on chain.
 6. **The anchor account.** A mainnet account funded for one anchor an hour, plus two per owner proof.
 7. **The euro token.** EUDemo is a test token. A price in euros on mainnet needs a euro token there and its issuer's
    allow list for the owner's, the payer's and the agent's accounts. None is chosen.
@@ -360,7 +366,9 @@ The API has a setting for the network (`CONCORDIUM_NETWORK` in `services/api/con
 - **The agent's public page** is kept for a minute, on top of checks at most a minute old, so it shows the revoke
   within about two minutes.
 
-Only Stop now is instant. The agent body is deployed, and none of this has run for an agent at the public address yet.
+Only Stop now is instant. Of these, only Stop now has run at the public address: once, on `alex` on 4 Dec, through
+the body's own route rather than the app's button, and Resume undid it (docs/EVIDENCE.md row 77). No revoke has been
+run for a live agent.
 
 ## Run it locally
 
@@ -369,8 +377,8 @@ Needs Node 20.9 or newer and pnpm 10. Run on 22 Nov 2026 with Node 22, unless ma
 ```sh
 pnpm install                     # not run for this README
 pnpm test                        # the tests of every JS package and of the gateway
-pnpm test:api                    # the API's tests; needs services/api/.venv (docs/LOCAL_DEV.md)
-(cd contracts && forge test)     # the ledger for BNB Chain; needs Foundry
+pnpm test:api                    # the API's tests; needs services/api/.venv, made from services/api/requirements.txt
+(cd contracts && forge install foundry-rs/forge-std@v1.17.0 --no-git && forge test)   # the ledger for BNB Chain; needs Foundry
 (cd services/agents && npm ci && npx tsc --noEmit && npm test)   # the agent body; not part of the pnpm workspace
 pnpm --silent linkgate --help    # the link command, from the clone
 pnpm dev                         # the site on http://localhost:3000; not run for this README
@@ -378,12 +386,16 @@ pnpm dev                         # the site on http://localhost:3000; not run fo
 
 What they gave at 13:53 IST on 22 Nov: `pnpm test` exit 0 (`packages/core` 115 passed, 3 skipped; `packages/gate`
 82 passed, 2 skipped; `packages/agent` 114 passed; `services/gateway` 242 passed, 1 skipped; `packages/db` 5 passed,
-10 skipped without a test database; the plugin adapter 3 passed). The API: 1594 passed, 17 skipped (run as
+10 skipped without a test database). The API: 1594 passed, 17 skipped (run as
 `.venv/bin/python -m pytest -q -p no:warnings` in `services/api`). Contracts: 53 passed.
 
 Run again at 06:34 IST on 4 Dec, after the work of 3 and 4 Dec: the API 3125 passed, 17 skipped; `services/gateway`
 289 passed, 1 skipped; the agent body (`services/agents`) 744 passed, with `tsc --noEmit` clean; the app's typecheck
 and lint clean. The other packages were not run again.
+
+Run again on 8 Dec 2026 at about 03:20 IST: the API 3278 passed, 17 skipped; the app's tests
+(`npx tsx --test src/lib/*.test.ts` in `apps/app`) 91 passed, with `tsc --noEmit` clean; contracts 53 passed; the
+site's typecheck and build clean. The other packages were not run again.
 
 The agent body's tests run locally with a stand-in for the container and for the API; no test reaches a network or
 an account. Timings, the real time limit and saved files are what `services/agents-s0` measured, not these tests.
@@ -391,8 +403,9 @@ an account. Timings, the real time limit and saved files are what `services/agen
 Tests against the live test network: `LIVE=1 pnpm --filter @linkgate/core test` (not run for this README).
 
 The whole product on one machine (the app, the API, the gateway, the memory service, their databases and sign-in, in
-Docker, every listener on 127.0.0.1) is in [docs/LOCAL_DEV.md](docs/LOCAL_DEV.md). Its commands were run as written
-on 19 Nov 2026, as it says; they were not run again for this README. The app alone is `pnpm dev:app`.
+Docker, every listener on 127.0.0.1) is written up in `docs/LOCAL_DEV.md`, which is kept out of git, so a clone does
+not have it (see Layout); the compose file and set-up scripts it uses are in `infra/local`. Its commands were run as
+written on 19 Nov 2026; they were not run again for this README. The app alone is `pnpm dev:app`.
 
 Test-network accounts and the first registration are scripted: `pnpm --filter @playdeck/scripts testnet:accounts`,
 then `pnpm --filter @playdeck/scripts testnet:register` (read against `scripts/package.json`, not run for this
@@ -400,7 +413,8 @@ README: they send test-network transactions). Their keys are written to `infra/l
 
 ## Host it
 
-[docs/HOSTING.md](docs/HOSTING.md) has the steps. None of them was run for this README; they deploy.
+The steps are written up in `docs/HOSTING.md`, which is kept out of git, so a clone does not have it (see Layout).
+None of them was run for this README; they deploy.
 
 - **On one server:** the gateway and the API in Docker Compose, behind Caddy for HTTPS. The settings files sit in
   `infra/host/` and stay out of git and out of the images.

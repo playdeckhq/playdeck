@@ -9,7 +9,7 @@ Sizes are MiB of random (incompressible) data, the worst case for the archive. "
 | 1 | Request without S0-Key refused | works | HTTP 401 |  |
 | 2 | Unknown path refused | works | HTTP 404 |  |
 | 3 | Worker reaches api.playdeck.co/health | does not work | no response, 5000 ms | TimeoutError: The operation was aborted due to timeout |
-| 4 | Worker reaches persona-api.tech-ff1.workers.dev/health | does not work | HTTP 404, 16 ms | Cloudflare error 1042 |
+| 4 | Worker reaches the API Worker's /health on the platform's shared Worker domain | does not work | HTTP 404, 16 ms | platform error 1042 |
 | 5 | Cold start (start() until first command ran) | measured | 1062 ms | round trip 1807 ms, instance standard-1 |
 | 6 | Entrypoint trusted the intercept CA | works | installed |  |
 | 7 | Command round trip (`true`, median of 5) | measured | 229 ms | inside the object 13 ms |
@@ -35,12 +35,12 @@ Sizes are MiB of random (incompressible) data, the worst case for the archive. "
 | 27 | packages: git clone from GitHub works | works | 7fd1a60b01f9 |  |
 | 28 | packages: git fetch from GitHub works | works |  |  |
 | 29 | packages: curl http://10.0.0.1 refused | works | HTTP 000 | curl exit 7 |
-| 30 | packages: curl workers.dev host refused | works | HTTP 403 | curl exit 0 |
+| 30 | packages: curl a host on the platform's shared Worker domain refused | works | HTTP 403 | curl exit 0 |
 | 31 | open: curl example.com works | works | HTTP 200 |  |
 | 32 | open: curl http://10.0.0.1 refused | works | HTTP 000 | curl exit 7 |
 | 33 | open: curl https://10.0.0.1 refused | works | HTTP 000 | curl exit 7 |
 | 34 | open: curl metadata address 169.254.169.254 refused | works | HTTP 403 | curl exit 0 |
-| 35 | open: curl our own workers.dev host refused | works | HTTP 403 | curl exit 0 |
+| 35 | open: curl our own host on the platform's shared Worker domain refused | works | HTTP 403 | curl exit 0 |
 | 36 | open: curl www.binance.com refused (wallet host) | works | HTTP 403 | curl exit 0 |
 | 37 | open: curl relay.walletconnect.org refused (wallet host) | works | HTTP 403 | curl exit 0 |
 | 38 | Secret added outside: header reaches httpbin.org | works |  | present=1 env_hits=0 pid1_env_hits=0 file_hits=0 |
@@ -144,7 +144,7 @@ API had answered once:
 | Target | Result |
 |---|---|
 | `https://api.playdeck.co/health` | 200 in 172, 191 and 194 ms |
-| `https://persona-api.tech-ff1.workers.dev/health` | 404 with Cloudflare error 1042 every time (a Worker may not fetch another Worker on the same account's workers.dev) |
+| The API Worker's `/health` on the platform's shared Worker domain | 404 with the platform's error 1042 every time (a Worker may not fetch another Worker of the same account at its shared-domain address) |
 
 What this decides for the body Worker: reach the API through a service binding to `persona-api` (no public hop,
 no 1042), and give the level check a timeout long enough for the API to wake (it took more than 5 s asleep).
