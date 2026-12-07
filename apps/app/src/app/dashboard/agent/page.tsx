@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Bot } from "lucide-react";
 
 import { AgentPreview } from "@/components/agent/AgentPreview";
+import { AgentFigure } from "@/components/ui/AgentFigure";
 import { WaitLine } from "@/components/ui/DotGrid";
 import { useDashboard } from "@/contexts/DashboardContext";
 import {
@@ -296,16 +297,18 @@ function LiveAgent({ agent, level, loadedAt, loading, onChanged }: LiveAgentProp
   const computerTime = agent.caps?.computer_seconds;
   return (
     <>
-      <Seal
-        icon={<Bot size={16} />}
-        title={agent.name}
-        line={levelWords(level)}
-        aside={
-          <span className={stopped ? "pd-pill pd-pill--stop" : "pd-pill pd-pill--ok"}>{stopped ? "Stopped" : "Active"}</span>
-        }
-      />
-      {computerTime && <Allowance usage={computerTime} renewsAt={nextAllowanceAt(loadedAt)} />}
-      <StopOrResume stopped={stopped} loading={loading} onChanged={onChanged} />
+      <section className="agt-hero" aria-label="Your agent">
+        <AgentFigure className="agt-hero-figure" />
+        <div className="agt-hero-words">
+          <b>{agent.name}</b>
+          <small>{levelWords(level)}</small>
+        </div>
+        <span className={stopped ? "pd-pill pd-pill--stop" : "pd-pill pd-pill--ok"}>{stopped ? "Stopped" : "Active"}</span>
+      </section>
+      <div className="agt-pair">
+        {computerTime && <Allowance usage={computerTime} renewsAt={nextAllowanceAt(loadedAt)} />}
+        <StopOrResume stopped={stopped} loading={loading} onChanged={onChanged} />
+      </div>
     </>
   );
 }

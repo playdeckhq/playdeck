@@ -17803,6 +17803,48 @@ button .dot-grid { color: inherit; }
   flex-direction: column;
   gap: 28px;
 }
+/* The live agent: the sign-in figure beside its name on a painted card, then its allowance and its off switch
+   side by side. */
+.agt-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px 14px 14px;
+  border-radius: 18px;
+  background: var(--look-art, var(--v2-group));
+  box-shadow: inset 0 0 0 1px var(--v2-surface-overlay);
+}
+img.agt-hero-figure {
+  width: 92px;
+  margin: 0;
+}
+.agt-hero-words {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.agt-hero-words b {
+  overflow: hidden;
+  color: var(--v2-ink);
+  font-family: var(--look-head-font);
+  font-size: 30px;
+  font-weight: var(--look-head-weight);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agt-hero-words small {
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+}
+.agt-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
 .agt-page a:focus-visible,
 .agt-page button:focus-visible,
 .agt-page input:focus-visible {
