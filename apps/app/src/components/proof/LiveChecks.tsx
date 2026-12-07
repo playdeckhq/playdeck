@@ -52,7 +52,7 @@ export function LiveChecks() {
       <section className="prf-section" id="check" aria-labelledby="prf-check-title">
         <h2 className="prf-h2" id="prf-check-title">Check it now</h2>
         <p className="prf-lede">
-          For the demo Playdeck (agent {DEMO_AGENT}): the registry entry, Concordium&apos;s badge check, the key binding, the
+          For the demo agent (agent {DEMO_AGENT}): the registry entry, Concordium&apos;s badge check, the key binding, the
           newest receipt anchor and the vault proof. No wallet, no key.
         </p>
         <button type="button" className="card-btn card-btn--main prf-run" onClick={checkNow} disabled={checking}>

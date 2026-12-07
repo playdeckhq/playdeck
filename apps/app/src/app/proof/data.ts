@@ -4,7 +4,8 @@
  * adding its evidence.
  *
  * Rule for the components table: a row is "Live" only with an evidence link a stranger can open.
- * Every transaction below was opened on ccdexplorer.io on 22 Nov 2026 and showed "Transaction Success".
+ * Every transaction below was opened on ccdexplorer.io on 22 Nov 2026 and showed "Transaction Success"; the owner-facts
+ * proof's record (67df8ee0…), added later, was opened on 8 Dec 2026 and showed the same.
  */
 import { DEMO_USER_ID, badgeCheckUrl, explorerAccount, explorerContract, explorerTransaction } from "@/lib/proof";
 
@@ -27,7 +28,7 @@ export const TOUR: TourStep[] = [
   {
     minutes: 1,
     title: "Press \"Check it now\" below",
-    detail: "Your browser asks Concordium about the demo Playdeck, a switched-off agent and two agents from other chains.",
+    detail: "Your browser asks Concordium about the demo agent, a switched-off agent and two agents from other chains.",
     href: "#check",
   },
   {
@@ -38,14 +39,14 @@ export const TOUR: TourStep[] = [
   },
   {
     minutes: 1,
-    title: "Open the demo Playdeck's public card and its Verify page",
+    title: "Open the demo agent's public card and its Verify page",
     detail: "No account needed. The Verify page also checks the Agent Card's signature in your browser.",
     href: `/verify/${DEMO_USER_ID}`,
   },
   {
     minutes: 1,
     title: "Open a receipt anchor on the explorer",
-    detail: "The hash of the Playdeck's record of decisions, written to Concordium when the gate starts and every hour while it is awake.",
+    detail: "The hash of the agent's record of decisions, written to Concordium when the gate starts and every hour while it is awake.",
     href: explorerTransaction("49c28a4aa84bc0e0d6f1384cb699db21050c3aeafd1e069ebb2d54eb788939a6"),
   },
   {
@@ -71,7 +72,7 @@ export interface ComponentRow {
 export const COMPONENTS: ComponentRow[] = [
   {
     part: "Agent Registry (CIS-8004)",
-    use: "Each Playdeck is an agent entry owned by its owner's account, with its card's hash pinned.",
+    use: "Each agent has an entry owned by its owner's account, with its card's hash pinned.",
     state: "Live",
     evidence: { label: "Agent 1259 registered", url: explorerTransaction("4b7d2d4777e285584ed484e4349363bebe32f4eaca4cf494cba6b35c772d633b") },
   },
@@ -101,15 +102,17 @@ export const COMPONENTS: ComponentRow[] = [
   },
   {
     part: "CCD payments over x402, sponsored fee",
-    use: "The Playdeck pays for a service inside its owner's limit, and is paid for a call at its owner's price; a sponsor carries the network fee. Run on 19 Nov between two test accounts of ours (indexes 19553 and 19554), the fee paid by our sponsor account (19555). Not run yet: a payment at the public address, or with another team's agent.",
+    use: "The agent pays for a service inside its owner's limit, and is paid for a call at its owner's price; a sponsor carries the network fee. Run on 19 Nov between two test accounts of ours (indexes 19553 and 19554), the fee paid by our sponsor account (19555). Not run yet: a payment at the public address, or with another team's agent.",
     state: "Live",
     evidence: { label: "Paid 0.02 CCD", url: explorerTransaction("5d3fe4e771f143861d0d98b232d2d815981b10e1372e3f20fd82813fb972eb2d") },
   },
   {
     part: "Verify and Access (owner facts)",
-    use: "A caller's owner proves a fact (18 or older, lives in the EU, EU national) without showing the document, and the gate checks it again on Concordium. Deployed. Step left: the first proof from a real owner's wallet.",
+    use: "A caller's owner proves a fact (18 or older, lives in the EU, EU national) without showing the document, and the gate checks it again on Concordium. Deployed. Run on 4 Dec for agent 1259's test owner, a test account of ours: an \"18 or older\" proof answered by a script in place of a wallet, from a made-up test identity. Step left: the first proof from a real owner's wallet.",
     state: "In build",
-    evidence: null,
+    // The proof's record on chain (docs/EVIDENCE.md, row 74). Made by scripts/testnet-owner-proof.mjs, not a wallet,
+    // which is why the row stays "In build".
+    evidence: { label: "18 or older, test owner, by script", url: explorerTransaction("67df8ee0c8a6b4a677d4f65eacb91ee5f4a902f543e5b7274f945f8cd1f911e1") },
   },
   {
     part: "Sponsored owner transactions",
@@ -119,7 +122,7 @@ export const COMPONENTS: ComponentRow[] = [
   },
   {
     part: "agentWallet check",
-    use: "Before it pays, the Playdeck reads who stands behind a seller and pays only the wallet the seller registered on its agent entry. Deployed. Step left: the first purchase from another team's agent; none has been made.",
+    use: "Before it pays, the agent reads who stands behind a seller and pays only the wallet the seller registered on its agent entry. Deployed. Step left: the first purchase from another team's agent; none has been made.",
     state: "In build",
     evidence: null,
   },
@@ -145,7 +148,7 @@ export interface EvidenceRow {
 const GATE_ON_ITS_TIMER = "The gate, when it starts and every hour while it is awake";
 
 export const EVIDENCE: EvidenceRow[] = [
-  { when: "18 Nov 21:45", what: "Demo Playdeck registered as agent 1259", amount: null, decidedBy: "The owner's account", transaction: "4b7d2d4777e285584ed484e4349363bebe32f4eaca4cf494cba6b35c772d633b" },
+  { when: "18 Nov 21:45", what: "Demo agent registered as agent 1259", amount: null, decidedBy: "The owner's account", transaction: "4b7d2d4777e285584ed484e4349363bebe32f4eaca4cf494cba6b35c772d633b" },
   { when: "18 Nov 22:16", what: "Record of decisions anchored", amount: null, decidedBy: GATE_ON_ITS_TIMER, transaction: "49c28a4aa84bc0e0d6f1384cb699db21050c3aeafd1e069ebb2d54eb788939a6" },
   { when: "19 Nov 02:14", what: "Record of decisions anchored", amount: null, decidedBy: GATE_ON_ITS_TIMER, transaction: "b5e69651057921746415c3593df64dcf0a6230a31a86bddbba50013400612db3" },
   { when: "19 Nov 02:34", what: "Paid for one answer, from test account 19553 to test account 19554, both ours; fee sponsored", amount: "0.02 CCD", decidedBy: "A spend limit the owner set", transaction: "5d3fe4e771f143861d0d98b232d2d815981b10e1372e3f20fd82813fb972eb2d" },
@@ -174,7 +177,7 @@ export const HONESTY: { title: string; body: string }[] = [
   },
   {
     title: "What the vault holds today",
-    body: "Sealed in the vault: the key that wraps the Playdeck's memory, and the Playdeck's own Concordium account. Not in it yet: app tokens (encrypted on our server), the owner's rules and the signing key. The vault runs for demos; when it is stopped, its row says so.",
+    body: "Sealed in the vault: the key that wraps the agent's memory, and the agent's own Concordium account. Not in it yet: app tokens (encrypted on our server), the owner's rules and the signing key. The vault runs for demos; when it is stopped, its row says so.",
   },
   {
     title: "What you still trust us for",
