@@ -24,7 +24,6 @@ import TaskToasts from "@/components/TaskToasts";
 import { Monogram, Avatar, BootLoader, type BootStage } from "@/components/ui";
 import { stepToPath } from "@/lib/onboarding";
 import AppTopBar from "@/components/AppTopBar";
-import TodayPanel from "@/components/TodayPanel";
 import { usePersonaFace } from "@/lib/persona-face";
 import { useDesignScale } from "@/lib/design-scale";
 import GuidedTour from "@/components/GuidedTour";
@@ -173,14 +172,9 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     );
   };
 
-  const onToday = pathname === "/dashboard/chat" || pathname.startsWith("/dashboard/chat/");
-  const showRail = onToday;
-
   return (
     <div
-      className={`app-shell-v2 ${showRail ? "" : "no-rail"} ${
-        sidebarCollapsed ? "sidebar-collapsed" : ""
-      }`}
+      className={`app-shell-v2 ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}
     >
       <div className="mobile-header">
         <button
@@ -371,8 +365,6 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         <AppTopBar />
         {children}
       </main>
-
-      {onToday && <TodayPanel />}
 
       <TaskToasts />
       <GuidedTour

@@ -47,6 +47,7 @@ import ChatHistorySidebar from "./ChatHistorySidebar";
 import MatchCard from "./MatchCard";
 import TodayStart from "./TodayStart";
 import LiveSteps from "./LiveSteps";
+import { AgentFace, MsgWho } from "./MsgHead";
 import IntroPreviewModal from "./IntroPreviewModal";
 import ApprovalCard, { type PendingApproval } from "./ApprovalCard";
 import IncomingRequestCard from "./IncomingRequestCard";
@@ -298,13 +299,15 @@ function MessageRowInner({
   return (
     <>
       <div className={`msg ${isAria ? "aria" : "user"}`}>
-        {isAria && (
-          <span className="msg-persona-face">
-            <Avatar size="sm" src={personaAvatarUrl} name="Your agent" />
+        {isAria ? (
+          <AgentFace src={personaAvatarUrl} />
+        ) : (
+          <span className="msg-user-avatar" aria-label={userName}>
+            <Avatar size="sm" src={userAvatarUrl} name={userName} />
           </span>
         )}
         <div className="bubble">
-          {isAria && !showTyping && <p className="msg-who">Your agent</p>}
+          {!showTyping && <MsgWho name={isAria ? "Agent" : "You"} at={message.at} />}
           {showTyping && (
             <LiveSteps
               toolCalls={message.toolCalls || []}
@@ -333,11 +336,6 @@ function MessageRowInner({
             <p className="msg-error body-s">{message.error}</p>
           )}
         </div>
-        {!isAria && (
-          <span className="msg-user-avatar" aria-label={userName}>
-            <Avatar size="sm" src={userAvatarUrl} name={userName} />
-          </span>
-        )}
       </div>
       {isAria && message.actionSummary && message.actionSummary.length > 0 && (
         <ActionSummaryBlock items={message.actionSummary} />
@@ -416,10 +414,15 @@ export default function ChatInterface() {
     conversationId,
     setConversationId,
     hydrated,
+    askTick,
   } = useChat();
   // The chat draft lives inside ChatInput (so keystrokes don't re-render the
   // thread). We only need an imperative handle to clear/focus it.
   const chatInputRef = useRef<ChatInputHandle>(null);
+  // The header's "Ask agent" puts the cursor in the box. Zero is the count before anyone has pressed it.
+  useEffect(() => {
+    if (askTick > 0) chatInputRef.current?.focus();
+  }, [askTick]);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   // Holds the in-flight SSE fetch's abort handle so the Stop button (and
@@ -810,7 +813,7 @@ export default function ChatInterface() {
       const cmd = parseSlashCommand(text);
       if (!cmd) return false;
 
-      const userMsg: ChatMessage = { role: "user", content: text };
+      const userMsg: ChatMessage = { role: "user", content: text, at: new Date().toISOString() };
 
       if (cmd.kind === "help") {
         setMessages((prev) => [
@@ -1076,10 +1079,12 @@ export default function ChatInterface() {
     // they diverge (New chat / history switch mid-stream).
     sendConversationIdRef.current = conversationId;
 
-    const userMsg: ChatMessage = { role: "user", content: text };
+    const at = new Date().toISOString();
+    const userMsg: ChatMessage = { role: "user", content: text, at };
     const placeholder: ChatMessage = {
       role: "assistant",
       content: "",
+      at,
       thinking: "",
       toolCalls: [],
       streaming: true,

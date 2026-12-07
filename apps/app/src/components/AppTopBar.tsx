@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { History, MessageSquarePlus } from "lucide-react";
+import { History, MessageSquarePlus, ReceiptText, Sparkles } from "lucide-react";
 import { useChat } from "@/contexts/ChatContext";
 import {
   useDashboardActivity,
@@ -19,8 +20,6 @@ interface PageHead {
   note: string;
 }
 
-const TODAY = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
-
 /** "1 thing", "3 things". */
 function countOf(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
@@ -28,7 +27,7 @@ function countOf(count: number, one: string, many: string): string {
 
 // Matched by prefix, in this order, so a page's sub-routes carry its head too.
 const HEADS: [string, (counts: DashboardActivityCounts) => PageHead][] = [
-  ["/dashboard/chat", () => ({ title: "Today", note: TODAY.format(new Date()) })],
+  ["/dashboard/chat", () => ({ title: "Today", note: "Talk to your agent and see what it did today" })],
   [
     "/dashboard/inbox",
     (counts) => ({
@@ -88,7 +87,7 @@ const TEAM_PAGE = /^\/dashboard\/groups\/[^/]+/;
 
 export default function AppTopBar() {
   const pathname = usePathname();
-  const { newChat, toggleHistory, messages } = useChat();
+  const { newChat, toggleHistory, askAgent, messages } = useChat();
   const { counts } = useDashboardActivity();
 
   if (TEAM_PAGE.test(pathname)) return null;
@@ -105,7 +104,7 @@ export default function AppTopBar() {
     <div className="topbar-v2" data-tone={page?.tone}>
       {Mark && (
         <span className="topbar-mark" aria-hidden="true">
-          <Mark size={17} />
+          <Mark size={20} />
         </span>
       )}
       <div className="topbar-words">
@@ -129,11 +128,18 @@ export default function AppTopBar() {
               aria-label="Chat history"
               title="Chat history"
             >
-              <History size={15} />
+              <History size={16} />
             </button>
-            <button type="button" className="new-chat-btn" onClick={newChat}>
-              <MessageSquarePlus size={15} />
-              New chat
+            <button type="button" className="icon-btn" onClick={newChat} aria-label="New chat" title="New chat">
+              <MessageSquarePlus size={16} />
+            </button>
+            <Link className="topbar-btn" href="/dashboard/receipts">
+              <ReceiptText size={16} aria-hidden="true" />
+              <span>Open receipts</span>
+            </Link>
+            <button type="button" className="topbar-btn is-primary" onClick={askAgent}>
+              <Sparkles size={16} aria-hidden="true" />
+              <span>Ask agent</span>
             </button>
           </>
         )}

@@ -1,32 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { CalendarDays } from "lucide-react";
-import { Avatar } from "@/components/ui";
-import { useDashboard } from "@/contexts/DashboardContext";
+import { useToday, type CalendarEvent } from "@/components/today/TodayContext";
 import { useDashboardActivity } from "@/contexts/DashboardActivityContext";
-import { apiGet } from "@/lib/api";
-import { getReceipts, wordsFor } from "@/lib/receipts";
+import { AgentFace, MsgWho } from "./MsgHead";
 import { QUICK_PROMPTS, type QuickPrompt } from "./quickPrompts";
-import SetupSteps, { calendarConnected, type ConnectionsAnswer } from "./SetupSteps";
+import SetupSteps from "./SetupSteps";
 
-interface CalendarEvent {
-  title: string;
-  start: string;
-  all_day: boolean;
-}
-
-interface Day {
-  /** Null when the calendar cannot be read (not connected, or the read failed): nothing is said about it then. */
-  events: CalendarEvent[] | null;
-  /** Whether the calendar is connected, whatever became of today's events. Null when that could not be read. */
-  calendarConnected: boolean | null;
-  /** What it settled alone under the owner's rules in the last day, refusals included. */
-  handled: number;
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 const SHOWN_EVENTS = 3;
 
 function greeting(hour: number): string {
@@ -39,50 +21,6 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 
 const timeOf = (event: CalendarEvent) =>
   event.all_day ? "All day" : new Date(event.start).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-function useDay(userId: string | undefined): Day | null {
-  const [day, setDay] = useState<Day | null>(null);
-
-  useEffect(() => {
-    if (!userId) return;
-    let cancelled = false;
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    // Either read may fail on its own. A failed one is left out of what is said, never reported as an empty day.
-    const events = apiGet<{ available: boolean; events: CalendarEvent[] }>(
-      `/api/connections/calendar/today?tz=${encodeURIComponent(zone)}`,
-    )
-      .then((answer) => (answer.available ? answer.events : null))
-      .catch((error: unknown) => {
-        console.warn("Today: the calendar did not load.", error);
-        return null;
-      });
-    const handled = getReceipts(userId)
-      .then((answer) => {
-        if (!answer.available) return 0;
-        const since = Date.now() - DAY_MS;
-        return answer.receipts.filter((r) => Date.parse(r.at) >= since && wordsFor(r).group !== "you").length;
-      })
-      .catch((error: unknown) => {
-        console.warn("Today: the receipts did not load.", error);
-        return 0;
-      });
-    // The same read as the setup steps make, so the shared GET cache answers both with one request.
-    const connected = apiGet<ConnectionsAnswer>("/api/connections/")
-      .then(calendarConnected)
-      .catch((error: unknown) => {
-        console.warn("Today: the app connections did not load.", error);
-        return null;
-      });
-    void Promise.all([events, handled, connected]).then(([readEvents, readHandled, readConnected]) => {
-      if (!cancelled) setDay({ events: readEvents, handled: readHandled, calendarConnected: readConnected });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId]);
-
-  return day;
-}
 
 /**
  * The persona's first turn on Today, said in the same shape as its other messages and built from the owner's own
@@ -100,9 +38,8 @@ export default function TodayStart({
   onPick: (text: string) => void;
   busy: boolean;
 }) {
-  const { user } = useDashboard();
   const { counts } = useDashboardActivity();
-  const day = useDay(user?.id);
+  const day = useToday();
   // Read once, so the greeting does not change between the server and the browser render.
   const [hello] = useState(() => greeting(new Date().getHours()));
 
@@ -137,11 +74,9 @@ export default function TodayStart({
 
   return (
     <div className="msg aria today-start">
-      <span className="msg-persona-face">
-        <Avatar size="sm" src={faceSrc} name="Your agent" />
-      </span>
+      <AgentFace src={faceSrc} />
       <div className="bubble">
-        <p className="msg-who">Your agent</p>
+        <MsgWho name="Agent" />
         <p className="ts-line">
           {hello}
           {firstName ? `, ${firstName}` : ""}.{summary && ` ${summary}`}

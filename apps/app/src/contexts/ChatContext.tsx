@@ -43,14 +43,17 @@ type HistoryRow = {
   role: "user" | "assistant" | "system";
   content: string;
   actions?: ChatMessage["actions"];
+  created_at?: string | null;
 };
 
 const rowsToMessages = (rows: HistoryRow[]): ChatMessage[] =>
   rows.map((r): ChatMessage => {
-    if (r.role === "user") return { role: "user", content: r.content, actions: r.actions || undefined };
+    const at = r.created_at || undefined;
+    if (r.role === "user") return { role: "user", content: r.content, at, actions: r.actions || undefined };
     const { text, summary } = splitActionSummary(r.content);
     return {
       role: "assistant",
+      at,
       posted: r.role === "system" || undefined,
       content: text,
       actions: r.actions || undefined,
@@ -89,6 +92,9 @@ interface ChatContextValue {
   loadConversation: (id: string) => Promise<void>;
   historyOpen: boolean;
   toggleHistory: () => void;
+  /** Goes up by one each time the owner asks for the box from outside the chat (the header's "Ask agent"). */
+  askTick: number;
+  askAgent: () => void;
 }
 
 const ChatContext = createContext<ChatContextValue>({
@@ -101,6 +107,8 @@ const ChatContext = createContext<ChatContextValue>({
   loadConversation: async () => {},
   historyOpen: false,
   toggleHistory: () => {},
+  askTick: 0,
+  askAgent: () => {},
 });
 
 export function useChat() {
@@ -371,6 +379,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const toggleHistory = useCallback(() => setHistoryOpen((v) => !v), []);
+  const [askTick, setAskTick] = useState(0);
+  const askAgent = useCallback(() => setAskTick((tick) => tick + 1), []);
 
   const newChat = useCallback(() => {
     // Mint the id client-side (rather than null) so it can be persisted
@@ -443,6 +453,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     loadConversation,
     historyOpen,
     toggleHistory,
+    askTick,
+    askAgent,
   };
 
   return (

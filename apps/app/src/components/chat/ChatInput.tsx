@@ -12,7 +12,8 @@ import {
 import Link from "next/link";
 import {
   ArrowUp,
-  Plus,
+  Send,
+  Sparkles,
   Mic,
   MicOff,
   SlidersHorizontal,
@@ -710,15 +711,6 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                 disabled={disabled}
                 aria-label="Chat with your agent"
               />
-              <button
-                type="button"
-                className="send-btn"
-                onClick={handleSend}
-                disabled={!hasText || disabled}
-                aria-label="Send"
-              >
-                <ArrowUp />
-              </button>
             </div>
             <div className="row-2">
               <div className="tools">
@@ -734,7 +726,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                     aria-expanded={addOpen}
                     aria-label="Ways to start"
                   >
-                    <Plus />
+                    <Sparkles />
                   </button>
                   {addOpen && (
                     <div className="tool-popover-menu" role="menu">
@@ -808,7 +800,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                     ) : (
                       <SlidersHorizontal />
                     )}
-                    {appsInReach ? reachLine(appsInReach.length) : "Apps"}
+                    <span className="tool-btn-label">{appsInReach ? reachLine(appsInReach.length) : "Apps"}</span>
                   </button>
                   {toolsOpen && (
                     <div className="tool-popover-menu wide" role="menu">
@@ -839,6 +831,15 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
               </button>
             </div>
           </div>
+          <button
+            type="button"
+            className="send-btn"
+            onClick={handleSend}
+            disabled={!hasText || disabled}
+            aria-label="Send"
+          >
+            <Send />
+          </button>
         </div>
 
         <div className="disclaimer">

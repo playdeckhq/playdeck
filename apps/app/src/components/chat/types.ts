@@ -24,6 +24,8 @@ export interface ActionSummaryItem {
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+  /** When it was said, as an ISO time. Missing on a client-only line whose time was never recorded. */
+  at?: string;
   /** Reasoning stream (only when the provider exposes it). */
   thinking?: string;
   /** Live tool-call progress while the SSE is open. */
