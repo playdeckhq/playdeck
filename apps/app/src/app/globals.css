@@ -1552,7 +1552,10 @@ textarea.input { resize: vertical; min-height: 88px; }
 .genui-list.is-nested { margin-top: 4px; gap: 4px; }
 
 /* table */
-.genui-table-wrap { overflow-x: auto; }
+/* Nothing in the chat scrolls sideways, so a result table wraps inside its card. Words break only between words;
+   a cell holding a long unbroken run (an id, hash, URL or JSON; marked .is-token by GenUiResult) may break anywhere,
+   so it never pushes the table past the card. The card's own width decides the narrow layout, not the window's. */
+.genui-table-wrap { container-type: inline-size; }
 .genui-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .genui-table th {
   text-align: left;
@@ -1563,16 +1566,49 @@ textarea.input { resize: vertical; min-height: 88px; }
   letter-spacing: 0.4px;
   border-bottom: 1px solid var(--v2-rule);
   padding: 6px 10px;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 .genui-table td {
   padding: 7px 10px;
   border-bottom: 1px solid var(--v2-rule);
   color: var(--ink);
   vertical-align: top;
-  word-break: break-word;
+  overflow-wrap: break-word;
 }
+.genui-table td.is-token { overflow-wrap: anywhere; }
 .genui-table tr:last-child td { border-bottom: none; }
+
+/* A table of four or more columns in a narrow card: each row becomes a group of label and value lines, rows split by
+   the same hairline. The head row leaves the view but stays for screen readers. */
+@container (max-width: 520px) {
+  .genui-table.is-wide,
+  .genui-table.is-wide :is(tbody, tr, td) { display: block; }
+  .genui-table.is-wide thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .genui-table.is-wide tr { padding: 8px 0; border-bottom: 1px solid var(--v2-rule); }
+  .genui-table.is-wide tr:first-child { padding-top: 2px; }
+  .genui-table.is-wide tr:last-child { padding-bottom: 0; border-bottom: none; }
+  .genui-table.is-wide td {
+    display: grid;
+    grid-template-columns: minmax(72px, 36%) minmax(0, 1fr);
+    gap: 10px;
+    padding: 3px 0;
+    border-bottom: none;
+  }
+  .genui-table.is-wide td::before {
+    content: attr(data-label);
+    color: var(--ink-muted);
+    font-size: 12px;
+    font-weight: 600;
+    overflow-wrap: break-word;
+  }
+}
 
 /* status */
 .genui-status { display: flex; flex-direction: column; gap: 6px; }

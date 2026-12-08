@@ -349,14 +349,24 @@ function tableColumns(rows: Record<string, unknown>[]): string[] {
   return cols.slice(0, 8);
 }
 
+// An unbroken run this long (an id, hash, address, URL or email) is allowed to break anywhere. Shorter words keep
+// whole, so a name never splits mid-word just because its column is narrow.
+const LONG_TOKEN_RE = /\S{21,}/;
+function hasLongToken(text: string): boolean {
+  return LONG_TOKEN_RE.test(text);
+}
+
 function TableView({ rows, cols }: { rows: Record<string, unknown>[]; cols: string[] }) {
   const [showAll, setShowAll] = useState(false);
   const LIMIT = 8;
   const visible = showAll ? rows : rows.slice(0, LIMIT);
   const cell = (v: unknown) => (isScalar(v) ? formatScalar(v as Scalar) : JSON.stringify(v));
+  // From four columns on, a narrow card shows each row as label and value pairs (globals.css, .genui-table.is-wide):
+  // four or more columns squeezed side by side leave each one a word wide.
+  const wide = cols.length >= 4;
   return (
     <div className="genui-table-wrap">
-      <table className="genui-table">
+      <table className={wide ? "genui-table is-wide" : "genui-table"}>
         <thead>
           <tr>
             {cols.map((c) => (
@@ -367,9 +377,14 @@ function TableView({ rows, cols }: { rows: Record<string, unknown>[]; cols: stri
         <tbody>
           {visible.map((r, i) => (
             <tr key={i}>
-              {cols.map((c) => (
-                <td key={c}>{cell(r[c])}</td>
-              ))}
+              {cols.map((c) => {
+                const text = cell(r[c]);
+                return (
+                  <td key={c} data-label={humanizeKey(c)} className={hasLongToken(text) ? "is-token" : undefined}>
+                    {text}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>
