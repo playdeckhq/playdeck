@@ -84,7 +84,7 @@ class UnknownGuest(ValueError):
 class Person:
     ref: str
     name: str
-    source: str  # "team", "network", "calendar" or "email"
+    source: str  # "team", "calendar" or "email"
     sub: str
     email: str | None = None  # shown in the browser only for calendar contacts and typed addresses
     avatar_url: str | None = None
@@ -161,8 +161,14 @@ def _team_people(owner_id: str) -> list[Person]:
         for row in mine
         if _normalize_group_permissions(row.get("permissions"), row.get("role")).get("can_query_calendar")
     }
-    group_ids = sorted({row["group_id"] for row in mine})
-    groups = sb.table("persona_groups").select("id,name").in_("id", group_ids).execute().data or []
+    # An archived team is no longer a link between its members (api/groups.py refuses it the same way).
+    groups = (
+        sb.table("persona_groups").select("id,name").in_("id", sorted({row["group_id"] for row in mine}))
+        .is_("archived_at", "null").execute().data or []
+    )
+    group_ids = sorted(g["id"] for g in groups)
+    if not group_ids:
+        return []
     group_name = {g["id"]: g.get("name") or "your team" for g in groups}
     members = sb.table("persona_group_members").select("group_id,user_id").in_("group_id", group_ids).execute().data or []
 
@@ -200,51 +206,18 @@ def _agents_by_user(user_ids: list[str]) -> dict[str, dict]:
     return {r["user_id"]: r for r in rows}
 
 
-def _network_people(owner_id: str) -> list[Person]:
-    """The other side of each accepted agent conversation, and of each meeting proposal, that is on Playdeck."""
-    sb = _sb()
-    own = sb.table("persona_agents").select("agent_id").eq("user_id", owner_id).limit(1).execute().data or []
-    other_agents: set[str] = set()
-    if own:
-        agent_id = own[0]["agent_id"]
-        started = sb.table("dm_threads").select("receiver_id").eq("initiator_id", agent_id).eq("status", "accepted").execute().data or []
-        received = sb.table("dm_threads").select("initiator_id").eq("receiver_id", agent_id).eq("status", "accepted").execute().data or []
-        other_agents |= {r["receiver_id"] for r in started if r.get("receiver_id")}
-        other_agents |= {r["initiator_id"] for r in received if r.get("initiator_id")}
-
-    other_users: set[str] = set()
-    if other_agents:
-        rows = sb.table("persona_agents").select("user_id").in_("agent_id", sorted(other_agents)).execute().data or []
-        other_users |= {r["user_id"] for r in rows if r.get("user_id")}
-    proposed = sb.table("agent_tasks").select("recipient_user_id").eq("initiator_user_id", owner_id).execute().data or []
-    asked = sb.table("agent_tasks").select("initiator_user_id").eq("recipient_user_id", owner_id).execute().data or []
-    other_users |= {r["recipient_user_id"] for r in proposed if r.get("recipient_user_id")}
-    other_users |= {r["initiator_user_id"] for r in asked if r.get("initiator_user_id")}
-    other_users.discard(owner_id)
-
-    agents = _agents_by_user(sorted(other_users))
-    return [
-        Person(
-            ref=f"user:{uid}",
-            name=agents[uid].get("name") or "Someone",
-            source="network",
-            sub="On Playdeck",
-            avatar_url=_avatar_of(agents[uid].get("profile")),
-            user_id=uid,
-        )
-        for uid in sorted(other_users)
-        # Someone whose agent is gone has no name to show and nothing to be found by.
-        if uid in agents
-    ]
-
-
 def linked_people(owner_id: str) -> list[Person]:
-    """Teammates first, then the rest of the owner's Playdeck links; each person once."""
+    """The owner's teammates, each once.
+
+    Only teammates: booking puts a guest's address on the owner's invite, and team scheduling already invites
+    teammates by address. Someone met on the network has not shared an address, so they are reached through their
+    agent's meeting proposals instead.
+    """
 
     def load() -> list[Person]:
         seen: set[str] = set()
         out: list[Person] = []
-        for person in _team_people(owner_id) + _network_people(owner_id):
+        for person in _team_people(owner_id):
             if person.ref in seen:
                 continue
             seen.add(person.ref)

@@ -5,7 +5,7 @@ import type { BusyBlock } from "@/lib/meeting-parse";
 export interface SchedulerPerson {
   ref: string;
   name: string;
-  source: "team" | "network" | "calendar" | "email";
+  source: "team" | "calendar" | "email";
   sub: string;
   email: string | null;
   avatar_url: string | null;

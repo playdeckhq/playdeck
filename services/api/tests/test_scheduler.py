@@ -31,6 +31,10 @@ class _Query:
     def in_(self, column, values):
         return _Query([r for r in self._rows if r.get(column) in set(values)])
 
+    def is_(self, column, value):
+        assert value == "null"
+        return _Query([r for r in self._rows if r.get(column) is None])
+
     def limit(self, n):
         return _Query(self._rows[:n])
 
@@ -115,7 +119,7 @@ def _links(monkeypatch, people: list[scheduler.Person]):
 JILLES_TEAM = scheduler.Person(
     ref="user:u-jilles", name="Jilles Brown", source="team", sub="Design", user_id="u-jilles", team_calendar_group="g1"
 )
-HARSHIL_NET = scheduler.Person(ref="user:u-harshil", name="Harshil", source="network", sub="On Playdeck", user_id="u-harshil")
+HARSHIL_CAL = scheduler.Person(ref="email:harshil@x.com", name="Harshil", source="calendar", sub="harshil@x.com", email="harshil@x.com")
 
 
 # ── Who a name can mean ─────────────────────────────────────────────────
@@ -128,8 +132,14 @@ def _world() -> FakeSupabase:
                 {"group_id": "g1", "user_id": "owner", "role": "member", "permissions": None},
                 {"group_id": "g1", "user_id": "u-jilles"},
                 {"group_id": "g2", "user_id": "u-stranger-team"},
+                {"group_id": "g3", "user_id": "owner", "role": "member", "permissions": None},
+                {"group_id": "g3", "user_id": "u-old-teammate"},
             ],
-            "persona_groups": [{"id": "g1", "name": "Design"}, {"id": "g2", "name": "Elsewhere"}],
+            "persona_groups": [
+                {"id": "g1", "name": "Design"},
+                {"id": "g2", "name": "Elsewhere"},
+                {"id": "g3", "name": "Old team", "archived_at": "2026-11-01T00:00:00+00:00"},
+            ],
             "persona_agents": [
                 {"user_id": "owner", "agent_id": "a-owner", "name": "Me"},
                 {"user_id": "u-jilles", "agent_id": "a-jilles", "name": "Jilles Brown", "profile": {"avatar_url": "https://p/j.png"}},
@@ -146,12 +156,14 @@ def _world() -> FakeSupabase:
     )
 
 
-def test_linked_people_are_teammates_and_accepted_conversations_only(monkeypatch):
+def test_linked_people_are_teammates_in_live_teams_only(monkeypatch):
     monkeypatch.setattr(scheduler.config, "get_supabase", _world)
 
     people = scheduler.linked_people("owner")
 
-    assert [(p.ref, p.source) for p in people] == [("user:u-jilles", "team"), ("user:u-harshil", "network")]
+    # Not Harshil, met in an accepted conversation: he never shared an address, and booking would put it on the
+    # invite. Not the member of an archived team either.
+    assert [(p.ref, p.source) for p in people] == [("user:u-jilles", "team")]
     assert people[0].sub == "Design" and people[0].avatar_url == "https://p/j.png"
     # The owner may read calendars in that team by default, so the teammate is read through the team.
     assert people[0].team_calendar_group == "g1"
@@ -257,7 +269,7 @@ def test_a_guest_whose_calendar_is_not_shared_is_marked_and_not_called_free(monk
 
 
 def test_a_teammate_is_read_with_their_own_sign_in_and_the_read_is_logged(monkeypatch):
-    _links(monkeypatch, [JILLES_TEAM, HARSHIL_NET])
+    _links(monkeypatch, [JILLES_TEAM, HARSHIL_CAL])
     service = _calendar(monkeypatch, FakeCalendar(calendars={"primary": {"busy": []}, "harshil@x.com": {"busy": []}}))
     monkeypatch.setattr(scheduler, "email_of_user", lambda uid: {"u-harshil": "harshil@x.com"}.get(uid))
     from agent.group_calendar import BusyBlock
@@ -273,10 +285,10 @@ def test_a_teammate_is_read_with_their_own_sign_in_and_the_read_is_logged(monkey
     monkeypatch.setattr("api.groups._log_audit_event", lambda _sb, **kw: logged.append(kw))
     monkeypatch.setattr(scheduler, "_sb", lambda: None)
 
-    view = scheduler.day_view(OWNER, DAY, ["user:u-jilles", "user:u-harshil"], "UTC")
+    view = scheduler.day_view(OWNER, DAY, ["user:u-jilles", "email:harshil@x.com"], "UTC")
 
     assert asked == ["u-jilles"]
-    # The network contact is asked of Google with the owner's sign-in, by address.
+    # A contact from the owner's calendar is asked of Google with the owner's sign-in, by address.
     assert {"id": "harshil@x.com"} in service.freebusy_bodies[0]["items"]
     assert view["guests"][0] == {"ref": "user:u-jilles", "status": "ok", "busy": [{"start_min": 660, "end_min": 720}]}
     assert view["guests"][1]["status"] == "ok"
