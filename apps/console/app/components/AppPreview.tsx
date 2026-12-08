@@ -7,6 +7,7 @@ import { Check, CircleCheck, RotateCcw, Search, X } from '@/app/components/icons
 import { Mark } from './Mark';
 import { MEETING_REQUESTS, NAV, NAV_GROUPS, OWNER, QUEUE_ITEMS, type PageId } from './preview/data';
 import { BringPage, CalendarPage, ConversationsPage, NeedsYouPage, NetworkPage, TeamsPage, TodayPage } from './preview/pages-agent';
+import { CreatorsPage } from './preview/pages-creators';
 import { LearnedPage, PlaybookPage, ReceiptsPage, SettingsPage, SpendingPage, VaultPage, YourAgentPage } from './preview/pages-you';
 import { Face, ToneTile, UiContext, type ChatLine, type Outcome, type Ui } from './preview/ui';
 
@@ -16,6 +17,7 @@ const VIEWS: Record<PageId, ComponentType> = {
     conversations: ConversationsPage,
     calendar: CalendarPage,
     network: NetworkPage,
+    creators: CreatorsPage,
     bring: BringPage,
     teams: TeamsPage,
     playbook: PlaybookPage,

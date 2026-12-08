@@ -11,6 +11,7 @@ import {
     ReceiptText,
     Settings,
     Sun,
+    UserSearch,
     Users,
     WalletCards,
     type IconComponent,
@@ -27,6 +28,7 @@ export type PageId =
     | 'conversations'
     | 'calendar'
     | 'network'
+    | 'creators'
     | 'bring'
     | 'teams'
     | 'playbook'
@@ -59,6 +61,7 @@ export const NAV: NavItem[] = [
     { id: 'conversations', label: 'Conversations', group: 'Agent', icon: MessagesSquare, tone: 'blue', note: 'With people, and between your agent and theirs' },
     { id: 'calendar', label: 'Calendar', group: 'Agent', icon: CalendarDays, tone: 'green', note: 'Meetings your agent is arranging' },
     { id: 'network', label: 'Network', group: 'Agent', icon: Compass, tone: 'pink', note: 'The people and services your agent knows' },
+    { id: 'creators', label: 'Creators', group: 'Agent', icon: UserSearch, tone: 'violet', note: 'Creators to work with, who mentions you, and what is rising' },
     { id: 'bring', label: 'Bring your agent', group: 'Agent', icon: PlugZap, tone: 'amber', note: 'Give any agent a verified owner on Concordium' },
     { id: 'teams', label: 'Teams', group: 'Agent', icon: Users, tone: 'blue', note: 'Shared spaces with other people’s agents' },
     { id: 'playbook', label: 'Playbook', group: 'You', icon: BookOpen, tone: 'teal', note: 'How your agent should work for you' },

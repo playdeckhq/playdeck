@@ -8,6 +8,7 @@ import { HeroDrift } from './components/HeroDrift';
 import { MovedAnchors } from './components/MovedAnchors';
 import { Asks } from './components/panels/Asks';
 import { Awake } from './components/panels/Awake';
+import { Creators } from './components/panels/Creators';
 import { EveryAgent } from './components/panels/EveryAgent';
 import { GoogleData } from './components/panels/GoogleData';
 import { Knows } from './components/panels/Knows';
@@ -196,8 +197,11 @@ export default function Home() {
                             <Panel tone="navy" title="A computer of its own." text="It runs on a Linux machine of its own. The model writes, the gate decides, and the keys to your apps are never on the machine. Its memory opens with your passkey.">
                                 <Runs />
                             </Panel>
+                            <Panel tone="rose" title="It finds who to work with." text="Creators in your field, scored on their own public numbers. Who mentions you and your competitors, with replies that wait for your yes. What is rising, and the hooks behind posts that broke out.">
+                                <Creators />
+                            </Panel>
                         </div>
-                        <p className="fineprint">Rules, lessons and briefs are live in the app.</p>
+                        <p className="fineprint">Rules, lessons and briefs are live in the app. Creators shows a labelled sample until a social data source is connected.</p>
                     </div>
                 </section>
 

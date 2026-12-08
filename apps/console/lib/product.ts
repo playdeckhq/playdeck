@@ -191,6 +191,11 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
                 state: 'Live',
             },
             {
+                name: 'Creators',
+                does: 'Finds creators worth working with in your field and scores each one on their own public numbers: engagement, reach for their size, steady posting, posts that broke out, and whether the views look real. It also watches who mentions you and the competitors you name, with replies that wait for your yes, and shows what is rising and the opening lines behind posts that broke out. Step left: connecting a social data source; until then the page shows a labelled sample.',
+                state: 'In build',
+            },
+            {
                 name: 'Connected apps',
                 does: 'Google Calendar, Google Drive, Notion, GitHub, LinkedIn and Telegram, each connected on the provider’s own page with only the permissions you pick: your calendar’s events and free or busy times, the Drive files the agent creates, the Notion pages you choose, GitHub read-only, LinkedIn with your name and photo, your public X posts from the handle you give. Disconnecting an app also withdraws its access at the provider. Until Google has reviewed the app, Google’s page shows a notice that it is not verified yet.',
                 state: 'Live',
