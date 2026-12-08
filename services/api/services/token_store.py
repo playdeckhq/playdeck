@@ -139,6 +139,23 @@ def encrypt_stored_tokens() -> int:
         rewritten += 1
     return rewritten
 
+# Set in `raw_data` when the provider refused to renew the stored sign-in (it expired or the person took access
+# back at the provider). The row stays, so the app can say "sign in again" instead of "not connected"; the next
+# save_tokens writes a fresh `raw_data` without it.
+SIGN_IN_EXPIRED = "sign_in_expired_at"
+
+
+def mark_sign_in_expired(user_id: str, provider: str) -> None:
+    """Record that the provider no longer accepts this stored sign-in."""
+    sb = _sb()
+    result = sb.table(TABLE).select("raw_data").eq("user_id", user_id).eq("provider", provider).maybe_single().execute()
+    if not result or not getattr(result, "data", None):
+        return
+    raw = dict(result.data.get("raw_data") or {})
+    raw[SIGN_IN_EXPIRED] = datetime.now(timezone.utc).isoformat()
+    sb.table(TABLE).update({"raw_data": raw}).eq("user_id", user_id).eq("provider", provider).execute()
+
+
 def delete_tokens(user_id: str, provider: str) -> None:
     """Delete API tokens for a user + provider (disconnect)."""
     sb = _sb()

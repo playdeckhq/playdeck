@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { apiGet } from "./api";
 
 interface ConnectionsAnswer {
-  connections?: Record<string, { connected?: boolean; scopes?: string } | undefined>;
+  connections?: Record<string, { connected?: boolean; scopes?: string; sign_in_expired?: boolean } | undefined>;
 }
 
 /** Display names, keyed by the name each logo is filed under in /public/apps. */
@@ -21,12 +21,13 @@ export const APP_NAMES: Record<string, string> = {
 // Google's permissions are one connection with several parts, so each part is read from the scopes it was granted.
 function connectedApps(answer: ConnectionsAnswer): string[] {
   const c = answer.connections ?? {};
-  const google = c.google?.connected ? String(c.google.scopes ?? "") : "";
+  // A Google sign-in Google no longer renews reaches nothing, so its parts are not counted as in reach.
+  const google = c.google?.connected && !c.google.sign_in_expired ? String(c.google.scopes ?? "") : "";
   const apps: string[] = [];
   if (google.includes("gmail")) apps.push("gmail");
   if (google.includes("calendar")) apps.push("calendar");
   if (google.includes("drive.file")) apps.push("drive");
-  for (const name of ["notion", "github", "linkedin", "telegram"]) if (c[name]?.connected) apps.push(name);
+  for (const name of ["notion", "github", "linkedin", "telegram"]) if (c[name]?.connected && !c[name]?.sign_in_expired) apps.push(name);
   return apps;
 }
 

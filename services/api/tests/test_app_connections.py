@@ -130,3 +130,60 @@ def test_linkedin_asks_to_post_only_when_the_person_chose_it(monkeypatch, signed
 
     # The email is never asked for: nothing reads it.
     assert set(query["scope"][0].split()) == scopes
+
+
+def test_a_google_sign_in_google_refused_to_renew_shows_as_expired(monkeypatch):
+    """Google stopped accepting the stored sign-in. The app says so instead of calling it connected."""
+    from google.auth.exceptions import RefreshError
+
+    from mcp.tools.google import common
+    from services import token_store
+
+    rows = {("user-1", "google"): {"provider": "google", "scopes": "calendar.events.owned", "raw_data": {"scope": "calendar"}}}
+
+    class Query:
+        def __init__(self, table):
+            self.updates = None
+            self.keys = {}
+
+        def select(self, *_):
+            return self
+
+        def update(self, changes):
+            self.updates = changes
+            return self
+
+        def eq(self, name, value):
+            self.keys[name] = value
+            return self
+
+        def maybe_single(self):
+            return self
+
+        def execute(self):
+            key = (self.keys.get("user_id"), self.keys.get("provider"))
+            if self.updates is not None:
+                rows[key].update(self.updates)
+                return type("R", (), {"data": [rows[key]]})()
+            if "provider" in self.keys:
+                return type("R", (), {"data": rows.get(key)})()
+            return type("R", (), {"data": [row for (user, _), row in rows.items() if user == self.keys.get("user_id")]})()
+
+    monkeypatch.setattr(token_store, "_sb", lambda: type("SB", (), {"table": lambda _self, name: Query(name)})())
+
+    def refused(_self, _request):
+        raise RefreshError("invalid_grant")
+
+    monkeypatch.setattr(common.Credentials, "refresh", refused)
+    creds = common.PersistentCredentials(token="t", refresh_token="r", client_id="c", client_secret="s", token_uri="https://oauth2.example/token")
+    creds._user_id = "user-1"
+    creds._stored_scope = "calendar"
+    with pytest.raises(ValueError, match="expired or been revoked"):
+        creds.refresh(None)
+
+    monkeypatch.setattr(connections.telegram_store, "get_chat_id_for_user", lambda _user: None)
+    monkeypatch.setattr(connections, "apps_set_up", lambda: {})
+    answer = connections.list_connections(user={"id": "user-1"})
+    assert answer["connections"]["google"]["connected"] is True
+    assert answer["connections"]["google"]["sign_in_expired"] is True
+    assert answer["connections"]["github"]["sign_in_expired"] is False

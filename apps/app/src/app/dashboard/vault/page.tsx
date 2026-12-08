@@ -63,14 +63,21 @@ interface SocialConn {
   username?: string;
 }
 
+/** One part of the single Google connection. `expired`: Google refused to renew the stored sign-in (it ran out, or
+ *  access was taken back at Google), so the part is on record but does not work until the owner signs in again. */
+interface GooglePart {
+  connected: boolean;
+  expired?: boolean;
+}
+
 interface ConnState {
   /** `signedIn`: the LinkedIn sign-in is done (name and photo). `read`: the profile itself was read.
    *  `write`: posting was allowed, which is asked for on its own. */
   linkedin: { signedIn: boolean; name?: string; read: boolean; write: boolean; lastReadIso?: string } & LinkedinPreview;
-  calendar: { connected: boolean };
-  email: { connected: boolean };
+  calendar: GooglePart;
+  email: GooglePart;
   /** Files the persona makes in Google Drive. Google's `drive.file` permission reaches those and no others. */
-  drive: { connected: boolean };
+  drive: GooglePart;
   telegram: { connected: boolean };
   /** Twitter is username-based, not OAuth: the handle is stored in the
    *  persona profile (profile.twitter), same place the "You" page edits it.
@@ -218,7 +225,7 @@ export default function VaultPage() {
         : Promise.resolve(null),
     ]);
 
-    let google = { connected: false, scopes: "" };
+    let google: { connected: boolean; scopes: string; sign_in_expired?: boolean } = { connected: false, scopes: "" };
     let linkedinOauth = false;
     let linkedinPosting = false;
     let telegram = { connected: false };
@@ -306,9 +313,9 @@ export default function VaultPage() {
         lastReadIso: linkedinLastReadIso,
         ...linkedinPreview,
       },
-      calendar: { connected: google.connected && scopes.includes("calendar") },
-      email: { connected: google.connected && scopes.includes("gmail") },
-      drive: { connected: google.connected && scopes.includes("drive.file") },
+      calendar: { connected: google.connected && scopes.includes("calendar"), expired: google.sign_in_expired === true },
+      email: { connected: google.connected && scopes.includes("gmail"), expired: google.sign_in_expired === true },
+      drive: { connected: google.connected && scopes.includes("drive.file"), expired: google.sign_in_expired === true },
       telegram,
       twitter: {
         username: twitterUsername,
@@ -883,14 +890,19 @@ export default function VaultPage() {
           icon={<AppLogo app="calendar" />}
           name="Calendar"
           connected={conn.calendar.connected}
+          pending={conn.calendar.connected && conn.calendar.expired}
+          pendingLabel="Sign-in expired"
+          actions={conn.calendar.connected && conn.calendar.expired ? [{ label: "Sign in again", onClick: () => handleConnect("calendar") }] : undefined}
           loading={loading}
           working={working === "calendar"}
           confirming={confirming === "calendar"}
           description="Your agent reads your calendar, titles and times included, and can add or remove events. When someone else's agent asks for a change, your rules decide: by default it waits for your yes."
           account={
-            conn.calendar.connected
-              ? { title: "Your primary calendar", detail: "Reads events and can add or remove them" }
-              : undefined
+            conn.calendar.expired
+              ? { title: "Google no longer accepts this sign-in", detail: "Sign in again and your agent can read your calendar" }
+              : conn.calendar.connected
+                ? { title: "Your primary calendar", detail: "Reads events and can add or remove them" }
+                : undefined
           }
           connectLabel="Let my agent use my calendar"
           permission="Can edit"
@@ -912,11 +924,20 @@ export default function VaultPage() {
           icon={<AppLogo app="gmail" />}
           name="Email"
           connected={conn.email.connected}
+          pending={conn.email.connected && conn.email.expired}
+          pendingLabel="Sign-in expired"
+          actions={conn.email.connected && conn.email.expired ? [{ label: "Sign in again", onClick: () => handleConnect("email") }] : undefined}
           loading={loading}
           working={working === "email"}
           confirming={confirming === "email"}
           description="Your agent can search your inbox and send mail for you when you ask it to in chat."
-          account={conn.email.connected ? { title: "Your Gmail inbox", detail: "Read and send" } : undefined}
+          account={
+            conn.email.expired
+              ? { title: "Google no longer accepts this sign-in", detail: "Sign in again and your agent can use your inbox" }
+              : conn.email.connected
+                ? { title: "Your Gmail inbox", detail: "Read and send" }
+                : undefined
+          }
           connectLabel="Let my agent send mail for me"
           permission="Can send"
           confirmNote={googleSiblingsNote(conn, "email")}
@@ -937,14 +958,19 @@ export default function VaultPage() {
           icon={<AppLogo app="drive" />}
           name="Drive"
           connected={conn.drive.connected}
+          pending={conn.drive.connected && conn.drive.expired}
+          pendingLabel="Sign-in expired"
+          actions={conn.drive.connected && conn.drive.expired ? [{ label: "Sign in again", onClick: () => handleConnect("drive") }] : undefined}
           loading={loading}
           working={working === "drive"}
           confirming={confirming === "drive"}
           description="Your agent makes documents, spreadsheets and folders in your Google Drive, and can open the ones it made. The rest of your Drive stays out of its reach."
           account={
-            conn.drive.connected
-              ? { title: "Only the files it makes", detail: "The rest of your Drive stays closed to it" }
-              : undefined
+            conn.drive.expired
+              ? { title: "Google no longer accepts this sign-in", detail: "Sign in again and your agent can make files" }
+              : conn.drive.connected
+                ? { title: "Only the files it makes", detail: "The rest of your Drive stays closed to it" }
+                : undefined
           }
           connectLabel="Let my agent make files in Drive"
           permission="Can create"
@@ -1578,7 +1604,7 @@ function ConnectorCard({
           <h3 id={nameId}>{name}</h3>
           <div className="app-card-pills">
             <span className="app-pill app-pill--status" aria-live="polite">{statusText}</span>
-            {permission && connected && !loading && <span className="app-pill">{permission}</span>}
+            {permission && connected && !pending && !loading && <span className="app-pill">{permission}</span>}
           </div>
         </div>
       </header>

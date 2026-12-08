@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 from google.auth.exceptions import RefreshError
 from google.oauth2.credentials import Credentials
-from services.token_store import get_tokens, save_tokens
+from services.token_store import get_tokens, mark_sign_in_expired, save_tokens
 import config
 
 logger = logging.getLogger(__name__)
@@ -33,6 +33,11 @@ class PersistentCredentials(Credentials):
         try:
             super().refresh(request)
         except RefreshError:
+            # Kept on the stored row, so the Vault page shows the sign-in as expired instead of "Connected".
+            try:
+                mark_sign_in_expired(self._user_id, "google")
+            except Exception as error:
+                logger.warning("[google] could not mark the sign-in of user %s as expired: %s", self._user_id, type(error).__name__)
             raise ValueError(
                 "Google token has expired or been revoked. "
                 "Please reconnect your Google account on the Vault page."

@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends
 from agent import receipts
 from api.auth import get_current_user
-from services.token_store import list_connected_providers, delete_tokens
+from services.token_store import SIGN_IN_EXPIRED, list_connected_providers, delete_tokens
 from services import google_revoke, telegram_store, token_crypto
 import config
 from mcp.tools.google.calendar import list_events
@@ -68,6 +68,7 @@ def list_connections(user: dict = Depends(get_current_user)):
             "connected": provider in conn_map,
             "scopes": conn_info.get("scopes", "") if conn_info else "",
             "username": raw.get("username") if provider in USERNAME_PROVIDERS else None,
+            "sign_in_expired": bool(raw.get(SIGN_IN_EXPIRED)),
         }
         
     # Telegram link lives in Supabase (telegram_links), written by the
