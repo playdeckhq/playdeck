@@ -437,7 +437,16 @@ export function freeTimes({ busy, duration, notBefore = null, daypart = null, co
 }
 
 /** "Asia/Kolkata" → "Kolkata"; "America/Argentina/Buenos_Aires" → "Buenos Aires". */
+// Google still hands out some zones under their old city names; people know the cities by the current ones.
+const RENAMED_CITIES: Record<string, string> = {
+  Calcutta: "Kolkata",
+  Saigon: "Ho Chi Minh City",
+  Rangoon: "Yangon",
+  Katmandu: "Kathmandu",
+  Kiev: "Kyiv",
+};
+
 export function cityOf(zone: string): string {
   const last = zone.split("/").pop() ?? zone;
-  return last.replace(/_/g, " ");
+  return RENAMED_CITIES[last] ?? last.replace(/_/g, " ");
 }

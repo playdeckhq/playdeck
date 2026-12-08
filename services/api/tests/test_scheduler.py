@@ -445,3 +445,27 @@ def test_the_scheduler_routes_are_signed_in_only():
 
     for route in routes.router.routes:
         assert any(dep.call is get_current_user for dep in route.dependant.dependencies), route.path
+
+
+def test_the_owners_row_holds_events_free_busy_leaves_out_but_not_declined_or_all_day_ones(monkeypatch):
+    _links(monkeypatch, [])
+    service = _calendar(
+        monkeypatch,
+        FakeCalendar(
+            calendars={"primary": {"busy": []}},
+            items=[
+                # Not answered yet: Google's free/busy calls this free, the owner's calendar shows it.
+                {"start": {"dateTime": "2026-12-09T12:00:00+05:30"}, "end": {"dateTime": "2026-12-09T13:00:00+05:30"},
+                 "attendees": [{"email": "me@x.com", "self": True, "responseStatus": "needsAction"}]},
+                {"start": {"dateTime": "2026-12-09T15:00:00+05:30"}, "end": {"dateTime": "2026-12-09T16:00:00+05:30"},
+                 "attendees": [{"email": "me@x.com", "self": True, "responseStatus": "declined"}]},
+                {"start": {"date": "2026-12-09"}, "end": {"date": "2026-12-10"}},
+                {"status": "cancelled", "start": {"dateTime": "2026-12-09T10:00:00+05:30"}, "end": {"dateTime": "2026-12-09T11:00:00+05:30"}},
+            ],
+        ),
+    )
+
+    view = scheduler.day_view(OWNER, DAY, [], "UTC")
+
+    assert view["owner"]["busy"] == [{"start_min": 720, "end_min": 780}]
+    assert service.listed[-1]["calendarId"] == "primary" and service.listed[-1]["singleEvents"] is True

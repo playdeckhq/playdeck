@@ -163,3 +163,9 @@ test("clock words", () => {
   assert.equal(cityOf("Asia/Kolkata"), "Kolkata");
   assert.equal(cityOf("America/Argentina/Buenos_Aires"), "Buenos Aires");
 });
+
+test("a zone's old city name reads as the city's name today", () => {
+  assert.equal(cityOf("Asia/Calcutta"), "Kolkata");
+  assert.equal(cityOf("Asia/Kolkata"), "Kolkata");
+  assert.equal(cityOf("America/New_York"), "New York");
+});

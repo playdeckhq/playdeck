@@ -502,6 +502,38 @@ def _owner_freebusy(service, day: _Day, emails: list[str]) -> dict:
     return (_google_call(service.freebusy().query(body=body)) or {}).get("calendars") or {}
 
 
+def _owner_event_busy(service, day: _Day) -> list[dict]:
+    """The owner's own timed events on the day, as busy ranges, skipping only those they declined.
+
+    Google's free/busy leaves out events the owner has not answered yet and ones marked "show as free", so a
+    standup they were invited to would look free on their own row. Their calendar page shows those events, and
+    their row must agree with it.
+    """
+    answer = _google_call(
+        service.events().list(
+            calendarId="primary",
+            timeMin=day.start.astimezone(timezone.utc).isoformat(),
+            timeMax=day.end.astimezone(timezone.utc).isoformat(),
+            singleEvents=True,
+            orderBy="startTime",
+            maxResults=250,
+        )
+    ) or {}
+    ranges: list[dict] = []
+    for event in answer.get("items") or []:
+        if event.get("status") == "cancelled":
+            continue
+        start, end = (event.get("start") or {}).get("dateTime"), (event.get("end") or {}).get("dateTime")
+        # An all-day event (a date, no time) is a marker such as a holiday or a trip, not a held hour.
+        if not start or not end:
+            continue
+        me = next((a for a in event.get("attendees") or [] if a.get("self")), None)
+        if me and me.get("responseStatus") == "declined":
+            continue
+        ranges.append({"start": start, "end": end})
+    return ranges
+
+
 def _email_busy(calendars: dict, email: str | None, day: _Day) -> _GuestBusy:
     found = calendars.get(email or "")
     # Google answers a calendar that is not shared with the owner with an error on that calendar (notFound), not
@@ -547,7 +579,7 @@ def day_view(owner: dict, day: Date, refs: list[str], fallback_zone: str, now: d
         "date": day.isoformat(),
         "time_zone": zone,
         "now_min": now_min,
-        "owner": {"busy": _blocks(owner_cal.get("busy") or [], span)},
+        "owner": {"busy": _blocks((owner_cal.get("busy") or []) + _owner_event_busy(service, span), span)},
         "guests": [{"ref": g.ref, "status": busy[g.ref].status, "busy": busy[g.ref].busy} for g in guests],
     }
 

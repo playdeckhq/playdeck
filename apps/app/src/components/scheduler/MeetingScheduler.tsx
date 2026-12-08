@@ -75,6 +75,7 @@ type Booking =
 
 // How long typing has to pause before the names typed so far are looked up.
 const LOOKUP_PAUSE_MS = 250;
+const MIN_NAME_LETTERS = 2;
 
 const keyOf = (name: string) => name.trim().toLowerCase();
 
@@ -146,7 +147,9 @@ export function MeetingScheduler({ initialText = "", onBooked, onClose, autoFocu
   const placeholder = `Coffee with ${examplePeople[0] ? firstName(examplePeople[0].name) : "Sam"} Friday at 10am for 30 min`;
 
   // ── Looking up the names typed ──
-  const names = parsed.people;
+  // One letter is still being typed, not a name: looking it up would put the first contact starting with it on the
+  // invite.
+  const names = parsed.people.filter((raw) => keyOf(raw).length >= MIN_NAME_LETTERS);
   const nameKeys = Array.from(new Set(names.map(keyOf).filter(Boolean)));
   const nameKeysJoined = nameKeys.join("\n");
   const [settledNames, setSettledNames] = useState(nameKeysJoined);
