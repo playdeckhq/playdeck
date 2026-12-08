@@ -16203,9 +16203,11 @@ button .dot-grid { color: inherit; }
    lesson = accent, fact = success, correction = warning, forgotten = danger, edited draft = muted ink.
    =================================================================== */
 
+/* One column across the whole page: nothing sits in a side rail here, and a held-back rail left the card in the
+   left half of a wide window with empty space beside it. */
 .lrn-page {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--rail-w);
+  grid-template-columns: minmax(0, 1fr);
   column-gap: 16px;
   align-items: start;
   padding-inline: var(--frame-pad);
@@ -19343,6 +19345,20 @@ img.agt-hero-figure {
   text-align: center;
 }
 .lrn-quiet .lrn-none { max-width: 52ch; }
+
+/* Memory off or wiped: the picture and the words side by side, filling the card instead of a tall narrow stack. */
+.lrn-off {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 28px;
+  padding: 8px 8px 12px;
+}
+.lrn-off .lrn-figure.agent-figure--scene { width: 100%; max-width: 380px; margin: 0 auto; }
+.lrn-off .lrn-none { padding: 22px 24px; font-size: 14px; }
+@media (max-width: 760px) {
+  .lrn-off { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
 
 .pd-starter-figure.agent-figure--scene {
   width: min(100%, 280px);

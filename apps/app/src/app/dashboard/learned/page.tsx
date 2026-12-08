@@ -158,12 +158,14 @@ export default function LearnedPage() {
       <div className="lrn-page">
         <div className="lrn-main">
           <Header since={week.since} until={week.until} />
-          <AgentFigure scene="learned" className="lrn-figure" />
-          <p className="lrn-none">
-            {week.wiped
-              ? "Memory is off since you wiped your agent in the vault. I keep nothing new and open nothing I kept until the vault holds a key for you again."
-              : "Memory is not switched on for this server. When it is, what I learn from your edits and chats shows up here, encrypted with your key."}
-          </p>
+          <div className="lrn-off">
+            <AgentFigure scene="learned" className="lrn-figure" />
+            <p className="lrn-none">
+              {week.wiped
+                ? "Memory is off since you wiped your agent in the vault. I keep nothing new and open nothing I kept until the vault holds a key for you again."
+                : "Memory is not switched on for this server. When it is, what I learn from your edits and chats shows up here, encrypted with your key."}
+            </p>
+          </div>
         </div>
       </div>
     );
