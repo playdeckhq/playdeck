@@ -115,6 +115,7 @@ def calendar_today(tz: str = "UTC", days: int = 1, user: dict = Depends(get_curr
         # An all-day event has a plain date for its start, with no time part.
         {"title": e["summary"], "start": e["start"], "end": e["end"], "all_day": "T" not in (e["start"] or "")}
         for e in result.get("events", [])
+        if not e.get("declined")
     ]
     return {"available": True, "events": events}
 

@@ -44,6 +44,33 @@ def test_calendar_reads_the_owners_day_in_their_zone(monkeypatch):
     assert [(e["title"], e["all_day"]) for e in answer["events"]] == [("Offsite", True), ("Call with Clara", False)]
 
 
+def test_a_meeting_the_owner_declined_is_left_out(monkeypatch):
+    _google(monkeypatch, connected=True)
+    monkeypatch.setattr(
+        connections,
+        "list_events",
+        lambda **_kwargs: {
+            "success": True,
+            "events": [
+                {"id": "a", "summary": "Standup", "start": "2026-12-10T07:30:00+01:00", "end": "2026-12-10T08:30:00+01:00", "declined": True},
+                {"id": "b", "summary": "Review", "start": "2026-12-10T10:00:00+01:00", "end": "2026-12-10T10:30:00+01:00", "declined": False},
+            ],
+        },
+    )
+
+    answer = connections.calendar_today(tz="Asia/Kolkata", user=OWNER)
+
+    assert [e["title"] for e in answer["events"]] == ["Review"]
+
+
+def test_list_events_marks_only_the_owners_own_no():
+    from mcp.tools.google.calendar import _declined_by_owner
+
+    assert _declined_by_owner({"attendees": [{"self": True, "responseStatus": "declined"}]}) is True
+    assert _declined_by_owner({"attendees": [{"self": False, "responseStatus": "declined"}, {"self": True, "responseStatus": "accepted"}]}) is False
+    assert _declined_by_owner({}) is False
+
+
 def test_unknown_zone_falls_back_to_utc(monkeypatch):
     _google(monkeypatch, connected=True)
     asked: dict = {}

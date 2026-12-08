@@ -262,6 +262,10 @@ def create_event(
         traceback.print_exc()
         return friendly_error("create the calendar event", e)
 
+def _declined_by_owner(event: dict) -> bool:
+    return any(a.get("self") and a.get("responseStatus") == "declined" for a in event.get("attendees") or [])
+
+
 def list_events(
     user_id: str,
     max_results: int = 10,
@@ -305,6 +309,8 @@ def list_events(
                     "summary": e.get("summary", "(No title)"),
                     "start": e["start"].get("dateTime", e["start"].get("date")),
                     "end": e["end"].get("dateTime", e["end"].get("date")),
+                    # A meeting the owner said no to stays on their calendar; without this it reads as one they attend.
+                    "declined": _declined_by_owner(e),
                 }
                 for e in events
             ],
