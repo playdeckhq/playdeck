@@ -117,6 +117,29 @@ function Link(props: React.ComponentProps<"a"> & ExtraProps) {
   return <a {...anchor} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})} />;
 }
 
+function isOwnOrigin(src: string): boolean {
+  try {
+    return new URL(src, window.location.href).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+function Image(props: React.ComponentProps<"img"> & ExtraProps) {
+  const image = { ...props };
+  delete image.node;
+  const src = typeof image.src === "string" ? image.src : "";
+  // A reply can be shaped by text the agent read (a mail, a web page). An image from another site would load by
+  // itself and could carry data out in its address, so it stays a link the owner chooses to open.
+  if (src !== "" && isOwnOrigin(src)) return <img {...image} alt={image.alt ?? ""} />;
+  if (src === "") return <>{image.alt ?? ""}</>;
+  return (
+    <a href={src} target="_blank" rel="noopener noreferrer">
+      {image.alt ? `Image: ${image.alt}` : "Image"}
+    </a>
+  );
+}
+
 const DOC_COMPONENTS: Components = {
   pre: ({ node, children }) => (
     <FencedBlock node={node} allowDoc={false}>
@@ -124,6 +147,7 @@ const DOC_COMPONENTS: Components = {
     </FencedBlock>
   ),
   a: Link,
+  img: Image,
 };
 
 const MESSAGE_COMPONENTS: Components = {
@@ -133,6 +157,7 @@ const MESSAGE_COMPONENTS: Components = {
     </FencedBlock>
   ),
   a: Link,
+  img: Image,
 };
 
 /** An agent's message as formatted text: prose, lists, tables, notes it wrote and code, none of it wider than the
