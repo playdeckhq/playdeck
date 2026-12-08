@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Check, Hourglass, Moon, X } from "@/components/ui/icons";
 import { Face } from "@/components/ui/Face";
 import { messageOf } from "@/lib/concordium";
+import { hasAppLogo } from "@/lib/app-logos";
 import { shortOf } from "@/lib/receipts";
 import {
   ago,
@@ -19,13 +20,11 @@ import {
   type Steps,
 } from "@/lib/network";
 
-// The apps a step can name, which are the ones with a logo in /public/apps.
-const APP_LOGOS = new Set(["calendar", "drive", "github", "gmail", "linkedin", "notion", "telegram", "x"]);
 
 const TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
 
 function AppMark({ app, fallback }: { app: string | null; fallback: ReactNode }) {
-  if (app && APP_LOGOS.has(app)) {
+  if (hasAppLogo(app)) {
     return (
       <span className="net-step-ico">
         <Image src={`/apps/${app}.svg`} alt="" width={14} height={14} unoptimized />

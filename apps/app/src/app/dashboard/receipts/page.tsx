@@ -13,6 +13,7 @@ import { messageOf } from "@/lib/concordium";
 import { explorerRegisteredData, explorerTransaction } from "@/lib/explorer";
 import { downloadRecord, type RecordForm } from "@/lib/record-export";
 import { CHAIN_UI } from "@/lib/chainUi";
+import { hasAppLogo } from "@/lib/app-logos";
 import {
   callDoor,
   checkReceipt,
@@ -84,9 +85,6 @@ function toRow(receipt: Receipt): Row {
   return { receipt, ...words, chip: wordsFor(receipt, { brief: true }).why, when: new Date(receipt.at), haystack };
 }
 
-// The apps a receipt can name, which are the ones with a logo in /public/apps.
-const APP_LOGOS = new Set(["calendar", "drive", "github", "gmail", "linkedin", "notion", "slack", "telegram", "x"]);
-
 // The shield is for a caller Concordium vouches for, and for nobody else. Every other door has a mark of its own,
 // so a row never borrows that standing by its picture.
 const DOOR_ICON: Record<CallDoor, typeof ShieldCheck> = {
@@ -101,7 +99,7 @@ const DOOR_ICON: Record<CallDoor, typeof ShieldCheck> = {
 /** The small tile that starts a row: the app's logo when the receipt is about an app, else a mark for what was decided. */
 function Mark({ row }: { row: Row }) {
   const { receipt } = row;
-  if (receipt.kind !== "call" && receipt.app && APP_LOGOS.has(receipt.app)) {
+  if (receipt.kind !== "call" && hasAppLogo(receipt.app)) {
     return (
       <span className="pd-rec-ico">
         <Image src={`/apps/${receipt.app}.svg`} alt="" width={14} height={14} unoptimized />

@@ -12,6 +12,7 @@ import {
   Zap,
   type IconComponent,
 } from "@/components/ui/icons";
+import { hasAppLogo } from "@/lib/app-logos";
 import { wordsFor, type Receipt } from "@/lib/receipts";
 import { whenOf } from "@/lib/when";
 import { useToday } from "./TodayContext";
@@ -47,7 +48,7 @@ export default function TodayActivity() {
           const words = wordsFor(receipt, { brief: true });
           const Mark = markOf(receipt);
           // An app's own logo says more than a general mark, and brings the row its colour.
-          const app = receipt.kind === "call" ? null : receipt.app;
+          const app = receipt.kind !== "call" && hasAppLogo(receipt.app) ? receipt.app : null;
           return (
             <li key={receipt.hash}>
               <Link href="/dashboard/receipts" title={`${words.what}. ${words.why}`}>
