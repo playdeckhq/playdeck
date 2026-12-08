@@ -3,8 +3,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import {
   CircleCheck,
   Clock,
@@ -44,6 +42,7 @@ import ChatInput, { type ChatInputHandle } from "./ChatInput";
 import PublishHtmlModal from "./PublishHtmlModal";
 import ChatThreadSkeleton from "./ChatThreadSkeleton";
 import ChatHistorySidebar from "./ChatHistorySidebar";
+import ChatMarkdown from "./ChatMarkdown";
 import MatchCard from "./MatchCard";
 import TodayStart from "./TodayStart";
 import LiveSteps from "./LiveSteps";
@@ -326,9 +325,7 @@ function MessageRowInner({
                 {HAS_TODO_MARKER_RE.test(message.content) ? (
                   renderWithTodoChips(message.content)
                 ) : (
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {message.content}
-                  </ReactMarkdown>
+                  <ChatMarkdown>{message.content}</ChatMarkdown>
                 )}
               </div>
             ))}

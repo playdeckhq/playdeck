@@ -15,8 +15,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import {
   AlertTriangle,
   Clock,
@@ -27,6 +25,7 @@ import {
   Braces,
 } from "@/components/ui/icons";
 import type { ServiceCallResult } from "@/lib/services-commands";
+import ChatMarkdown from "./ChatMarkdown";
 
 // ── value helpers ───────────────────────────────────────────────────────
 type Scalar = string | number | boolean | null | undefined;
@@ -429,7 +428,7 @@ export default function GenUiResult({
         >
           <Clamp>
             <div className="markdown-content">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{node.markdown}</ReactMarkdown>
+              <ChatMarkdown>{node.markdown}</ChatMarkdown>
             </div>
           </Clamp>
         </Shell>
@@ -516,7 +515,7 @@ export function LongResponseCard({
     <div className={folded ? "long-reply is-folded" : "long-reply"}>
       <div className="long-reply-body">
         <div className="markdown-content">
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown>
+          <ChatMarkdown>{markdown}</ChatMarkdown>
         </div>
       </div>
       {!streaming && (

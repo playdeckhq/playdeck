@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { ArrowUp } from "@/components/ui/icons";
+import ChatMarkdown from "@/components/chat/ChatMarkdown";
 
 import { spokenSoFar, type ChatLine } from "@/lib/agent-desktop";
 
@@ -53,12 +52,12 @@ export function ChatApp({ name, thread, saying, busy, working, error, onSend }: 
         )}
         {thread.map((line, index) => (
           <div key={index} className={line.from === "you" ? "dk-bubble dk-bubble--you" : "dk-bubble"}>
-            {line.from === "you" ? line.text : <ReactMarkdown remarkPlugins={[remarkGfm]}>{line.text}</ReactMarkdown>}
+            {line.from === "you" ? line.text : <ChatMarkdown>{line.text}</ChatMarkdown>}
           </div>
         ))}
         {busy && spoken !== "" && (
           <div className="dk-bubble">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{spoken}</ReactMarkdown>
+            <ChatMarkdown>{spoken}</ChatMarkdown>
           </div>
         )}
         {busy && (

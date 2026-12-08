@@ -380,6 +380,17 @@
 .dk-bubble :is(ul, ol) { padding-left: 18px; }
 .dk-bubble li + li { margin-top: 3px; }
 .dk-bubble code { font-family: var(--dk-mono); font-size: 12px; }
+.dk-bubble ul { list-style: disc; }
+.dk-bubble ol { list-style: decimal; }
+/* A code block or a note in the bubble is a shade of the bubble's own text, so it reads in light and dark. */
+.dk-bubble { --v2-well: color-mix(in srgb, currentColor 8%, transparent); }
+.dk-bubble > * + :is(.md-code, .md-doc),
+.dk-bubble > :is(.md-code, .md-doc) + * { margin-top: 6px; }
+.dk-bubble :is(.md-code, .md-doc) { margin-inline: -4px; border-radius: 10px; }
+.dk-bubble .md-block-head { min-height: 28px; padding-left: 10px; font-family: inherit; font-size: 11.5px; }
+.dk-bubble .md-copy { height: 22px; }
+.dk-bubble .md-code-body { padding: 2px 10px 9px; font-family: var(--dk-mono); font-size: 12px; }
+.dk-bubble .md-doc-body { padding: 0 10px 9px; font-family: inherit; line-height: 1.45; }
 .dk-chat-working { display: flex; align-items: center; gap: 8px; margin: 2px 2px 0; color: var(--dk-text-2); font-size: 12px; }
 .dk-dots { display: inline-flex; gap: 3px; padding: 8px 10px; border-radius: 14px; background: var(--dk-bubble); }
 .dk-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--dk-text-2); }

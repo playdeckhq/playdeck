@@ -2068,51 +2068,213 @@ textarea.input { resize: vertical; min-height: 88px; }
   margin-top: 2px;
 }
 
-/* ── Markdown content (inside Aria bubbles) ──────────────────────── */
-.markdown-content { line-height: 1.65; font-family: var(--font-geist), 'Inter', system-ui, sans-serif; }
-.markdown-content p  { margin-bottom: 0.7rem; }
-.markdown-content p:last-child { margin-bottom: 0; }
-.markdown-content h1, .markdown-content h2, .markdown-content h3 {
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  margin-top: 1rem;
-  margin-bottom: 0.5rem;
-  color: var(--ink);
+/* ── Formatted text: an agent's message, a note it wrote, a long answer ──────────────────────────────────────
+   Nothing in it may be wider than the message: code wraps instead of scrolling, a long link or hash breaks, a
+   table shares out the width it has. Spacing is set between blocks, so a message starts and ends flush. */
+.markdown-content {
+  min-width: 0;
+  font-family: var(--font-geist), 'Inter', system-ui, sans-serif;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
-.markdown-content h1 { font-size: 1.4rem; }
-.markdown-content h2 { font-size: 1.15rem; }
-.markdown-content h3 { font-size: 1rem; }
-.markdown-content ul, .markdown-content ol { margin-left: 1.2rem; margin-bottom: 0.7rem; }
+.markdown-content > * + * { margin-top: 0.75em; }
+.markdown-content :is(blockquote, li) > * + * { margin-top: 0.5em; }
+
+.markdown-content :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--ink);
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+.markdown-content > :is(h1, h2, h3, h4, h5, h6):not(:first-child) { margin-top: 1.3em; }
+.markdown-content > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 0.4em; }
+.markdown-content h1 { font-size: 1.25em; }
+.markdown-content h2 { font-size: 1.125em; }
+.markdown-content h3 { font-size: 1em; }
+.markdown-content :is(h4, h5, h6) { font-size: 0.95em; color: var(--ink-secondary); }
+
+.markdown-content strong { color: var(--ink); font-weight: 650; }
+.markdown-content del { color: var(--ink-muted); }
+
 /* The base reset strips list markers. An answer that says "start with the first" needs its numbers. */
+.markdown-content :is(ul, ol) { padding-left: 1.45em; }
 .markdown-content ul { list-style: disc; }
 .markdown-content ol { list-style: decimal; }
-.markdown-content li { margin-bottom: 0.3rem; }
-.markdown-content code {
-  background: var(--surface-raised);
-  border: 1px solid var(--v2-line);
-  padding: 0.1rem 0.35rem;
-  border-radius: var(--r-xs);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 0.85em;
+.markdown-content :is(ul, ol) ul { list-style: circle; }
+.markdown-content li { padding-left: 0.2em; }
+.markdown-content li + li { margin-top: 0.35em; }
+.markdown-content li::marker { color: var(--ink-muted); }
+.markdown-content ol > li::marker { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* A to-do item: its box stands where the bullet would be, so its words line up with the items around it. */
+.markdown-content li.task-list-item { list-style: none; }
+.markdown-content .task-list-item input[type="checkbox"] {
+  appearance: none;
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  /* The parser puts a space after the box; with it the words start where a bullet item's words start. */
+  margin: 0 0.2em 0 -1.45em;
+  vertical-align: -0.15em;
+  border-radius: 5px;
+  background: var(--v2-dent);
+}
+.markdown-content .task-list-item input[type="checkbox"]:checked {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.6 2.5L12 5.5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / 100% no-repeat,
+    var(--accent);
+}
+
+.markdown-content a {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 120ms ease;
+}
+.markdown-content a:hover { text-decoration-color: currentColor; }
+.markdown-content a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.markdown-content :not(pre) > code {
+  padding: 0.1em 0.4em;
+  border-radius: 6px;
+  background: var(--v2-dent);
   color: var(--ink);
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.88em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
-.markdown-content pre {
-  background: var(--surface-raised);
-  padding: 14px;
-  border-radius: var(--r-sm);
-  overflow-x: auto;
-  margin-bottom: 0.7rem;
-  border: 1px solid var(--v2-line);
-}
-.markdown-content pre code { background: transparent; border: none; padding: 0; display: block; font-size: 0.85em; }
-.markdown-content a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+
+/* A quote is set apart by a tint and a stripe of the accent down its side, not by a drawn box. */
 .markdown-content blockquote {
-  border-left: 2px solid var(--accent);
-  padding-left: 1rem;
+  padding: 0.55em 0.95em;
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
   color: var(--ink-secondary);
-  font-family: var(--font-geist), system-ui, sans-serif;
-  font-style: normal;
-  margin-bottom: 0.7rem;
+}
+
+.markdown-content > hr {
+  height: 1px;
+  margin-block: 1.2em;
+  border: 0;
+  background: var(--v2-rule);
+}
+
+.markdown-content img { max-width: 100%; height: auto; border-radius: 8px; }
+
+/* Columns share the message's width; a cell wraps its words rather than pushing the table past the edge. Rows keep
+   one hairline between them, the head row a fill. Separate borders, because a rounded cell needs them. */
+.markdown-content table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.93em;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+/* Cells break between words only, so a short heading never splits mid-word; a link or code in a cell may break
+   anywhere, since those are the long unbroken strings (URLs, hashes, addresses). */
+.markdown-content :is(th, td) {
+  padding: 0.5em 0.75em;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.markdown-content :is(th, td) :is(a, code) { overflow-wrap: anywhere; }
+.markdown-content th { background: var(--v2-well); color: var(--ink); font-weight: 600; }
+.markdown-content th:first-child { border-radius: 8px 0 0 8px; }
+.markdown-content th:last-child { border-radius: 0 8px 8px 0; }
+.markdown-content tbody tr + tr td { border-top: 1px solid var(--v2-rule); }
+
+/* A fenced block: code, or a note the agent wrote. A fill one step off the ground it sits on (--v2-well), with a
+   slim head for its name and a copy button. Colours come from the text around it, so the blocks read the same in
+   a chat bubble, a result card or the desktop's chat. */
+.md-code,
+.md-doc {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 10px;
+  background: var(--v2-well, var(--surface-raised));
+  overflow: clip;
+}
+.md-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 4px 6px 0 14px;
+  color: color-mix(in srgb, currentColor 62%, transparent);
+  font-family: var(--font-geist), 'Inter', system-ui, sans-serif;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.md-block-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.md-block-label svg { flex: none; }
+.md-copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.md-copy:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.md-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.md-code-body {
+  margin: 0;
+  padding: 4px 14px 12px;
+  overflow: visible;
+  background: none;
+  color: inherit;
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.md-code-body code { padding: 0; background: none; color: inherit; font: inherit; }
+
+/* The note reads as a page: the same type as the message, a step more room, and its title in the page-title face
+   where the page sets one. Anything filled inside it is a tint of its text, so it stays one step off the note. */
+.md-doc-body {
+  --v2-well: color-mix(in srgb, currentColor 6%, transparent);
+  padding: 2px 16px 14px;
+}
+.md-doc-body.markdown-content h1 {
+  font-family: var(--look-head-font, inherit);
+  font-size: 1.3em;
+  font-weight: var(--look-head-weight, 650);
+}
+.md-doc-body--text { line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 600px) {
+  .md-code-body { padding-inline: 12px; font-size: 12.5px; }
+  .md-doc-body { padding-inline: 12px; }
+  .markdown-content :is(th, td) { padding: 0.45em 0.5em; }
 }
 .msg-timestamp {
   font-family: var(--font-geist-mono), ui-monospace, monospace;
@@ -6866,6 +7028,8 @@ a.inbox-card:hover,
   padding: 8px 12px;
   border-radius: 10px;
   background: var(--v2-group);
+  /* The words sit on a group fill, so a block inside them takes the white one step off it. */
+  --v2-well: var(--v2-well-in);
 }
 .app-shell-v2 .today-main .msg.user .bubble > .markdown-content {
   background: color-mix(in srgb, var(--v2-accent) 10%, var(--v2-surface));
@@ -10614,11 +10778,13 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   background: color-mix(in srgb, currentColor 10%, transparent);
   font-size: 12px;
 }
+/* Code and tables wrap inside the bubble; nothing in a message scrolls sideways. */
 .convo-bubble pre {
   padding: 8px 10px;
   border-radius: 8px;
   background: color-mix(in srgb, currentColor 8%, transparent);
-  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .convo-bubble pre code {
   padding: 0;
@@ -10629,13 +10795,12 @@ a.convo-avatar:hover { border-color: var(--v2-line); }
   border-left: 2px solid color-mix(in srgb, currentColor 30%, transparent);
 }
 .convo-bubble table {
-  display: block;
-  max-width: 100%;
+  width: 100%;
   border-collapse: collapse;
-  overflow-x: auto;
 }
 .convo-bubble th,
 .convo-bubble td {
+  overflow-wrap: anywhere;
   padding: 3px 8px;
   border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
   text-align: left;
@@ -15010,10 +15175,6 @@ button .dot-grid { color: inherit; }
   .live-step.is-running .live-step-label { animation: none; color: var(--v2-ink, var(--ink)); background: none; }
 }
 
-.app-shell-v2 .chat-area .markdown-content p { margin-bottom: 0.5rem; }
-.app-shell-v2 .chat-area .markdown-content ul,
-.app-shell-v2 .chat-area .markdown-content ol { margin-bottom: 0.5rem; }
-.app-shell-v2 .chat-area .markdown-content li { margin-bottom: 0.2rem; }
 
 /* ===================================================================
    Sealed memory ("sm-"): the facts the persona keeps about its owner
