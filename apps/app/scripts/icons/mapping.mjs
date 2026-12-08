@@ -56,6 +56,16 @@ Object.assign(MAP, {
   User: [['user'], 'violet'], UserCheck: [['user-check-rounded','user-check'], 'emerald'], UserMinus: [['user-minus-rounded','user-minus'], 'rose'],
   Vault: [['safe-square','safe-circle'], 'blue'], Wallet: [['wallet'], 'orange'], Zap: [['bolt'], 'amber'],
 });
+Object.assign(MAP, {
+  BookmarkCheck: [['bookmark-square','bookmark'], 'emerald'], BookmarkPlus: [['bookmark-square','bookmark'], 'violet'],
+  Brain: [['atom','lightbulb-bolt'], 'pink'], Building2: [['buildings-2','buildings'], 'blue'], CheckCheck: [['check-read','checklist'], 'emerald'],
+  CircleHelp: [['question-circle'], 'violet'], CodeXml: [['code-square','code'], 'teal'], Database: [['database'], 'blue'],
+  FolderLock: [['folder-security','folder'], 'blue'], Landmark: [['buildings-3','buildings'], 'indigo'], Layers: [['layers'], 'violet'],
+  LayoutGrid: [['widget-4','widget'], 'sky'], Leaf: [['leaf'], 'emerald'], Link2Off: [['link-broken','link'], 'rose'],
+  MailCheck: [['letter-opened','letter'], 'emerald'], Network: [['branching-paths-up','routing-2','share-circle'], 'teal'],
+  RotateCcw: [['restart','refresh'], 'sky'], ScanSearch: [['magnifer-zoom-in','magnifer'], 'blue'], SquareTerminal: [['programming','code-square'], 'teal'],
+  UserRound: [['user-circle','user'], 'violet'], UsersRound: [['users-group-two-rounded','users-group-rounded'], 'violet'], Video: [['videocamera-record','videocamera'], 'rose'],
+});
 // Shapes Solar has no match for, drawn here in the same 24-unit box.
 export const CUSTOM = {
   __circle: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/>',

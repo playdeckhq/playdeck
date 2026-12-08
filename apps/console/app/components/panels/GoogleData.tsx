@@ -1,7 +1,7 @@
-import { CalendarDays, Clock, FolderLock, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react';
+import { CalendarDays, Clock, FolderLock, ShieldCheck, UserRound, type IconComponent } from '@/app/components/icons';
 
 interface Use {
-    icon: LucideIcon;
+    icon: IconComponent;
     name: string;
     text: string;
 }

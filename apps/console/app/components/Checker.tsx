@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 
 import { checkAgent, RegistryError, ServiceReader } from '@linkgate/core';
-import { Bot, ScanSearch } from 'lucide-react';
+import { Bot, ScanSearch } from '@/app/components/icons';
 
 import { toPayload, type CheckPayload } from '@/lib/payload';
 

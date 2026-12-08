@@ -1,6 +1,6 @@
 'use client';
 
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from '@/app/components/icons';
 import { useState } from 'react';
 
 import { Portrait, type PersonId } from '../Pictures';

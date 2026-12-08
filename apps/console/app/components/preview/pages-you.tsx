@@ -23,8 +23,8 @@ import {
     SquareTerminal,
     UserRound,
     Wallet,
-    type LucideIcon,
-} from 'lucide-react';
+    type IconComponent,
+} from '@/app/components/icons';
 
 import {
     CONNECTED_APPS,
@@ -78,7 +78,7 @@ const RULE_MODES = {
 type RuleMode = keyof typeof RULE_MODES;
 
 // The same five kinds of act, and the same choices for each, as the app's Rules page.
-const ABILITIES: { id: string; icon: LucideIcon; name: string; does: string; modes: RuleMode[]; startsOn: RuleMode }[] = [
+const ABILITIES: { id: string; icon: IconComponent; name: string; does: string; modes: RuleMode[]; startsOn: RuleMode }[] = [
     { id: 'mail', icon: Mail, name: 'Send mail', does: 'Send an email from your address.', modes: ['ask', 'never'], startsOn: 'ask' },
     { id: 'payments', icon: Coins, name: 'Pay another agent', does: 'Pay for something another agent sells, inside your limit.', modes: ['ask', 'never'], startsOn: 'ask' },
     { id: 'posts', icon: Megaphone, name: 'Post or message on social apps', does: 'Post, or send a direct message, on X or LinkedIn.', modes: ['ask', 'never'], startsOn: 'never' },
@@ -456,7 +456,7 @@ const AGENT_TAB_NOTES: Record<string, string> = {
     channels: 'The chat channels where people can reach your agent.',
 };
 
-const AGENT_HAS: { name: string; line: string; icon: LucideIcon; tone: ToneName }[] = [
+const AGENT_HAS: { name: string; line: string; icon: IconComponent; tone: ToneName }[] = [
     { name: 'Name and page', line: 'A public page that shows who stands behind it.', icon: UserRound, tone: 'violet' },
     { name: 'Mail in', line: 'Mail from known senders reaches it.', icon: Mail, tone: 'blue' },
     { name: 'Computer', line: 'Its own Linux machine. Sleeps when idle.', icon: SquareTerminal, tone: 'green' },
@@ -465,7 +465,7 @@ const AGENT_HAS: { name: string; line: string; icon: LucideIcon; tone: ToneName 
     { name: 'Memory', line: 'Read, correct and delete what it learned.', icon: Database, tone: 'amber' },
 ];
 
-const AGENT_NEEDS_FACT: { name: string; line: string; icon: LucideIcon; tone: ToneName }[] = [
+const AGENT_NEEDS_FACT: { name: string; line: string; icon: IconComponent; tone: ToneName }[] = [
     { name: 'Mail out', line: 'Only mail you approved, one at a time.', icon: MailCheck, tone: 'blue' },
     { name: 'Open web and browser', line: 'Its own browser. You take over to sign in.', icon: Globe, tone: 'violet' },
     { name: 'Wallet and budget', line: 'Its own Concordium account, with a limit you set.', icon: Wallet, tone: 'green' },

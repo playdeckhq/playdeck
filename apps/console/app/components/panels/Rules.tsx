@@ -1,6 +1,6 @@
 'use client';
 
-import { Globe, LockKeyhole } from 'lucide-react';
+import { Globe, LockKeyhole } from '@/app/components/icons';
 import { useState } from 'react';
 
 import { AppMark, type AppId } from '../Pictures';

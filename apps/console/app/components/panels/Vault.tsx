@@ -1,6 +1,6 @@
 'use client';
 
-import { FolderLock, KeyRound, LockKeyhole } from 'lucide-react';
+import { FolderLock, KeyRound, LockKeyhole } from '@/app/components/icons';
 import { useState, type KeyboardEvent } from 'react';
 
 import { VERIFY_URL } from '../../../lib/product';

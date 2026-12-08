@@ -361,17 +361,12 @@
 }
 
 /* The app's coloured tile. The seven colours are the app's `--tone-*`. */
+/* As in the app since 8 Dec: no tile, the page's icon stands on its own in its own colour. */
 .ap-tile {
     --tone: #8f8ca3;
     flex: none;
     display: grid;
     place-items: center;
-    background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 48%, #fff), var(--tone));
-    color: #fff;
-}
-
-.ap-head .ap-tile {
-    box-shadow: 0 6px 14px -8px var(--tone);
 }
 
 .ap-tone--amber { --tone: #ee8a3c; }

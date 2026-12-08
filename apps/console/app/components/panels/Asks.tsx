@@ -1,6 +1,6 @@
 'use client';
 
-import { BookmarkCheck, Check } from 'lucide-react';
+import { BookmarkCheck, Check } from '@/app/components/icons';
 import { useState } from 'react';
 
 import { AppMark, Portrait } from '../Pictures';

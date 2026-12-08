@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 
-import { Check, CircleCheck, RotateCcw, Search, X } from 'lucide-react';
+import { Check, CircleCheck, RotateCcw, Search, X } from '@/app/components/icons';
 
 import { Mark } from './Mark';
 import { MEETING_REQUESTS, NAV, NAV_GROUPS, OWNER, QUEUE_ITEMS, type PageId } from './preview/data';

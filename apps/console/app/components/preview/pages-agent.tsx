@@ -24,8 +24,8 @@ import {
     Users,
     Video,
     X,
-    type LucideIcon,
-} from 'lucide-react';
+    type IconComponent,
+} from '@/app/components/icons';
 
 import type { AppId } from '../Pictures';
 import {
@@ -94,7 +94,7 @@ function recentActivity(ui: Ui): { id: string; time: string; text: string; app: 
 
 const TODAY_ASKS = ['What needs me today?', 'What did you do overnight?', 'Is my vault sealed?'];
 
-const QUICK_ACTIONS: { page: PageId; label: string; icon: LucideIcon; tone: ToneName }[] = [
+const QUICK_ACTIONS: { page: PageId; label: string; icon: IconComponent; tone: ToneName }[] = [
     { page: 'calendar', label: 'Calendar', icon: CalendarDays, tone: 'green' },
     { page: 'receipts', label: 'Receipts', icon: ReceiptText, tone: 'violet' },
     { page: 'playbook', label: 'Playbook', icon: BookOpen, tone: 'teal' },
@@ -106,7 +106,7 @@ export function TodayPage() {
     const lines = ui.chats.today ?? [];
     const apps = appsInReach(ui);
     const accepted = MEETING_REQUESTS.filter((id) => ui.done[id]?.ok === true).length;
-    const stats: { icon: LucideIcon; label: string; value: number }[] = [
+    const stats: { icon: IconComponent; label: string; value: number }[] = [
         { icon: CheckCheck, label: 'Handled', value: RECEIPTS.filter((row) => row.day === 'Today' && row.kind === 'rules').length },
         // Two meetings are already on the calendar before the visitor accepts any.
         { icon: CalendarDays, label: 'Meetings', value: 2 + accepted },
@@ -949,7 +949,7 @@ export function BringPage() {
 interface Team {
     id: string;
     name: string;
-    icon: LucideIcon;
+    icon: IconComponent;
     tone: ToneName;
     tags: string[];
     line: string;

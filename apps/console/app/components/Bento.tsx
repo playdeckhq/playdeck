@@ -1,4 +1,4 @@
-import { BadgeCheck, Brain, CircleHelp, Fingerprint, KeyRound, LockKeyhole, Power, ReceiptText, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, Brain, CircleHelp, Fingerprint, KeyRound, LockKeyhole, Power, ReceiptText, type IconComponent } from '@/app/components/icons';
 
 import { APP_URL } from '../../lib/product';
 import { AppMark, Portrait, type AppId } from './Pictures';
@@ -16,12 +16,12 @@ const WAITING: { app: AppId; what: string }[] = [
     { app: 'drive', what: 'Share the Q3 deck with Noah' },
 ];
 
-const VAULT_KEYS: { label: string; Icon: LucideIcon }[] = [
+const VAULT_KEYS: { label: string; Icon: IconComponent }[] = [
     { label: 'Memory key', Icon: Brain },
     { label: 'Account key', Icon: KeyRound },
 ];
 
-const KEYS: { label: string; Icon: LucideIcon }[] = [
+const KEYS: { label: string; Icon: IconComponent }[] = [
     { label: 'Verified owner', Icon: BadgeCheck },
     { label: 'On record', Icon: ReceiptText },
     { label: 'Off switch', Icon: Power },

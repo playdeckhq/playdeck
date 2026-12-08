@@ -3723,3 +3723,33 @@ h2 .h2-state {
     font-size: 1.16rem;
     text-align: left;
 }
+
+/* ── Icons (components/icons.tsx), the same set and colours as the app ──
+   Each icon with a hue draws in its own colour; the second tone is a lighter shade of it. */
+:root {
+  --hue-indigo: #6366f1;
+  --hue-violet: #8b5cf6;
+  --hue-sky: #0ea5e9;
+  --hue-blue: #3b82f6;
+  --hue-cyan: #06b6d4;
+  --hue-teal: #14b8a6;
+  --hue-emerald: #10b981;
+  --hue-amber: #f59e0b;
+  --hue-orange: #f97316;
+  --hue-rose: #f43f5e;
+  --hue-pink: #ec4899;
+}
+.pd-icon { flex-shrink: 0; }
+.pd-icon[data-hue="indigo"] { color: var(--hue-indigo); }
+.pd-icon[data-hue="violet"] { color: var(--hue-violet); }
+.pd-icon[data-hue="sky"] { color: var(--hue-sky); }
+.pd-icon[data-hue="blue"] { color: var(--hue-blue); }
+.pd-icon[data-hue="cyan"] { color: var(--hue-cyan); }
+.pd-icon[data-hue="teal"] { color: var(--hue-teal); }
+.pd-icon[data-hue="emerald"] { color: var(--hue-emerald); }
+.pd-icon[data-hue="amber"] { color: var(--hue-amber); }
+.pd-icon[data-hue="orange"] { color: var(--hue-orange); }
+.pd-icon[data-hue="rose"] { color: var(--hue-rose); }
+.pd-icon[data-hue="pink"] { color: var(--hue-pink); }
+/* The story panels chose their icon colours with the art around them, so they keep them. */
+:is(.pn, [class*="pn-"], .safe-lock, .stack-face) .pd-icon[data-hue] { color: inherit; }

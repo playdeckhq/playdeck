@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Fingerprint, RotateCcw } from 'lucide-react';
+import { Check, Fingerprint, RotateCcw } from '@/app/components/icons';
 import { useRef, useState } from 'react';
 
 type Kind = 'act' | 'nightly' | 'back';

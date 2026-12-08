@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 
-import { ArrowUp, Check, X, type LucideIcon } from 'lucide-react';
+import { ArrowUp, Check, X, type IconComponent } from '@/app/components/icons';
 
 import type { AppId } from '../Pictures';
 import { PEOPLE, navItem, type PageId, type PersonKey, type ToneName } from './data';
@@ -66,12 +66,12 @@ export function AppTile({ app, size = 36 }: { app: AppId; size?: number }) {
     );
 }
 
-/** The app's coloured tile: a white icon on one of the seven page colours. */
-export function ToneTile({ tone, icon: Icon, size = 36 }: { tone: ToneName; icon: LucideIcon; size?: number }) {
-    const style: CSSProperties = { width: size, height: size, borderRadius: Math.round(size * 0.3) };
+/** A page's icon as the app shows it: no tile, the icon on its own in its own colour, in a box of the given size. */
+export function ToneTile({ tone, icon: Icon, size = 36 }: { tone: ToneName; icon: IconComponent; size?: number }) {
+    const style: CSSProperties = { width: size, height: size };
     return (
         <span className={`ap-tile ap-tone--${tone}`} style={style}>
-            <Icon size={Math.round(size * 0.5)} strokeWidth={2} />
+            <Icon size={Math.round(size * 0.84)} />
         </span>
     );
 }

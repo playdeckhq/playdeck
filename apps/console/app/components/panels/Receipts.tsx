@@ -1,6 +1,6 @@
 'use client';
 
-import { Link2, Link2Off } from 'lucide-react';
+import { Link2, Link2Off } from '@/app/components/icons';
 import { useEffect, useState } from 'react';
 
 const LINES = [

@@ -1,6 +1,6 @@
 'use client';
 
-import { MessageCircle, RefreshCw } from 'lucide-react';
+import { MessageCircle, RefreshCw } from '@/app/components/icons';
 import { useState } from 'react';
 
 import { Portrait } from '../Pictures';

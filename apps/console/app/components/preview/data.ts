@@ -13,8 +13,8 @@ import {
     Sun,
     Users,
     WalletCards,
-    type LucideIcon,
-} from 'lucide-react';
+    type IconComponent,
+} from '@/app/components/icons';
 
 import type { AppId, PersonId } from '../Pictures';
 
@@ -45,7 +45,7 @@ export interface NavItem {
     label: string;
     /** Settings sits under both groups, in none. */
     group: 'Agent' | 'You' | null;
-    icon: LucideIcon;
+    icon: IconComponent;
     tone: ToneName;
     /** The grey line beside the page's title. */
     note: string;

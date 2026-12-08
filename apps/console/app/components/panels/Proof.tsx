@@ -1,6 +1,6 @@
 'use client';
 
-import { Power } from 'lucide-react';
+import { Power } from '@/app/components/icons';
 import { useState } from 'react';
 
 import { BODY_PARTS, reaches, type BodyPart, type ProofLevel } from '../../../lib/agent-body';

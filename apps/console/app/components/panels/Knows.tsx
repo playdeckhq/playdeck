@@ -1,6 +1,6 @@
 'use client';
 
-import { RotateCcw, Trash2 } from 'lucide-react';
+import { RotateCcw, Trash2 } from '@/app/components/icons';
 import { useState, type CSSProperties } from 'react';
 
 import { AppMark, Portrait, type AppId, type PersonId } from '../Pictures';

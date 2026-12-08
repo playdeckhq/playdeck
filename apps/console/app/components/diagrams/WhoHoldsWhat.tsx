@@ -1,4 +1,4 @@
-import { Globe, Landmark, LockKeyhole, UserRound } from 'lucide-react';
+import { Globe, Landmark, LockKeyhole, UserRound } from '@/app/components/icons';
 
 import { Arrow, Diagram, Node } from './parts';
 

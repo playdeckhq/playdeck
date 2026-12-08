@@ -1,6 +1,6 @@
 'use client';
 
-import { Menu, X } from 'lucide-react';
+import { Menu, X } from '@/app/components/icons';
 import Link from 'next/link';
 import { useEffect, useId, useState } from 'react';
 

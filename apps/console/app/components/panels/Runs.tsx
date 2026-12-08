@@ -1,6 +1,6 @@
 'use client';
 
-import { Fingerprint, LockKeyhole, LockKeyholeOpen, ReceiptText, ShieldCheck } from 'lucide-react';
+import { Fingerprint, LockKeyhole, LockKeyholeOpen, ReceiptText, ShieldCheck } from '@/app/components/icons';
 import { useState } from 'react';
 
 import { AppMark, Portrait, type AppId } from '../Pictures';

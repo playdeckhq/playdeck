@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Circle } from 'lucide-react';
+import { Check, Circle } from '@/app/components/icons';
 import { useState } from 'react';
 
 interface Weight {

@@ -1,4 +1,4 @@
-import { AppWindow, Bot, Brain, LockKeyhole, Network, PenLine, Plug, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react';
+import { AppWindow, Bot, Brain, LockKeyhole, Network, PenLine, Plug, ShieldCheck, UserRound, type IconComponent } from '@/app/components/icons';
 
 import { STACK, STATES, type BuildState } from '@/lib/product';
 
@@ -53,7 +53,7 @@ interface BoxProps {
     y: number;
     w: number;
     h: number;
-    Icon: LucideIcon;
+    Icon: IconComponent;
     title: string;
     /** The project or standard behind the box, set in the code face under the title. */
     code?: string;

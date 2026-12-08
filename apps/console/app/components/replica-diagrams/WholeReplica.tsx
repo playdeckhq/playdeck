@@ -1,4 +1,4 @@
-import { Globe, Server, UserRound, UsersRound } from 'lucide-react';
+import { Globe, Server, UserRound, UsersRound } from '@/app/components/icons';
 
 import type { BuildState } from '@/lib/product';
 

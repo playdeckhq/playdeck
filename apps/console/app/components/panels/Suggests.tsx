@@ -1,6 +1,6 @@
 'use client';
 
-import { Check } from 'lucide-react';
+import { Check } from '@/app/components/icons';
 import { useState } from 'react';
 
 const CHOICES = [

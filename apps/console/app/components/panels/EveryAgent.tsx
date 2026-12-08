@@ -1,6 +1,6 @@
 'use client';
 
-import { BookmarkPlus, Plug } from 'lucide-react';
+import { BookmarkPlus, Plug } from '@/app/components/icons';
 import { useState } from 'react';
 
 type Answer = 'waiting' | 'kept' | 'declined';
