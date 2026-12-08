@@ -76,26 +76,18 @@ function AccountLink({ account }: { account: string }) {
 }
 
 function NamedLine({ read, asked }: { read: Read; asked: boolean }) {
-  if (!asked) return <p className="identity-price-note">No agent number is on record, so the registry was not asked.</p>;
-  if (read.state === "reading") return <p className="identity-price-note">Reading the wallet Concordium names…</p>;
-  if (read.state === "failed") return <p className="identity-price-note">Concordium could not be asked which wallet it names just now.</p>;
-  if (read.account === null) return <p className="identity-price-note">No wallet named on Concordium yet.</p>;
-  return (
-    <p className="identity-price-note">
-      Concordium names this wallet: <AccountLink account={read.account} />
-    </p>
-  );
+  if (!asked) return <>No agent number is on record, so the registry was not asked.</>;
+  if (read.state === "reading") return <span className="idp-muted">Reading the wallet Concordium names…</span>;
+  if (read.state === "failed") return <>Concordium could not be asked which wallet it names just now.</>;
+  if (read.account === null) return <>No wallet named on Concordium yet.</>;
+  return <AccountLink account={read.account} />;
 }
 
 function OwnLine({ read }: { read: Read }) {
-  if (read.state === "reading") return <p className="identity-price-note">Reading its own account from the vault…</p>;
-  if (read.state === "failed") return <p className="identity-price-note">Its own account could not be read from the vault just now.</p>;
-  if (read.account === null) return <p className="identity-price-note">There is no account of its own in the vault yet.</p>;
-  return (
-    <p className="identity-price-note">
-      Its own account, in the vault: <AccountLink account={read.account} />
-    </p>
-  );
+  if (read.state === "reading") return <span className="idp-muted">Reading its own account from the vault…</span>;
+  if (read.state === "failed") return <>Its own account could not be read from the vault just now.</>;
+  if (read.account === null) return <>There is no account of its own in the vault yet.</>;
+  return <AccountLink account={read.account} />;
 }
 
 /**
@@ -145,7 +137,7 @@ export function AgentWallet({ userId, ownerAccount, agentNumber }: AgentWalletPr
       setStage("preparing");
       const wallet = await connectWallet();
       if (wallet.account !== ownerAccount) {
-        setProblem("Connect the account that owns this agent.");
+        setProblem(`Your wallet is on another account. Switch it to ${ownerAccount}, the account that owns this agent, then try again.`);
         setStage("idle");
         return;
       }
@@ -165,7 +157,11 @@ export function AgentWallet({ userId, ownerAccount, agentNumber }: AgentWalletPr
       setSent(signed);
       setStage("finalizing");
       await wallet.waitUntilFinal(signed.hash);
-      await recordSentStep(userId, "set_wallet", signed, wallet.account);
+      // The move is final on chain from here. A receipt that was not written is said, but it must not read as a
+      // failed move, nor offer the button again.
+      await recordSentStep(userId, "set_wallet", signed, wallet.account).catch((cause: unknown) =>
+        setProblem(`The registry now names the agent's own account, but its receipt was not written: ${messageOf(cause)}`),
+      );
       setStage("moved");
       readAgain();
     } catch (cause) {
@@ -185,10 +181,22 @@ export function AgentWallet({ userId, ownerAccount, agentNumber }: AgentWalletPr
         it at the agent&rsquo;s own account and buyers that check Concordium pay the agent directly, and refuse to pay
         anyone else.
       </p>
-      <NamedLine read={named} asked={agentNumber !== null} />
-      <OwnLine read={own} />
+      <dl className="idp-facts idp-facts--panel">
+        <div>
+          <dt>Concordium names</dt>
+          <dd>
+            <NamedLine read={named} asked={agentNumber !== null} />
+          </dd>
+        </div>
+        <div>
+          <dt>Its own account, in the vault</dt>
+          <dd>
+            <OwnLine read={own} />
+          </dd>
+        </div>
+      </dl>
       {verdict && (
-        <p className="identity-price-note" role="status">
+        <p className="identity-price-note idp-verdict" role="status">
           {verdict}
         </p>
       )}
@@ -196,6 +204,11 @@ export function AgentWallet({ userId, ownerAccount, agentNumber }: AgentWalletPr
         <Button variant="secondary" disabled={working || stage === "moved" || namesVaultAccount} onClick={() => void move()}>
           Pay the agent&rsquo;s own account
         </Button>
+        {(named.state === "failed" || own.state === "failed") && (
+          <button type="button" className="pd-btn" onClick={readAgain}>
+            Read both again
+          </button>
+        )}
       </div>
       {STAGE_TEXT[stage] && (
         <p className="identity-price-note" role="status">

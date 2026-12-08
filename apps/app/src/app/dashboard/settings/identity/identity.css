@@ -1,0 +1,470 @@
+/* Settings, Verified owner (settings/identity). One leading card says where the agent stands, with the one thing to
+   do next; every other part is a quiet panel under it. No outlines: a group is a soft fill, the rows of one list keep
+   a hairline, and nothing inside a panel gets a fill of its own except fields and buttons.
+   Every rule starts at .idp, the page's root, because the identity-* classes are also worn on the Bring page and
+   globals.css styles them for both; these rules win over those on this page only. */
+
+.app-shell-v2 .settings-main.idp {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.app-shell-v2 .settings-main.idp > * {
+  width: 100%;
+  max-width: 880px;
+  min-width: 0;
+}
+.app-shell-v2 .idp .settings-header { margin-bottom: 8px; }
+.app-shell-v2 .idp .settings-header .body + .body { margin-top: 8px; }
+
+/* ── The leading card ─────────────────────────────────────────────── */
+
+.idp .idp-hero {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+  border-radius: 20px;
+  background: var(--look-art, var(--v2-group));
+  color: var(--v2-ink);
+  --v2-well: var(--v2-well-in);
+}
+.idp .idp-hero-head {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.idp .idp-hero-ico {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--v2-surface);
+}
+.idp .idp-hero-words {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+.idp .idp-hero-words h2 {
+  margin: 0;
+  color: var(--v2-ink);
+  font-family: var(--look-head-font, inherit);
+  font-size: 24px;
+  font-weight: var(--look-head-weight, 600);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.idp .idp-hero-words p {
+  max-width: 64ch;
+  margin: 0;
+  color: var(--v2-ink-secondary);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.app-shell-v2 .idp .idp-pill {
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--v2-surface);
+  color: var(--v2-ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.app-shell-v2 .idp .idp-pill.is-verified { background: var(--success-soft); color: var(--success); }
+.app-shell-v2 .idp .idp-pill.is-off { background: var(--danger-soft); color: var(--danger); }
+
+.idp .idp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.idp .pd-btn.idp-main {
+  height: 38px;
+  padding: 0 18px;
+  font-size: 13.5px;
+}
+.idp .pd-btn svg { flex: none; }
+.idp .pd-btn:focus-visible,
+.idp .idp-msg-close:focus-visible,
+.idp a:focus-visible {
+  outline: 2px solid var(--v2-accent);
+  outline-offset: 2px;
+}
+
+.idp .idp-hint {
+  max-width: 72ch;
+  margin: -4px 0 0;
+  color: var(--v2-ink-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.idp .idp-hero .wait-line {
+  margin: 0;
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+}
+.idp .idp-hero .identity-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+}
+
+/* What went wrong, or a plain note: coloured words, no box, and a way to clear them. */
+.idp .idp-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 72ch;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.idp .idp-msg.is-error { color: var(--danger); }
+.idp .idp-msg.is-info { color: var(--v2-ink-secondary); }
+.idp .idp-msg > span { flex: 1; min-width: 0; }
+.idp .idp-msg-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.idp .idp-msg-close:hover { opacity: 1; background: var(--v2-dent); }
+
+/* Concordium's own check of the badge. */
+.idp .idp-check {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--v2-rule);
+}
+.idp .idp-check-verdict {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.idp .idp-check-verdict.is-pass { color: var(--success); }
+.idp .idp-check-verdict.is-fail { color: var(--danger); }
+.idp .idp-check-verdict svg { flex: none; }
+.idp .identity-checks {
+  margin: 0;
+  gap: 8px 24px;
+  color: var(--v2-ink);
+  font-size: 13px;
+}
+.idp .identity-checks li { align-items: flex-start; }
+.idp .identity-checks li svg { margin-top: 2px; }
+
+/* What is on record, one fact a row: a name on the left, the value on the right. Ids are long and never cut, so a
+   value wraps anywhere rather than run past its card. */
+.idp .idp-facts {
+  display: grid;
+  margin: 0;
+}
+.idp .idp-facts > div {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--v2-rule);
+}
+.idp .idp-facts dt {
+  color: var(--v2-ink-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.idp .idp-facts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--v2-ink);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.idp .idp-facts .is-mono {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 12.5px;
+}
+.idp .idp-facts dd small {
+  display: block;
+  color: var(--v2-ink-muted);
+  font-family: inherit;
+  font-size: 12px;
+}
+.idp .idp-facts a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--v2-ink-muted);
+  text-underline-offset: 2px;
+}
+.idp .idp-facts a:hover { text-decoration-color: currentColor; }
+.idp .idp-facts .identity-link { text-decoration: none; }
+.idp .idp-facts--panel { margin-bottom: 4px; }
+.idp .idp-facts--panel > div:first-child { border-top: 0; padding-top: 0; }
+.idp .idp-muted { color: var(--v2-ink-muted); }
+
+/* ── The quiet panels under it ────────────────────────────────────── */
+
+.idp .identity-section {
+  margin: 0;
+  padding: 20px 24px;
+  border-radius: 16px;
+  background: var(--v2-group);
+  color: var(--v2-ink);
+  --v2-well: var(--v2-well-in);
+}
+.idp .identity-section h2 {
+  margin: 0 0 8px;
+  color: var(--v2-ink);
+  font-family: var(--look-head-font, inherit);
+  font-size: 18px;
+  font-weight: var(--look-head-weight, 600);
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+.idp .identity-lede {
+  max-width: 68ch;
+  margin: 0 0 16px;
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.idp .identity-section .identity-actions {
+  gap: 8px 12px;
+  margin-top: 16px;
+}
+.idp .identity-section .identity-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 12px 0 0;
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+}
+.idp .identity-price-note {
+  gap: 8px 12px;
+  margin: 12px 0 0;
+  color: var(--v2-ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.idp .identity-price-note.is-problem { color: var(--danger); }
+.idp .identity-price-note.idp-verdict { margin-top: 8px; color: var(--v2-ink); font-size: 13px; }
+.idp .identity-link {
+  gap: 6px;
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+}
+.idp .identity-link:hover { color: var(--v2-ink); }
+
+/* Before the approvals: what a newcomer needs, numbered by the list itself. */
+.idp .idp-before {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  list-style: decimal;
+}
+.idp .idp-before li { padding-left: 4px; }
+.idp .idp-before li + li { margin-top: 8px; }
+.idp .idp-before li::marker {
+  color: var(--v2-ink-muted);
+  font-weight: 600;
+}
+.idp .idp-before a {
+  color: var(--v2-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--v2-ink-muted);
+  text-underline-offset: 2px;
+}
+.idp .idp-before a:hover { text-decoration-color: currentColor; }
+.idp .idp-before a svg {
+  display: inline;
+  vertical-align: -1px;
+}
+
+/* The approvals, in order, each with its mark: a number, a tick once done, the accent on the next one. */
+.idp .idp-steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.idp .idp-step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 0;
+}
+.idp .idp-step + .idp-step { border-top: 1px solid var(--v2-rule); }
+.idp .idp-step:first-child { padding-top: 4px; }
+.idp .idp-step:last-child { padding-bottom: 0; }
+.idp .idp-step-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--v2-surface);
+  color: var(--v2-ink-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.idp .idp-step.is-next .idp-step-mark { background: var(--v2-accent); color: #fff; }
+.idp .idp-step.is-done .idp-step-mark { background: var(--success); color: #fff; }
+.idp .idp-step h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 3px 0 0;
+  color: var(--v2-ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.idp .idp-step-state {
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 600;
+}
+.idp .idp-step-state.is-next { color: var(--v2-accent); }
+.idp .idp-step p {
+  max-width: 68ch;
+  margin: 2px 0 0;
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.idp .idp-step p small {
+  display: block;
+  margin-top: 2px;
+  color: var(--v2-ink-muted);
+  font-size: 12px;
+}
+
+/* The price fields sit in a row with their buttons. */
+.idp .identity-price { gap: 8px 12px; }
+
+/* Facts to prove: the proved ones first, then the choices. */
+.idp .ownerfact-proved {
+  gap: 8px;
+  margin: 0 0 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--v2-rule);
+  color: var(--v2-ink);
+  font-size: 13px;
+}
+.idp .ownerfact-proved .identity-progress,
+.idp .ownerfact-proved .identity-actions { margin-top: 0; }
+.idp .ownerfact-choices legend {
+  margin-bottom: 8px;
+  color: var(--v2-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.idp .ownerfact-choice {
+  gap: 8px;
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+}
+.idp .ownerfact-choice input,
+.idp .door-facts input { accent-color: var(--v2-accent); }
+
+/* Who may ask: the panel brings its own rows; its fields get the panel's field look. */
+.idp .door { gap: 12px; }
+.idp .door-intro {
+  max-width: 68ch;
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.idp .door-kind { padding: 12px 0; }
+.idp .door-words { font-size: 13px; }
+.idp .door-words span { color: var(--v2-ink-secondary); }
+.idp .door-choice {
+  color: var(--v2-ink-muted);
+  font-size: 12px;
+}
+.idp .door-choice select,
+.idp .door-named textarea {
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--v2-well);
+  color: var(--v2-ink);
+  font-size: 13px;
+}
+.idp .door-named textarea { font-size: 12.5px; }
+.idp .door-facts,
+.idp .door-facts legend {
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+}
+.idp .door-note { font-size: 12.5px; color: var(--v2-ink-secondary); }
+.idp .door-note.is-failed { color: var(--danger); }
+
+/* The off switch, last and set apart only by its words and its red button. Opened, it lies flat in its panel. */
+.idp .identity-off {
+  max-width: 560px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.idp .identity-off-field { font-size: 13px; color: var(--v2-ink-secondary); }
+
+/* A failed load: what went wrong and a way to ask again. */
+.idp .idp-panel {
+  display: grid;
+  gap: 12px;
+  padding: 20px 24px;
+  border-radius: 16px;
+  background: var(--v2-group);
+}
+.idp .idp-panel h2 {
+  margin: 0;
+  font-family: var(--look-head-font, inherit);
+  font-size: 18px;
+  font-weight: var(--look-head-weight, 600);
+}
+.idp .idp-panel p {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .idp .idp-hero,
+  .idp .identity-section { padding: 16px; }
+  .idp .idp-hero-head { grid-template-columns: minmax(0, 1fr); }
+  .idp .idp-hero-words h2 { font-size: 20px; }
+  .idp .idp-facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .idp .identity-checks { grid-template-columns: minmax(0, 1fr); }
+}

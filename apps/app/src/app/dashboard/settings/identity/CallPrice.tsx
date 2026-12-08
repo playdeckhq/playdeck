@@ -33,6 +33,10 @@ export function CallPrice({ userId, saved, ownerAccount, onSaved }: CallPricePro
   const [typedEudemo, setTypedEudemo] = useState("");
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Until the EUDemo price is read, an empty EUDemo field means "not known", not "not taken": saving then would clear
+  // a price the owner set, and the line below would call paid calls free.
+  const [eudemoRead, setEudemoRead] = useState<"reading" | "read" | "failed">("reading");
+  const [reads, setReads] = useState(0);
 
   // The identity page's state names only the CCD price; the EUDemo price is read from the price itself.
   useEffect(() => {
@@ -42,20 +46,29 @@ export function CallPrice({ userId, saved, ownerAccount, onSaved }: CallPricePro
         if (!current) return;
         setSavedEudemo(price.eudemo);
         setTypedEudemo(price.eudemo === null ? "" : ccdOf(BigInt(price.eudemo)));
+        setEudemoRead("read");
       },
       (cause: unknown) => {
-        if (current) setProblem(messageOf(cause));
+        if (!current) return;
+        setProblem(messageOf(cause));
+        setEudemoRead("failed");
       },
     );
     return () => {
       current = false;
     };
-  }, [userId]);
+  }, [userId, reads]);
+
+  function readAgain() {
+    setProblem(null);
+    setEudemoRead("reading");
+    setReads((count) => count + 1);
+  }
 
   const ccd = read(typed);
   const eudemo = read(typedEudemo);
   const unchanged = same(ccd.amount, saved) && same(eudemo.amount, savedEudemo);
-  const free = saved === null && savedEudemo === null;
+  const free = eudemoRead === "read" && saved === null && savedEudemo === null;
 
   async function save(next: { microCcd: bigint | null; eudemo: bigint | null }) {
     setSaving(true);
@@ -64,6 +77,7 @@ export function CallPrice({ userId, saved, ownerAccount, onSaved }: CallPricePro
       const price = await setCallPrice(userId, next);
       onSaved(price.micro_ccd);
       setSavedEudemo(price.eudemo);
+      setEudemoRead("read");
       setTyped(price.micro_ccd === null ? "" : ccdOf(BigInt(price.micro_ccd)));
       setTypedEudemo(price.eudemo === null ? "" : ccdOf(BigInt(price.eudemo)));
     } catch (cause) {
@@ -91,7 +105,7 @@ export function CallPrice({ userId, saved, ownerAccount, onSaved }: CallPricePro
         className="identity-price"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!ccd.invalid && !eudemo.invalid) void save({ microCcd: ccd.amount, eudemo: eudemo.amount });
+          if (eudemoRead === "read" && !ccd.invalid && !eudemo.invalid) void save({ microCcd: ccd.amount, eudemo: eudemo.amount });
         }}
       >
         <label className="identity-price-field">
@@ -116,11 +130,14 @@ export function CallPrice({ userId, saved, ownerAccount, onSaved }: CallPricePro
             value={typedEudemo}
             onChange={(event) => setTypedEudemo(event.target.value)}
             aria-invalid={eudemo.invalid}
-            disabled={saving}
+            disabled={saving || eudemoRead !== "read"}
           />
           <span aria-hidden="true">EUDemo</span>
         </label>
-        <Button type="submit" disabled={saving || ccd.invalid || eudemo.invalid || unchanged || (ccd.amount === null && eudemo.amount === null)}>
+        <Button
+          type="submit"
+          disabled={saving || eudemoRead !== "read" || ccd.invalid || eudemo.invalid || unchanged || (ccd.amount === null && eudemo.amount === null)}
+        >
           {saving ? "Saving…" : "Save price"}
         </Button>
         {!free && (
@@ -142,10 +159,23 @@ export function CallPrice({ userId, saved, ownerAccount, onSaved }: CallPricePro
       {problem && (
         <p className="identity-price-note is-problem" role="alert">
           {problem}
+          {eudemoRead === "failed" && (
+            <button type="button" className="pd-btn" onClick={readAgain}>
+              Read the price again
+            </button>
+          )}
         </p>
       )}
       <p className="identity-price-note" role="status">
-        {asked.length === 0 ? "Calls to your agent are free." : `Agents pay ${asked.join(" or ")} for each call.`}{" "}
+        {eudemoRead === "reading"
+          ? "Reading your price…"
+          : eudemoRead === "failed"
+            ? saved === null
+              ? "Your price could not be read in full, so it is not shown."
+              : `Agents pay ${ccdOf(BigInt(saved))} CCD for each call, and maybe EUDemo too: that part could not be read.`
+            : asked.length === 0
+              ? "Calls to your agent are free."
+              : `Agents pay ${asked.join(" or ")} for each call.`}{" "}
         <Link className="identity-link" href="/dashboard/receipts">
           <ReceiptText size={14} strokeWidth={1.75} /> Payments show in your receipts
         </Link>

@@ -62,18 +62,37 @@ export function OwnerFacts({ userId, ownerAccount }: OwnerFactsProps) {
   const [stage, setStage] = useState<Stage>("idle");
   const [problem, setProblem] = useState<string | null>(null);
   const [pinSent, setPinSent] = useState<SentStep | null>(null);
+  // The proof whose pin went final on chain in this visit, by id. Its button stays gone even when the record of the
+  // pin could not be written, so the same pin is never offered twice.
+  const [pinnedHere, setPinnedHere] = useState<{ proofId: string; hash: string } | null>(null);
+  const [listFailed, setListFailed] = useState(false);
 
   const reload = useCallback(
-    () => listOwnerProofs(userId).then((listed) => setProofs(listed.filter((proof) => proof.status === "proved"))),
+    () =>
+      listOwnerProofs(userId).then((listed) => {
+        setProofs(listed.filter((proof) => proof.status === "proved"));
+        setListFailed(false);
+      }),
     [userId],
   );
 
+  /** Reads the proofs again, and says so when they cannot be read. `after` says what already went through. */
+  const reloadOrSay = useCallback(
+    (after: string | null) =>
+      reload().catch((cause: unknown) => {
+        setListFailed(true);
+        setProblem(after === null ? messageOf(cause) : `${after} The list of proofs could not be read again: ${messageOf(cause)}`);
+      }),
+    [reload],
+  );
+
   useEffect(() => {
-    reload().catch((cause: unknown) => setProblem(messageOf(cause)));
-  }, [reload]);
+    void reloadOrSay(null);
+  }, [reloadOrSay]);
 
   const working = stage !== "idle";
   const newest = proofs[0];
+  const pinHash = newest?.pin_transaction ?? (pinnedHere !== null && pinnedHere.proofId === newest?.id ? pinnedHere.hash : null);
 
   async function prove() {
     setProblem(null);
@@ -90,7 +109,7 @@ export function OwnerFacts({ userId, ownerAccount }: OwnerFactsProps) {
       const presentation = await proveInWallet(provider, started.request);
       setStage("checking");
       await finishOwnerProof(userId, started.id, account, presentation);
-      await reload();
+      await reloadOrSay("The proof was checked and written on Concordium.");
     } catch (cause) {
       setProblem(cause instanceof WalletRejected ? "Nothing was proved. You can try again at any time." : messageOf(cause));
     } finally {
@@ -100,6 +119,7 @@ export function OwnerFacts({ userId, ownerAccount }: OwnerFactsProps) {
 
   async function pin(proof: OwnerProof) {
     setProblem(null);
+    let final = false;
     try {
       setStage("pin-wallet");
       const wallet = await connectWallet();
@@ -109,10 +129,13 @@ export function OwnerFacts({ userId, ownerAccount }: OwnerFactsProps) {
       setPinSent(sent);
       setStage("pin-finalizing");
       await wallet.waitUntilFinal(sent.hash);
+      final = true;
+      setPinnedHere({ proofId: proof.id, hash: sent.hash });
       await recordOwnerProofPin(userId, proof.id, wallet.account, sent.hash, sent.sponsor);
-      await reload();
+      await reloadOrSay("The pin is on your agent's registry entry.");
     } catch (cause) {
-      setProblem(cause instanceof WalletRejected ? "Nothing was signed. The proof stands, it is only not pinned yet." : messageOf(cause));
+      if (final) setProblem(`The pin is on your agent's registry entry, but its record was not written: ${messageOf(cause)}`);
+      else setProblem(cause instanceof WalletRejected ? "Nothing was signed. The proof stands, it is only not pinned yet." : messageOf(cause));
     } finally {
       setStage("idle");
     }
@@ -144,9 +167,9 @@ export function OwnerFacts({ userId, ownerAccount }: OwnerFactsProps) {
               The proof itself <ExternalLink size={13} strokeWidth={1.75} />
             </a>
           </p>
-          {newest.pin_transaction ? (
+          {pinHash ? (
             <p className="identity-progress">
-              Pinned on your agent&rsquo;s registry entry. <TransactionLink hash={newest.pin_transaction}>See the pin</TransactionLink>
+              Pinned on your agent&rsquo;s registry entry. <TransactionLink hash={pinHash}>See the pin</TransactionLink>
             </p>
           ) : (
             <div className="identity-actions">
@@ -186,6 +209,18 @@ export function OwnerFacts({ userId, ownerAccount }: OwnerFactsProps) {
       {problem && (
         <p className="identity-price-note is-problem" role="alert">
           {problem}
+          {listFailed && !working && (
+            <button
+              type="button"
+              className="pd-btn"
+              onClick={() => {
+                setProblem(null);
+                void reloadOrSay(null);
+              }}
+            >
+              Read the proofs again
+            </button>
+          )}
         </p>
       )}
     </section>

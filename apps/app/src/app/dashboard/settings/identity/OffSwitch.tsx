@@ -28,13 +28,14 @@ interface OffSwitchProps {
   onSwitchedOff: (state: ConcordiumState) => void;
 }
 
-type Stage = "closed" | "confirming" | "wallet" | "signing" | "finalizing" | "test-key";
+type Stage = "closed" | "confirming" | "wallet" | "signing" | "finalizing" | "test-key" | "done";
 
 const STAGE_TEXT: Partial<Record<Stage, string>> = {
   wallet: "Waiting for your Concordium wallet…",
   signing: "Approve the call in your wallet. It switches off the agent\u2019s entry in the Agent Registry.",
   finalizing: "Signed. Waiting for the chain to make it final…",
   "test-key": "Switching off with the local test key…",
+  done: "Switched off on Concordium. This page shows it once the registry reports it; reload the page if it does not.",
 };
 
 /** The owner's off switch: one call from their own account that revokes the persona on Concordium. */
@@ -49,10 +50,17 @@ export function OffSwitch({ userId, agentNumber, testKey, onSwitchedOff }: OffSw
 
   async function throwIt(how: "wallet" | "test-key") {
     setProblem(null);
+    // Once the revoke is final on chain the switch is thrown for good. A failure after that point is only a failed
+    // read, and the buttons must not offer to throw it a second time.
+    let final = false;
     try {
       if (how === "test-key") {
         setStage("test-key");
-        onSwitchedOff(await switchOffWithTestKey(userId));
+        const switchedOff = await switchOffWithTestKey(userId);
+        final = true;
+        onSwitchedOff(switchedOff);
+        // Once the state reads revoked this panel is gone. Until then it must not look still in progress.
+        setStage("done");
         return;
       }
       setStage("wallet");
@@ -63,14 +71,21 @@ export function OffSwitch({ userId, agentNumber, testKey, onSwitchedOff }: OffSw
       setSent(signed);
       setStage("finalizing");
       await wallet.waitUntilFinal(signed.hash);
+      final = true;
       const receipt = recordSentStep(userId, "switch_off", signed, wallet.account).then(
         () => null,
         (cause: unknown) => `Switched off, but its receipt was not written: ${messageOf(cause)}`,
       );
       onSwitchedOff(await refreshConcordiumState(userId));
+      setStage("done");
       const unwritten = await receipt;
       if (unwritten !== null) setProblem(unwritten);
     } catch (cause) {
+      if (final) {
+        setProblem(`Switched off on Concordium, but the page could not read it again: ${messageOf(cause)}`);
+        setStage("done");
+        return;
+      }
       // Declining in the wallet is the owner changing their mind. Nothing happened, and that is said plainly.
       setProblem(cause instanceof WalletRejected ? "Nothing was signed. The agent is still on." : messageOf(cause));
       setStage("confirming");
