@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch, type RefObject } from "react";
 import { ContextMenu } from "radix-ui";
-import { HardDrive } from "@/components/ui/icons";
 
 import {
   MODE_WORDS,
@@ -483,7 +482,7 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
                 onKeyDown={(event) => event.key === "Enter" && openApp("files")}
                 title="Open the workspace"
               >
-                <HardDrive size={30} strokeWidth={1.5} aria-hidden />
+                <img src="/desktop/icons/drive.webp" alt="" width={46} height={46} draggable={false} aria-hidden />
                 <span>workspace</span>
               </button>
             </div>
