@@ -20,6 +20,7 @@ import {
   PlugZap,
   Settings,
   Sun,
+  UserSearch,
   Users,
   WalletCards,
   type IconComponent,
@@ -49,6 +50,7 @@ export const PERSONA_NAV: NavItem[] = [
   { href: "/dashboard/messages", label: "Conversations", icon: MessagesSquare, tone: "blue",   tourId: "tour-nav-messages" },
   { href: "/dashboard/meetings", label: "Calendar",      icon: CalendarDays,   tone: "green",  badge: "meetings", tourId: "tour-nav-meetings" },
   { href: "/dashboard/people",   label: "Network",       icon: Compass,        tone: "pink",   tourId: "tour-nav-people"   },
+  { href: "/dashboard/creators", label: "Creators",      icon: UserSearch,     tone: "violet" },
   { href: "/dashboard/bring",    label: "Bring your agent", icon: PlugZap, tone: "amber", chainOnly: true },
   { href: "/dashboard/groups",   label: "Teams",         icon: Users,          tone: "blue",   tourId: "tour-nav-groups"   },
 ];

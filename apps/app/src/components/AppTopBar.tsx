@@ -70,6 +70,7 @@ const HEADS: [string, (counts: DashboardActivityCounts) => PageHead][] = [
     }),
   ],
   ["/dashboard/learned", () => ({ title: "What I learned", note: "From your edits and chats, encrypted with your key" })],
+  ["/dashboard/creators", () => ({ title: "Creators", note: "Creators to work with, who mentions you, and what is rising" })],
   ["/dashboard/wallet", () => ({ title: "Spending", note: "What your agent may spend, and every spend it asked for" })],
   ["/dashboard/agent", () => ({ title: "Your agent", note: "Its own page, mail, computer and channels" })],
   ["/dashboard/settings", () => ({ title: "Settings", note: "" })],
