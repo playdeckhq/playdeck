@@ -77,6 +77,18 @@ const META_FILE_RE = /\b(?:title|file|filename|name)=["']?([^"'\s]+)["']?/;
 // Signs that a plain-text block is markdown after all: a heading line, a bullet or numbered item, or bold words.
 const MARKDOWN_SIGNS_RE = /^(?:#{1,6}\s+\S|\s*[-*+]\s+\S|\s*\d{1,3}[.)]\s+\S)|\*\*[^*\n]+\*\*/m;
 
+// An unlabelled block is a note when it opens with a heading line and has list items; "#" alone is not enough,
+// because shell and Python comments start with it too.
+const NOTE_OPENING_RE = /^\s*#{1,6}\s+\S/;
+const LIST_ITEM_RE = /^\s*(?:[-*+]|\d{1,3}[.)])\s+\S/m;
+// Line endings and keywords that only code has: braces or semicolons ending a line, a shell prompt, or a
+// statement keyword at the start of a line.
+const CODE_SIGNS_RE = /[{};]\s*$|^\s*(?:\$ |def |import |from \S+ import |const |let |var |function |class |return )/m;
+
+function looksLikeNote(text: string): boolean {
+  return NOTE_OPENING_RE.test(text) && LIST_ITEM_RE.test(text) && !CODE_SIGNS_RE.test(text);
+}
+
 function extensionOf(fileName: string): string {
   return fileName.slice(fileName.lastIndexOf(".") + 1).toLowerCase();
 }
@@ -105,6 +117,9 @@ export function readFence(rawLang: string | null | undefined, rawMeta: string | 
   if (TEXT_LANGS.has(key)) {
     const kind: FenceKind = MARKDOWN_SIGNS_RE.test(text) ? "doc-markdown" : "doc-text";
     return { kind, label: fileName ?? (kind === "doc-markdown" ? "Markdown" : "Text"), fileName };
+  }
+  if (key === "" && looksLikeNote(text)) {
+    return { kind: "doc-markdown", label: fileName ?? "Markdown", fileName };
   }
   return { kind: "code", label: fileName ?? LANGUAGE_NAMES[key] ?? lang, fileName };
 }

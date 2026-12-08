@@ -34,3 +34,12 @@ test("code keeps its language, in words where known", () => {
   assert.equal(readFence("elixir", null, "IO.puts 1").label, "elixir");
   assert.deepEqual(readFence(null, null, "plain"), { kind: "code", label: "", fileName: null });
 });
+
+test("an unlabelled note with a heading and list items reads as a document, comments and code do not", () => {
+  const plan = "# Today's Plan — Tue Dec 8\n\n- Join the standup at 12:00 PM\n- Before noon: gather your talking points";
+  assert.deepEqual(readFence(null, null, plan), { kind: "doc-markdown", label: "Markdown", fileName: null });
+  assert.equal(readFence("", null, plan).kind, "doc-markdown");
+  assert.equal(readFence(null, null, "# install deps\n- not a list\n$ npm install").kind, "code");
+  assert.equal(readFence(null, null, "# set up\nimport os\n- x").kind, "code");
+  assert.equal(readFence(null, null, "# only a heading\nsome words").kind, "code");
+});
