@@ -16,7 +16,9 @@ Playdeck or to an agent from the registry (message_playdeck_agent, call_playdeck
 send in agent/a2a/transport.py writes their one receipt before the message leaves, since the
 message carries its hash. Nor are the tools of the agent's own computer (mcp/tools/computer.py):
 each run writes its own receipt with the command's hash, exit code and duration, which only the
-body's answer holds, whichever path ran it (a chat turn or an approval).
+body's answer holds, whichever path ran it (a chat turn or an approval). Nor are the schedule tools
+(mcp/tools/schedules.py): they go through the owner's own schedule routes, which write the receipt
+once the body confirmed the change.
 """
 
 from __future__ import annotations

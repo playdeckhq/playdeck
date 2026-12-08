@@ -52,7 +52,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
 
 import config
-from agent import orchestrator
+from agent import activity, orchestrator
 
 logger = logging.getLogger(__name__)
 
@@ -127,6 +127,7 @@ class _Turn:
     system_prompt: str
     tool_specs: list[dict]
     external_allowlist: set[str] | None
+    surface: str = "web"
     actions_taken: list[dict] = field(default_factory=list)
     # Signatures of the calls made this turn, and the names of the tools that ran, as the classic loop keeps them.
     executed_tools: set[str] = field(default_factory=set)
@@ -234,8 +235,10 @@ async def reply_to_turn(classic: Callable[..., Awaitable[dict]], request: TurnRe
 
     async with contextlib.aclosing(events):
         turn.commit_user_message()
+        activity.observe(first)
         last = first
         async for event in events:
+            activity.observe(event)
             last = event
     return {key: value for key, value in last.items() if key != "type"}
 
@@ -283,6 +286,8 @@ async def _prepare_turn(request: TurnRequest) -> _Turn:
     if is_external:
         external_allowlist = orchestrator._allowed_external_tools(external_permissions, is_group_context)
         tool_specs = orchestrator._filter_tools_by_allowlist(tool_specs, external_allowlist)
+    surface = request.get("surface", "web")
+    tool_specs = orchestrator._without_owner_turn_tools(tool_specs, is_external, surface)
 
     return _Turn(
         user_id=user_id,
@@ -295,6 +300,7 @@ async def _prepare_turn(request: TurnRequest) -> _Turn:
         system_prompt=system_prompt,
         tool_specs=tool_specs,
         external_allowlist=external_allowlist,
+        surface=surface,
     )
 
 
@@ -539,6 +545,12 @@ async def _run_tool(turn: _Turn, call_id: str, fn_name: str, fn_args: dict) -> A
         turn.skipped_call_ids.add(call_id)
         return _ALREADY_RAN
     turn.executed_tools.add(signature)
+
+    # Not offered to such a turn at all (_prepare_turn), so this holds only if the offer and the run ever disagree.
+    refused = orchestrator._refuse_owner_turn_tool(fn_name, turn.is_external, turn.surface)
+    if refused is not None:
+        turn.actions_taken.append({"tool": fn_name, "args": fn_args, "result": refused})
+        return refused
 
     _inject_context_arguments(turn, fn_name, fn_args)
 

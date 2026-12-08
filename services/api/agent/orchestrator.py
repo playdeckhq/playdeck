@@ -7,13 +7,17 @@ import logging
 import re
 import uuid
 from collections.abc import Iterable
+from contextlib import aclosing
+from contextvars import ContextVar
 
 import config
 from mcp.server import mcp_server
 from mcp.tools import computer as computer_tools
+from mcp.tools import schedules as schedule_tools
 from mcp.tools.error_utils import friendly_error, friendly_error_message
 from services.token_store import list_connected_providers, is_linkedin_scraped
 from agent import action_receipts
+from agent import activity
 from agent import receipts as owner_receipts
 from agent import own_sends
 from agent import door
@@ -682,9 +686,44 @@ def skips_repeats(tool_name: str) -> bool:
 
     A computer tool answers from the state of the computer, which the calls before it change: the same tests run again
     after a fix are a new run whose answer differs, not a repeat. The turn's round limit and the body's daily cap of
-    computer seconds bound how often a command can run.
+    computer seconds bound how often a command can run. list_schedules is the same: a list read again after a create or
+    a remove is a new reading.
     """
-    return tool_name not in COMPUTER_TOOLS
+    return tool_name not in COMPUTER_TOOLS and tool_name != "list_schedules"
+
+
+# ── Tools for the owner's own turns only ─────────────────────────────
+# The schedule tools leave standing jobs that act later with nobody watching. Security: a scheduled turn that could
+# make schedules could multiply itself without end, and the words of a mail or of another agent must never leave a job
+# behind them. So these are offered and run only in a turn the owner started (the app's chat and desktop, their own
+# Telegram chat): never in a turn for another agent, a schedule or a mail, nor in a turn started from inside one of
+# those (a delegation from a scheduled turn), which _held_from_owner_turn_tools carries into it.
+OWNER_TURN_TOOLS: frozenset[str] = frozenset(schedule_tools.TOOLS)
+_SURFACES_NOT_STARTED_BY_THE_OWNER: frozenset[str] = frozenset({"schedule", "mail"})
+_held_from_owner_turn_tools: ContextVar[bool] = ContextVar("held_from_owner_turn_tools", default=False)
+_NOT_IN_AN_OWNER_TURN = (
+    "Nothing was done: scheduled tasks are made, listed and removed only when your principal asks for it in their own "
+    "chat, never from a scheduled task, a mail or another agent's request. Tell your principal what you would have "
+    "scheduled; they can ask for it in their chat."
+)
+
+
+def owner_turn_tools_allowed(is_external: bool, surface: str) -> bool:
+    """Whether this turn is the owner's own, and so may use OWNER_TURN_TOOLS."""
+    return not (is_external or surface in _SURFACES_NOT_STARTED_BY_THE_OWNER or _held_from_owner_turn_tools.get())
+
+
+def _without_owner_turn_tools(tools: list[dict], is_external: bool, surface: str) -> list[dict]:
+    if owner_turn_tools_allowed(is_external, surface):
+        return tools
+    return [tool for tool in tools if tool.get("name") not in OWNER_TURN_TOOLS]
+
+
+def _refuse_owner_turn_tool(fn_name: str, is_external: bool, surface: str) -> dict | None:
+    """The refusal of an owner's-turn tool named in a turn that was not offered it, or None when it may run."""
+    if fn_name not in OWNER_TURN_TOOLS or owner_turn_tools_allowed(is_external, surface):
+        return None
+    return {"status": "error", "error": "not_in_this_turn", "error_message": _NOT_IN_AN_OWNER_TURN}
 
 
 # Google's three apps, and the piece of a granted scope that shows each one is connected. The Vault page tells them
@@ -3100,15 +3139,53 @@ async def handle_user_message(
       4. Return the final response
 
     `_engine` overrides config.AGENT_ENGINE for this call; the pydantic engine passes "classic" when it falls
-    back here.
+    back to the classic loop.
+
+    The turn is on its owner's live activity feed (agent/activity.py) from its start to its end.
 
     Returns:
         dict with keys: reply, actions_taken, conversation_id
     """
+    conversation_id = conversation_id or str(uuid.uuid4())
+    held = None if owner_turn_tools_allowed(is_external, surface) else _held_from_owner_turn_tools.set(True)
+    try:
+        with activity.turn(user_id, conversation_id, activity.surface_for(is_external, surface), message) as feed:
+            outcome = await _reply_to_message(
+                user_id,
+                message,
+                conversation_id=conversation_id,
+                is_external=is_external,
+                sender_agent_id=sender_agent_id,
+                external_permissions=external_permissions,
+                time_zone=time_zone,
+                is_group_context=is_group_context,
+                surface=surface,
+                _engine=_engine,
+            )
+            feed.end(outcome.get("reply"))
+            return outcome
+    finally:
+        if held is not None:
+            _held_from_owner_turn_tools.reset(held)
+
+
+async def _reply_to_message(
+    user_id: str,
+    message: str,
+    conversation_id: str | None = None,
+    is_external: bool = False,
+    sender_agent_id: str | None = None,
+    external_permissions: dict | None = None,
+    time_zone: str | None = None,
+    is_group_context: bool = False,
+    surface: str = "web",
+    _engine: str | None = None,
+) -> dict:
+    """handle_user_message's turn itself, on the chosen engine. Each tool call and result goes to activity.observe."""
     if (_engine or config.AGENT_ENGINE) == "pydantic":
         from agent import engine_pydantic
 
-        return await engine_pydantic.reply_to_turn(handle_user_message, {
+        return await engine_pydantic.reply_to_turn(_reply_to_message, {
             "user_id": user_id, "message": message, "conversation_id": conversation_id,
             "is_external": is_external, "sender_agent_id": sender_agent_id,
             "external_permissions": external_permissions, "time_zone": time_zone,
@@ -3166,6 +3243,7 @@ async def handle_user_message(
     if is_external:
         external_allowlist = _allowed_external_tools(external_permissions, is_group_context)
         tools = _filter_tools_by_allowlist(tools, external_allowlist)
+    tools = _without_owner_turn_tools(tools, is_external, surface)
 
     # Get LLM provider
     provider = _get_provider()
@@ -3264,6 +3342,8 @@ async def handle_user_message(
         for tc in new_tool_calls:
             fn_name = tc["name"]
             fn_args = tc["arguments"]
+            # The event the streaming loop's provider sends for this call, before anything is written into its args.
+            activity.observe({"type": "tool_call_end", "id": tc["id"], "name": fn_name, "arguments": fn_args})
 
             # External-mode hard gate: if the LLM tried to call a tool that's
             # not in this thread's allowlist, refuse it without invoking the
@@ -3280,10 +3360,21 @@ async def handle_user_message(
                     ),
                 }
                 actions_taken.append({"tool": fn_name, "args": fn_args, "result": result})
+                activity.observe({"type": "tool_result", "id": tc["id"], "name": fn_name, "result": result})
                 if isinstance(provider, GeminiProvider):
                     messages.append(provider.build_tool_result_message(tc["id"], json.dumps(result), tool_name=fn_name))
                 else:
                     messages.append(provider.build_tool_result_message(tc["id"], json.dumps(result)))
+                continue
+
+            refused = _refuse_owner_turn_tool(fn_name, is_external, surface)
+            if refused is not None:
+                actions_taken.append({"tool": fn_name, "args": fn_args, "result": refused})
+                activity.observe({"type": "tool_result", "id": tc["id"], "name": fn_name, "result": refused})
+                if isinstance(provider, GeminiProvider):
+                    messages.append(provider.build_tool_result_message(tc["id"], json.dumps(refused), tool_name=fn_name))
+                else:
+                    messages.append(provider.build_tool_result_message(tc["id"], json.dumps(refused)))
                 continue
 
             # Inject user_id if the tool expects it
@@ -3352,6 +3443,7 @@ async def handle_user_message(
             )
             if staged is not None:
                 actions_taken.append({"tool": fn_name, "args": fn_args, "result": staged})
+                activity.observe({"type": "tool_result", "id": tc["id"], "name": fn_name, "result": staged})
                 if isinstance(provider, GeminiProvider):
                     messages.append(provider.build_tool_result_message(tc["id"], json.dumps(staged), tool_name=fn_name))
                 else:
@@ -3395,6 +3487,7 @@ async def handle_user_message(
                 # Present only when a receipt was written, so the chat never points at one that is not there.
                 **({"receipt": True} if on_record else {}),
             })
+            activity.observe({"type": "tool_result", "id": tc["id"], "name": fn_name, "result": result})
 
             # Build the tool result message
             # Gemini needs tool_name for FunctionResponse; OpenAI ignores it
@@ -3520,11 +3613,50 @@ async def handle_user_message_stream(
     Event types yielded to the caller:
       text, thinking, tool_call_start, tool_call_args, tool_call_end,
       tool_result, error, done
+
+    The turn is on its owner's live activity feed (agent/activity.py), read from the very events yielded here.
     """
+    conversation_id = conversation_id or str(uuid.uuid4())
+    # The feed is held here rather than in activity.turn's ContextVar: a generator's code runs in whichever context
+    # iterates it, so a value set across its yields is not reliably its own.
+    feed = activity.TurnFeed(user_id, conversation_id, activity.surface_for(is_external, surface))
+    feed.start(message)
+    try:
+        turn = _stream_reply(
+            user_id,
+            message,
+            conversation_id=conversation_id,
+            is_external=is_external,
+            sender_agent_id=sender_agent_id,
+            external_permissions=external_permissions,
+            time_zone=time_zone,
+            surface=surface,
+            _engine=_engine,
+        )
+        async with aclosing(turn):
+            async for event in turn:
+                feed.observe(event)
+                yield event
+    finally:
+        feed.end(None)
+
+
+async def _stream_reply(
+    user_id: str,
+    message: str,
+    conversation_id: str | None = None,
+    is_external: bool = False,
+    sender_agent_id: str | None = None,
+    external_permissions: dict | None = None,
+    time_zone: str | None = None,
+    surface: str = "web",
+    _engine: str | None = None,
+):
+    """handle_user_message_stream's turn itself, on the chosen engine."""
     if (_engine or config.AGENT_ENGINE) == "pydantic":
         from agent import engine_pydantic
 
-        async for event in engine_pydantic.stream_turn(handle_user_message_stream, {
+        async for event in engine_pydantic.stream_turn(_stream_reply, {
             "user_id": user_id, "message": message, "conversation_id": conversation_id,
             "is_external": is_external, "sender_agent_id": sender_agent_id,
             "external_permissions": external_permissions, "time_zone": time_zone, "surface": surface,
@@ -3574,6 +3706,7 @@ async def handle_user_message_stream(
     if is_external:
         external_allowlist = _allowed_external_tools(external_permissions)
         tools = _filter_tools_by_allowlist(tools, external_allowlist)
+    tools = _without_owner_turn_tools(tools, is_external, surface)
 
     provider = _get_provider()
 
@@ -3692,6 +3825,16 @@ async def handle_user_message_stream(
                     messages.append(provider.build_tool_result_message(tc["id"], json.dumps(result), tool_name=fn_name))
                 else:
                     messages.append(provider.build_tool_result_message(tc["id"], json.dumps(result)))
+                continue
+
+            refused = _refuse_owner_turn_tool(fn_name, is_external, surface)
+            if refused is not None:
+                actions_taken.append({"tool": fn_name, "args": fn_args, "result": refused})
+                yield {"type": "tool_result", "id": tc["id"], "name": fn_name, "result": refused}
+                if isinstance(provider, GeminiProvider):
+                    messages.append(provider.build_tool_result_message(tc["id"], json.dumps(refused), tool_name=fn_name))
+                else:
+                    messages.append(provider.build_tool_result_message(tc["id"], json.dumps(refused)))
                 continue
 
             # Inject user_id if the tool expects it
