@@ -9,23 +9,17 @@ import {
   useRef,
   useState,
 } from "react";
-import Link from "next/link";
 import {
   ArrowUp,
   Send,
   Mic,
   MicOff,
-  SlidersHorizontal,
   Square,
-  ArrowUpRight,
   Code2,
   X,
   CalendarPlus,
 } from "@/components/ui/icons";
 import { MeetingScheduler } from "@/components/scheduler";
-import ConnectedApps from "./ConnectedApps";
-import { reachLine, useConnectedApps } from "@/lib/connected-apps";
-import { useDashboard } from "@/contexts/DashboardContext";
 import { QUICK_PROMPTS } from "./quickPrompts";
 import { getSupabase } from "@/lib/supabase";
 import { apiFailure, apiGet, reach } from "@/lib/api";
@@ -104,8 +98,6 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
   // ChatInterface (and the whole message thread) on every keystroke.
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const { user } = useDashboard();
-  const appsInReach = useConnectedApps(user?.id);
   const hasText = value.trim().length > 0;
 
   useImperativeHandle(
@@ -117,27 +109,21 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
     [],
   );
 
-  // Popovers for the + (quick prompts) and Tools (connections) buttons.
+  // The + (quick prompts) popover.
   const [addOpen, setAddOpen] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);
   const addRef = useRef<HTMLDivElement | null>(null);
-  const toolsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!addOpen && !toolsOpen) return;
+    if (!addOpen) return;
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (addOpen && addRef.current && !addRef.current.contains(target)) {
+      if (addRef.current && !addRef.current.contains(target)) {
         setAddOpen(false);
-      }
-      if (toolsOpen && toolsRef.current && !toolsRef.current.contains(target)) {
-        setToolsOpen(false);
       }
     };
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setAddOpen(false);
-        setToolsOpen(false);
       }
     };
     document.addEventListener("mousedown", onDown);
@@ -146,7 +132,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onEsc);
     };
-  }, [addOpen, toolsOpen]);
+  }, [addOpen]);
 
   // Voice-to-text via MediaRecorder + Groq Whisper (server-side).
   //
@@ -322,7 +308,6 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
   const [meeting, setMeeting] = useState<{ id: number; text: string } | null>(null);
   const openMeeting = useCallback((text: string) => {
     setAddOpen(false);
-    setToolsOpen(false);
     setMeeting({ id: Date.now(), text: text.trim() });
     setValue("");
   }, []);
@@ -770,7 +755,6 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                     type="button"
                     className={`tool-add ${addOpen ? "open" : ""}`}
                     onClick={() => {
-                      setToolsOpen(false);
                       setAddOpen((v) => !v);
                     }}
                     aria-haspopup="menu"
@@ -831,54 +815,15 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                     </div>
                   )}
                 </div>
-                <div className="tool-popover" ref={toolsRef}>
-                  <button
-                    type="button"
-                    className={`tool-btn ${toolsOpen ? "open" : ""}`}
-                    onClick={() => {
-                      setAddOpen(false);
-                      setToolsOpen((v) => !v);
-                    }}
-                    aria-haspopup="menu"
-                    aria-expanded={toolsOpen}
-                  >
-                    {appsInReach && appsInReach.length > 0 ? (
-                      <span className="tool-logos" aria-hidden="true">
-                        {appsInReach.map((app) => (
-                          <img key={app} src={`/apps/${app}.svg`} alt="" width={14} height={14} />
-                        ))}
-                      </span>
-                    ) : (
-                      <SlidersHorizontal />
-                    )}
-                    <span className="tool-btn-label">{appsInReach ? reachLine(appsInReach.length) : "Apps"}</span>
-                  </button>
-                  {toolsOpen && (
-                    <div className="tool-popover-menu wide" role="menu">
-                      <div className="tool-popover-head">
-                        <span>Apps your agent can use</span>
-                        <Link
-                          href="/dashboard/vault"
-                          className="tool-popover-manage"
-                          onClick={() => setToolsOpen(false)}
-                        >
-                          Manage <ArrowUpRight size={12} strokeWidth={1.7} />
-                        </Link>
-                      </div>
-                      <ConnectedApps />
-                    </div>
-                  )}
-                </div>
                 <button
                   type="button"
-                  className="tool-btn"
+                  className="tool-btn tool-btn--icon"
                   onClick={() => openMeeting("")}
                   disabled={disabled}
                   aria-label="Schedule a meeting"
                   title="Schedule a meeting (/meet)"
                 >
                   <CalendarPlus />
-                  <span className="tool-btn-label">Meet</span>
                 </button>
               </div>
               <button

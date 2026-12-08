@@ -7901,6 +7901,18 @@ div.activity-glow {
   font-weight: 500;
   transition: background var(--t-micro), color var(--t-micro);
 }
+/* Today's composer sizes its tool buttons with a longer selector (.app-shell-v2 .today-main …), so the icon button
+   names it too. */
+.chat-input-v2 .row-2 .tool-btn.tool-btn--icon,
+.app-shell-v2 .today-main .chat-input-v2 .row-2 .tool-btn.tool-btn--icon {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+}
+.chat-input-v2 .row-2 .tool-btn.tool-btn--icon svg { width: 17px; height: 17px; }
 .chat-input-v2 .row-2 .tool-btn:hover {
   background: var(--v2-surface-raised);
   color: var(--v2-ink);
