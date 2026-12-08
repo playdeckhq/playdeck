@@ -58,6 +58,27 @@ def test_unknown_zone_falls_back_to_utc(monkeypatch):
     assert asked["time_min"].endswith("+00:00")
 
 
+def test_the_calendar_page_reads_the_coming_days_up_to_two_weeks(monkeypatch):
+    _google(monkeypatch, connected=True)
+    asked: list[dict] = []
+
+    def events(**kwargs):
+        asked.append(kwargs)
+        return {"success": True, "events": []}
+
+    monkeypatch.setattr(connections, "list_events", events)
+    connections.calendar_today(tz="UTC", days=7, user=OWNER)
+    connections.calendar_today(tz="UTC", days=90, user=OWNER)
+
+    def span(kw: dict) -> int:
+        from datetime import datetime
+
+        return (datetime.fromisoformat(kw["time_max"]) - datetime.fromisoformat(kw["time_min"])).days
+
+    assert [span(kw) for kw in asked] == [7, 14]
+    assert asked[0]["max_results"] == 50
+
+
 def test_unreadable_calendar_is_not_called_clear(monkeypatch):
     _google(monkeypatch, connected=True)
     monkeypatch.setattr(connections, "list_events", lambda **_kwargs: {"success": False, "error": "token expired"})

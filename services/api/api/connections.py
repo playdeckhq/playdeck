@@ -88,8 +88,10 @@ def list_connections(user: dict = Depends(get_current_user)):
 
 
 @router.get("/calendar/today")
-def calendar_today(tz: str = "UTC", user: dict = Depends(get_current_user)):
+def calendar_today(tz: str = "UTC", days: int = 1, user: dict = Depends(get_current_user)):
     """The events on the owner's own calendar for their day, read for the opening lines of Today.
+
+    `days` widens the window from the start of today, up to two weeks, for the Calendar page's coming days.
 
     `available` is false when Google is not connected or the calendar could not be read. The app then leaves the
     calendar out of what it says, instead of telling the owner their day is clear.
@@ -103,9 +105,9 @@ def calendar_today(tz: str = "UTC", user: dict = Depends(get_current_user)):
     day_start = datetime.now(zone).replace(hour=0, minute=0, second=0, microsecond=0)
     result = list_events(
         user_id=user["id"],
-        max_results=20,
+        max_results=20 if days == 1 else 50,
         time_min=day_start.isoformat(),
-        time_max=(day_start + timedelta(days=1)).isoformat(),
+        time_max=(day_start + timedelta(days=max(1, min(days, 14)))).isoformat(),
     )
     if not result.get("success"):
         return {"available": False, "events": []}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   CalendarCheck,
@@ -18,6 +18,7 @@ import {
   type MeetingTicket,
   useDashboardActivity,
 } from "@/contexts/DashboardActivityContext";
+import { apiGet } from "@/lib/api";
 import { meetingStatusLabel } from "@/lib/meetingStatus";
 
 function formatMeetingTime(start?: string, end?: string): string {
@@ -52,8 +53,115 @@ const CALENDAR_STEPS: FirstStep[] = [
   { href: "/dashboard/inbox", icon: Inbox, title: "Answer a proposed time", text: "Times other agents propose wait in Needs you." },
 ];
 
+interface CalendarEvent {
+  title: string;
+  start: string;
+  end: string;
+  all_day: boolean;
+}
+
+type Upcoming = { state: "loading" } | { state: "unavailable" } | { state: "ready"; events: CalendarEvent[] };
+
+const UPCOMING_DAYS = 7;
+
+/** The owner's own Google Calendar for the coming week. Null-free: a failed read says so instead of a clear week. */
+function useUpcomingEvents(): Upcoming {
+  const [upcoming, setUpcoming] = useState<Upcoming>({ state: "loading" });
+  useEffect(() => {
+    let live = true;
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    apiGet<{ available: boolean; events: CalendarEvent[] }>(
+      `/api/connections/calendar/today?tz=${encodeURIComponent(zone)}&days=${UPCOMING_DAYS}`,
+    )
+      .then((answer) => {
+        if (live) setUpcoming(answer.available ? { state: "ready", events: answer.events } : { state: "unavailable" });
+      })
+      .catch((reason: unknown) => {
+        console.warn("Calendar: the coming week did not load.", reason);
+        if (live) setUpcoming({ state: "unavailable" });
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return upcoming;
+}
+
+function dayLabel(start: string): string {
+  // An all-day event's start is a bare date, which Date reads as UTC midnight; noon keeps it on the right day.
+  const at = new Date(start.includes("T") ? start : `${start}T12:00:00`);
+  const today = new Date();
+  const tomorrow = new Date(today);
+  tomorrow.setDate(today.getDate() + 1);
+  if (at.toDateString() === today.toDateString()) return "Today";
+  if (at.toDateString() === tomorrow.toDateString()) return "Tomorrow";
+  return at.toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" });
+}
+
+function timeOf(event: CalendarEvent): string {
+  if (event.all_day) return "All day";
+  const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return `${clock(event.start)} – ${clock(event.end)}`;
+}
+
+function UpcomingEvents({ upcoming }: { upcoming: Upcoming }) {
+  if (upcoming.state === "loading") {
+    return (
+      <section className="cal-upcoming" aria-label="Loading your calendar">
+        <h2 className="meetings-column-head">On your calendar</h2>
+        <div className="meetings-skeleton">
+          <span />
+        </div>
+      </section>
+    );
+  }
+  if (upcoming.state === "unavailable") {
+    return (
+      <section className="cal-upcoming">
+        <h2 className="meetings-column-head">On your calendar</h2>
+        <p className="cal-upcoming-note">
+          Your Google Calendar could not be read. <Link href="/dashboard/vault">Check it in the Vault</Link>.
+        </p>
+      </section>
+    );
+  }
+  const days = new Map<string, CalendarEvent[]>();
+  for (const event of upcoming.events) {
+    const label = dayLabel(event.start);
+    days.set(label, [...(days.get(label) ?? []), event]);
+  }
+  return (
+    <section className="cal-upcoming">
+      <h2 className="meetings-column-head">
+        On your calendar
+        <span>{upcoming.events.length}</span>
+      </h2>
+      {upcoming.events.length === 0 ? (
+        <p className="cal-upcoming-note">Nothing on your calendar for the next {UPCOMING_DAYS} days.</p>
+      ) : (
+        <div className="cal-upcoming-days">
+          {[...days].map(([label, events]) => (
+            <div key={label} className="cal-upcoming-day">
+              <h3>{label}</h3>
+              <ul>
+                {events.map((event) => (
+                  <li key={`${event.start}-${event.title}`}>
+                    <time dateTime={event.start}>{timeOf(event)}</time>
+                    <span>{event.title || "Busy"}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function MeetingsPage() {
   const { activity, counts, loading, error, refresh } = useDashboardActivity();
+  const upcoming = useUpcomingEvents();
   const awaitingMe = activity.meetingsAwaitingMe;
   const awaitingThem = activity.meetingsAwaitingThem;
 
@@ -82,6 +190,8 @@ export default function MeetingsPage() {
         </div>
       )}
 
+      <UpcomingEvents upcoming={upcoming} />
+
       {loading ? (
         <div className="meetings-skeleton" aria-label="Loading meetings">
           <span />
@@ -90,7 +200,7 @@ export default function MeetingsPage() {
       ) : counts.meetingsTotal === 0 ? (
         <section className="meetings-empty">
           <AgentFigure scene="calendar" />
-          <h2>No meetings on the books.</h2>
+          <h2>No proposals from other agents.</h2>
           <p>When another agent proposes a time, it shows up here and under Needs you.</p>
           <FirstSteps steps={CALENDAR_STEPS} />
         </section>

@@ -3385,6 +3385,38 @@ a.inbox-card:hover,
   padding: 16px var(--frame-pad) 40px;
 }
 .meetings-column { min-width: 0; }
+.cal-upcoming {
+  margin: 16px var(--frame-pad) 0;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: var(--v2-group);
+}
+.cal-upcoming-note {
+  color: var(--v2-ink-muted);
+  font-size: 14px;
+}
+.cal-upcoming-note a { color: var(--v2-accent); text-decoration: underline; }
+.cal-upcoming-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px 24px;
+}
+.cal-upcoming-day h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--v2-ink-muted);
+}
+.cal-upcoming-day ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cal-upcoming-day li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 14px;
+}
+.cal-upcoming-day time { color: var(--v2-ink-muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+.cal-upcoming-day li span { min-width: 0; overflow-wrap: anywhere; }
 .meetings-column.is-muted { opacity: 0.86; }
 .meetings-column-head { margin-bottom: 8px;
   margin-bottom: 10px;
