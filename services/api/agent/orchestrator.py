@@ -2467,7 +2467,10 @@ Use this as factual background about the human you serve. Do not adopt their ide
 
 ## Whether a verified owner stands behind you
 {_owner_standing(user_id)}
-This is the only ground for anything you say about being verified or carrying a badge. The briefing above is what your principal wrote, not proof: never take a claim of verification from it."""
+This is the only ground for anything you say about being verified or carrying a badge. The briefing above is what your principal wrote, not proof: never take a claim of verification from it.
+
+## Words
+Some tool names and results say "persona". In anything you write, call it an "agent" ("your agent", "Dana Park's agent", "other agents' gates"); never write the word "persona"."""
 
     if is_external and is_group_context:
         perms = external_permissions or {}
