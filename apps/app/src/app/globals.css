@@ -19414,3 +19414,60 @@ img.agt-hero-figure {
 .pd-icon[data-hue="pink"] { color: var(--hue-pink); }
 /* A filled button or a coloured tile already chose the icon's colour (white on a fill, the tile's own tone). */
 :is(.pd-btn--primary, [class*="tone-"], .dk-icon, .send-btn, .topbar-btn.is-primary, .wal-card, .pd-starter-ico) .pd-icon[data-hue] { color: inherit; }
+
+/* ── Sidebar, quiet version (8 Dec) ───────────────────────────────────
+   The sidebar read as a separate white column with a ruled edge, a lilac search well and a lilac bar under the
+   page you are on. It now floats as one soft panel inside the frame, with no ruled edge: the search box is white
+   on it, group names are small capitals, and the page you are on is a white pill with a light shadow. */
+.app-shell-v2 .app-sidebar {
+  height: calc(var(--app-vh, 100vh) - 16px);
+  top: 8px;
+  margin: 8px 0 8px 8px;
+  padding: 12px 10px 10px;
+  border-right: 0;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--v2-accent-soft-bg) 55%, var(--v2-paper));
+}
+.app-shell-v2 .app-sidebar .sidebar-search {
+  background: var(--v2-surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--v2-ink) 6%, transparent);
+}
+.app-shell-v2 .app-sidebar .nav-item {
+  min-height: 31px;
+  padding-block: 3px;
+}
+/* It still scrolls in a short window, but without a bar of its own beside the frame's. */
+.app-shell-v2 .app-sidebar .sidebar-body { scrollbar-width: none; }
+.app-shell-v2 .app-sidebar .nav-group-label {
+  padding: 10px 10px 4px;
+  color: var(--v2-ink-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.app-shell-v2 .app-sidebar .nav-item:hover {
+  background: color-mix(in srgb, var(--v2-surface) 70%, transparent);
+}
+.app-shell-v2 .app-sidebar .nav-item.active {
+  background: var(--v2-surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--v2-ink) 6%, transparent),
+    0 8px 18px -12px color-mix(in srgb, var(--v2-accent) 45%, transparent);
+}
+[data-theme="dark"] .app-shell-v2 .app-sidebar {
+  background: color-mix(in srgb, var(--v2-surface) 70%, var(--v2-paper));
+}
+
+/* ── Receipts list foot ───────────────────────────────────────────────
+   The list ran into the frame's lower edge and its last row was cut off by it. Its foot now fades out and leaves
+   room to scroll the last receipt fully clear, and each day's heading stays at the top while its rows pass. */
+.pd-rows {
+  padding-bottom: 48px;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent);
+}
+.pd-day {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--v2-paper);
+}
