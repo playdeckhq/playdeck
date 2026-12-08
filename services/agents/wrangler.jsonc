@@ -71,9 +71,10 @@
   // Worker (README, "Mail: what to set up at deploy"). An `addresses` list would make `wrangler deploy` remove every
   // rule it does not name, so there is none.
   "vars": {
-    // Until mainnet, test-network identities are free, so "verified" alone does not stop abuse (plan 2.2, D6).
+    // Off since 8 Dec 2026 on the owner's decision: any verified owner may make an agent. Test-network identities
+    // are free, so "verified" alone does not stop abuse (plan 2.2, D6); set "true" to bring the invite list back.
     // Only the exact string "false" turns the list off; anything else keeps it on.
-    "INVITE_ONLY": "true",
+    "INVITE_ONLY": "false",
     // <name>.playdeck.co serves that agent's public page. Inert until the wildcard route and DNS record exist.
     "AGENT_DOMAIN": "playdeck.co",
     // Agents' mailboxes are <name>@mail.playdeck.co. Not the apex: playdeck.co's own MX records must not change.
