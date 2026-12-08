@@ -27,6 +27,11 @@ text and never its output: a command can carry a key the owner pasted, and outpu
 
 Output: what the computer printed goes back to the model as untrusted text, labelled as such (section 7), at most
 64 KiB per stream, as the body cuts it.
+
+Live output (WORKFLOWS-LIVE-SPEC.md, section 3): while run_command waits for a command in a turn that is on the owner's
+activity feed, a thread reads what it has printed so far every 0.7 s and puts each new piece on the feed as
+tool_progress (agent/activity.py), so the owner's terminal grows as the command runs. It stops when the command ends;
+nothing it meets ever changes the command or its answer.
 """
 
 from __future__ import annotations
@@ -34,9 +39,11 @@ from __future__ import annotations
 import base64
 import logging
 import posixpath
+import secrets
 import shlex
+import threading
 
-from agent import body_client, power, receipts
+from agent import activity, body_client, power, receipts
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +61,8 @@ MAX_WRITE_BYTES = 45 * 1024
 # How much of a command or a path an approval card shows. A receipt keeps 300 characters of the card's line
 # (agent/receipts.py), and the line also names the tool and who asked.
 _SHOWN_CHARS = 160
+# How often a running command's output is read for the owner's live terminal (WORKFLOWS-LIVE-SPEC.md, section 3).
+_OUTPUT_POLL_SECONDS = 0.7
 
 # The computer needs a verified owner (services/agents/src/levels.ts, POWERS.computer_run). Any other answer,
 # including one this module does not know, refuses.
@@ -115,7 +124,7 @@ def run_command(cmd: str, timeout_sec: int = body_client.DEFAULT_TIMEOUT_SEC, us
         cmd: The command, as you would type it in bash. Several lines are fine.
         timeout_sec: Seconds before the command is stopped, 1 to 300.
     """
-    return _run(user_id, "run_command", cmd, timeout_sec)
+    return _run(user_id, "run_command", cmd, timeout_sec, live=True)
 
 
 def read_file(path: str, user_id: str = "") -> dict:
@@ -180,7 +189,7 @@ def list_files(path: str = WORKSPACE, user_id: str = "") -> dict:
 # ── One run ──────────────────────────────────────────────────────────
 
 
-def _run(user_id: str, tool: str, cmd: object, timeout_sec: object) -> dict:
+def _run(user_id: str, tool: str, cmd: object, timeout_sec: object, *, live: bool = False) -> dict:
     try:
         command = body_client.command_text(cmd)
         limit = body_client.time_limit(timeout_sec)
@@ -191,8 +200,13 @@ def _run(user_id: str, tool: str, cmd: object, timeout_sec: object) -> dict:
     except _Refused as refused:
         return refused.result
     digest = body_client.command_sha256(command)
+    # Only a turn on the owner's feed has a terminal to show the output in.
+    feed = activity.current() if live else None
+    output = _LiveOutput(agent, tool, feed) if feed is not None else None
     try:
-        answer = body_client.exec(agent, command, limit)
+        if output is not None:
+            output.start()
+        answer = body_client.exec(agent, command, limit, stream_id=output.stream_id if output is not None else None)
     except body_client.BodyUnavailable as error:
         # The body keeps a command's whole reservation when it cannot tell whether it ran (README, "Charging"), and
         # the owner's record must not be any surer than that.
@@ -201,8 +215,64 @@ def _run(user_id: str, tool: str, cmd: object, timeout_sec: object) -> dict:
         return _error("computer_unavailable", _NO_ANSWER)
     except (body_client.BodyRefused, body_client.NoAgent) as error:
         return _refusal(error)
+    finally:
+        if output is not None:
+            output.stop()
     _record(user_id, tool, digest, outcome="done" if answer.get("exit_code") == 0 else "failed", detail=_ran(answer))
     return _result(answer)
+
+
+class _LiveOutput:
+    """
+    Reads a running command's output from the body (body_client.command_output) every 0.7 s on a thread of its own and
+    puts each new piece on its turn's feed, until stop() or the body says the output is done. Once stop() has returned,
+    nothing more is put on the feed, so no piece can come after the command's tool_result.
+    """
+
+    def __init__(self, agent: str, tool: str, feed: activity.TurnFeed):
+        # 16 random bytes in base64url: 22 characters of A-Z a-z 0-9 _ -, the form the body takes (8 to 64 of them).
+        self.stream_id = secrets.token_urlsafe(16)
+        self._agent = agent
+        self._tool = tool
+        self._feed = feed
+        self._stopped = threading.Event()
+        self._recording = threading.Lock()
+        self._thread = threading.Thread(target=self._follow, name=f"live-output-{self.stream_id[:8]}", daemon=True)
+
+    def start(self) -> None:
+        try:
+            self._thread.start()
+        except RuntimeError as error:
+            # No thread to spare: the command runs all the same, and its output still comes with its answer.
+            logger.warning("[computer] live output of %s not followed: %s", self._agent, error)
+
+    def stop(self) -> None:
+        with self._recording:
+            self._stopped.set()
+
+    def _follow(self) -> None:
+        offset = 0
+        warned = False
+        while not self._stopped.wait(_OUTPUT_POLL_SECONDS):
+            try:
+                piece = body_client.command_output(self._agent, self.stream_id, offset)
+            except Exception as error:
+                # Only the live view misses this reading; the next one catches up from the same offset, and the
+                # command's own answer is untouched. Logged once per command, not every 0.7 s.
+                if not warned:
+                    logger.warning("[computer] live output of %s could not be read: %s", self._agent, type(error).__name__)
+                    warned = True
+                continue
+            if piece is None:
+                continue
+            with self._recording:
+                if self._stopped.is_set():
+                    return
+                if piece["text"]:
+                    self._feed.progress(self._tool, {"stream_id": self.stream_id}, piece["text"])
+            offset = piece["next"]
+            if piece["done"]:
+                return
 
 
 def _own_agent(user_id: str) -> str:

@@ -1,7 +1,9 @@
 """
 The owner's hand-off to their agent's remote browser (BUILD-PLAN-COMPUTER.md, section 4.7).
 
-    GET /api/agent/browser/handoff   a live-view link to the page the agent's browser has open, made now
+    GET /api/agent/browser/handoff      a live-view link to the page the agent's browser has open, made now
+    GET /api/agent/browser/screenshot   the picture of the page the agent's browser is on (image/jpeg), as the body took
+                                        it after the last open or step; x-shot-at says when (ms). 404 when there is none
 
 When a page asks for a sign-in or a check, the agent sends its owner to the app (mcp/tools/browser.py,
 browser_handoff_link), and the owner opens the live view from there and does the step themselves. The link is made only
@@ -21,7 +23,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
-from agent import browser_client, power, receipts
+from agent import body_client, browser_client, power, receipts
 from api.agent_body import ask_body, own_agent_name, require_body
 from api.auth import get_current_user
 
@@ -39,6 +41,7 @@ _NO_SESSION = (
 )
 _UNAVAILABLE = "A live view cannot be made just now. Try again in a minute."
 _BUSY = "Your agent's browser is in the middle of a step. Try again in a few seconds."
+_NO_PICTURE = "Your agent's browser has no picture yet. It takes one after each page it opens and each step."
 
 # The body's reasons this route can meet, beyond the ones every owner route shares (agent_body.ask_body). The body
 # answers "level" only after this route's own check found the owner at facts: its re-check drops to a lower level when
@@ -78,3 +81,22 @@ def browser_handoff(response: Response, user: dict = Depends(get_current_user)) 
         "expires_at": answer["expires_at"],
         "idle_limit_ms": answer["idle_limit_ms"],
     }
+
+
+@router.get("/browser/screenshot")
+def browser_screenshot(user: dict = Depends(get_current_user)) -> Response:
+    """
+    The picture of the page the owner's agent's browser is on. Only a picture of what the agent already did, so no
+    level beyond owning the agent is asked for; the body decides whether it has one to show.
+    """
+    user_id = user["id"]
+    name = own_agent_name(user_id)
+    shot = ask_body(lambda: body_client.browser_screenshot(name), user_id, "read the browser's picture")
+    if shot is None:
+        raise HTTPException(status_code=404, detail=_NO_PICTURE)
+    picture, shot_at = shot
+    # A page can show what the owner signed in to: nothing on the way may keep a copy.
+    headers = {"Cache-Control": "no-store"}
+    if shot_at is not None:
+        headers["x-shot-at"] = shot_at
+    return Response(content=picture, media_type="image/jpeg", headers=headers)

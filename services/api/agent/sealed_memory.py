@@ -37,7 +37,10 @@ import threading
 import time
 import types
 import uuid
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Any
 
@@ -930,9 +933,25 @@ def voice_like(user_id: str, query: str, limit: int = 3, timeout: float = 10.0) 
     return [{**(row.payload or {}), "score": row.score} for row in found]
 
 
+# Security: remember_chat files a turn's request as the owner's own words, so a request that carries someone else's words
+# (a workflow run's mail or web-link input, api/agent_events.py) would come back in later turns as facts about the owner.
+# Such a turn runs inside kept_out(); the task that remembers is made inside the turn, so it carries this flag with it.
+_kept_out: ContextVar[bool] = ContextVar("sealed_memory_kept_out", default=False)
+
+
+@contextmanager
+def kept_out() -> Iterator[None]:
+    """No turn that ends within this block is remembered."""
+    token = _kept_out.set(True)
+    try:
+        yield
+    finally:
+        _kept_out.reset(token)
+
+
 async def remember_chat_later(user_id: str, user_message: str, reply: str, conversation_id: str | None) -> None:
     """After a reply is sent: keep what is worth keeping. A failure here never reaches the owner's chat."""
-    if not available() or not user_message.strip() or not reply.strip():
+    if _kept_out.get() or not available() or not user_message.strip() or not reply.strip():
         return
     try:
         # Asked first, so a wiped persona does not spend a model call picking facts it may not keep.

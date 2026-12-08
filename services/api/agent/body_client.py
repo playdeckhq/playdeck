@@ -36,6 +36,14 @@ fires each one when it is due by posting an event to this API (README, "The sche
 The mail calls (list_mail, set_mail_state, known_senders, set_known_senders, send_mail) reach the agent's mailbox at
 <name>@<MAIL_DOMAIN> (README, "The mail routes"). Mail text in their answers is the sender's own words: data for the
 owner, and untrusted wherever the model reads it (mcp/tools/mail.py). send_mail is called only after the owner's yes.
+
+The workflow calls (list_workflows, get_workflow, create_workflow, update_workflow, delete_workflow,
+start_workflow_test, run_workflow, pause_workflow, resume_workflow, report_workflow_run) reach the workflows the body
+keeps and fires (WORKFLOWS-LIVE-SPEC.md, sections 1 and 2). A workflow comes back as the body keeps it, unchanged. The body answers 404
+only for an unknown agent, so a workflow that is not there is its 409 workflow_not_found (get_workflow reads it as None).
+
+command_output reads what a running command has printed so far (run_command's live terminal), and browser_screenshot
+the picture of the page the agent's browser is on.
 """
 
 from __future__ import annotations
@@ -110,6 +118,38 @@ _ADDRESS = re.compile(
 # Matches the characters the body takes out of a subject: every control character (C0, DEL, C1), line breaks included
 # (src/mail.ts, ANY_CONTROL).
 _SUBJECT_CONTROLS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+# The workflows' limits, as the body checks them (WORKFLOWS-LIVE-SPEC.md, section 1). Checked here too, so a workflow the
+# body would refuse for its form is never sent.
+MAX_WORKFLOWS = 20
+MAX_WORKFLOW_NAME_CHARS = 80
+MAX_WORKFLOW_STEPS = 20
+MAX_WORKFLOW_STEP_CHARS = 500
+MAX_WORKFLOW_SENDERS = 10
+WORKFLOW_TRIGGER_KINDS = ("manual", "schedule", "mail", "webhook")
+WORKFLOW_RUN_OUTCOMES = ("done", "failed", "passed")
+# A save, change or test makes the body send a test run to this API before it answers, and a save may re-check the
+# level with this API (up to 15 s), as a schedule's create does.
+_WORKFLOW_WRITE_WAIT_SECONDS = 20.0
+# Matches a workflow's id as the body makes it: "wf_" and 16 lower-case hex digits (used with fullmatch).
+_WORKFLOW_ID = re.compile(r"wf_[0-9a-f]{16}")
+# Matches a run's id: "run_" and 1 to 64 of A-Z a-z 0-9 _ - (used with fullmatch). Nothing that matches can leave its
+# path segment.
+_RUN_ID = re.compile(r"run_[A-Za-z0-9_-]{1,64}")
+# Matches a command's output stream id as the body takes it: 8 to 64 of A-Z a-z 0-9 _ - (used with fullmatch).
+_STREAM_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
+# Matches the form of an IANA time zone name ("Asia/Kolkata", "America/Argentina/Buenos_Aires", "UTC", "Etc/GMT+5"):
+# 1 to 64 of letters, digits, _ + - and slashes between parts (used with fullmatch). Whether the zone exists is the
+# body's to judge (Intl), so this server's own zone files never decide it.
+_ZONE = re.compile(r"(?=.{1,64}\Z)[A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+)*")
+# A command's output is read every 0.7 s while it runs; an answer slower than this is skipped and the next read
+# catches up from the same offset.
+_OUTPUT_WAIT_SECONDS = 3.0
+# The body keeps at most 64 KB of a stream; an answer much bigger than that is not its answer.
+_MAX_OUTPUT_CHARS = 128 * 1024
+# A picture the body makes is a JPEG at quality ~60, at most 1280 px wide: a few hundred KB. Much more is not its answer.
+MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024
+_SCREENSHOT_WAIT_SECONDS = 10.0
 
 # An agent's name, by the body's own rule (services/agents/src/names.ts, NAME_PATTERN): 3 to 30 characters (the
 # lookahead) made of runs of a-z and 0-9 joined by single hyphens, so no hyphen at either end and no "--", which also
@@ -221,20 +261,58 @@ def name_for_user(user_id: str) -> str | None:
 # ── The agent's computer ─────────────────────────────────────────────
 
 
-def exec(name: str, cmd: str, timeout_sec: int = DEFAULT_TIMEOUT_SEC) -> dict:
+def exec(name: str, cmd: str, timeout_sec: int = DEFAULT_TIMEOUT_SEC, *, stream_id: str | None = None) -> dict:
     """
     Run one command on the computer of the agent `name` and wait until it ends. Returns the body's answer: exit code,
     output (at most 64 KiB per stream), timing, and the SHA-256 of the command. The command's text is sent only here
-    and is never kept by the body.
+    and is never kept by the body. With `stream_id`, the body also keeps the output as it comes, for command_output.
     """
     command = command_text(cmd)
     limit = time_limit(timeout_sec)
     path = f"/internal/agents/{_segment(name)}/computer/exec"
+    payload: dict = {"cmd": command, "timeout_sec": limit}
+    if stream_id is not None:
+        payload["stream_id"] = stream_ref(stream_id)
     # A connection that cannot be made fails as fast as any other call; only the wait for the answer is long.
     wait = httpx.Timeout(limit + _EXEC_WAIT_BEYOND_LIMIT_SECONDS, connect=_TIMEOUT_SECONDS)
     asked = f"run a command on {name}'s computer"
-    answer = _answer(_send("POST", path, {"cmd": command, "timeout_sec": limit}, timeout=wait), asked)
+    answer = _answer(_send("POST", path, payload, timeout=wait), asked)
     return _exec_answer(answer, command, asked)
+
+
+def command_output(name: str, stream_id: str, offset: int = 0) -> dict | None:
+    """
+    What a command run with `stream_id` printed from character `offset` on: {"text", "next", "done"}, stdout and
+    stderr interleaved as they came. A stream the body does not hold reads as nothing new; a 404 (no such agent, as
+    every body 404 is) as None.
+    """
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError("offset must be a whole number from 0")
+    path = f"/internal/agents/{_segment(name)}/computer/output/{stream_ref(stream_id)}?from={offset}"
+    asked = f"read a command's output on {name}'s computer"
+    response = _send("GET", path, timeout=_OUTPUT_WAIT_SECONDS)
+    if response.status_code == 404:
+        return None
+    answer = _answer(response, asked)
+    text, following, done = answer.get("text"), answer.get("next"), answer.get("done")
+    if not isinstance(text, str) or len(text) > _MAX_OUTPUT_CHARS or not isinstance(done, bool):
+        raise BodyUnavailable(f"The agents' body answered without usable output when asked to {asked}.")
+    if isinstance(following, bool) or not isinstance(following, int) or following < 0:
+        raise BodyUnavailable(f"The agents' body answered without a usable next offset when asked to {asked}.")
+    # A stream the body does not hold (not started yet, or dropped) answers {"text": "", "next": 0, "done": false}:
+    # nothing new, so the reader stays where it was.
+    if not text and following < offset:
+        return {"text": "", "next": offset, "done": done}
+    if following < offset:
+        raise BodyUnavailable(f"The agents' body answered without a usable next offset when asked to {asked}.")
+    return {"text": text, "next": following, "done": done}
+
+
+def stream_ref(stream_id: object) -> str:
+    """A command output stream's id in the form the body takes. Raises ValueError for anything else."""
+    if not isinstance(stream_id, str) or not _STREAM_ID.fullmatch(stream_id):
+        raise ValueError("not a stream id")
+    return stream_id
 
 
 def computer_status(name: str) -> dict:
@@ -305,6 +383,235 @@ def delete_schedule(name: str, schedule_id: str) -> bool:
     if not isinstance(removed, bool):
         raise BodyUnavailable(f"The agents' body did not say whether it removed the schedule when asked to {asked}.")
     return removed
+
+
+# ── The agent's workflows ────────────────────────────────────────────
+
+WORKFLOW_NOT_FOUND = "workflow_not_found"
+
+
+def list_workflows(name: str) -> dict:
+    """The workflows of the agent `name` and how many it may hold: {"workflows": [...], "limit": int}."""
+    asked = f"list {name}'s workflows"
+    answer = _answer(_send("GET", f"/internal/agents/{_segment(name)}/workflows"), asked)
+    workflows, limit = answer.get("workflows"), answer.get("limit")
+    if not isinstance(workflows, list) or not all(_is_workflow(item) for item in workflows):
+        raise BodyUnavailable(f"The agents' body answered without a list of workflows when asked to {asked}.")
+    if isinstance(limit, bool) or not isinstance(limit, int):
+        limit = MAX_WORKFLOWS
+    return {"workflows": workflows, "limit": limit}
+
+
+def get_workflow(name: str, workflow_id: str) -> dict | None:
+    """One workflow of the agent `name` as the body keeps it, or None when it holds no such workflow."""
+    asked = f"read a workflow of {name}"
+    try:
+        answer = _answer(_send("GET", _workflow_path(name, workflow_id)), asked)
+    except BodyRefused as refused:
+        if refused.status == 409 and refused.code == WORKFLOW_NOT_FOUND:
+            return None
+        raise
+    return _workflow(answer, asked)
+
+
+def create_workflow(name: str, *, title: str, steps: list[str], trigger: dict) -> dict:
+    """
+    Save a new workflow for the agent `name`. The body starts its test run at once, so the answer is the workflow in
+    "testing".
+    """
+    payload = {"name": workflow_name(title), "steps": workflow_steps(steps), "trigger": workflow_trigger(trigger)}
+    asked = f"save a workflow for {name}"
+    path = f"/internal/agents/{_segment(name)}/workflows"
+    return _workflow(_answer(_send("POST", path, payload, timeout=_WORKFLOW_WRITE_WAIT_SECONDS), asked), asked)
+
+
+def update_workflow(name: str, workflow_id: str, changes: dict) -> dict:
+    """
+    Change a workflow's name, steps or trigger (only the keys given). The body keeps the old version, makes a new one
+    and starts its test run.
+    """
+    checks = {"name": workflow_name, "steps": workflow_steps, "trigger": workflow_trigger}
+    if not changes or not set(changes) <= set(checks):
+        raise ValueError("a change is one or more of name, steps and trigger")
+    payload = {key: checks[key](value) for key, value in changes.items()}
+    asked = f"change a workflow of {name}"
+    response = _send("PUT", _workflow_path(name, workflow_id), payload, timeout=_WORKFLOW_WRITE_WAIT_SECONDS)
+    return _workflow(_answer(response, asked), asked)
+
+
+def delete_workflow(name: str, workflow_id: str) -> bool:
+    """Remove one workflow of the agent `name`. False when it was not there, so asking twice is safe."""
+    asked = f"remove a workflow of {name}"
+    try:
+        removed = _answer(_send("DELETE", _workflow_path(name, workflow_id)), asked).get("removed")
+    except BodyRefused as refused:
+        if refused.status == 409 and refused.code == WORKFLOW_NOT_FOUND:
+            return False
+        raise
+    if not isinstance(removed, bool):
+        raise BodyUnavailable(f"The agents' body did not say whether it removed the workflow when asked to {asked}.")
+    return removed
+
+
+def start_workflow_test(name: str, workflow_id: str) -> dict:
+    """Start a test run of one workflow again. Returns the workflow, now "testing"."""
+    asked = f"test a workflow of {name}"
+    path = f"{_workflow_path(name, workflow_id)}/test"
+    return _workflow(_answer(_send("POST", path, timeout=_WORKFLOW_WRITE_WAIT_SECONDS), asked), asked)
+
+
+def run_workflow(name: str, workflow_id: str) -> dict:
+    """Run one live workflow now, by hand. Returns {"run_id"}; the body refuses (409 not_live) unless it is live."""
+    asked = f"run a workflow of {name}"
+    path = f"{_workflow_path(name, workflow_id)}/run"
+    answer = _answer(_send("POST", path, timeout=_WORKFLOW_WRITE_WAIT_SECONDS), asked)
+    run_id = answer.get("run_id")
+    if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
+        raise BodyUnavailable(f"The agents' body answered without the run's id when asked to {asked}.")
+    return {"run_id": run_id}
+
+
+def pause_workflow(name: str, workflow_id: str) -> dict:
+    """Stop a live workflow from firing on its trigger until it is resumed. Returns the workflow."""
+    asked = f"pause a workflow of {name}"
+    return _workflow(_answer(_send("POST", f"{_workflow_path(name, workflow_id)}/pause"), asked), asked)
+
+
+def resume_workflow(name: str, workflow_id: str) -> dict:
+    """Let a paused workflow fire on its trigger again. Returns the workflow."""
+    asked = f"resume a workflow of {name}"
+    return _workflow(_answer(_send("POST", f"{_workflow_path(name, workflow_id)}/resume"), asked), asked)
+
+
+def report_workflow_run(
+    name: str, workflow_id: str, run_id: str, *, outcome: str, summary: str, held: list[dict], conversation_id: str | None = None
+) -> dict:
+    """
+    Tell the body how one run of a workflow ended, and in which of the owner's chats its turn is. Returns the workflow
+    as it now stands.
+    """
+    if outcome not in WORKFLOW_RUN_OUTCOMES:
+        raise ValueError(f"not a run outcome: {outcome!r}")
+    path = f"{_workflow_path(name, workflow_id)}/runs/{run_ref(run_id)}"
+    asked = f"report a workflow run of {name}"
+    payload: dict = {"outcome": outcome, "summary": summary, "held": held}
+    if conversation_id is not None:
+        payload["conversation_id"] = conversation_id
+    return _workflow(_answer(_send("POST", path, payload), asked), asked)
+
+
+def workflow_ref(workflow_id: object) -> str:
+    """A workflow's id in the one form the body makes it. Raises ValueError for anything else."""
+    if not isinstance(workflow_id, str) or not _WORKFLOW_ID.fullmatch(workflow_id):
+        raise ValueError("not a workflow id")
+    return workflow_id
+
+
+def run_ref(run_id: object) -> str:
+    """A workflow run's id in the form the body makes it. Raises ValueError for anything else."""
+    if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
+        raise ValueError("not a run id")
+    return run_id
+
+
+def workflow_name(value: object) -> str:
+    """A workflow's name as the body keeps it: trimmed, 1 to 80 characters, one line. Raises ValueError otherwise."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("the name is empty")
+    text = value.strip()
+    if _SUBJECT_CONTROLS.search(text):
+        raise ValueError("the name must be one line")
+    _utf8(text)
+    if len(text) > MAX_WORKFLOW_NAME_CHARS:
+        raise ValueError(f"the name is longer than {MAX_WORKFLOW_NAME_CHARS} characters")
+    return text
+
+
+def workflow_steps(value: object) -> list[str]:
+    """A workflow's steps as the body keeps them: 1 to 20, each trimmed text of 1 to 500 characters."""
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_WORKFLOW_STEPS:
+        raise ValueError(f"steps must be a list of 1 to {MAX_WORKFLOW_STEPS} sentences")
+    steps = []
+    for step in value:
+        if not isinstance(step, str) or not step.strip():
+            raise ValueError("a step is empty")
+        text = step.strip()
+        if "\0" in text:
+            raise ValueError("a step holds a NUL character")
+        _utf8(text)
+        if len(text) > MAX_WORKFLOW_STEP_CHARS:
+            raise ValueError(f"a step is longer than {MAX_WORKFLOW_STEP_CHARS} characters")
+        steps.append(text)
+    return steps
+
+
+def workflow_trigger(value: object) -> dict:
+    """
+    A workflow's trigger in the one form the body takes. Weekdays come back sorted and without repeats, and mail
+    senders lower-cased, as the body keeps them. Raises ValueError for anything else.
+    """
+    if not isinstance(value, dict):
+        raise ValueError("the trigger must be an object with a kind")
+    # Fields another kind uses are left out rather than refused, as the body does: a model that adds one has still said
+    # what it means.
+    kind = value.get("kind")
+    if kind in ("manual", "webhook"):
+        return {"kind": kind}
+    if kind == "schedule":
+        time, days, zone = value.get("time"), value.get("days"), value.get("zone")
+        if not isinstance(time, str) or not _TIME_OF_DAY.fullmatch(time):
+            raise ValueError("time must be HH:MM on the 24-hour clock")
+        if not isinstance(days, list) or not days or not all(
+            isinstance(day, int) and not isinstance(day, bool) and 1 <= day <= 7 for day in days
+        ):
+            raise ValueError("days must be weekday numbers, 1 for Monday to 7 for Sunday")
+        if not isinstance(zone, str) or not _ZONE.fullmatch(zone):
+            raise ValueError("zone must be a time zone name such as Asia/Kolkata")
+        return {"kind": "schedule", "time": time, "days": sorted(set(days)), "zone": zone}
+    if kind == "mail":
+        senders = value.get("from")
+        if not isinstance(senders, list) or not 1 <= len(senders) <= MAX_WORKFLOW_SENDERS:
+            raise ValueError(f"from must be a list of 1 to {MAX_WORKFLOW_SENDERS} mail addresses")
+        return {"kind": "mail", "from": sorted({mail_address(sender) for sender in senders})}
+    raise ValueError("the trigger is not one the body takes")
+
+
+def _workflow_path(name: str, workflow_id: str) -> str:
+    return f"/internal/agents/{_segment(name)}/workflows/{workflow_ref(workflow_id)}"
+
+
+def _is_workflow(value: object) -> bool:
+    return isinstance(value, dict) and isinstance(value.get("id"), str) and isinstance(value.get("name"), str)
+
+
+def _workflow(answer: dict, asked: str) -> dict:
+    """The body's answer, once it is a workflow. Passed on as the body keeps it."""
+    if not _is_workflow(answer):
+        raise BodyUnavailable(f"The agents' body answered without the workflow when asked to {asked}.")
+    return answer
+
+
+# ── The agent's browser picture ──────────────────────────────────────
+
+
+def browser_screenshot(name: str) -> tuple[bytes, str | None] | None:
+    """
+    The JPEG of the page the browser of the agent `name` is on, with the moment it was taken (the x-shot-at header,
+    milliseconds), or None when the body has none.
+    """
+    asked = f"read the picture of {name}'s browser"
+    response = _send("GET", f"/internal/agents/{_segment(name)}/browser/screenshot", timeout=_SCREENSHOT_WAIT_SECONDS)
+    if response.status_code == 404:
+        return None
+    if not 200 <= response.status_code < 300:
+        _answer(response, asked)
+        raise BodyUnavailable(f"The agents' body answered {response.status_code} when asked to {asked}.")
+    if response.headers.get("content-type", "").split(";")[0].strip().lower() != "image/jpeg":
+        raise BodyUnavailable(f"The agents' body did not answer with a JPEG when asked to {asked}.")
+    if not response.content or len(response.content) > MAX_SCREENSHOT_BYTES:
+        raise BodyUnavailable(f"The agents' body answered with no picture or too big a one when asked to {asked}.")
+    shot_at = response.headers.get("x-shot-at", "")
+    return response.content, shot_at if shot_at.isascii() and shot_at.isdigit() else None
 
 
 # ── The agent's mailbox ──────────────────────────────────────────────

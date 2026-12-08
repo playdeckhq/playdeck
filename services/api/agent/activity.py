@@ -3,11 +3,16 @@ The owner's live activity feed: every turn of their agent as it happens, for the
 api/agent_activity.py).
 
 A turn leaves turn_start, then a tool_call and a tool_result for each tool it used, then turn_end. Every turn is on it,
-whatever started it: the app's chat and desktop, a schedule, a mail, the owner's Telegram, and another agent's message
-(surface "agent"). One event:
+whatever started it: the app's chat and desktop, a schedule, a workflow (surface "workflow", or "workflow_test" for a
+test run), a mail, the owner's Telegram, and another agent's message (surface "agent"). One event:
 
-    {"id": int, "conversation_id": str, "surface": str, "type": "turn_start"|"tool_call"|"tool_result"|"turn_end",
+    {"id": int, "conversation_id": str, "surface": str,
+     "type": "turn_start"|"tool_call"|"tool_progress"|"tool_result"|"turn_end",
      "tool": str|null, "args": object|null, "result": object|null, "text": str|null, "at": ISO-8601 UTC}
+
+tool_progress comes between a tool's tool_call and its tool_result while it runs: run_command's output as it is printed
+(mcp/tools/computer.py), with args {"stream_id": str}, result null and text the new output, at most 4000 characters an
+event. The tool reaches its turn's feed through current(), which both kinds of turn set while their tools run.
 
 turn_start's text is the request (its first 300 characters) and turn_end's the reply (its first 600; null when the turn
 failed). tool_call's args and tool_result's result are the very payloads the chat stream sends for the same call
@@ -50,6 +55,7 @@ _MAX_DEPTH = 8
 
 TURN_START = "turn_start"
 TOOL_CALL = "tool_call"
+TOOL_PROGRESS = "tool_progress"
 TOOL_RESULT = "tool_result"
 TURN_END = "turn_end"
 
@@ -140,6 +146,12 @@ class TurnFeed:
             self.end(event.get("reply"))
 
     @_never_raises
+    def progress(self, tool: str, args: dict, text: str) -> None:
+        """Output a running tool printed, in events of at most 4000 characters each. Empty text records nothing."""
+        for start in range(0, len(text), VALUE_TEXT_CHARS):
+            self._record(TOOL_PROGRESS, tool=tool, args=bounded(args), text=text[start : start + VALUE_TEXT_CHARS])
+
+    @_never_raises
     def end(self, reply: object) -> None:
         """The turn's end, once: a turn that failed ends with no text."""
         if self._ended:
@@ -177,6 +189,24 @@ def turn(user_id: str, conversation_id: str, surface: str, request: object) -> I
     finally:
         _current.reset(token)
         feed.end(None)
+
+
+@contextmanager
+def stepping(feed: TurnFeed) -> Iterator[None]:
+    """
+    `feed` is the current turn's for the length of the block. For a streaming turn, whose generator must not hold a
+    ContextVar across its yields (orchestrator.handle_user_message_stream), set around one step of it at a time.
+    """
+    token = _current.set(feed)
+    try:
+        yield
+    finally:
+        _current.reset(token)
+
+
+def current() -> TurnFeed | None:
+    """The feed of the turn whose code is running here, or None outside a turn. A tool's worker thread has a copy."""
+    return _current.get()
 
 
 def observe(event: dict) -> None:

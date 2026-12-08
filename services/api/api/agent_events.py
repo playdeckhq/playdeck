@@ -2,7 +2,8 @@
 The body wakes the brain (BUILD-PLAN-COMPUTER.md, sections 4.8 and 4.12).
 
     POST /internal/agents/events      one of the owner's schedules is due: run one turn of their agent with its task;
-                                      or a known sender's mail arrived (kind "mail"): one turn of the agent reads it
+                                      or a known sender's mail arrived (kind "mail"): one turn of the agent reads it;
+                                      or a workflow fired or its test started (kind "workflow"): one turn runs its steps
     POST /internal/agents/mail-held   a mail was held for the owner: write its receipt (from and subject), nothing else
 
 The agents' body keeps each owner's schedules and calls this when one is due (services/agents/README.md, "Schedule
@@ -35,11 +36,23 @@ mcp/server.py): the agent can read the mail and draft a reply, which always wait
 the sender wrote is filed in the owner's memory; the agent reads the mail with read_agent_mail, as untrusted data. A
 held mail never reaches the brain: its notice is checked against the mailbox the same way, then becomes one receipt
 naming its sender and subject.
+
+Workflows (WORKFLOWS-LIVE-SPEC.md, section 3; agent/workflow_runs.py). A workflow's event is checked as a schedule's
+is: the body's key, the level again, the body's directory naming this agent as the owner's, and the body still holding
+this workflow at this very version, name and steps (live, for a real run), and this run not run before. A workflow the
+owner changed or removed since is skipped, answered 200 with nothing run and nothing reported. Its turn is an owner's
+turn in a chat of its own, with surface "workflow", or "workflow_test" for a test run, in which every send is held back
+(workflow_runs.holding_sends). When the turn ends, its outcome goes back to the body's run route, the receipt is
+written ("Ran workflow <name>", "Tested workflow <name>"), and a real run's reply goes to Telegram as a schedule's does.
+A run whose input came from a mail or a web call is not filed in the owner's memory (sealed_memory.kept_out), and each
+send it asks for waits for the owner's yes on an approval card, whatever their rules say
+(workflow_runs.asking_the_owner_first).
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 import time
@@ -54,7 +67,7 @@ from typing import Any
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Response
 
 import config
-from agent import body_client, mail_events, orchestrator, power, receipts
+from agent import body_client, mail_events, orchestrator, power, receipts, sealed_memory, workflow_runs
 from api.guards import Caller, agents_body
 from mcp.server import only_tools
 from services import telegram_notify
@@ -86,6 +99,10 @@ _MAX_CLAIMS = 10_000
 _TASK_PREVIEW_CHARS = 80
 
 _RECEIPTS_TABLE = "persona_receipts"
+
+# A run's report waits on the body. When it cannot be reached the report is tried again after these waits, since a test
+# whose report never arrives stays "testing", and the body starts no new test of a workflow in that state.
+_REPORT_RETRY_SECONDS = (5.0, 30.0)
 
 
 @dataclass(frozen=True)
@@ -146,6 +163,8 @@ async def agent_event(
     """
     if isinstance(payload, dict) and payload.get("kind") == mail_events.KIND_MAIL:
         return await _take_mail(response, background, payload)
+    if isinstance(payload, dict) and payload.get("kind") == workflow_runs.KIND_WORKFLOW:
+        return await _take_workflow(response, background, payload)
     event = _event(payload)
     if not _claims.take(event.source, time.monotonic()):
         response.status_code = 200
@@ -235,7 +254,7 @@ def _is_the_owners_schedule(event: ScheduleEvent) -> bool:
     return any(item.get("id") == event.schedule_id and item.get("task") == event.task for item in schedules)
 
 
-def _ran_before(event: ScheduleEvent | mail_events.KnownMail) -> bool:
+def _ran_before(event: ScheduleEvent | mail_events.KnownMail | workflow_runs.WorkflowEvent) -> bool:
     """
     Whether this fire's receipt is written, which happens once its turn ends. Read here rather than through
     agent/receipts.py, whose writer would add a receipt; a failed read is not checked, so nothing runs.
@@ -503,3 +522,131 @@ async def _tell_mail_on_telegram(mail: mail_events.KnownMail, reply: str, failed
         return
     for bubble in bubbles:
         await telegram_notify.notify_user(mail.user_id, bubble)
+
+
+# ── Workflows ────────────────────────────────────────────────────────
+
+
+async def _take_workflow(response: Response, background: BackgroundTasks, payload: dict) -> dict:
+    """A workflow's run or test: checked as a schedule's fire is, then one turn of the agent carries out its steps."""
+    try:
+        event = workflow_runs.workflow_event(payload)
+    except workflow_runs.NotTheForm as error:
+        raise HTTPException(status_code=400, detail=f"The workflow event's {error} is not in the agreed form.") from None
+    if not _claims.take(event.source, time.monotonic()):
+        response.status_code = 200
+        return {"accepted": True, "duplicate": True}
+    try:
+        await _require_live_level(event.user_id)
+        is_current = await asyncio.to_thread(_is_the_owners_workflow, event)
+        ran_before = is_current and await asyncio.to_thread(_ran_before, event)
+    except BaseException:
+        # Not taken after all: the body's retry is judged afresh.
+        _claims.release(event.source)
+        raise
+    if not is_current:
+        logger.info("[agent_events] %s: workflow %s run %s skipped: not the saved version", event.user_id[:8], event.workflow_id, event.run_id)
+        response.status_code = 200
+        return {"accepted": False, "skipped": True}
+    if ran_before:
+        response.status_code = 200
+        return {"accepted": True, "duplicate": True}
+    background.add_task(run_workflow, event)
+    logger.info("[agent_events] %s: workflow %s run %s accepted", event.user_id[:8], event.workflow_id, event.run_id)
+    return {"accepted": True}
+
+
+def _is_the_owners_workflow(event: workflow_runs.WorkflowEvent) -> bool:
+    """The body's directory names this agent as the owner's, and it holds this workflow as the event describes it."""
+    try:
+        if body_client.name_for_user(event.user_id) != event.agent:
+            return False
+        kept = body_client.get_workflow(event.agent, event.workflow_id)
+    except body_client.NoAgent:
+        return False
+    except (body_client.BodyRefused, body_client.BodyUnavailable) as error:
+        logger.warning("[agent_events] %s: the body could not confirm the workflow: %s", event.user_id[:8], type(error).__name__)
+        raise HTTPException(status_code=503, detail="The workflow could not be checked, so nothing ran.") from error
+    return workflow_runs.is_the_same_workflow(event, kept)
+
+
+async def run_workflow(event: workflow_runs.WorkflowEvent) -> None:
+    """One turn of the owner's agent with the workflow's steps, then the report to the body, the receipt and Telegram."""
+    async with _one_turn_at_a_time(event.user_id):
+        reply, waiting, errored = "", 0, False
+        held: list[dict] = []
+        # A chat of its own for every run, as a schedule's (_turn says why); the body keeps it with the run.
+        conversation_id = str(uuid.uuid4())
+        try:
+            # A test holds every send; a real run started by outside words asks the owner first for each one.
+            with workflow_runs.holding_sends(event.test) as held, workflow_runs.asking_the_owner_first(
+                not event.test and event.input is not None
+            ):
+                outcome = await _workflow_turn(event, conversation_id)
+            reply = str(outcome.get("reply") or "")
+            waiting = _waiting_for_approval(outcome.get("actions_taken"))
+        except Exception:
+            errored = True
+            logger.exception("[agent_events] %s: the workflow's turn failed", event.user_id[:8])
+        result = workflow_runs.run_outcome(event, errored, reply)
+        await _report_run(event, result, workflow_runs.run_summary(errored, reply), held, conversation_id)
+        fields = workflow_runs.run_receipt(event, result, len(held), waiting)
+        await asyncio.to_thread(lambda: receipts.record(event.user_id, **fields))
+        if not event.test:
+            await _tell_workflow_on_telegram(event, reply, errored)
+
+
+async def _workflow_turn(event: workflow_runs.WorkflowEvent, conversation_id: str) -> dict:
+    time_zone = await asyncio.to_thread(_time_zone, event.user_id)
+    # An owner's turn, as a schedule's is (_turn says why).
+    with sealed_memory.kept_out() if event.input is not None else contextlib.nullcontext():
+        return await orchestrator.handle_user_message(
+            event.user_id,
+            workflow_runs.request_text(event),
+            conversation_id=conversation_id,
+            is_external=False,
+            time_zone=time_zone,
+            surface=event.surface,
+        )
+
+
+async def _report_run(
+    event: workflow_runs.WorkflowEvent, outcome: str, summary: str, held: list[dict], conversation_id: str
+) -> None:
+    """Tell the body how the run ended. A body that cannot be reached is asked again; a refusal is logged and left."""
+    for wait in (0.0, *_REPORT_RETRY_SECONDS):
+        if wait:
+            await asyncio.sleep(wait)
+        try:
+            await asyncio.to_thread(
+                body_client.report_workflow_run,
+                event.agent,
+                event.workflow_id,
+                event.run_id,
+                outcome=outcome,
+                summary=summary,
+                held=held,
+                conversation_id=conversation_id,
+            )
+            return
+        except body_client.BodyUnavailable as error:
+            logger.warning("[agent_events] %s: the run's report did not reach the body: %s", event.user_id[:8], error)
+        except (body_client.BodyRefused, body_client.NoAgent) as error:
+            logger.warning("[agent_events] %s: the body refused the run's report: %s", event.user_id[:8], error)
+            return
+    logger.error("[agent_events] %s: workflow %s run %s was never reported", event.user_id[:8], event.workflow_id, event.run_id)
+
+
+async def _tell_workflow_on_telegram(event: workflow_runs.WorkflowEvent, reply: str, failed: bool) -> None:
+    """The run on Telegram too, when the owner linked it: a heading with the workflow's name, then the reply."""
+    name = telegram_notify.escape_md(workflow_runs.preview(event.name))
+    if failed:
+        await telegram_notify.notify_user(event.user_id, f"Your workflow did not finish: {name}")
+        return
+    bubbles = telegram_notify.split_bubbles(reply)
+    if not bubbles:
+        return
+    if not await telegram_notify.notify_user(event.user_id, f"*Your workflow:* {name}"):
+        return
+    for bubble in bubbles:
+        await telegram_notify.notify_user(event.user_id, bubble)
