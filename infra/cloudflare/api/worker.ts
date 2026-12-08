@@ -71,7 +71,7 @@ const API_SETTINGS = [
     'AGENTID_RPC_URL',
 ] as const;
 
-// Where the fingerprint of the settings the running container was started with is kept (never the settings).
+// Where the fingerprint of what the running container was started with is kept (never the settings).
 const STARTED_WITH = 'settings-started-with';
 
 export class PersonaApi extends Container<Env> {
@@ -81,21 +81,27 @@ export class PersonaApi extends Container<Env> {
     override sleepAfter = '30m';
 
     private readonly apiSettings: Record<string, string>;
+    private readonly deployId: string;
 
     constructor(ctx: DurableObjectState<{}>, env: Env) {
         super(ctx, env);
         this.apiSettings = settings(env, API_SETTINGS);
         this.envVars = this.apiSettings;
-        // A container keeps the settings it was started with and outlives this object, so a changed secret or var
-        // would wait for the next idle stop or a new image, and a deploy that changed neither would never bring it.
-        // A running container that was started with other settings is stopped here; the next request starts it
-        // with these.
+        this.deployId = env.CF_VERSION_METADATA.id;
+        // A container keeps the image and settings it was started with and outlives this object: a deploy with a
+        // new image or a changed secret or var leaves the old one answering until it sleeps, which never happens
+        // while anyone uses the app. A running container started by another deploy is stopped here; the next
+        // request starts it from this one.
         void ctx.blockConcurrencyWhile(() => this.stopIfSettingsChanged());
+    }
+
+    private async startedWith(): Promise<string> {
+        return `${this.deployId}:${await settingsFingerprint(this.apiSettings)}`;
     }
 
     override async onStart(): Promise<void> {
         try {
-            await this.ctx.storage.put(STARTED_WITH, await settingsFingerprint(this.apiSettings));
+            await this.ctx.storage.put(STARTED_WITH, await this.startedWith());
         } catch (error) {
             // Not recorded, the next check finds no match and restarts the container once more than it had to.
             console.error('persona-api: the settings the container started with were not recorded', error);
@@ -106,8 +112,8 @@ export class PersonaApi extends Container<Env> {
         try {
             if (!this.ctx.container?.running) return;
             const startedWith = await this.ctx.storage.get<string>(STARTED_WITH);
-            if (startedWith === (await settingsFingerprint(this.apiSettings))) return;
-            console.log('persona-api: its settings changed since the container started, stopping it');
+            if (startedWith === (await this.startedWith())) return;
+            console.log('persona-api: started by another deploy or with other settings, stopping it');
             await this.destroy();
         } catch (error) {
             // Left running with its old settings, as before this check existed; the API stays up.
