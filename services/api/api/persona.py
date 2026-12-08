@@ -29,6 +29,7 @@ from api.guards import (
     self_or_service,
     thread_participant,
 )
+from agent import card_style
 from agent.concordium import gate, request_proof
 from agent.persona_manager import (
     MemoryEraseError,
@@ -295,6 +296,7 @@ def persona_public_card(user_id: str):
         "location": (profile.get("location") or None) if shows_about else None,
         "visibility": visibility,
         "owner": _public_owner(resolved_user_id),
+        "card_style": card_style.clean(profile.get(card_style.PROFILE_KEY)),
     }
 
 
@@ -516,6 +518,20 @@ def update_profile(user_id: str, req: PersonaProfileUpdate, caller: Caller = Dep
     except Exception as e:
         logger.exception("[persona] saving the profile of %s failed", user_id)
         raise HTTPException(status_code=500, detail="Your changes did not save. Try again in a minute.") from e
+
+class CardStyleUpdate(BaseModel):
+    style: str = Field(min_length=1, max_length=40)
+
+
+@router.put("/{user_id}/card-style")
+def update_card_style(user_id: str, req: CardStyleUpdate, caller: Caller = Depends(self_or_service())):
+    """Pick the painting that heads the owner's public card."""
+    try:
+        return {"card_style": card_style.save(user_id, req.style)}
+    except card_style.NoPersona as e:
+        raise HTTPException(status_code=404, detail="There is no agent to keep a card style for.") from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 # ── Brief (plain text) ─────────────────────────────────────────────
 @router.get("/{user_id}/brief")

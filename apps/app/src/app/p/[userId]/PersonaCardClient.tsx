@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -38,6 +38,9 @@ import type { AskState, PublicPersona } from "./utils";
 import { normalizeAvatar } from "./utils";
 import { authFetch, apiFailure } from "@/lib/api";
 import { AskPersona } from "./AskPersona";
+import { CardStylePicker } from "./CardStylePicker";
+import { cardStyle } from "./card-styles";
+import { TornFoot } from "../../SignInArt";
 import styles from "./card.module.css";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -50,7 +53,7 @@ const noOriginOnServer = () => null;
 const ADDRESS_TAIL = 6;
 // Characters kept at each end of a Concordium account address: enough to match it against the explorer page.
 const ACCOUNT_KEEP = 6;
-const PORTRAIT_SIZE = 152;
+const PORTRAIT_SIZE = 148;
 
 interface PersonaCardClientProps {
   persona: PublicPersona;
@@ -83,9 +86,37 @@ export function PersonaCardClient({ persona, userId, askState }: PersonaCardClie
   // check, so the badge has nothing to open.
   const showsOwner = CHAIN_UI || persona.owner?.verified === true;
   const ownerCheckHref = CHAIN_UI ? verifyHref : null;
-  // The portrait panel takes its colour from the face's own tint, picked by the same seed the face uses.
+  // The ring behind the face takes the face's own tint, picked by the same seed the face uses.
   const faceSeed = persona.agent_id || persona.name;
-  const toneStyle: CSSProperties & { "--tone"?: string } = faceSeed ? { "--tone": faceTint(faceSeed) } : {};
+  const [look, setLook] = useState(() => cardStyle(persona.card_style));
+  const lookStyle = {
+    "--art": `url(${look.image})`,
+    "--paint": `linear-gradient(105deg, ${look.paint[0]} 0%, ${look.paint[1]} 55%, ${look.paint[2]} 100%)`,
+    "--ink-art": look.ink,
+    "--wash-art": look.wash,
+    "--tone": faceSeed ? faceTint(faceSeed) : "#eef0f4",
+  } as CSSProperties;
+
+  // Only the owner gets the style control. Who is signed in lives in the browser's session store, outside React.
+  // The server keeps its copy of the card for a minute, so the owner's own view reads their latest pick afresh.
+  const [isOwner, setIsOwner] = useState(false);
+  useEffect(() => {
+    let live = true;
+    getSupabase()
+      .auth.getSession()
+      .then(async ({ data: { session } }) => {
+        if (!live || session?.user?.id !== userId) return;
+        setIsOwner(true);
+        const res = await fetch(`${API}/api/persona/${encodeURIComponent(userId)}/public`, { cache: "no-store" });
+        if (!res.ok) throw await apiFailure(res);
+        const fresh = (await res.json()) as PublicPersona;
+        if (live) setLook(cardStyle(fresh.card_style));
+      })
+      .catch((error: unknown) => console.error("reading the owner's own card failed", error));
+    return () => {
+      live = false;
+    };
+  }, [userId]);
 
   // The address depends on the host the page was opened on, which the server cannot know. Read this way,
   // the server and the first client paint agree on "no origin yet", and the real one follows.
@@ -173,7 +204,8 @@ export function PersonaCardClient({ persona, userId, askState }: PersonaCardClie
   }, [handleCopy, publicHref, persona.name]);
 
   return (
-    <main className={styles.main}>
+    <main className={styles.main} style={lookStyle}>
+      <div className={styles.wash} aria-hidden />
       <header className={styles.top}>
         <span className="card-brand">
           <Monogram size="sm" />
@@ -200,147 +232,154 @@ export function PersonaCardClient({ persona, userId, askState }: PersonaCardClie
         </nav>
       </header>
 
-      <div className={styles.grid}>
-        <section className={styles.portrait} style={toneStyle} aria-labelledby="card-name">
-          <div className={styles.portraitInner}>
-            <PublicAvatar src={persona.avatar_url} name={persona.name} agentId={persona.agent_id} />
-            <div className={styles.nameRow}>
-              <h1 id="card-name" className={styles.name}>
-                {persona.name}
-              </h1>
-              {showsOwner && <OwnerState owner={persona.owner} href={ownerCheckHref} />}
-            </div>
-            {showsOwner && <p className={styles.ownerLine}>{ownerSentence(persona.owner, ownerCheckHref !== null)}</p>}
-            {subline && <p className={styles.role}>{subline}</p>}
-            {bio && <p className={styles.bio}>{bio}</p>}
+      <article className={styles.sheet}>
+        <div className={styles.cover}>
+          <img src={look.image} alt="" width={1536} height={1024} />
+          {isOwner && <CardStylePicker userId={userId} current={look} onPick={setLook} />}
+          <TornFoot className={styles.tear} />
+        </div>
+        <div className={styles.grid}>
+          <section className={styles.portrait} aria-labelledby="card-name">
+            <div className={styles.portraitInner}>
+              <PublicAvatar src={persona.avatar_url} name={persona.name} agentId={persona.agent_id} />
+              <div className={styles.nameRow}>
+                <h1 id="card-name" className={styles.name}>
+                  {persona.name}
+                </h1>
+                {showsOwner && <OwnerState owner={persona.owner} href={ownerCheckHref} />}
+              </div>
+              {showsOwner && <p className={styles.ownerLine}>{ownerSentence(persona.owner, ownerCheckHref !== null)}</p>}
+              {subline && <p className={styles.role}>{subline}</p>}
+              {bio && <p className={styles.bio}>{bio}</p>}
 
-            {takesConversations ? (
-              <div className={styles.actions}>
-                <button type="button" className={styles.talk} onClick={handleConnect} disabled={connecting}>
-                  Talk to {personaLabel}
-                </button>
-                <ul className={styles.rows}>
-                  {showBooking && (
+              {takesConversations ? (
+                <div className={styles.actions}>
+                  <button type="button" className={styles.talk} onClick={handleConnect} disabled={connecting}>
+                    Talk to {personaLabel}
+                  </button>
+                  <ul className={styles.rows}>
+                    {showBooking && (
+                      <li>
+                        <button type="button" className={styles.row} onClick={handleConnect} disabled={connecting}>
+                          <span className={styles.rowIcon} aria-hidden>
+                            <CalendarDays size={16} strokeWidth={2} />
+                          </span>
+                          Book a call
+                        </button>
+                      </li>
+                    )}
                     <li>
                       <button type="button" className={styles.row} onClick={handleConnect} disabled={connecting}>
                         <span className={styles.rowIcon} aria-hidden>
-                          <CalendarDays size={16} strokeWidth={2} />
+                          <MessageCircle size={16} strokeWidth={2} />
                         </span>
-                        Book a call
+                        Send a message
                       </button>
                     </li>
-                  )}
-                  <li>
-                    <button type="button" className={styles.row} onClick={handleConnect} disabled={connecting}>
-                      <span className={styles.rowIcon} aria-hidden>
-                        <MessageCircle size={16} strokeWidth={2} />
-                      </span>
-                      Send a message
-                    </button>
-                  </li>
-                  <li>
-                    <button type="button" className={styles.row} onClick={handleConnect} disabled={connecting}>
-                      <span className={styles.rowIcon} aria-hidden>
-                        <Briefcase size={16} strokeWidth={2} />
-                      </span>
-                      Ask about their work
-                    </button>
-                  </li>
-                </ul>
-              </div>
-            ) : (
-              <p className={styles.closed}>{firstName} is not taking conversations from this card.</p>
-            )}
+                    <li>
+                      <button type="button" className={styles.row} onClick={handleConnect} disabled={connecting}>
+                        <span className={styles.rowIcon} aria-hidden>
+                          <Briefcase size={16} strokeWidth={2} />
+                        </span>
+                        Ask about their work
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+              ) : (
+                <p className={styles.closed}>{firstName} is not taking conversations from this card.</p>
+              )}
 
-            {connectError && (
-              <p className={styles.error} role="alert">
-                {connectError}
-              </p>
+              {connectError && (
+                <p className={styles.error} role="alert">
+                  {connectError}
+                </p>
+              )}
+            </div>
+          </section>
+
+          {askState === "open" ? (
+            <AskPersona
+              userId={userId}
+              name={persona.name || firstName}
+              firstName={firstName}
+              verifiedOwner={persona.owner?.verified === true}
+            />
+          ) : (
+            <section className={styles.ask} aria-labelledby="ask-title">
+              <div className={styles.askHead}>
+                <h2 id="ask-title" className={styles.askTitle}>
+                  Ask {personaLabel}
+                </h2>
+                {persona.owner?.verified && (
+                  <span className={`${styles.pill} ${styles.pillOk}`}>
+                    <BadgeCheck size={14} strokeWidth={2} aria-hidden />
+                    {ownerPublicLabel(persona.owner.network)}
+                  </span>
+                )}
+              </div>
+              <div className={styles.askShut}>
+                <MessageCircleOff size={22} strokeWidth={1.75} aria-hidden />
+                <p>
+                  {askState === "unknown"
+                    ? "Questions could not be loaded. Reload to try again."
+                    : "Questions are not open on this card."}
+                </p>
+                {takesConversations && <small>You can still use Talk to {personaLabel}.</small>}
+              </div>
+            </section>
+          )}
+        </div>
+
+        <section className={styles.trust} aria-labelledby="trust-title">
+          <h2 id="trust-title" className={styles.trustTitle}>
+            {CHAIN_UI ? "Who stands behind it" : "What you can check"}
+          </h2>
+          <div className={styles.parts}>
+            {CHAIN_UI && (
+              <TrustPart
+                icon={<UserCheck size={17} strokeWidth={2} aria-hidden />}
+                title="Owner on Concordium"
+                text="Whether an identity-checked Concordium account stands behind this agent."
+                verifyHref={verifyHref}
+              >
+                <OwnerFacts owner={persona.owner} />
+              </TrustPart>
+            )}
+            <TrustPart
+              icon={<Vault size={17} strokeWidth={2} aria-hidden />}
+              title="Sealed vault"
+              text="Whether Playdeck's sealed vault runs on genuine confidential hardware, and which code runs there."
+              verifyHref={verifyHref}
+            />
+            {CHAIN_UI ? (
+              <TrustPart
+                icon={<ReceiptText size={17} strokeWidth={2} aria-hidden />}
+                title="Receipts on Concordium"
+                text="Whether the receipts for what this agent did are anchored on Concordium."
+                verifyHref={verifyHref}
+              />
+            ) : (
+              // The verify page shows the card's signature check in place of the chain checks, so the card names it too.
+              <TrustPart
+                icon={<IdCard size={17} strokeWidth={2} aria-hidden />}
+                title="Signed Agent Card"
+                text="Whether the card other agents read is signed with the agent's own key."
+                verifyHref={verifyHref}
+              />
             )}
           </div>
         </section>
 
-        {askState === "open" ? (
-          <AskPersona
-            userId={userId}
-            name={persona.name || firstName}
-            firstName={firstName}
-            verifiedOwner={persona.owner?.verified === true}
-          />
-        ) : (
-          <section className={styles.ask} aria-labelledby="ask-title">
-            <div className={styles.askHead}>
-              <h2 id="ask-title" className={styles.askTitle}>
-                Ask {personaLabel}
-              </h2>
-              {persona.owner?.verified && (
-                <span className={`${styles.pill} ${styles.pillOk}`}>
-                  <BadgeCheck size={14} strokeWidth={2} aria-hidden />
-                  {ownerPublicLabel(persona.owner.network)}
-                </span>
-              )}
-            </div>
-            <div className={styles.askShut}>
-              <MessageCircleOff size={22} strokeWidth={1.75} aria-hidden />
-              <p>
-                {askState === "unknown"
-                  ? "Questions could not be loaded. Reload to try again."
-                  : "Questions are not open on this card."}
-              </p>
-              {takesConversations && <small>You can still use Talk to {personaLabel}.</small>}
-            </div>
-          </section>
-        )}
-      </div>
-
-      <section className={styles.trust} aria-labelledby="trust-title">
-        <h2 id="trust-title" className={styles.trustTitle}>
-          {CHAIN_UI ? "Who stands behind it" : "What you can check"}
-        </h2>
-        <div className={styles.parts}>
-          {CHAIN_UI && (
-            <TrustPart
-              icon={<UserCheck size={17} strokeWidth={2} aria-hidden />}
-              title="Owner on Concordium"
-              text="Whether an identity-checked Concordium account stands behind this agent."
-              verifyHref={verifyHref}
-            >
-              <OwnerFacts owner={persona.owner} />
-            </TrustPart>
-          )}
-          <TrustPart
-            icon={<Vault size={17} strokeWidth={2} aria-hidden />}
-            title="Sealed vault"
-            text="Whether Playdeck's sealed vault runs on genuine confidential hardware, and which code runs there."
-            verifyHref={verifyHref}
-          />
-          {CHAIN_UI ? (
-            <TrustPart
-              icon={<ReceiptText size={17} strokeWidth={2} aria-hidden />}
-              title="Receipts on Concordium"
-              text="Whether the receipts for what this agent did are anchored on Concordium."
-              verifyHref={verifyHref}
-            />
-          ) : (
-            // The verify page shows the card's signature check in place of the chain checks, so the card names it too.
-            <TrustPart
-              icon={<IdCard size={17} strokeWidth={2} aria-hidden />}
-              title="Signed Agent Card"
-              text="Whether the card other agents read is signed with the agent's own key."
-              verifyHref={verifyHref}
-            />
-          )}
+        <div className={styles.address}>
+          <LinkIcon size={16} strokeWidth={2} aria-hidden />
+          <MiddleCut text={publicUrl} className={styles.addressText} />
+          <button type="button" className="card-ctl" onClick={handleCopy}>
+            {copied ? <Check size={15} strokeWidth={2} aria-hidden /> : <Copy size={15} strokeWidth={2} aria-hidden />}
+            {copied ? "Copied" : "Copy"}
+          </button>
         </div>
-      </section>
-
-      <div className={styles.address}>
-        <LinkIcon size={16} strokeWidth={2} aria-hidden />
-        <MiddleCut text={publicUrl} className={styles.addressText} />
-        <button type="button" className="card-ctl" onClick={handleCopy}>
-          {copied ? <Check size={15} strokeWidth={2} aria-hidden /> : <Copy size={15} strokeWidth={2} aria-hidden />}
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
+      </article>
 
       {/* With the sheet open, the sheet shows this line itself. */}
       {shareError && !shareOpen && (

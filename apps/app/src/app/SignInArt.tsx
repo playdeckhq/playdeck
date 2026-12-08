@@ -42,6 +42,15 @@ const SIDE_TEAR = `M0 0${DEPTHS.map((depth, step) => `L${round(depth)} ${ALONG[s
 /** The same edge along the foot of the painting, for the narrow layout where the paper sits under it. */
 const FOOT_TEAR = `M0 ${DEPTH}${DEPTHS.map((depth, step) => `L${ALONG[step]} ${round(DEPTH - depth)}`).join("")}L${LENGTH} ${DEPTH}Z`;
 
+/** The same torn edge along the foot of any picture, for other pages that use the sign-in's look (the public card). */
+export function TornFoot({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox={`0 0 ${LENGTH} ${DEPTH}`} preserveAspectRatio="none" aria-hidden="true">
+      <path d={FOOT_TEAR} />
+    </svg>
+  );
+}
+
 /** The painting beside the words, with the page's paper torn across it. A picture only: nothing in it is a control. */
 export function SignInArt() {
   return (

@@ -22,6 +22,8 @@ export interface PublicPersona {
     badge?: string | null;
     account?: string | null;
   };
+  /** The painting the owner picked for the card (card-styles.ts). Absent from an older API, or before any pick. */
+  card_style?: string | null;
 }
 
 /** Whether a card takes questions. "unknown" is a reading that failed, which says nothing about the owner's choice. */

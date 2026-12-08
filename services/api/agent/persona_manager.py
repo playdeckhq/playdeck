@@ -31,7 +31,7 @@ import json
 import logging
 
 import config
-from agent import brief_settings, own_sends, public_share
+from agent import brief_settings, card_style, own_sends, public_share
 from agent import rules as owner_rules
 from agent.heartbeat_manager import get_heartbeat_manager
 from agent.playdeck_identity import (
@@ -683,6 +683,7 @@ _SERVER_OWNED_PROFILE_KEYS = (
     public_share.PROFILE_KEY,
     brief_settings.PROFILE_KEY,
     own_sends.PROFILE_KEY,
+    card_style.PROFILE_KEY,
     "timezone",
 )
 

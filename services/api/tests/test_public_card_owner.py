@@ -78,3 +78,16 @@ def test_the_card_carries_title_and_bio_only_while_the_owner_shows_them(monkeypa
     assert card["name"] == "Dana Park"
     about = (card["description"], card["title"], card["organization"], card["location"])
     assert about == (("Builds bridges.", "Engineer", "Span", "Oslo") if shown else ("", None, None, None))
+
+
+@pytest.mark.parametrize(("stored", "shown"), [(None, None), ("beach", "beach"), ("gone-style", None), (7, None)])
+def test_the_card_names_only_a_style_the_app_still_ships(monkeypatch, stored, shown):
+    # given a persona whose profile holds some card style, or none
+    persona = _persona({})
+    persona["profile"]["card_style"] = stored
+    monkeypatch.setattr(persona_api, "get_persona_status", lambda _user_id: persona)
+    monkeypatch.setattr(registration, "load_record", lambda _user_id: None)
+    # when anyone opens the public card
+    card = persona_api.persona_public_card("user-1")
+    # then it carries the style only when it is one of the shipped paintings
+    assert card["card_style"] == shown
