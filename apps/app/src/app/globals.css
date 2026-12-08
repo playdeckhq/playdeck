@@ -19471,3 +19471,49 @@ img.agt-hero-figure {
   z-index: 1;
   background: var(--v2-paper);
 }
+
+/* ── The agent's own picture, in Settings > You (8 Dec) ── */
+.you-agent-face {
+  margin: 4px 0 16px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--v2-dent);
+}
+.you-h3 {
+  margin: 0 0 2px;
+  color: var(--v2-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.you-agent-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.you-agent-faces button {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--v2-surface);
+  transition: box-shadow 140ms ease, transform 140ms ease;
+}
+.you-agent-faces button:hover { transform: translateY(-1px); }
+.you-agent-faces button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--v2-accent); }
+.you-agent-faces img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.you-agent-faces svg {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--v2-accent);
+  color: #fff;
+}

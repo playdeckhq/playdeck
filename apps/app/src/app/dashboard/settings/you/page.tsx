@@ -20,6 +20,7 @@ import {
 import { DotGrid, PageWait } from "@/components/ui/DotGrid";
 import { AvatarPicker, Monogram } from "@/components/ui";
 import DeleteAccountModal from "@/components/settings/DeleteAccountModal";
+import { AgentFacePicker } from "@/components/settings/AgentFacePicker";
 import { QrCode as QrCodeImage } from "@/components/QrCode";
 import { hashHue, initials, normalizeAvatar } from "@/app/p/[userId]/utils";
 import { getSupabase } from "@/lib/supabase";
@@ -674,6 +675,7 @@ export default function YouPage() {
                   <p className="you-sub">Shown at the top of your card.</p>
                 </div>
               </div>
+              {user?.id && <AgentFacePicker userId={user.id} />}
               <div className="you-fields">
                 <TextField
                   wide

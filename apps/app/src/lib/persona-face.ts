@@ -8,14 +8,21 @@ interface PersonaStatus {
   deployed?: boolean;
   agent_id?: string;
   name?: string;
-  profile?: { avatar_url?: string; picture?: string } | null;
+  profile?: { avatar_url?: string; picture?: string; agent_face?: string } | null;
 }
 
 export interface PersonaFace {
   name: string | null;
   /** The picture made in onboarding or set in Settings, or a drawn face picked from the persona's id. */
   src: string | null;
+  /** The agent's own face when it speaks: the bust its owner picked, else one picked from its id. Never the owner's photo. */
+  agentSrc: string | null;
 }
+
+/** The busts in public/avatars; the API (agent/agent_face.py FACES) refuses any other. */
+export const AGENT_FACES = Array.from({ length: 8 }, (_, index) => `agent-${index + 1}`);
+
+export const agentFaceUri = (face: string) => `/avatars/${face}.webp`;
 
 /**
  * The persona's name and face, for every place that shows who is speaking or who is signed in. A persona with
@@ -42,7 +49,14 @@ export function usePersonaFace(userId: string | null | undefined): PersonaFace {
     const own = status?.profile?.avatar_url || status?.profile?.picture || null;
     // The same drawing and tint the Face component gives this persona, so the sidebar and the network agree.
     const drawn = !own && status?.agent_id ? drawnFaceUri(status.agent_id, { tinted: true }) : null;
-    return { name: status?.name ?? null, src: own ?? drawn };
+    const picked = status?.profile?.agent_face;
+    const agentSrc =
+      picked && AGENT_FACES.includes(picked)
+        ? agentFaceUri(picked)
+        : status?.agent_id
+          ? drawnFaceUri(status.agent_id)
+          : null;
+    return { name: status?.name ?? null, src: own ?? drawn, agentSrc };
   }, [status]);
 }
 

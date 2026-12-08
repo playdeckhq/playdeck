@@ -29,7 +29,7 @@ from api.guards import (
     self_or_service,
     thread_participant,
 )
-from agent import card_style
+from agent import agent_face, card_style
 from agent.concordium import gate, request_proof
 from agent.persona_manager import (
     MemoryEraseError,
@@ -530,6 +530,21 @@ def update_card_style(user_id: str, req: CardStyleUpdate, caller: Caller = Depen
         return {"card_style": card_style.save(user_id, req.style)}
     except card_style.NoPersona as e:
         raise HTTPException(status_code=404, detail="There is no agent to keep a card style for.") from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+class AgentFaceUpdate(BaseModel):
+    face: str = Field(min_length=1, max_length=40)
+
+
+@router.put("/{user_id}/agent-face")
+def update_agent_face(user_id: str, req: AgentFaceUpdate, caller: Caller = Depends(self_or_service())):
+    """Pick the picture the agent shows when it speaks, apart from the owner's own photo."""
+    try:
+        return {"agent_face": agent_face.save(user_id, req.face)}
+    except agent_face.NoPersona as e:
+        raise HTTPException(status_code=404, detail="There is no agent to keep a picture for.") from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 

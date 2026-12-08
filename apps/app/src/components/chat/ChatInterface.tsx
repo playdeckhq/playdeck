@@ -1311,7 +1311,7 @@ export default function ChatInterface() {
     String(user?.user_metadata?.full_name || user?.user_metadata?.name || "").trim().split(/\s+/)[0] || null;
   const start = (
     <TodayStart
-      faceSrc={personaFace.src}
+      faceSrc={personaFace.agentSrc}
       firstName={firstName}
       onPick={(text) => sendMessage(text)}
       busy={loading}
@@ -1363,7 +1363,7 @@ export default function ChatInterface() {
                   user?.user_metadata?.picture ||
                   null
                 }
-                personaAvatarUrl={personaFace.src}
+                personaAvatarUrl={personaFace.agentSrc}
                 onIncomingReplied={markIncomingReplied}
               />
               ),
