@@ -10247,10 +10247,13 @@ body:has(.card-page) { background: #fff; }
   list-style: none;
   --v2-well: var(--v2-well-in);
   display: grid;
+  /* minmax(0, ...) so a long one-line preview is cut with an ellipsis instead of widening the whole list. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .convo-row {
   position: relative;
+  min-width: 0;
   display: flex;
   gap: 10px;
   align-items: center;
