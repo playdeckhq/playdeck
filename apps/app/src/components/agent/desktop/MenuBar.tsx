@@ -32,8 +32,10 @@ interface MenuBarProps {
   open: readonly DeskApp[];
   full: boolean;
   status: ComputerStatus | null;
-  /** How the computer is, in a word or two. */
+  /** How the computer is, in a word or two, or what the agent is working on. */
   phase: string | null;
+  /** A turn of the agent is running: the dot by the phase says so. */
+  isWorking: boolean;
   clock: string | null;
   /** Menus are drawn inside this element, so they take the desktop's own colours. */
   container: HTMLElement | null;
@@ -54,7 +56,7 @@ function Menu({ label, strong, container, children }: { label: React.ReactNode; 
 }
 
 /** The bar across the top of the agent's desktop: its menus on the left, how the computer is on the right. */
-export function MenuBar({ name, live, replay, level, front, open, full, status, phase, clock, container, actions }: MenuBarProps) {
+export function MenuBar({ name, live, replay, level, front, open, full, status, phase, isWorking, clock, container, actions }: MenuBarProps) {
   const frontName = front === null ? name : APP_NAMES[front];
   const mode = status?.mode ?? null;
 
@@ -161,7 +163,11 @@ export function MenuBar({ name, live, replay, level, front, open, full, status, 
             {replay.state === "playing" ? "Playing a recording" : replay.state === "ended" ? "Play the recording again" : "Play the recording"}
           </button>
         )}
-        {phase && <span className="dk-status-phase">{phase}</span>}
+        {phase && (
+          <span className="dk-status-phase" data-working={isWorking ? "yes" : "no"}>
+            {phase}
+          </span>
+        )}
         {mode !== null && (
           <span title={MODE_WORDS[mode].meaning}>
             <Globe size={13} aria-hidden />

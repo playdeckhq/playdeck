@@ -185,6 +185,8 @@
   border-radius: 50%;
   background: var(--dk-good);
 }
+/* While a turn runs the dot takes the accent and breathes (see the motion block below). */
+.dk-status-phase[data-working="yes"]::before { background: var(--dk-accent); }
 .dk-status-rec { height: 22px; padding: 0 8px; border-radius: 5px; font-weight: 600; }
 .dk-status-rec:hover:not(:disabled) { background: var(--dk-glass-hot); }
 /* While it plays, the red dot of a recording stands where the play mark was. */
@@ -391,6 +393,17 @@
 .dk-bubble .md-copy { height: 22px; }
 .dk-bubble .md-code-body { padding: 2px 10px 9px; font-family: var(--dk-mono); font-size: 12px; }
 .dk-bubble .md-doc-body { padding: 0 10px 9px; font-family: inherit; line-height: 1.45; }
+/* What started a turn the owner did not send from here: a quiet line between the bubbles, not a bubble. */
+.dk-chat-note {
+  align-self: center;
+  max-width: 92%;
+  margin: 4px 0 0;
+  color: var(--dk-text-2);
+  font-size: 12.5px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .dk-chat-working { display: flex; align-items: center; gap: 8px; margin: 2px 2px 0; color: var(--dk-text-2); font-size: 12px; }
 .dk-dots { display: inline-flex; gap: 3px; padding: 8px 10px; border-radius: 14px; background: var(--dk-bubble); }
 .dk-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--dk-text-2); }
@@ -580,6 +593,7 @@
   .dk-dots i:nth-child(3) { animation-delay: 0.3s; }
   .dk-dock-tip { transition: opacity 0.12s ease; }
   .dk-about { animation: dk-open-centred 0.18s ease-out; }
+  .dk-status-phase[data-working="yes"]::before { animation: dk-breathe 1.6s ease-in-out infinite; }
 }
 @keyframes dk-open {
   from { opacity: 0; transform: scale(0.96); }
@@ -592,6 +606,9 @@
   28% { transform: translateY(-34%); }
   56% { transform: translateY(0); }
   76% { transform: translateY(-12%); }
+}
+@keyframes dk-breathe {
+  50% { opacity: 0.35; }
 }
 @keyframes dk-dot {
   0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }

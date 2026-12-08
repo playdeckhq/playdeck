@@ -170,6 +170,14 @@ export function readFileAt(path: string): Promise<ComputerToolAnswer> {
   return apiGet<ComputerToolAnswer>(`/api/agent/computer/file?path=${encodeURIComponent(path)}`, { noCache: true });
 }
 
+/**
+ * What the owner's agent did after `after`, whatever started it: a scheduled task, a mail, Telegram, the chat page.
+ * The answer is read by lib/agent-activity.ts, which checks its shape. Answers 404 on an API without the feed.
+ */
+export function getActivity(after: number, limit: number, signal: AbortSignal): Promise<unknown> {
+  return apiGet<unknown>(`/api/agent/activity?after=${after}&limit=${limit}`, { noCache: true, signal });
+}
+
 // ── Names ───────────────────────────────────────────────────────────
 
 export const NAME_MIN = 3;

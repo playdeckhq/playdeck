@@ -24,7 +24,15 @@ const TOOL_APP: Readonly<Record<string, DeskApp>> = {
   browser_close: "browser",
   read_agent_mail: "mail",
   send_agent_mail: "mail",
+  create_schedule: "schedules",
+  list_schedules: "schedules",
+  delete_schedule: "schedules",
 };
+
+/** Every tool call of a turn seen through the activity feed has an id that starts with this (lib/agent-activity.ts). */
+export const FEED_CALL_PREFIX = "feed-";
+
+const SCHEDULE_TOOLS: ReadonlySet<string> = new Set(["create_schedule", "list_schedules", "delete_schedule"]);
 
 export function appOfTool(tool: string): DeskApp | null {
   return TOOL_APP[tool] ?? null;
@@ -80,6 +88,11 @@ export interface FilesView {
   raw: string;
   note: string | null;
   opened: { path: string; text: string; cut: boolean; wrote: boolean } | null;
+  /**
+   * A folder to list again because a file in it was read or written and the window does not show that folder as it
+   * is now. The desktop lists it (GET /api/agent/computer/files); any listing that starts clears it.
+   */
+  relist: string | null;
 }
 
 export interface BrowserView {
@@ -105,10 +118,20 @@ export interface MailDraft {
   note: string | null;
 }
 
-/** One line of the conversation between the owner and the agent in this visit. */
+/**
+ * One line of the conversation shown in this visit. A `note` is a quiet line that says what started a turn the owner
+ * did not send from this page (a scheduled task, a mail, a message on Telegram).
+ */
 export interface ChatLine {
-  from: "you" | "agent";
+  from: "you" | "agent" | "note";
   text: string;
+}
+
+/** A turn of the agent this page did not start, seen through the activity feed and still running. */
+export interface FeedTurn {
+  conversation: string;
+  /** Where it came from, as the API names it ("schedule", "mail", "telegram", "web"). */
+  surface: string;
 }
 
 export interface DeskState {
@@ -127,9 +150,15 @@ export interface DeskState {
   error: string | null;
   /** Tool calls that have started and not answered yet, by call id. */
   calls: Record<string, { tool: string; args: Record<string, unknown> }>;
+  /** Turns started elsewhere that are running now, oldest first. `busy` is only the turn sent from this page. */
+  feeds: FeedTurn[];
+  /** Goes up each time a schedule tool answers, so the Schedules window asks for its list again. */
+  schedulesChanged: number;
 }
 
-export const EMPTY_FILES: FilesView = { path: "/workspace", state: "idle", rows: [], raw: "", note: null, opened: null };
+export const WORKSPACE = "/workspace";
+
+export const EMPTY_FILES: FilesView = { path: WORKSPACE, state: "idle", rows: [], raw: "", note: null, opened: null, relist: null };
 
 export const EMPTY_DESK: DeskState = {
   open: [],
@@ -143,11 +172,19 @@ export const EMPTY_DESK: DeskState = {
   busy: false,
   error: null,
   calls: {},
+  feeds: [],
+  schedulesChanged: 0,
 };
 
 export type DeskAction =
   | { kind: "event"; event: StreamEvent }
   | { kind: "asked"; message?: string }
+  /** A turn started elsewhere began. `note` is the quiet line the conversation shows for it, if any. */
+  | { kind: "feedStart"; conversation: string; surface: string; note: string | null }
+  /** It ended. `openCalls` are its tool calls that never answered; their windows stop waiting for them. */
+  | { kind: "feedEnd"; conversation: string; reply: string | null; openCalls: string[] }
+  /** The folder in `files.relist` will not be listed after all. */
+  | { kind: "relisted" }
   | { kind: "failed"; message: string }
   | { kind: "open"; app: DeskApp }
   | { kind: "close"; app: DeskApp }
@@ -249,7 +286,7 @@ function argued(state: DeskState, id: string, args: Record<string, unknown>): De
       next.runs = state.runs.map((run) => (run.id === id ? { ...run, cmd: text(args.cmd), state: "running" } : run));
       break;
     case "list_files":
-      next.files = { ...state.files, path: text(args.path) || "/workspace", state: "loading", note: null };
+      next.files = { ...state.files, path: text(args.path) || WORKSPACE, state: "loading", note: null, relist: null };
       break;
     case "read_file":
     case "write_file":
@@ -308,6 +345,34 @@ function openedFile(files: FilesView, tool: string, result: Record<string, unkno
   return { ...files, note: null, opened: { path, text: read.text, cut: read.cut || output.stdout_truncated === true, wrote: false } };
 }
 
+function withoutTrailingSlash(path: string): string {
+  // Matches the slashes a path ends with.
+  const bare = path.replace(/\/+$/, "");
+  return bare === "" && path !== "" ? "/" : bare;
+}
+
+/** The folder a file is in. A path that does not start at the root is read from /workspace, as the tools read it. */
+export function folderOf(path: string): string | null {
+  // Matches a "./" at the very start.
+  const trimmed = path.trim().replace(/^\.\//, "");
+  if (trimmed === "") return null;
+  const bare = withoutTrailingSlash(trimmed.startsWith("/") ? trimmed : `${WORKSPACE}/${trimmed}`);
+  const cut = bare.lastIndexOf("/");
+  return cut <= 0 ? "/" : bare.slice(0, cut);
+}
+
+/**
+ * After a file was read or written: the folder Files should list again, so it shows where that file is. A write
+ * always asks, since the folder now holds something new; a read only when another folder, or none, is listed.
+ */
+function relistAfter(files: FilesView, tool: string): string | null {
+  if (files.opened === null) return files.relist;
+  const folder = folderOf(files.opened.path);
+  if (folder === null) return files.relist;
+  const isShown = files.state === "listed" && withoutTrailingSlash(files.path) === folder;
+  return tool === "write_file" || !isShown ? folder : files.relist;
+}
+
 function browsed(browser: BrowserView | null, tool: string, result: Record<string, unknown>): BrowserView | null {
   if (tool === "browser_close") return browser === null ? null : { ...browser, state: "closed" };
   const view: BrowserView = browser ?? { url: "", title: "", text: "", cut: false, elements: 0, state: "loading", note: null };
@@ -354,9 +419,11 @@ function answered(state: DeskState, id: string, result: Record<string, unknown>)
       next.files = listedFiles(state.files, result);
       break;
     case "read_file":
-    case "write_file":
-      next.files = openedFile(state.files, call.tool, result);
+    case "write_file": {
+      const files = openedFile(state.files, call.tool, result);
+      next.files = { ...files, relist: relistAfter(files, call.tool) };
       break;
+    }
     case "browser_open":
     case "browser_act":
     case "browser_close":
@@ -366,7 +433,27 @@ function answered(state: DeskState, id: string, result: Record<string, unknown>)
       next.drafts = state.drafts.map((draft) => (draft.id === id ? staged(draft, result) : draft));
       break;
   }
+  if (SCHEDULE_TOOLS.has(call.tool)) next.schedulesChanged = state.schedulesChanged + 1;
   return next;
+}
+
+/** A turn started elsewhere began: its quiet line goes into the conversation, and it counts as running. */
+function feedStarted(state: DeskState, conversation: string, surface: string, note: string | null): DeskState {
+  const feeds = [...state.feeds.filter((feed) => feed.conversation !== conversation), { conversation, surface }];
+  const thread = note === null || note === "" ? state.thread : [...state.thread, { from: "note" as const, text: note }];
+  return { ...state, feeds, thread };
+}
+
+function feedEnded(state: DeskState, action: Extract<DeskAction, { kind: "feedEnd" }>): DeskState {
+  const unanswered = new Set(action.openCalls);
+  const calls = Object.fromEntries(Object.entries(state.calls).filter(([id]) => !unanswered.has(id)));
+  // A command left waiting for its answer would hold every later run off the terminal's screen.
+  const runs = state.runs.map((run) =>
+    unanswered.has(run.id) && (run.state === "typing" || run.state === "running") ? { ...run, state: "failed" as const, note: "No answer came back from the computer." } : run,
+  );
+  const reply = action.reply === null ? "" : action.reply.replace(SUMMARY_TAGS, "").trim();
+  const thread = reply === "" ? state.thread : [...state.thread, { from: "agent" as const, text: reply }];
+  return { ...state, feeds: state.feeds.filter((feed) => feed.conversation !== action.conversation), calls, runs, thread };
 }
 
 // The API can leave its own summary tags in the final reply; they are for the record, not for the reader.
@@ -398,6 +485,11 @@ export function spokenSoFar(said: string): string {
   return said;
 }
 
+/** The open calls of turns started elsewhere: the end of the page's own turn leaves them open. */
+function feedCallsOf(calls: DeskState["calls"]): DeskState["calls"] {
+  return Object.fromEntries(Object.entries(calls).filter(([id]) => id.startsWith(FEED_CALL_PREFIX)));
+}
+
 function onEvent(state: DeskState, event: StreamEvent): DeskState {
   const id = text(event.id);
   switch (event.type) {
@@ -413,13 +505,13 @@ function onEvent(state: DeskState, event: StreamEvent): DeskState {
       // What was said before a tool call was the agent thinking aloud, not its answer.
       return { ...state, said: "" };
     case "error":
-      return { ...state, busy: false, calls: {}, error: text(event.message) || "The answer broke off. Try again." };
+      return { ...state, busy: false, calls: feedCallsOf(state.calls), error: text(event.message) || "The answer broke off. Try again." };
     case "done": {
       // A second `done` for a turn that already ended (the stream closing after its last event) adds nothing.
       if (!state.busy) return state;
       const reply = typeof event.reply === "string" ? event.reply.replace(SUMMARY_TAGS, "").trim() : state.said.trim();
       const thread = reply === "" ? state.thread : [...state.thread, { from: "agent" as const, text: reply }];
-      return { ...state, busy: false, calls: {}, said: reply, thread };
+      return { ...state, busy: false, calls: feedCallsOf(state.calls), said: reply, thread };
     }
     default:
       return state;
@@ -435,7 +527,7 @@ export function deskReducer(state: DeskState, action: DeskAction): DeskState {
       return { ...state, busy: true, said: "", error: null, thread };
     }
     case "failed":
-      return { ...state, busy: false, calls: {}, error: action.message };
+      return { ...state, busy: false, calls: feedCallsOf(state.calls), error: action.message };
     case "open":
       return { ...state, ...shown(state, action.app) };
     case "close":
@@ -447,6 +539,12 @@ export function deskReducer(state: DeskState, action: DeskAction): DeskState {
     case "minimise":
       if (!state.open.includes(action.app) || state.minimised.includes(action.app)) return state;
       return { ...state, minimised: [...state.minimised, action.app] };
+    case "feedStart":
+      return feedStarted(state, action.conversation, action.surface, action.note);
+    case "feedEnd":
+      return feedEnded(state, action);
+    case "relisted":
+      return state.files.relist === null ? state : { ...state, files: { ...state.files, relist: null } };
     case "draft":
       return {
         ...state,
@@ -481,6 +579,26 @@ export function frontApp(state: Pick<DeskState, "open" | "minimised">): DeskApp 
 export function tookWords(ms: number | null): string {
   if (ms === null) return "";
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+/**
+ * The menu bar's clock: the viewer's own day and time with their time zone, as "Mon 8 Dec  14:05 IST". `timeZone`
+ * and `locale` are left out in the page, so the browser's own are used; they are there for tests.
+ */
+export function deskClockWords(ms: number, timeZone?: string, locale?: string): string {
+  const parts = new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+    timeZone,
+  }).formatToParts(new Date(ms));
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
+  const period = part("dayPeriod");
+  const time = `${part("hour")}:${part("minute")}${period === "" ? "" : ` ${period}`}`;
+  return `${part("weekday")} ${part("day")} ${part("month")}  ${time} ${part("timeZoneName")}`.trim();
 }
 
 export function sizeWords(bytes: number): string {

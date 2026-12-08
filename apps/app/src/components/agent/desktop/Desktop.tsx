@@ -21,10 +21,12 @@ import {
   type ComputerToolAnswer,
   type NetworkMode,
 } from "@/lib/agent-console";
+import { NEW_BOOK, ownTurnSent, workingPhase, type FeedBook } from "@/lib/agent-activity";
 import {
   APP_NAMES,
   DESK_APPS,
   EMPTY_DESK,
+  deskClockWords,
   deskReducer,
   frontApp,
   inOwnerWords,
@@ -47,6 +49,7 @@ import { Dock } from "./Dock";
 import { MenuBar, type MenuActions } from "./MenuBar";
 import { Notices, type Notice } from "./Notices";
 import { TerminalApp } from "./TerminalApp";
+import { useActivityFeed } from "./useActivityFeed";
 
 interface DesktopProps {
   name: string;
@@ -90,9 +93,6 @@ const NOTICE_CHARS = 150;
 // Any run of spaces, tabs and line breaks: a notice shows a reply as one line.
 const WHITE_SPACE = /\s+/g;
 
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 function useComputer(live: boolean, turn: number): ComputerAnswer | null {
   const [answer, setAnswer] = useState<ComputerAnswer | null>(null);
   useEffect(() => {
@@ -116,8 +116,8 @@ function useComputer(live: boolean, turn: number): ComputerAnswer | null {
   return answer;
 }
 
-/** The day and time on the agent's computer, which runs on UTC. Null until the first tick, so the server and the browser render the same. */
-function useUtcClock(): string | null {
+/** The viewer's own day, time and time zone. Null until the first tick, so the server and the browser render the same. */
+function useLocalClock(): string | null {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -128,9 +128,7 @@ function useUtcClock(): string | null {
       window.clearInterval(timer);
     };
   }, []);
-  if (now === null) return null;
-  const date = new Date(now);
-  return `${DAYS[date.getUTCDay()]} ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}  ${date.toISOString().slice(11, 16)} UTC`;
+  return now === null ? null : deskClockWords(now);
 }
 
 /** The size of the desktop under the menu bar, kept up to date as the page or the screen changes. */
@@ -221,11 +219,15 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
   // Whether this API lets the owner use the computer directly. Not known until the first try answers.
   const direct = useRef<"unknown" | "there" | "missing">("unknown");
   const directCount = useRef(0);
+  // What the activity feed has read, and which of its turns are this page's own (lib/agent-activity.ts).
+  const feedBook = useRef<FeedBook>(NEW_BOOK);
 
   const [surface, area] = useArea();
   const computer = useComputer(live, turn);
-  const clock = useUtcClock();
+  const clock = useLocalClock();
   const { playback, play } = useReplay(recording, dispatch);
+  const nextTurn = useCallback(() => setTurn((count) => count + 1), []);
+  useActivityFeed(live, feedBook, dispatch, nextTurn);
 
   // Leaving the page ends a turn that is still streaming.
   useEffect(() => () => sending.current?.abort(), []);
@@ -252,6 +254,10 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
     if (sending.current !== null) return;
     const controller = new AbortController();
     sending.current = controller;
+    // The page names a new conversation itself, so the activity feed's copy of this turn is known as its own from
+    // the turn's first event, and is not shown a second time.
+    conversation.current ??= crypto.randomUUID();
+    feedBook.current = ownTurnSent(feedBook.current, conversation.current);
     dispatch({ kind: "asked", message });
     streamTurn({
       message,
@@ -318,6 +324,32 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
     [ask],
   );
 
+  // After the agent read or wrote a file, Files lists that file's folder (lib/agent-desktop.ts, relistAfter). It asks
+  // the computer directly; on an API without the direct routes it shows what it had, and never asks the agent.
+  const relist = live ? desk.files.relist : null;
+  useEffect(() => {
+    if (relist === null || direct.current === "missing") return;
+    let isGone = false;
+    listFolder(relist)
+      .then((result) => {
+        direct.current = "there";
+        if (isGone) return;
+        directCount.current += 1;
+        const id = `you-${directCount.current}`;
+        dispatch({ kind: "event", event: { type: "tool_call_start", id, name: "list_files", by: "you" } });
+        dispatch({ kind: "event", event: { type: "tool_call_end", id, name: "list_files", arguments: { path: relist } } });
+        dispatch({ kind: "event", event: { type: "tool_result", id, name: "list_files", result: inOwnerWords(result) } });
+      })
+      .catch((cause: unknown) => {
+        if (cause instanceof ApiError && (cause.status === 404 || cause.status === 405)) direct.current = "missing";
+        else console.error(`Listing ${relist} after the agent used a file in it failed`, cause);
+        if (!isGone) dispatch({ kind: "relisted" });
+      });
+    return () => {
+      isGone = true;
+    };
+  }, [relist]);
+
   const runCommand = (cmd: string) =>
     onComputer("run_command", { cmd }, () => runOnComputer(cmd), `Run this command on your computer and show me what it printed:\n\n${cmd}`);
   const openFolder = (path: string) => onComputer("list_files", { path }, () => listFolder(path), `List the folder ${path} on your computer.`);
@@ -354,7 +386,11 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
   };
 
   const status = computer?.status ?? null;
-  const phase = status === null ? null : status.state === "stopped" ? "Paused by you" : PHASE_WORDS[computerPhase(status.computer)];
+  const computerWords = status === null ? null : status.state === "stopped" ? "Paused by you" : PHASE_WORDS[computerPhase(status.computer)];
+  // A recording says that it plays; only a live desktop says the agent is working.
+  const working = live ? workingPhase(desk.busy, desk.feeds) : null;
+  const isPaused = status?.state === "stopped";
+  const phase = isPaused ? computerWords : (working ?? computerWords);
   const earlier = (computer?.sessions ?? []).slice(0, 5).reverse();
   const dockApps = live ? DESK_APPS : RECORDED_APPS;
   const front = frontApp(desk);
@@ -398,7 +434,16 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
     switch (app) {
       case "chat":
         return (
-          <ChatApp name={name} thread={desk.thread} saying={desk.said} busy={desk.busy} working={workingWords(desk)} error={desk.error} onSend={live ? ask : null} />
+          <ChatApp
+            name={name}
+            thread={desk.thread}
+            saying={desk.said}
+            busy={desk.busy}
+            isFeedRunning={desk.feeds.length > 0}
+            working={workingWords(desk)}
+            error={desk.error}
+            onSend={live ? ask : null}
+          />
         );
       case "terminal":
         return <TerminalApp name={name} runs={desk.runs} earlier={earlier} onRun={live ? runCommand : null} busy={desk.busy} />;
@@ -412,7 +457,9 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
       case "mail":
         return <MailApp name={name} drafts={desk.drafts} live={live} turn={turn} onDecide={live ? decide : null} deciding={deciding} />;
       case "schedules":
-        return <SchedulesApp name={name} turn={turn} />;
+        // Both counts only go up, so their sum changes whenever either does: after every turn, and as soon as a
+        // schedule tool answered in the middle of one.
+        return <SchedulesApp name={name} turn={turn + desk.schedulesChanged} />;
       case "record":
         return <RecordApp userId={userId} turn={turn} />;
     }
@@ -466,6 +513,7 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
         full={full}
         status={status}
         phase={phase}
+        isWorking={!isPaused && working !== null}
         clock={clock}
         container={root}
         actions={actions}
@@ -539,7 +587,7 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
           })}
 
         {aboutOpen && (
-          <AboutPanel name={name} level={level} status={status} phase={phase} recordedOn={recording?.recordedOn ?? null} onClose={() => setAboutOpen(false)} />
+          <AboutPanel name={name} level={level} status={status} phase={computerWords} recordedOn={recording?.recordedOn ?? null} onClose={() => setAboutOpen(false)} />
         )}
         <Notices notices={notices} />
         <Dock name={name} apps={dockApps} open={desk.open} base={dockBase} onOpen={openApp} />
