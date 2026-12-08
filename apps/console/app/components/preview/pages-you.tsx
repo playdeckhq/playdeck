@@ -8,7 +8,6 @@ import {
     CalendarPlus,
     Coins,
     Database,
-    Folder,
     Globe,
     Info,
     Link2,
@@ -523,10 +522,9 @@ function AgentDesktop() {
                 </ul>
             </div>
             <p className="ap-dock">
-                <ToneTile tone="blue" icon={Folder} size={32} />
-                <ToneTile tone="slate" icon={SquareTerminal} size={32} />
-                <ToneTile tone="pink" icon={Mail} size={32} />
-                <ToneTile tone="teal" icon={Globe} size={32} />
+                {['files', 'terminal', 'mail', 'browser'].map((app) => (
+                    <img key={app} src={`/desktop/icons/${app}.webp`} alt="" width={34} height={34} />
+                ))}
             </p>
         </div>
     );

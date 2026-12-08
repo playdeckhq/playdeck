@@ -1831,13 +1831,13 @@ button.ap-item.is-on {
     margin-top: auto;
 }
 
-/* The agent's own desktop, on the same cloud field the app stands on. */
+/* The agent's own desktop, with the app's painted wallpaper. */
 .ap-desk {
     position: relative;
     flex: 1;
     min-height: 460px;
     border-radius: 16px;
-    background: url('/clouds.webp') center / cover no-repeat, #e9e2f3;
+    background: url('/desktop/wallpaper.webp') center / cover no-repeat, #bcd9f4;
     overflow: hidden;
 }
 
@@ -1930,6 +1930,7 @@ button.ap-item.is-on {
     background: rgb(255 255 255 / 0.66);
     translate: -50% 0;
 }
+.ap-dock img { display: block; width: 34px; height: 34px; }
 
 /* ---- What I learned ---- */
 
