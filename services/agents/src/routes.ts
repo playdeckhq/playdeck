@@ -1,11 +1,25 @@
 import {
   computerExec,
   computerMode,
+  computerOutput,
   computerSave,
   computerSessions,
   computerStatus,
   computerStop,
 } from "./computer-handlers";
+import {
+  createWorkflow,
+  deleteWorkflow,
+  getWorkflow,
+  listWorkflows,
+  pauseWorkflow,
+  reportWorkflowRun,
+  resumeWorkflow,
+  runWorkflow,
+  testWorkflow,
+  updateWorkflow,
+  workflowWebhook,
+} from "./workflows-handlers";
 import {
   addInviteRoute,
   addUsage,
@@ -20,7 +34,7 @@ import {
   stopAgent,
   type Handler,
 } from "./handlers";
-import { browserAct, browserClose, browserHandoff, browserOpen } from "./browser-handlers";
+import { browserAct, browserClose, browserHandoff, browserOpen, browserScreenshot } from "./browser-handlers";
 import { publicPage } from "./page";
 import { getKnownSenders, getMail, listMail, putKnownSenders, sendMail, setMailState } from "./mail-handlers";
 import { createSchedule, deleteSchedule, listSchedules } from "./schedules-handlers";
@@ -32,8 +46,8 @@ type Method = "GET" | "POST" | "PUT" | "DELETE";
 
 /**
  * public: anyone; read-only, except the channel webhooks (two for Telegram, Discord's interactions, Slack's events),
- * which check their own secret or signature before reading anything, and Slack's OAuth callback, which does nothing
- * without the single-use state its owner was given.
+ * which check their own secret or signature before reading anything, Slack's OAuth callback, which does nothing
+ * without the single-use state its owner was given, and the workflow door, which does nothing without a live hook id.
  * internal: the API only, with a BODY_KEYS key.
  */
 export type Access = "public" | "internal";
@@ -72,10 +86,26 @@ export const ROUTES: readonly Route[] = [
   route("POST", "/internal/agents/:name/computer/stop", "internal", "computer_stop", computerStop),
   route("POST", "/internal/agents/:name/computer/mode", "internal", "computer_mode", computerMode),
   route("GET", "/internal/agents/:name/computer/sessions", "internal", "computer_sessions", computerSessions),
+  route("GET", "/internal/agents/:name/computer/output/:stream_id", "internal", "computer_output", computerOutput),
   // The owner's schedules (S9). A due schedule wakes the brain through the API, never the computer.
   route("POST", "/internal/agents/:name/schedules", "internal", "create_schedule", createSchedule),
   route("GET", "/internal/agents/:name/schedules", "internal", "list_schedules", listSchedules),
   route("DELETE", "/internal/agents/:name/schedules/:id", "internal", "delete_schedule", deleteSchedule),
+  // The owner's workflows (spec "Workflows and live view", section 2). A run wakes the brain through the API's event
+  // route, as a due schedule does; the brain reports back on the runs route.
+  route("POST", "/internal/agents/:name/workflows", "internal", "create_workflow", createWorkflow),
+  route("GET", "/internal/agents/:name/workflows", "internal", "list_workflows", listWorkflows),
+  route("GET", "/internal/agents/:name/workflows/:id", "internal", "get_workflow", getWorkflow),
+  route("PUT", "/internal/agents/:name/workflows/:id", "internal", "update_workflow", updateWorkflow),
+  route("DELETE", "/internal/agents/:name/workflows/:id", "internal", "delete_workflow", deleteWorkflow),
+  route("POST", "/internal/agents/:name/workflows/:id/test", "internal", "test_workflow", testWorkflow),
+  route("POST", "/internal/agents/:name/workflows/:id/run", "internal", "run_workflow", runWorkflow),
+  route("POST", "/internal/agents/:name/workflows/:id/pause", "internal", "pause_workflow", pauseWorkflow),
+  route("POST", "/internal/agents/:name/workflows/:id/resume", "internal", "resume_workflow", resumeWorkflow),
+  route("POST", "/internal/agents/:name/workflows/:id/runs/:run_id", "internal", "report_workflow_run", reportWorkflowRun),
+  // The private web link of a webhook workflow. Public: the hook id in the path is the secret, compared in constant
+  // time by the body, and every miss gets the same empty 404.
+  route("POST", "/w/:name/:hook_id", "public", "workflow_webhook", workflowWebhook),
   // The agent's mailbox (S4, plan 4.6). Mail arrives through the email() handler (src/mail-in.ts), never a route.
   route("GET", "/internal/agents/:name/mail", "internal", "list_mail", listMail),
   route("POST", "/internal/agents/:name/mail/send", "internal", "send_mail", sendMail),
@@ -108,6 +138,7 @@ export const ROUTES: readonly Route[] = [
   route("POST", "/internal/agents/:name/browser/act", "internal", "browser_act", browserAct),
   route("GET", "/internal/agents/:name/browser/handoff", "internal", "browser_handoff", browserHandoff),
   route("POST", "/internal/agents/:name/browser/close", "internal", "browser_close", browserClose),
+  route("GET", "/internal/agents/:name/browser/screenshot", "internal", "browser_screenshot", browserScreenshot),
   route("POST", "/internal/invites", "internal", "add_invite", addInviteRoute),
   route("DELETE", "/internal/invites/:user_id", "internal", "remove_invite", removeInviteRoute),
   route("GET", "/a/:name", "public", "public_agent", publicAgent),

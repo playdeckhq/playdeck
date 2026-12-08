@@ -15,6 +15,7 @@ import type { OutboundProps } from "../src/outbound";
  *   yes <bytes>           prints <bytes> letters "a"
  *   time-limit            exits 124, as timeout(1) does when it ends a command
  *   hang                  runs until a signal or the container's destroy ends it
+ *   drip <text>           prints <text> at once, then runs until a signal or the container's destroy ends it
  *   detach                exits 0 at once and leaves a process running until the container is destroyed, as
  *                         `nohup ... &` does
  *
@@ -34,7 +35,7 @@ const COMMAND_PATTERN = /^(\S+)(?: (.*))?$/s;
 /* Matches "<path> <text>" for `write`, capturing both. */
 const WRITE_PATTERN = /^(\S+) (.*)$/s;
 
-type Run = { readonly code: number; readonly stdout?: string; readonly stderr?: string } | "hang";
+type Run = { readonly code: number; readonly stdout?: string; readonly stderr?: string } | "hang" | { readonly drip: string };
 
 /**
  * Holds calls to one runtime step while `isHolding` is set, so a test can act while AgentComputer awaits that step.
@@ -115,9 +116,14 @@ class FakeProcess implements ExecProcess {
       this.#isDone = true;
       finish(code);
     };
-    this.stdout = streamOf(run === "hang" ? "" : (run.stdout ?? ""), this.exitCode);
-    this.stderr = streamOf(run === "hang" ? "" : (run.stderr ?? ""), this.exitCode);
-    if (run !== "hang") this.#finish(run.code);
+    if (run === "hang" || "drip" in run) {
+      this.stdout = streamOf(run === "hang" ? "" : run.drip, this.exitCode);
+      this.stderr = streamOf("", this.exitCode);
+      return;
+    }
+    this.stdout = streamOf(run.stdout ?? "", this.exitCode);
+    this.stderr = streamOf(run.stderr ?? "", this.exitCode);
+    this.#finish(run.code);
   }
 
   get isDone(): boolean {
@@ -310,6 +316,8 @@ export class FakeComputer {
         return { code: 124 };
       case "hang":
         return "hang";
+      case "drip":
+        return { drip: rest };
       case "detach":
         this.detached += 1;
         return { code: 0 };

@@ -20,6 +20,16 @@ const DEFAULT_SESSIONS_LIMIT = 20;
 
 /* Matches a decimal integer of 1 to 3 digits with no sign, spaces or leading zeros: the only form `limit` takes. */
 const LIMIT_PATTERN = /^[1-9]\d{0,2}$/;
+/* Matches a stream id (spec section 2): 8 to 64 letters, digits, "_" or "-". */
+const STREAM_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+/* Matches an output offset: 0, or a decimal integer of up to 9 digits with no sign or leading zero. */
+const OFFSET_PATTERN = /^(?:0|[1-9]\d{0,8})$/;
+
+/** The stream id of an exec: absent is null, malformed is undefined. */
+function parseStreamId(value: unknown): string | null | undefined {
+  if (value === undefined || value === null) return null;
+  return typeof value === "string" && STREAM_ID_PATTERN.test(value) ? value : undefined;
+}
 
 function byteLength(text: string): number {
   return new TextEncoder().encode(text).byteLength;
@@ -162,10 +172,13 @@ export const computerExec: Handler = async (context) => {
   if (cmd === null) return refuse(400, "cmd_invalid");
   const timeoutSec = parseTimeout(field(parsed.value, "timeout_sec"));
   if (timeoutSec === null) return refuse(400, "timeout_invalid");
+  const streamId = parseStreamId(field(parsed.value, "stream_id"));
+  if (streamId === undefined) return refuse(400, "stream_id_invalid");
 
   let outcome: ExecOutcome;
   try {
-    outcome = await (await bodyOf(context.env, entry.name)).computerExec({ cmd, timeoutSec });
+    const input = streamId === null ? { cmd, timeoutSec } : { cmd, timeoutSec, streamId };
+    outcome = await (await bodyOf(context.env, entry.name)).computerExec(input);
   } catch (error) {
     // The error never carries the command: the body and the computer keep it out of their messages. The command may
     // have run, so this is never start_failed.
@@ -219,6 +232,23 @@ export const computerMode: Handler = async (context) => {
   if (!isNetworkMode(mode)) return refuse(400, "mode_invalid");
   const outcome = await (await bodyOf(context.env, entry.name)).computerSetMode(mode);
   return outcome.ok ? json(200, { name: entry.name, mode: outcome.mode }) : computerRefusal(outcome);
+};
+
+/**
+ * The live output of a command started with `stream_id`, from the char offset `from` (spec section 2). An id the
+ * computer does not hold (not started yet, or dropped) answers empty and not done, never 404: the API reads any 404
+ * from the body as "no such agent".
+ */
+export const computerOutput: Handler = async (context) => {
+  const entry = await liveEntry(context);
+  if (entry instanceof Response) return entry;
+  const streamId = context.params["stream_id"];
+  if (streamId === undefined || !STREAM_ID_PATTERN.test(streamId)) return refuse(400, "stream_id_invalid");
+  const raw = new URL(context.request.url).searchParams.get("from");
+  if (raw !== null && !OFFSET_PATTERN.test(raw)) return refuse(400, "from_invalid");
+  const outcome = await (await bodyOf(context.env, entry.name)).computerOutput(streamId, raw === null ? 0 : Number(raw));
+  if (!outcome.ok) return refuse(409, "not_ready");
+  return json(200, { text: outcome.text, next: outcome.next, done: outcome.done });
 };
 
 export const computerSessions: Handler = async (context) => {

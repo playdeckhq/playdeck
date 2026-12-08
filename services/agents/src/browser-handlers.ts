@@ -1,5 +1,16 @@
 import { secondsUntilNextUtcDay } from "./caps";
-import type { ActInput, BrowserApi, BrowserEnv, BrowserFailure, CloseOutcome, HandoffOutcome, PageOutcome, PageView, PreviewOutcome } from "./browser";
+import type {
+  ActInput,
+  BrowserApi,
+  BrowserEnv,
+  BrowserFailure,
+  CloseOutcome,
+  HandoffOutcome,
+  PageOutcome,
+  PageView,
+  PreviewOutcome,
+  ShotOutcome,
+} from "./browser";
 import { checkAction, checkOpenUrl, MAX_PAGE_URL_CHARS, MAX_READING_ID_CHARS, readExpectedTarget } from "./browser-policy";
 import type { Env } from "./env";
 import { bodyOf, entryFor, type Handler, type RouteContext } from "./handlers";
@@ -112,6 +123,7 @@ function pageAnswer(name: string, page: PageView): Record<string, unknown> {
   return {
     name,
     url: page.url,
+    ...(page.shotAt === undefined ? {} : { shot_at: page.shotAt }),
     page: {
       untrusted: true,
       title: page.title,
@@ -174,6 +186,7 @@ export function makeBrowserHandlers(deps: BrowserRouteDeps): {
   readonly browserAct: Handler;
   readonly browserHandoff: Handler;
   readonly browserClose: Handler;
+  readonly browserScreenshot: Handler;
 } {
   const browserOpen: Handler = async (context) => {
     const ready = await readyFor(context, deps);
@@ -243,7 +256,29 @@ export function makeBrowserHandlers(deps: BrowserRouteDeps): {
     return outcome instanceof Response ? outcome : json(200, { name: ready.name, closed: outcome.closed });
   };
 
-  return { browserOpen, browserAct, browserHandoff, browserClose };
+  /*
+   * The latest picture of the page, for the owner's Desktop (through the API's owner route only). Not guarded: it
+   * opens and acts on nothing, and the picture goes with the session, which a Stop now, an off or a lower level closes.
+   * 404 when there is none, with an empty body as every 404 here.
+   */
+  const browserScreenshot: Handler = async (context) => {
+    const ready = await readyFor(context, deps);
+    if (ready instanceof Response) return ready;
+    const outcome = await callBrowser<ShotOutcome>(ready.name, "screenshot", () => ready.browser.screenshot());
+    if (outcome instanceof Response) return outcome;
+    if (!outcome.ok) return notFound();
+    return new Response(outcome.jpeg, {
+      status: 200,
+      headers: {
+        "Content-Type": "image/jpeg",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "x-shot-at": String(outcome.shotAt),
+      },
+    });
+  };
+
+  return { browserOpen, browserAct, browserHandoff, browserClose, browserScreenshot };
 }
 
-export const { browserOpen, browserAct, browserHandoff, browserClose } = makeBrowserHandlers(productionBrowserDeps);
+export const { browserOpen, browserAct, browserHandoff, browserClose, browserScreenshot } = makeBrowserHandlers(productionBrowserDeps);

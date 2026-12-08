@@ -77,12 +77,17 @@ export type ParsedSchedule = ({ readonly ok: true } & ScheduleSpec) | { readonly
  */
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
+/** Text as kept: trimmed, not blank, no NUL, no lone surrogate, at most `maxChars` code points. */
+export function parseText(value: unknown, maxChars: number): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (text === "" || text.includes("\0") || LONE_SURROGATE.test(text)) return null;
+  return [...text].length <= maxChars ? text : null;
+}
+
 /** The task as kept: trimmed, not blank, no NUL, no lone surrogate, at most MAX_TASK_CHARS code points. */
 export function parseTask(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const task = value.trim();
-  if (task === "" || task.includes("\0") || LONE_SURROGATE.test(task)) return null;
-  return [...task].length <= MAX_TASK_CHARS ? task : null;
+  return parseText(value, MAX_TASK_CHARS);
 }
 
 /*
@@ -210,32 +215,41 @@ export class HttpScheduleEvents implements ScheduleEvents {
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 
-  async send(event: ScheduleEvent): Promise<Delivery> {
-    // No key is a deploy without its secret: trying again in a minute cannot add one.
-    if (this.#apiKey === undefined || this.#apiKey.length === 0) {
-      return { ok: false, refused: false, retryable: false, reason: "no_api_key" };
-    }
-    let response: Response;
-    try {
-      response = await this.#api.fetch(EVENTS_URL, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${this.#apiKey}`,
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(event),
-        // A redirect would carry the key to wherever it points; the contract has none, so any 3xx is a failure.
-        redirect: "manual",
-        signal: AbortSignal.timeout(this.#timeoutMs),
-      });
-    } catch (error) {
-      const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-      return { ok: false, refused: false, retryable: true, reason: timedOut ? "timeout" : "network", cause: error };
-    }
-    await response.body?.cancel();
-    return deliveryOf(response.status);
+  send(event: ScheduleEvent): Promise<Delivery> {
+    return postEvent({ api: this.#api, apiKey: this.#apiKey, timeoutMs: this.#timeoutMs }, event);
   }
+}
+
+/**
+ * Posts one event to the API's event route over its service binding with the body's own key. Shared by every kind of
+ * event the body sends the brain (schedules here, workflows in src/workflows.ts), so all of them go one path. Never
+ * throws.
+ */
+export async function postEvent(options: Required<HttpScheduleEventsOptions>, event: object): Promise<Delivery> {
+  // No key is a deploy without its secret: trying again in a minute cannot add one.
+  if (options.apiKey === undefined || options.apiKey.length === 0) {
+    return { ok: false, refused: false, retryable: false, reason: "no_api_key" };
+  }
+  let response: Response;
+  try {
+    response = await options.api.fetch(EVENTS_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${options.apiKey}`,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(event),
+      // A redirect would carry the key to wherever it points; the contract has none, so any 3xx is a failure.
+      redirect: "manual",
+      signal: AbortSignal.timeout(options.timeoutMs),
+    });
+  } catch (error) {
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    return { ok: false, refused: false, retryable: true, reason: timedOut ? "timeout" : "network", cause: error };
+  }
+  await response.body?.cancel();
+  return deliveryOf(response.status);
 }
 
 /** What an answer from the event route means. The body of the answer is not needed: the status says it all. */

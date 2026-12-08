@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { AgentBody } from "../src/body";
 import { DAILY_CAPS } from "../src/caps";
 import { ROUTES } from "../src/routes";
-import { attachFake, computerStorage, computerStub, releaseHeld, type FakeComputer } from "./fake-container";
+import { STREAM_CAP_CHARS, STREAM_KEPT_MS, type AgentComputer } from "../src/computer";
+import { attachFake, computerStorage, computerStub, finishHanging, releaseHeld, type FakeComputer } from "./fake-container";
 import { bodyStub, call, directoryState, invite, makeAgent, readJson, setLevelSource, uniqueName, uniqueUser, until } from "./helpers";
 
 /*
@@ -19,6 +20,8 @@ interface ComputerRoute {
   readonly path: string;
   /** A body this route accepts, so a refusal can only come from what the test changes. */
   readonly body?: unknown;
+  /** The route table's path after computer/, when it has a parameter. */
+  readonly pattern?: string;
 }
 
 const COMPUTER_ROUTES: readonly ComputerRoute[] = [
@@ -28,6 +31,7 @@ const COMPUTER_ROUTES: readonly ComputerRoute[] = [
   { method: "POST", path: "stop" },
   { method: "POST", path: "mode", body: { mode: "packages" } },
   { method: "GET", path: "sessions" },
+  { method: "GET", path: "output/stream-0001", pattern: "output/:stream_id" },
 ];
 
 /* The route's own limit (src/computer-handlers.ts MAX_CMD_BYTES): the S0 limit on one command. */
@@ -98,7 +102,7 @@ describe("who may call the computer routes", () => {
   it("are internal routes, none of them public", () => {
     const computerRoutes = ROUTES.filter((route) => route.path.includes("/computer"));
     expect(computerRoutes.map((route) => `${route.method} ${route.path}`).sort()).toEqual(
-      COMPUTER_ROUTES.map((route) => `${route.method} /internal/agents/:name/computer/${route.path}`).sort(),
+      COMPUTER_ROUTES.map((route) => `${route.method} /internal/agents/:name/computer/${route.pattern ?? route.path}`).sort(),
     );
     for (const route of computerRoutes) expect(route.access).toBe("internal");
   });
@@ -425,5 +429,69 @@ describe("an off the body learns on a re-check reaches the directory", () => {
     );
     expect(owed).toBe(0);
     expect(await directoryState(name)).toBe("off");
+  });
+});
+
+describe("live output of a command", () => {
+  async function output(name: string, streamId: string, from?: number | string): Promise<Record<string, unknown>> {
+    const query = from === undefined ? "" : `?from=${from}`;
+    const response = await call("GET", `/internal/agents/${name}/computer/output/${streamId}${query}`);
+    expect(response.status).toBe(200);
+    return readJson(response);
+  }
+
+  it("shows output while the command runs, from the offset asked, then says done; the exec answer is unchanged", async () => {
+    const { name, fake } = await withFake();
+    const running = exec(name, { cmd: "drip building step 1", stream_id: "stream-live-1" });
+    await until(() => fake.runningCommands === 1, "the running command");
+    const deadline = Date.now() + 2_000;
+    while ((await output(name, "stream-live-1"))["text"] === "") {
+      if (Date.now() > deadline) throw new Error("timed out waiting for the first output");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(await output(name, "stream-live-1")).toEqual({ text: "building step 1", next: 15, done: false });
+    expect(await output(name, "stream-live-1", 9)).toEqual({ text: "step 1", next: 15, done: false });
+    expect(await output(name, "stream-live-1", 15)).toEqual({ text: "", next: 15, done: false });
+
+    await finishHanging(name, fake);
+    const answer = await running;
+    expect(answer.status).toBe(200);
+    expect(await readJson(answer)).toMatchObject({ stdout: "building step 1", exit_code: 0 });
+    expect(await output(name, "stream-live-1", 15)).toEqual({ text: "", next: 15, done: true });
+  });
+
+  it("keeps stderr beside stdout, and nothing for an exec without a stream id", async () => {
+    const { name } = await withFake();
+    expect((await exec(name, { cmd: "cat /missing", stream_id: "stream-err-01" })).status).toBe(200);
+    expect(await output(name, "stream-err-01")).toEqual({ text: "cat: /missing: No such file", next: 27, done: true });
+    expect((await exec(name, { cmd: "echo plain" })).status).toBe(200);
+    expect(await output(name, "stream-none-1")).toEqual({ text: "", next: 0, done: false });
+  });
+
+  it("keeps at most the cap, and drops a stream two minutes after its command ended", async () => {
+    const { name } = await withFake();
+    expect((await exec(name, { cmd: `yes ${STREAM_CAP_CHARS + 500}`, stream_id: "stream-big-01" })).status).toBe(200);
+    const kept = await output(name, "stream-big-01");
+    expect(kept["next"]).toBe(STREAM_CAP_CHARS);
+    expect(kept["done"]).toBe(true);
+
+    const read = await runInDurableObject(computerStub(name), (computer: AgentComputer) => [
+      computer.output("stream-big-01", 0, Date.now() + STREAM_KEPT_MS - 5_000).next,
+      computer.output("stream-big-01", 0, Date.now() + STREAM_KEPT_MS + 5_000).next,
+    ]);
+    expect(read).toEqual([STREAM_CAP_CHARS, 0]);
+    expect(await output(name, "stream-big-01")).toEqual({ text: "", next: 0, done: false });
+  });
+
+  it("refuses a malformed stream id or offset", async () => {
+    const { name, fake } = await withFake();
+    for (const streamId of ["short", "x".repeat(65), "has space", 42]) {
+      await expectRefusal(await exec(name, { cmd: "echo hi", stream_id: streamId }), 400, "stream_id_invalid");
+    }
+    expect(fake.starts).toHaveLength(0);
+    await expectRefusal(await call("GET", `/internal/agents/${name}/computer/output/bad!id!here`), 400, "stream_id_invalid");
+    for (const from of ["-1", "1.5", "01", "abc", "1e3"]) {
+      await expectRefusal(await call("GET", `/internal/agents/${name}/computer/output/stream-ok-01?from=${from}`), 400, "from_invalid");
+    }
   });
 });

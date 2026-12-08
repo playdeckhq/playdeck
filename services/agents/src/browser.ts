@@ -105,6 +105,8 @@ export interface BrowserPage {
   liveView(expiresInMs: number): Promise<unknown>;
   /** Leaves a page that may not be shown. */
   blank(): Promise<void>;
+  /** A JPEG of the visible page (browser-puppeteer.ts: SHOT_QUALITY, at most SHOT_MAX_WIDTH wide). */
+  screenshot(): Promise<Uint8Array>;
 }
 
 export interface BrowserSession {
@@ -131,6 +133,8 @@ export interface PageView {
   readonly text: string;
   readonly truncated: boolean;
   readonly elements: readonly PageElement[];
+  /** When the picture of this page was taken; absent when none was. */
+  readonly shotAt?: number;
 }
 
 export type BrowserFailure =
@@ -159,6 +163,7 @@ export type HandoffOutcome =
   | { readonly ok: true; readonly liveViewUrl: string; readonly expiresAt: number; readonly idleLimitMs: number }
   | BrowserFailure;
 export type CloseOutcome = { readonly ok: true; readonly closed: boolean };
+export type ShotOutcome = { readonly ok: true; readonly jpeg: Uint8Array; readonly shotAt: number } | { readonly ok: false };
 
 export interface OpenInput {
   readonly agent: string;
@@ -186,6 +191,8 @@ export interface BrowserApi {
   act(input: ActInput): Promise<PageOutcome | PreviewOutcome>;
   handoff(input: { readonly agent: string }): Promise<HandoffOutcome>;
   close(input: { readonly agent: string }): Promise<CloseOutcome>;
+  /** The latest picture of the page, kept from the last open or act. */
+  screenshot(): Promise<ShotOutcome>;
 }
 
 // ---- The keeper: one session per agent, closed when idle ----
@@ -193,7 +200,7 @@ export interface BrowserApi {
 /** What the keeper keeps across evictions. */
 export interface KeeperStore {
   get(key: string): Promise<unknown>;
-  put(key: string, value: string | number): Promise<void>;
+  put(key: string, value: string | number | Uint8Array): Promise<void>;
   delete(key: string): Promise<boolean>;
   setAlarm(at: number): Promise<void>;
   deleteAlarm(): Promise<void>;
@@ -214,6 +221,13 @@ const AGENT_KEY = "agent";
 const READING_KEY = "reading";
 /* When a live view of this session was last made: from then on the session may hold the owner's sign-ins. */
 const HANDED_OFF_KEY = "handed_off";
+/*
+ * The latest picture of the page and when it was taken. One per agent, replaced by the next; kept in storage so the
+ * owner can still see it after this object was evicted, and gone with the session (#forget), since it can show what the
+ * owner signed in to.
+ */
+const SHOT_KEY = "shot";
+const SHOT_AT_KEY = "shot_at";
 
 function hostOf(href: string): string {
   return URL.canParse(href) ? new URL(href).hostname : "";
@@ -248,7 +262,7 @@ export class BrowserKeeper implements BrowserApi {
       }
       const navigated = await this.#navigate(page, input.url);
       if (navigated !== null) return navigated;
-      return this.#reading(page);
+      return this.#withShot(page, await this.#reading(page));
     });
   }
 
@@ -271,7 +285,7 @@ export class BrowserKeeper implements BrowserApi {
       await page.settle();
       const refused = page.takeRefusedNavigation();
       if (refused !== null) return { ok: false, reason: "url_refused", detail: refused.reason };
-      return this.#reading(page);
+      return this.#withShot(page, await this.#reading(page));
     });
   }
 
@@ -301,6 +315,14 @@ export class BrowserKeeper implements BrowserApi {
       await this.deps.store.put(HANDED_OFF_KEY, this.deps.now());
       return { ok: true, liveViewUrl, expiresAt: this.deps.now() + LIVE_VIEW_EXPIRES_MS, idleLimitMs: IDLE_LIMIT_MS };
     });
+  }
+
+  /** The latest picture, or none. Not exclusive: it reads what the last call kept, and acts on nothing. */
+  async screenshot(): Promise<ShotOutcome> {
+    const jpeg = await this.deps.store.get(SHOT_KEY);
+    const shotAt = await this.deps.store.get(SHOT_AT_KEY);
+    if (!(jpeg instanceof Uint8Array) || typeof shotAt !== "number") return { ok: false };
+    return { ok: true, jpeg, shotAt };
   }
 
   /** Closes the session for good. Allowed at any level and while stopped: closing only ever lowers what can happen. */
@@ -443,6 +465,26 @@ export class BrowserKeeper implements BrowserApi {
     };
   }
 
+  /**
+   * Takes the owner's picture of a page the agent was just shown, and marks the answer with its time. Only after a
+   * reading that passed the final-address check, so no refused page is ever pictured. A picture that fails is logged
+   * and left out; the action itself still stands.
+   */
+  async #withShot(page: BrowserPage, outcome: PageOutcome): Promise<PageOutcome> {
+    if (!outcome.ok) return outcome;
+    try {
+      const jpeg = await page.screenshot();
+      const shotAt = this.deps.now();
+      await this.deps.store.put(SHOT_KEY, jpeg);
+      await this.deps.store.put(SHOT_AT_KEY, shotAt);
+      return { ok: true, page: { ...outcome.page, shotAt } };
+    } catch (error) {
+      // The error's name only: a message from the page's browser can quote the page's address.
+      logWarning("browser_screenshot_failed", { error: error instanceof Error ? error.name : "unknown" });
+      return outcome;
+    }
+  }
+
   async #title(page: BrowserPage): Promise<string> {
     return cutText(await page.title(), MAX_TITLE_CHARS).text;
   }
@@ -545,6 +587,8 @@ export class BrowserKeeper implements BrowserApi {
     await this.deps.store.delete(LAST_USED_KEY);
     await this.deps.store.delete(READING_KEY);
     await this.deps.store.delete(HANDED_OFF_KEY);
+    await this.deps.store.delete(SHOT_KEY);
+    await this.deps.store.delete(SHOT_AT_KEY);
     await this.deps.store.deleteAlarm();
   }
 }
@@ -592,6 +636,10 @@ export class AgentBrowser extends DurableObject<BrowserEnv> {
 
   close(input: { readonly agent: string }): Promise<CloseOutcome> {
     return this.keeper.close(input);
+  }
+
+  screenshot(): Promise<ShotOutcome> {
+    return this.keeper.screenshot();
   }
 
   override async alarm(): Promise<void> {

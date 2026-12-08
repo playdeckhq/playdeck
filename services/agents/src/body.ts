@@ -1,6 +1,7 @@
 import { Agent, type Connection, type Schedule } from "agents";
 import { CAP_POWER, DAILY_CAPS, secondsUntilNextUtcDay, utcDay, type CapKind } from "./caps";
 import type { AgentComputer, ComputerRefusalCode, ExecResult, SaveTiming, StatusReport, StopReport } from "./computer";
+import type { OutputRead } from "./output";
 import { markOff } from "./directory";
 import type { Env } from "./env";
 import { HttpLevelSource, type LevelSource } from "./level-source";
@@ -53,6 +54,37 @@ import {
   type ScheduleOutcome,
   type ScheduleWhen,
 } from "./schedules";
+import {
+  HttpWorkflowEvents,
+  MAX_MAIL_INPUT_CHARS,
+  MAX_WEBHOOK_INPUT_CHARS,
+  MAX_WORKFLOWS,
+  changesNothing,
+  cutText,
+  mayStartTest,
+  newHookId,
+  newRunId,
+  newWorkflowId,
+  nextScheduleRun,
+  parseChanges,
+  parseWorkflow,
+  readStoredWorkflow,
+  sameHookId,
+  withChanges,
+  withOutsideRunCounted,
+  withReport,
+  withRun,
+  withRunOutcome,
+  withTestStarted,
+  withTestUndelivered,
+  type RunReport,
+  type RunTrigger,
+  type Workflow,
+  type WorkflowEvent,
+  type WorkflowEvents,
+  type WorkflowInput,
+  type WorkflowInputProblem,
+} from "./workflows";
 
 /*
  * Schema of each body's own SQLite database, one list of statements per version. A version is never edited after it
@@ -202,6 +234,13 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        unreported_mail TEXT
      )`,
   ],
+  [
+    // The owner's workflows (spec "Workflows and live view", section 1). One JSON document per workflow
+    // (src/workflows.ts, readStoredWorkflow): its versions, runs and last test are only ever read and written whole,
+    // and at most MAX_WORKFLOWS exist. When a schedule trigger fires next lives in the Agents SDK's job queue, keyed by
+    // the workflow's id in its payload, as an owner's schedule's does.
+    `CREATE TABLE workflows (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, doc TEXT NOT NULL)`,
+  ],
 ];
 
 /* Usage rows older than this are deleted on the next write; caps only ever read today's row. */
@@ -320,7 +359,54 @@ export type ComputerRefused = { readonly ok: false; readonly reason: ComputerRef
 export interface ExecInput {
   readonly cmd: string;
   readonly timeoutSec: number;
+  /** Where the computer keeps the output as it comes, for the output route; left out, nothing is kept. */
+  readonly streamId?: string;
 }
+
+export type OutputOutcome = ({ readonly ok: true } & OutputRead) | { readonly ok: false; readonly reason: "missing" };
+
+/** The three fields of a workflow save, as the route read them; the body judges them (src/workflows.ts). */
+export interface WorkflowRequest {
+  readonly name: unknown;
+  readonly steps: unknown;
+  readonly trigger: unknown;
+}
+
+export type WorkflowRefusal =
+  | Refusal
+  | WorkflowInputProblem
+  | "limit"
+  | "workflow_not_found"
+  | "not_live"
+  | "not_paused"
+  | "testing"
+  | "run_not_found"
+  | "nothing_to_change";
+
+export type WorkflowOutcome = { readonly ok: true; readonly workflow: Workflow } | { readonly ok: false; readonly reason: WorkflowRefusal };
+
+export type WorkflowListOutcome =
+  | { readonly ok: true; readonly workflows: readonly Workflow[] }
+  | { readonly ok: false; readonly reason: "missing" };
+
+export type WorkflowRunOutcome = { readonly ok: true; readonly runId: string } | { readonly ok: false; readonly reason: WorkflowRefusal };
+
+export type DeleteWorkflowOutcome = { readonly ok: true; readonly removed: boolean } | { readonly ok: false; readonly reason: "missing" };
+
+/** not_found covers every hook that is unknown, not live, or whose agent may not wake: the door says nothing more. */
+export type WebhookOutcome = { readonly ok: true; readonly runId: string } | { readonly ok: false; readonly reason: "not_found" | "cap" };
+
+/** What a scheduled fire of a workflow came to; `stale` for a job that no longer matches a live workflow. */
+export type WorkflowFire = "fired" | "skipped" | "stale" | "off";
+
+/** Why a run did not start, for the owner. Never anything the run was given. */
+const SKIPPED_SUMMARIES: Readonly<Record<"stopped" | "level", string>> = {
+  stopped: "Not run: the agent was stopped.",
+  level: "Not run: the owner's level does not allow the agent to wake on its own.",
+};
+const UNDELIVERED_SUMMARY = "Not run: the agent could not be reached to start it.";
+
+type LaunchResult = { readonly ok: true; readonly runId: string } | { readonly ok: false; readonly reason: "workflow_not_found" | "not_live" | "testing" };
 
 export type ExecOutcome =
   | {
@@ -480,6 +566,10 @@ const HELD_FLUSH_CALLBACK = "onHeldNoticeFlush";
 const DUE_CALLBACK = "onOwnerScheduleDue";
 const RETRY_CALLBACK = "onOwnerScheduleRetry";
 const SCHEDULE_CALLBACKS: ReadonlySet<string> = new Set([DUE_CALLBACK, RETRY_CALLBACK]);
+/* The scheduler callbacks of workflows: a schedule trigger's due time, and the one retry of an undelivered event. */
+const WORKFLOW_DUE_CALLBACK = "onOwnerWorkflowDue";
+const WORKFLOW_RETRY_CALLBACK = "onOwnerWorkflowRetry";
+const WORKFLOW_CALLBACKS: ReadonlySet<string> = new Set([WORKFLOW_DUE_CALLBACK, WORKFLOW_RETRY_CALLBACK]);
 /*
  * The SDK retries a callback that throws, three times by default, inside the same alarm. A fire that throws has an
  * error in this code, not in the API, and must not post the event again; the one retry a fire can get is set here, as
@@ -546,6 +636,8 @@ export class AgentBody extends Agent<Env> {
   mailEvents: MailEvents;
   /** Replaceable so tests can stand in for the Email Service binding; production sends through env.MAIL_OUT. */
   mailSender: MailSender;
+  /** Replaceable so tests can stand in for the API's event route for workflow runs. */
+  workflowEvents: WorkflowEvents;
   /** Commands reserved and not yet settled. Memory only: a body that restarts has none, since their calls died with it. */
   #commandsInFlight = 0;
 
@@ -556,6 +648,7 @@ export class AgentBody extends Agent<Env> {
     this.scheduleEvents = new HttpScheduleEvents({ api: env.API, apiKey: env.API_KEY });
     this.mailEvents = new HttpMailEvents({ api: env.API, apiKey: env.API_KEY });
     this.mailSender = new BindingMailSender(env.MAIL_OUT);
+    this.workflowEvents = new HttpWorkflowEvents({ api: env.API, apiKey: env.API_KEY });
   }
 
   // Nothing routes a request to this object's own fetch. If a later change ever did by mistake, it gets nothing.
@@ -719,10 +812,21 @@ export class AgentBody extends Agent<Env> {
     if (!reservation.ok) return reservation.reason === "cap" ? reservation : this.#refuseComputer(reservation.reason);
     this.#commandsInFlight += 1;
     try {
-      return await this.#runReserved(reservation, input.cmd, cmdSha256);
+      return await this.#runReserved(reservation, input, cmdSha256);
     } finally {
       this.#commandsInFlight -= 1;
     }
+  }
+
+  /**
+   * A command's output so far, as the computer keeps it for its stream id. Answers in every state, like status: it is
+   * the owner's own command, and reading it wakes nothing.
+   */
+  async computerOutput(streamId: string, from: number): Promise<OutputOutcome> {
+    const state = this.#readState();
+    if (state === null) return { ok: false, reason: "missing" };
+    const read = await this.#computer(state.name).output(streamId, from);
+    return { ok: true, ...read };
   }
 
   /**
@@ -985,6 +1089,282 @@ export class AgentBody extends Agent<Env> {
     return this.#settleRun(row, state.name, delivery, firedAtMs, attempt);
   }
 
+  // ---- The owner's workflows (spec "Workflows and live view"). A save starts a test run; only a live workflow fires
+  // on its trigger. Schedule triggers ride the Agents SDK's scheduler, beside the owner's schedules, on this object's
+  // one alarm, which the SDK sets to the earliest job of all. ----
+
+  /**
+   * Saves a new workflow and starts its test. Refused while stopped or off and below a verified owner (schedule_wake,
+   * re-checked with the API: the test is a wake). At most MAX_WORKFLOWS, counted in the transaction of the insert.
+   */
+  async createOwnerWorkflow(request: WorkflowRequest, now: number = Date.now()): Promise<WorkflowOutcome> {
+    const spec = parseWorkflow(request.name, request.steps, request.trigger);
+    if (!spec.ok) return spec;
+    const verdict = await this.guard("schedule_wake");
+    if (!verdict.allowed) return { ok: false, reason: verdict.reason };
+    const id = newWorkflowId();
+    const refused = this.ctx.storage.transactionSync((): WorkflowOutcome | null => {
+      const state = this.#readState();
+      const after = decide(state, "schedule_wake");
+      if (state === null || !after.allowed) return { ok: false, reason: after.allowed ? "missing" : after.reason };
+      if (this.#workflowCount() >= MAX_WORKFLOWS) return { ok: false, reason: "limit" };
+      const workflow: Workflow = {
+        id,
+        ...spec.value,
+        status: "draft",
+        version: 1,
+        versions: [],
+        hookId: spec.value.trigger.kind === "webhook" ? newHookId() : null,
+        lastTest: null,
+        runs: [],
+        nextRunAt: null,
+        createdAt: now,
+        updatedAt: now,
+        outsideDay: "",
+        outsideRuns: 0,
+      };
+      this.#sql("INSERT INTO workflows (id, created_at, doc) VALUES (?, ?, ?)", id, now, JSON.stringify(workflow));
+      return null;
+    });
+    if (refused !== null) return refused;
+    logInfo("workflow_created", { name: this.#readState()?.name ?? null, workflow: id });
+    await this.#launchRun(id, "test", null, now);
+    return this.#workflowAnswer(id);
+  }
+
+  /** The owner's workflows, oldest first. Answers in any state. */
+  ownerWorkflows(): WorkflowListOutcome {
+    if (this.#readState() === null) return { ok: false, reason: "missing" };
+    return { ok: true, workflows: this.#readWorkflows() };
+  }
+
+  ownerWorkflow(id: string): WorkflowOutcome {
+    if (this.#readState() === null) return { ok: false, reason: "missing" };
+    return this.#workflowAnswer(id);
+  }
+
+  /**
+   * Changes name, steps or trigger: a new version, back to draft, and a test starts. Changes that leave all three as
+   * they are change nothing and start nothing. Guarded like a create, since the test is a wake.
+   */
+  async updateOwnerWorkflow(id: string, request: Partial<WorkflowRequest>, now: number = Date.now()): Promise<WorkflowOutcome> {
+    const changes = parseChanges(request.name, request.steps, request.trigger);
+    if (!changes.ok) return changes;
+    if (Object.keys(changes.value).length === 0) return { ok: false, reason: "nothing_to_change" };
+    const current = this.#readWorkflow(id);
+    if (this.#readState() === null) return { ok: false, reason: "missing" };
+    if (current === null) return { ok: false, reason: "workflow_not_found" };
+    if (changesNothing(current, changes.value)) return { ok: true, workflow: current };
+    const verdict = await this.guard("schedule_wake");
+    if (!verdict.allowed) return { ok: false, reason: verdict.reason };
+    const changed = this.ctx.storage.transactionSync((): boolean => {
+      const workflow = this.#readWorkflow(id);
+      if (workflow === null) return false;
+      this.#writeWorkflow(withChanges(workflow, changes.value, now));
+      return true;
+    });
+    if (!changed) return { ok: false, reason: "workflow_not_found" };
+    logInfo("workflow_updated", { name: this.#readState()?.name ?? null, workflow: id });
+    await this.#launchRun(id, "test", null, now);
+    return this.#workflowAnswer(id);
+  }
+
+  /** Removes a workflow and its jobs. Allowed in every state; `removed` is false when it was not there. */
+  async deleteOwnerWorkflow(id: string): Promise<DeleteWorkflowOutcome> {
+    const state = this.#readState();
+    if (state === null) return { ok: false, reason: "missing" };
+    const removed = this.ctx.storage.sql.exec("DELETE FROM workflows WHERE id = ? RETURNING id", id).toArray().length > 0;
+    await this.#cancelWorkflowJobs(id, WORKFLOW_CALLBACKS);
+    if (removed) logInfo("workflow_deleted", { name: state.name, workflow: id });
+    return { ok: true, removed };
+  }
+
+  /** Starts a test again, from any status but `testing` (src/workflows.ts, mayStartTest). Guarded like a create. */
+  async testOwnerWorkflow(id: string, now: number = Date.now()): Promise<WorkflowOutcome> {
+    if (this.#readState() === null) return { ok: false, reason: "missing" };
+    if (this.#readWorkflow(id) === null) return { ok: false, reason: "workflow_not_found" };
+    const verdict = await this.guard("schedule_wake");
+    if (!verdict.allowed) return { ok: false, reason: verdict.reason };
+    const launched = await this.#launchRun(id, "test", null, now);
+    if (!launched.ok) return launched;
+    return this.#workflowAnswer(id);
+  }
+
+  /** Runs a live workflow now, by the owner's hand. */
+  async runOwnerWorkflowNow(id: string, now: number = Date.now()): Promise<WorkflowRunOutcome> {
+    if (this.#readState() === null) return { ok: false, reason: "missing" };
+    const workflow = this.#readWorkflow(id);
+    if (workflow === null) return { ok: false, reason: "workflow_not_found" };
+    if (workflow.status !== "live") return { ok: false, reason: "not_live" };
+    const verdict = await this.guard("schedule_wake");
+    if (!verdict.allowed) return { ok: false, reason: verdict.reason };
+    return this.#launchRun(id, "manual", null, now);
+  }
+
+  /** live -> paused: it stops firing. Allowed in every state, since it only takes power away. */
+  async pauseOwnerWorkflow(id: string, now: number = Date.now()): Promise<WorkflowOutcome> {
+    if (this.#readState() === null) return { ok: false, reason: "missing" };
+    const refused = this.ctx.storage.transactionSync((): WorkflowOutcome | null => {
+      const workflow = this.#readWorkflow(id);
+      if (workflow === null) return { ok: false, reason: "workflow_not_found" };
+      if (workflow.status !== "live") return { ok: false, reason: "not_live" };
+      this.#writeWorkflow({ ...workflow, status: "paused", nextRunAt: null, updatedAt: now });
+      return null;
+    });
+    if (refused !== null) return refused;
+    await this.#disarmWorkflow(id);
+    return this.#workflowAnswer(id);
+  }
+
+  /** paused -> live, armed again. Refused once off; its fires are still guarded each time. */
+  async resumeOwnerWorkflow(id: string, now: number = Date.now()): Promise<WorkflowOutcome> {
+    const refused = this.ctx.storage.transactionSync((): WorkflowOutcome | null => {
+      const state = this.#readState();
+      if (state === null) return { ok: false, reason: "missing" };
+      if (state.off) return { ok: false, reason: "off" };
+      const workflow = this.#readWorkflow(id);
+      if (workflow === null) return { ok: false, reason: "workflow_not_found" };
+      if (workflow.status !== "paused") return { ok: false, reason: "not_paused" };
+      this.#writeWorkflow({ ...workflow, status: "live", updatedAt: now });
+      return null;
+    });
+    if (refused !== null) return refused;
+    await this.#armWorkflow(id, now);
+    return this.#workflowAnswer(id);
+  }
+
+  /**
+   * The brain's report on one run (spec section 2). The current test's report decides live or failed_test; a schedule
+   * trigger is armed once the workflow is live and has no next run yet, so a report sent again after an arming that
+   * failed arms it then.
+   */
+  async reportOwnerWorkflowRun(id: string, runId: string, report: RunReport, now: number = Date.now()): Promise<WorkflowOutcome> {
+    const state = this.#readState();
+    if (state === null) return { ok: false, reason: "missing" };
+    const result = this.ctx.storage.transactionSync((): WorkflowOutcome => {
+      const workflow = this.#readWorkflow(id);
+      if (workflow === null) return { ok: false, reason: "workflow_not_found" };
+      const next = withReport(workflow, runId, report);
+      if (next === null) return { ok: false, reason: "run_not_found" };
+      this.#writeWorkflow(next);
+      return { ok: true, workflow: next };
+    });
+    if (!result.ok) return result;
+    const { workflow } = result;
+    logInfo("workflow_reported", { name: state.name, workflow: id, run: runId, outcome: report.outcome, status: workflow.status });
+    if (workflow.status === "live" && workflow.trigger.kind === "schedule" && workflow.nextRunAt === null) {
+      await this.#armWorkflow(id, now);
+    }
+    return this.#workflowAnswer(id);
+  }
+
+  /**
+   * The public webhook door's work. Every hook id kept is compared in constant time, without stopping at a match, so
+   * the time taken does not tell which part of a guess was right. A hook that is unknown, not live, or whose agent is
+   * off or below a verified owner is `not_found`, one answer for all. A stopped agent records the run as skipped.
+   */
+  async ownerWorkflowWebhook(hookId: string, body: string, now: number = Date.now()): Promise<WebhookOutcome> {
+    const state = this.#readState();
+    if (state === null || state.off) return { ok: false, reason: "not_found" };
+    let matched: string | null = null;
+    for (const workflow of this.#readWorkflows()) {
+      if (workflow.hookId !== null && (await sameHookId(hookId, workflow.hookId))) matched = workflow.id;
+    }
+    if (matched === null) return { ok: false, reason: "not_found" };
+    const id = matched;
+    const counted = this.ctx.storage.transactionSync((): "ok" | "not_found" | "cap" => {
+      const workflow = this.#readWorkflow(id);
+      if (workflow === null || workflow.status !== "live" || workflow.trigger.kind !== "webhook") return "not_found";
+      const raised = withOutsideRunCounted(workflow, utcDay(now));
+      if (raised === null) return "cap";
+      this.#writeWorkflow(raised);
+      return "ok";
+    });
+    if (counted !== "ok") return { ok: false, reason: counted };
+    const verdict = await this.guard("schedule_wake");
+    if (!verdict.allowed) {
+      if (verdict.reason !== "stopped") return { ok: false, reason: "not_found" };
+      return { ok: true, runId: this.#recordSkipped(id, "webhook", "stopped", now) };
+    }
+    const launched = await this.#launchRun(id, "webhook", { body: cutText(body, MAX_WEBHOOK_INPUT_CHARS) }, now);
+    return launched.ok ? launched : { ok: false, reason: "not_found" };
+  }
+
+  /** Called by the Agents SDK's scheduler when a workflow's schedule trigger is due. Nothing else calls it. */
+  async onOwnerWorkflowDue(payload: unknown, schedule: Schedule<unknown>): Promise<void> {
+    const id = payloadField(payload, "workflowId");
+    const at = payloadField(payload, "at");
+    if (typeof id !== "string" || typeof at !== "number" || !Number.isSafeInteger(at)) {
+      // A one-time job: it is gone once this returns.
+      logWarning("workflow_job_malformed", { job: schedule.id });
+      return;
+    }
+    await this.runOwnerWorkflowSchedule(id, at);
+  }
+
+  /**
+   * One scheduled fire. Only a live workflow with a schedule trigger due at `dueAt` fires: a job left from before a
+   * change, a pause or a delete finds no match and does nothing. Re-checks the level (plan section 7, before every
+   * wake); stopped or below verified records a skipped run and waits for the next time. Public for the callback above
+   * and for tests.
+   */
+  async runOwnerWorkflowSchedule(id: string, dueAt: number, now: number = Date.now()): Promise<WorkflowFire> {
+    const workflow = this.#readWorkflow(id);
+    if (workflow === null || workflow.status !== "live" || workflow.trigger.kind !== "schedule" || workflow.nextRunAt !== dueAt) {
+      return "stale";
+    }
+    const verdict = await this.guard("schedule_wake");
+    let fire: WorkflowFire = "fired";
+    if (!verdict.allowed) {
+      if (verdict.reason === "off" || verdict.reason === "missing") {
+        // Off is for good: nothing is armed again.
+        this.#setNextRun(id, null);
+        return "off";
+      }
+      this.#recordSkipped(id, "schedule", verdict.reason, dueAt);
+      fire = "skipped";
+    } else {
+      await this.#launchRun(id, "schedule", null, dueAt);
+    }
+    try {
+      await this.#armWorkflow(id, Math.max(now, dueAt));
+    } catch (error) {
+      // The workflow shows no next run, so the owner sees it will not fire again; a pause and resume arms it.
+      logError("workflow_arm_failed", error, { workflow: id });
+      this.#setNextRun(id, null);
+    }
+    return fire;
+  }
+
+  /** Called by the Agents SDK's scheduler for the one retry of an event that did not reach the API. */
+  async onOwnerWorkflowRetry(payload: unknown, schedule: Schedule<unknown>): Promise<void> {
+    const retry = workflowRetryPayload(payload);
+    if (retry === null) {
+      logWarning("workflow_job_malformed", { job: schedule.id });
+      return;
+    }
+    await this.retryOwnerWorkflowRun(retry.workflowId, retry.runId, retry.input, retry.firedAt);
+  }
+
+  /**
+   * The second and last try of a run's event. The run must still be waiting; the level is asked again (a new wake),
+   * and a refusal ends the run (a test fails). Public for the callback above and for tests.
+   */
+  async retryOwnerWorkflowRun(id: string, runId: string, input: WorkflowInput | null, firedAt: number): Promise<void> {
+    const workflow = this.#readWorkflow(id);
+    const run = workflow?.runs.find((each) => each.runId === runId);
+    const state = this.#readState();
+    if (workflow === null || run === undefined || run.outcome !== "running" || state === null) return;
+    const verdict = await this.guard("schedule_wake");
+    if (!verdict.allowed) {
+      this.#settleUndelivered(id, runId, run.trigger === "test");
+      return;
+    }
+    const current = this.#readWorkflow(id);
+    if (current === null) return;
+    await this.#deliverWorkflowEvent(workflowEvent(state.name, state.userId, current, runId, run.trigger, input, firedAt), 2);
+  }
+
   // ---- Mail (plan 4.6). Mail in is kept at any live level; only a known sender's mail at verified and above, not
   // stopped, reaches the brain. Mail out needs facts and the owner's yes, which the API holds (mcp/tools/mail.py). ----
 
@@ -1042,6 +1422,7 @@ export class AgentBody extends Agent<Env> {
         logInfo("mail_held_unreported", { name: before.name, mail: mailTag(id) });
         if (report.flushHour !== null) await this.#setHeldNoticeFlush(report.flushHour, before.name, now);
       }
+      await this.#fireMailWorkflows(incoming, before.name, now);
     }
     return outcome;
   }
@@ -1563,10 +1944,15 @@ export class AgentBody extends Agent<Env> {
   }
 
   /** Runs a command whose seconds are reserved, and settles the reservation to what it used. */
-  async #runReserved(reservation: ReservedSeconds, cmd: string, cmdSha256: string): Promise<ExecOutcome> {
+  async #runReserved(reservation: ReservedSeconds, input: ExecInput, cmdSha256: string): Promise<ExecOutcome> {
     let outcome;
     try {
-      outcome = await this.#computer(reservation.name).exec({ agent: reservation.name, cmd, timeoutSec: reservation.seconds });
+      outcome = await this.#computer(reservation.name).exec({
+        agent: reservation.name,
+        cmd: input.cmd,
+        timeoutSec: reservation.seconds,
+        ...(input.streamId === undefined ? {} : { streamId: input.streamId }),
+      });
     } catch (error) {
       // The command may have run for its whole time limit, so the reservation stays charged (fail closed).
       this.#settleCommand(reservation, { status: "failed", chargedSeconds: reservation.seconds });
@@ -1854,6 +2240,197 @@ export class AgentBody extends Agent<Env> {
     return count;
   }
 
+  // ---- Workflow internals ----
+
+  #readWorkflow(id: string): Workflow | null {
+    const doc = this.ctx.storage.sql.exec("SELECT doc FROM workflows WHERE id = ?", id).toArray()[0]?.["doc"];
+    if (doc === undefined) return null;
+    if (typeof doc !== "string") throw new Error("workflows row has an unexpected shape");
+    return readStoredWorkflow(doc);
+  }
+
+  #readWorkflows(): Workflow[] {
+    return this.ctx.storage.sql
+      .exec("SELECT doc FROM workflows ORDER BY created_at, id")
+      .toArray()
+      .map((row) => {
+        const doc = row["doc"];
+        if (typeof doc !== "string") throw new Error("workflows row has an unexpected shape");
+        return readStoredWorkflow(doc);
+      });
+  }
+
+  /** Replaces a workflow that exists; callers read it in the same transaction first, so a delete is never undone. */
+  #writeWorkflow(workflow: Workflow): void {
+    this.#sql("UPDATE workflows SET doc = ? WHERE id = ?", JSON.stringify(workflow), workflow.id);
+  }
+
+  #workflowCount(): number {
+    const count = this.ctx.storage.sql.exec("SELECT COUNT(*) AS count FROM workflows").toArray()[0]?.["count"];
+    if (typeof count !== "number") throw new Error("counting workflows returned no number");
+    return count;
+  }
+
+  #workflowAnswer(id: string): WorkflowOutcome {
+    const workflow = this.#readWorkflow(id);
+    return workflow === null ? { ok: false, reason: "workflow_not_found" } : { ok: true, workflow };
+  }
+
+  #setNextRun(id: string, nextRunAt: number | null): void {
+    this.ctx.storage.transactionSync(() => {
+      const workflow = this.#readWorkflow(id);
+      if (workflow !== null && workflow.nextRunAt !== nextRunAt) this.#writeWorkflow({ ...workflow, nextRunAt });
+    });
+  }
+
+  /**
+   * Records a run as started (a test also sets `testing`) and sends its event. A real run needs a live workflow; a
+   * test any status but `testing` (src/workflows.ts, mayStartTest). Decided in the transaction that records it, so two
+   * calls at once cannot both start a test.
+   */
+  async #launchRun(id: string, trigger: RunTrigger, input: WorkflowInput | null, firedAt: number): Promise<LaunchResult> {
+    const runId = newRunId();
+    const started = this.ctx.storage.transactionSync((): LaunchResult | Workflow => {
+      const workflow = this.#readWorkflow(id);
+      if (workflow === null) return { ok: false, reason: "workflow_not_found" };
+      if (trigger === "test") {
+        if (!mayStartTest(workflow, firedAt)) return { ok: false, reason: "testing" };
+        const next = withTestStarted(workflow, runId, firedAt);
+        this.#writeWorkflow(next);
+        return next;
+      }
+      if (workflow.status !== "live") return { ok: false, reason: "not_live" };
+      const next = withRun(workflow, { runId, at: firedAt, trigger, conversationId: null, outcome: "running", summary: "" });
+      this.#writeWorkflow(next);
+      return next;
+    });
+    if ("ok" in started) return started;
+    // A test is not live, so nothing of it may fire meanwhile.
+    if (trigger === "test") await this.#cancelWorkflowJobs(id, new Set([WORKFLOW_DUE_CALLBACK]));
+    const state = this.#readState();
+    if (state === null) return { ok: false, reason: "workflow_not_found" };
+    await this.#deliverWorkflowEvent(workflowEvent(state.name, state.userId, started, runId, trigger, input, firedAt), 1);
+    return { ok: true, runId };
+  }
+
+  /**
+   * Sends a run's event. One that can work later gets one retry a minute on, as a schedule's does; one that cannot
+   * ends the run as failed, and a test as failed_test. The run's input rides the retry job, since it exists nowhere
+   * else in the body.
+   */
+  async #deliverWorkflowEvent(event: WorkflowEvent, attempt: 1 | 2): Promise<void> {
+    const delivery = await this.workflowEvents.send(event);
+    const fields = { name: event.agent, workflow: event.workflow_id, run: event.run_id, trigger: event.trigger, attempt };
+    if (delivery.ok) {
+      logInfo("workflow_event", { ...fields, outcome: "sent", duplicate: delivery.duplicate });
+      return;
+    }
+    if (delivery.retryable && attempt === 1 && (await this.#setWorkflowRetry(event))) {
+      logWarning("workflow_event", { ...fields, outcome: "retrying", reason: delivery.reason });
+      return;
+    }
+    logWarning("workflow_event", { ...fields, outcome: "failed", reason: delivery.reason });
+    this.#settleUndelivered(event.workflow_id, event.run_id, event.test);
+  }
+
+  async #setWorkflowRetry(event: WorkflowEvent): Promise<boolean> {
+    const payload = { workflowId: event.workflow_id, runId: event.run_id, input: event.input, firedAt: event.fired_at };
+    try {
+      await this.schedule(RETRY_DELAY_SECONDS, WORKFLOW_RETRY_CALLBACK, payload, ONE_ATTEMPT);
+      return true;
+    } catch (error) {
+      logError("workflow_retry_not_set", error, { workflow: event.workflow_id, run: event.run_id });
+      return false;
+    }
+  }
+
+  #settleUndelivered(id: string, runId: string, isTest: boolean): void {
+    this.ctx.storage.transactionSync(() => {
+      const workflow = this.#readWorkflow(id);
+      if (workflow === null) return;
+      this.#writeWorkflow(
+        isTest ? withTestUndelivered(workflow, runId, UNDELIVERED_SUMMARY) : withRunOutcome(workflow, runId, "failed", UNDELIVERED_SUMMARY, null),
+      );
+    });
+  }
+
+  /** A run the guard refused, kept so the owner sees why. Returns its id. */
+  #recordSkipped(id: string, trigger: RunTrigger, reason: "stopped" | "level", at: number): string {
+    const runId = newRunId();
+    this.ctx.storage.transactionSync(() => {
+      const workflow = this.#readWorkflow(id);
+      if (workflow === null) return;
+      this.#writeWorkflow(withRun(workflow, { runId, at, trigger, conversationId: null, outcome: "skipped", summary: SKIPPED_SUMMARIES[reason] }));
+    });
+    logInfo("workflow_skipped", { workflow: id, trigger, reason });
+    return runId;
+  }
+
+  /**
+   * Mail from a sender a live mail workflow lists starts that workflow, beside the mail's own handling. Only mail
+   * whose From address passed DMARC (Email Routing's own result): anyone can write any From, and a run is a wake the
+   * owner pays for. Each start counts against the workflow's outside runs today. A failure here is logged and never
+   * fails the mail, which is already kept.
+   */
+  async #fireMailWorkflows(incoming: IncomingMail, name: string, now: number): Promise<void> {
+    const from = incoming.fromAddress;
+    if (from === null || incoming.dmarc !== "pass") return;
+    try {
+      const day = utcDay(now);
+      const ids = this.ctx.storage.transactionSync((): string[] => {
+        const counted: string[] = [];
+        for (const workflow of this.#readWorkflows()) {
+          if (workflow.status !== "live" || workflow.trigger.kind !== "mail" || !workflow.trigger.from.includes(from)) continue;
+          const raised = withOutsideRunCounted(workflow, day);
+          if (raised === null) {
+            logWarning("workflow_outside_cap", { name, workflow: workflow.id, trigger: "mail" });
+            continue;
+          }
+          this.#writeWorkflow(raised);
+          counted.push(workflow.id);
+        }
+        return counted;
+      });
+      if (ids.length === 0) return;
+      const verdict = await this.guard("schedule_wake");
+      if (!verdict.allowed && (verdict.reason === "off" || verdict.reason === "missing")) return;
+      const input: WorkflowInput = { from, subject: incoming.subject, text: cutText(incoming.excerpt, MAX_MAIL_INPUT_CHARS) };
+      for (const id of ids) {
+        if (verdict.allowed) await this.#launchRun(id, "mail", input, now);
+        else if (verdict.reason === "stopped" || verdict.reason === "level") this.#recordSkipped(id, "mail", verdict.reason, now);
+      }
+    } catch (error) {
+      logError("workflow_mail_failed", error, { name });
+    }
+  }
+
+  /**
+   * Arms a live workflow's schedule trigger for its first time after `after`, replacing any job it had, and keeps that
+   * time as its next run. Anything else is disarmed. Throws when the job cannot be set, so the caller can say so.
+   */
+  async #armWorkflow(id: string, after: number): Promise<void> {
+    await this.#disarmWorkflow(id);
+    const workflow = this.#readWorkflow(id);
+    if (workflow === null) return;
+    if (workflow.status !== "live" || workflow.trigger.kind !== "schedule") {
+      this.#setNextRun(id, null);
+      return;
+    }
+    const at = nextScheduleRun(workflow.trigger, after);
+    if (at !== null) await this.schedule(new Date(at), WORKFLOW_DUE_CALLBACK, { workflowId: id, at }, ONE_ATTEMPT);
+    this.#setNextRun(id, at);
+  }
+
+  async #disarmWorkflow(id: string): Promise<void> {
+    await this.#cancelWorkflowJobs(id, new Set([WORKFLOW_DUE_CALLBACK]));
+  }
+
+  async #cancelWorkflowJobs(id: string, callbacks: ReadonlySet<string>): Promise<void> {
+    for (const job of await this.listSchedules()) {
+      if (callbacks.has(job.callback) && payloadField(job.payload, "workflowId") === id) await this.cancelSchedule(job.id);
+    }
+  }
+
   // ---- Caps internals ----
 
   /** Counts `amount` if it fits under today's cap; the caller has already decided the power. */
@@ -1962,6 +2539,54 @@ function payloadField(payload: unknown, key: string): unknown {
 function payloadScheduleId(payload: unknown): string | null {
   const id = payloadField(payload, "scheduleId");
   return typeof id === "string" ? id : null;
+}
+
+/** The event of one run, built from the workflow as it is now (spec section 2; field names are the contract). */
+function workflowEvent(
+  agent: string,
+  userId: string,
+  workflow: Workflow,
+  runId: string,
+  trigger: RunTrigger,
+  input: WorkflowInput | null,
+  firedAt: number,
+): WorkflowEvent {
+  return {
+    kind: "workflow",
+    agent,
+    user_id: userId,
+    workflow_id: workflow.id,
+    version: workflow.version,
+    run_id: runId,
+    trigger,
+    test: trigger === "test",
+    name: workflow.name,
+    steps: workflow.steps,
+    input,
+    fired_at: firedAt,
+  };
+}
+
+function workflowInputOf(value: unknown): WorkflowInput | null | undefined {
+  if (value === null) return null;
+  const from = payloadField(value, "from");
+  const subject = payloadField(value, "subject");
+  const text = payloadField(value, "text");
+  if (typeof from === "string" && typeof subject === "string" && typeof text === "string") return { from, subject, text };
+  const body = payloadField(value, "body");
+  return typeof body === "string" ? { body } : undefined;
+}
+
+function workflowRetryPayload(
+  payload: unknown,
+): { readonly workflowId: string; readonly runId: string; readonly input: WorkflowInput | null; readonly firedAt: number } | null {
+  const workflowId = payloadField(payload, "workflowId");
+  const runId = payloadField(payload, "runId");
+  const firedAt = payloadField(payload, "firedAt");
+  const input = workflowInputOf(payloadField(payload, "input"));
+  if (typeof workflowId !== "string" || typeof runId !== "string" || input === undefined) return null;
+  if (typeof firedAt !== "number" || !Number.isSafeInteger(firedAt)) return null;
+  return { workflowId, runId, input, firedAt };
 }
 
 function retryPayload(payload: unknown): { readonly scheduleId: string; readonly firedAtMs: number } | null {

@@ -6,7 +6,7 @@ import type { Env } from "./env";
 import { logError, logInfo, logWarning } from "./log";
 import { isWellFormedName } from "./names";
 import type { OutboundProps } from "./outbound";
-import { captureStream, settleWithin, type StreamCapture } from "./output";
+import { LiveOutput, captureStream, settleWithin, type OutputRead, type StreamCapture } from "./output";
 
 /*
  * One Linux computer per agent: plan section 4.4, ported from services/agents-s0/src/computer.ts, where every part
@@ -65,6 +65,14 @@ const SIGTERM = 15;
 // the processes a command starts"); measured in services/agents-s0/RESULTS.md row 8.
 const TIMEOUT_EXIT_CODES: ReadonlySet<number> = new Set([124, 137]);
 const HISTORY_LIMIT = 20;
+/* Live output kept per stream (spec section 2): 64 KB, dropped 2 minutes after its command ends. */
+export const STREAM_CAP_CHARS = 64 * 1024;
+export const STREAM_KEPT_MS = 2 * 60_000;
+/*
+ * Streams kept at once. At most MAX_RUNNING_COMMANDS run at a time, so this many are mostly ended ones waiting out their
+ * two minutes; past it the oldest ended goes first, which bounds the memory at this many times the cap.
+ */
+const MAX_STREAMS = 16;
 
 const CA_PATH = "/etc/cloudflare/certs/cloudflare-containers-ca.crt";
 const SYSTEM_CA_BUNDLE = "/etc/ssl/certs/ca-certificates.crt";
@@ -151,6 +159,8 @@ export interface ExecRequest {
   readonly agent: string;
   readonly cmd: string;
   readonly timeoutSec: number;
+  /** Keep the output as it comes under this id, for the output route. Checked by the route (8-64 of [A-Za-z0-9_-]). */
+  readonly streamId?: string;
 }
 
 export interface ExecResult {
@@ -303,6 +313,8 @@ export class AgentComputer extends DurableObject<Env> {
   /** Memory copy of the stored off flag, set before disable() awaits anything, so a boot in flight sees it at once. */
   #isOff = false;
   readonly #processes = new Set<ExecProcess>();
+  /** Live output by stream id. Memory only: the API reads it while the exec call waits, and a restart ends both. */
+  readonly #streams = new Map<string, LiveOutput>();
 
   #setup: Promise<StartTiming | null> | null = null;
   #setupInFlight = false;
@@ -324,7 +336,43 @@ export class AgentComputer extends DurableObject<Env> {
 
   // ---- RPC methods (called by AgentBody only) ----
 
+  /** Runs one command; with a stream id, its output is kept as it comes until STREAM_KEPT_MS after it ends. */
   async exec(request: ExecRequest): Promise<Outcome<ExecResult>> {
+    const live = request.streamId === undefined ? null : this.#openStream(request.streamId, Date.now());
+    try {
+      return await this.#exec(request, live);
+    } finally {
+      live?.end(Date.now());
+    }
+  }
+
+  /** The output of a stream from `from`. An id not seen (yet, or any more) reads as empty and not done. */
+  output(streamId: string, from: number, now: number = Date.now()): OutputRead {
+    this.#pruneStreams(now);
+    const live = this.#streams.get(streamId);
+    return live === undefined ? { text: "", next: Math.max(0, from), done: false } : live.read(from);
+  }
+
+  #openStream(streamId: string, now: number): LiveOutput {
+    this.#pruneStreams(now);
+    const live = new LiveOutput(STREAM_CAP_CHARS);
+    // Deleted first so a reused id counts as the newest for the oldest-first trim below.
+    this.#streams.delete(streamId);
+    this.#streams.set(streamId, live);
+    for (const [id, stream] of this.#streams) {
+      if (this.#streams.size <= MAX_STREAMS) break;
+      if (stream.endedAt !== null) this.#streams.delete(id);
+    }
+    return live;
+  }
+
+  #pruneStreams(now: number): void {
+    for (const [id, stream] of this.#streams) {
+      if (stream.endedAt !== null && now - stream.endedAt > STREAM_KEPT_MS) this.#streams.delete(id);
+    }
+  }
+
+  async #exec(request: ExecRequest, live: LiveOutput | null): Promise<Outcome<ExecResult>> {
     const machine = this.machine;
     if (machine === null) return refused("no_container");
     if (this.#isOff || (await this.#isOffStored())) return refused("off");
@@ -354,7 +402,7 @@ export class AgentComputer extends DurableObject<Env> {
       const commandCount = await this.#readNumber(KEY.commandCount);
       await this.ctx.storage.put({ [KEY.lastActivity]: Date.now(), [KEY.commandCount]: commandCount + 1 });
       const sessionStartedAt = (await this.#readTimings()).lastStart?.at ?? null;
-      return ok({ ...(await this.#runCommand(machine, request)), sessionStartedAt });
+      return ok({ ...(await this.#runCommand(machine, request, live)), sessionStartedAt });
     } finally {
       this.#runningCommands--;
       this.#busy--;
@@ -910,7 +958,11 @@ export class AgentComputer extends DurableObject<Env> {
 
   // ---- Commands ----
 
-  async #runCommand(machine: ComputerMachine, { cmd, timeoutSec }: ExecRequest): Promise<Omit<ExecResult, "sessionStartedAt">> {
+  async #runCommand(
+    machine: ComputerMachine,
+    { cmd, timeoutSec }: ExecRequest,
+    live: LiveOutput | null,
+  ): Promise<Omit<ExecResult, "sessionStartedAt">> {
     // timeoutSec is spliced into the shell script below, so only a plain integer may pass.
     if (!Number.isSafeInteger(timeoutSec) || timeoutSec < 1 || timeoutSec > MAX_TIMEOUT_SEC) {
       throw new RangeError(`timeoutSec must be an integer from 1 to ${MAX_TIMEOUT_SEC}`);
@@ -927,7 +979,7 @@ export class AgentComputer extends DurableObject<Env> {
       try {
         // A stop that landed while the launch was in flight found no process to signal.
         if (await this.#isStopRequested()) this.#signalProcess(process, SIGTERM);
-        return await this.#collect(process, timeoutSec, startedAt);
+        return await this.#collect(process, timeoutSec, startedAt, live);
       } finally {
         this.#processes.delete(process);
       }
@@ -945,9 +997,14 @@ export class AgentComputer extends DurableObject<Env> {
     }
   }
 
-  async #collect(process: ExecProcess, timeoutSec: number, startedAt: number): Promise<Omit<ExecResult, "sessionStartedAt">> {
-    const stdout = captureStream(process.stdout, OUTPUT_CAP_BYTES);
-    const stderr = captureStream(process.stderr, OUTPUT_CAP_BYTES);
+  async #collect(
+    process: ExecProcess,
+    timeoutSec: number,
+    startedAt: number,
+    live: LiveOutput | null,
+  ): Promise<Omit<ExecResult, "sessionStartedAt">> {
+    const stdout = captureStream(process.stdout, OUTPUT_CAP_BYTES, live === null ? null : (chunk) => live.write("stdout", chunk));
+    const stderr = captureStream(process.stderr, OUTPUT_CAP_BYTES, live === null ? null : (chunk) => live.write("stderr", chunk));
     const deadlineMs = (timeoutSec + KILL_AFTER_SEC) * 1000 + EXEC_DEADLINE_SLACK_MS;
     const exit = await settleWithin(process.exitCode, deadlineMs);
     if (exit.timedOut) process.kill(SIGKILL);

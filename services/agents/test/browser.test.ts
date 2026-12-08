@@ -65,6 +65,9 @@ class FakeWorld {
   liveView: () => Promise<unknown> = async () => `https://live.browser.run/ui/view?mode=tab&wss=abc&jwt=${crypto.randomUUID()}`;
   /** While set, every navigation waits for it, so a test can hold a call inside the browser. */
   hold: Promise<void> | null = null;
+  /** The browser's picture call throws, as a page that crashed mid-capture would make it. */
+  shotFails = false;
+  shots = 0;
   navigations = 0;
 
   site(url: string): FakeSite {
@@ -205,17 +208,23 @@ class FakePage implements BrowserPage {
   async blank(): Promise<void> {
     this.current = "about:blank";
   }
+
+  async screenshot(): Promise<Uint8Array> {
+    if (this.world.shotFails) throw new Error(`Protocol error (Page.captureScreenshot) at ${this.current}`);
+    this.world.shots += 1;
+    return new TextEncoder().encode(`jpeg of ${this.current}`);
+  }
 }
 
 class FakeStore implements KeeperStore {
-  readonly values = new Map<string, string | number>();
+  readonly values = new Map<string, string | number | Uint8Array>();
   alarm: number | null = null;
 
   async get(key: string): Promise<unknown> {
     return this.values.get(key);
   }
 
-  async put(key: string, value: string | number): Promise<void> {
+  async put(key: string, value: string | number | Uint8Array): Promise<void> {
     this.values.set(key, value);
   }
 
@@ -1029,5 +1038,84 @@ describe("the Puppeteer driver", () => {
     expect(await closeIfOtherTab(targetOf("page", made), null)).toBe(false);
     expect(made.closed).toBe(false);
     expect(await closeIfOtherTab(targetOf("service_worker", null), tab)).toBe(false);
+  });
+});
+
+describe("the page's picture", () => {
+  const PAGE = "https://news.example/";
+
+  function screenshot(name: string): Promise<Response> {
+    return route(rig.handlers.browserScreenshot, name, "GET");
+  }
+
+  async function shotText(response: Response): Promise<string> {
+    return new TextDecoder().decode(await response.arrayBuffer());
+  }
+
+  it("is taken after an open, marked on the answer, and served as a JPEG with its time", async () => {
+    const { name } = await makeAgent("facts");
+    rig.clock = 1_765_180_800_000;
+    const opened = await open(rig, name, PAGE);
+    expect(opened.status).toBe(200);
+    expect((await readJson(opened))["shot_at"]).toBe(1_765_180_800_000);
+
+    const picture = await screenshot(name);
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(picture.headers.get("Cache-Control")).toBe("no-store");
+    expect(picture.headers.get("x-shot-at")).toBe("1765180800000");
+    expect(await shotText(picture)).toBe(`jpeg of ${PAGE}`);
+  });
+
+  it("is replaced after each act, and a preview takes none", async () => {
+    const { name } = await makeAgent("facts");
+    rig.world.sites.set(PAGE, { title: "News", text: "Today", targets: { "#next": { tag: "a", label: "Next" } }, clicks: { "#next": `${PAGE}2` } });
+    expect((await open(rig, name, PAGE)).status).toBe(200);
+    expect(rig.world.shots).toBe(1);
+
+    const preview = await act(rig, name, { action: "click", target: "#next", preview: true });
+    expect(preview.status).toBe(200);
+    expect(await readJson(preview)).not.toHaveProperty("shot_at");
+    expect(rig.world.shots).toBe(1);
+
+    rig.clock += 5_000;
+    const clicked = await act(rig, name, { action: "click", target: "#next" });
+    expect((await readJson(clicked))["shot_at"]).toBe(rig.clock);
+    const picture = await screenshot(name);
+    expect(picture.headers.get("x-shot-at")).toBe(String(rig.clock));
+    expect(await shotText(picture)).toBe(`jpeg of ${PAGE}2`);
+  });
+
+  it("never fails the action when the picture fails, and leaves shot_at out", async () => {
+    const { name } = await makeAgent("facts");
+    rig.world.shotFails = true;
+    const opened = await open(rig, name, PAGE);
+    expect(opened.status).toBe(200);
+    const body = await readJson(opened);
+    expect(body).not.toHaveProperty("shot_at");
+    expect(body["page"]).toMatchObject({ title: "A page" });
+    const none = await screenshot(name);
+    expect(none.status).toBe(404);
+    expect(await none.text()).toBe("");
+  });
+
+  it("is a 404 before any page, takes none of a refused page, and goes with the session", async () => {
+    const { name } = await makeAgent("facts");
+    expect((await screenshot(name)).status).toBe(404);
+    expect((await open(rig, name, "https://www.binance.com/en/my/wallet")).status).toBe(403);
+    expect(rig.world.shots).toBe(0);
+    expect((await screenshot(name)).status).toBe(404);
+
+    expect((await open(rig, name, PAGE)).status).toBe(200);
+    expect((await screenshot(name)).status).toBe(200);
+    expect((await route(rig.handlers.browserClose, name, "POST")).status).toBe(200);
+    expect((await screenshot(name)).status).toBe(404);
+  });
+
+  it("is an internal route, answering 503 where no browser is set up", async () => {
+    const { name } = await makeAgent("facts");
+    rig.configured = false;
+    expect((await screenshot(name)).status).toBe(503);
+    expect((await call("GET", `/internal/agents/${name}/browser/screenshot`, { key: null })).status).toBe(401);
   });
 });

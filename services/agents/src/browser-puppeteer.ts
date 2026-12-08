@@ -26,6 +26,10 @@ const SETTLE_TIMEOUT_MS = 3_000;
 const SETTLE_IDLE_MS = 500;
 /* How long a live-view call may take before the hand-off is reported unavailable. */
 const LIVE_VIEW_CALL_TIMEOUT_MS = 10_000;
+/* The owner's picture of the page (shared spec "Workflows and live view", section 2): JPEG quality about 60, at most
+ * 1280 pixels wide. */
+export const SHOT_QUALITY = 60;
+export const SHOT_MAX_WIDTH = 1280;
 
 class NotConfigured extends Error {
   constructor() {
@@ -224,6 +228,14 @@ class PuppeteerPage implements BrowserPage {
 
   async blank(): Promise<void> {
     await this.page.goto("about:blank");
+  }
+
+  /** The visible part of the page only (no full-page capture), cut to SHOT_MAX_WIDTH when the viewport is wider. */
+  async screenshot(): Promise<Uint8Array> {
+    const viewport = this.page.viewport();
+    const clip =
+      viewport !== null && viewport.width > SHOT_MAX_WIDTH ? { clip: { x: 0, y: 0, width: SHOT_MAX_WIDTH, height: viewport.height } } : {};
+    return this.page.screenshot({ type: "jpeg", quality: SHOT_QUALITY, ...clip });
   }
 }
 
