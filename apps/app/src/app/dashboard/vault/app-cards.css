@@ -1,0 +1,252 @@
+/* The Vault page's app cards. Every card has the same four parts in the same order (header, description, the
+   connected account, footer), and the footer is pinned to the bottom, so cards sharing a row keep their buttons on
+   one line whatever state each is in. */
+
+.app-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.app-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 16px;
+  /* The page is white, so a card stands apart by the same soft fill as the panels beside it. */
+  background: var(--v2-group);
+  color: var(--v2-ink);
+}
+
+.app-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.app-card-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--v2-dent);
+}
+.app-card.is-loading .app-card-ico { opacity: 0.6; }
+.app-card-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.app-card-title h3 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--v2-ink);
+  font-family: var(--look-head-font);
+  font-size: 16px;
+  font-weight: var(--look-head-weight);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-card-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.app-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--v2-dent);
+  color: var(--v2-ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.app-card.is-on .app-pill--status {
+  background: var(--success-soft);
+  color: var(--success);
+  font-weight: 600;
+}
+.app-card.is-off .app-pill--status,
+.app-card.is-loading .app-pill--status {
+  color: var(--v2-ink-muted);
+}
+.app-card.is-pending .app-pill--status {
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-weight: 600;
+}
+/* Only a connection still being set up gets a dot, and it beats. */
+.app-card.is-pending .app-pill--status::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+  animation: app-card-pulse 1.4s ease-in-out infinite;
+}
+@keyframes app-card-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-card.is-pending .app-pill--status::before { animation: none; }
+}
+
+/* Clamped so one long description cannot make its card, and with it the whole row, taller; the full text is the
+   element's title. */
+.app-card-desc {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--v2-ink-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.app-card-account {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--v2-dent);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.app-card-who {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  margin: 0;
+}
+.app-card-who b {
+  overflow: hidden;
+  color: var(--v2-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-card-who span { color: var(--v2-ink-muted); }
+.app-card-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.app-card-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--v2-accent);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.app-card-link:hover:not(:disabled) { text-decoration: underline; }
+.app-card-link:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--v2-accent);
+  outline-offset: 2px;
+}
+.app-card-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.app-card-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 4px;
+  color: var(--v2-ink-secondary);
+}
+.app-card-readout p { margin: 0; }
+.app-card-readout a { color: var(--v2-accent); }
+
+.app-card-notice,
+.app-card-confirm {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.app-card-notice {
+  background: var(--warning-soft);
+  color: var(--v2-ink-secondary);
+}
+.app-card-confirm {
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.app-card-form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.app-card-form .field-label {
+  margin: 0;
+  color: var(--v2-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.app-card-hint {
+  margin: 0 0 4px;
+  color: var(--v2-ink-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.app-card-form .input { width: 100%; }
+
+/* margin-top: auto is what pins the buttons to the bottom of a card stretched to its row's height. */
+.app-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 30px;
+  margin-top: auto;
+}
+/* Disconnect, Cancel and the like: present, but quieter than the step the card is for. */
+.app-card .app-card-ghost {
+  background: transparent;
+  box-shadow: none;
+  color: var(--v2-ink-secondary);
+}
+.app-card .app-card-ghost:hover:not(:disabled) {
+  background: var(--v2-dent);
+  color: var(--v2-ink);
+}
+.app-card .app-card-danger {
+  background: var(--danger-soft);
+  box-shadow: none;
+  color: var(--danger);
+}
+.app-card .app-card-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 18%, var(--v2-surface));
+}
+.app-card-unavailable {
+  color: var(--v2-ink-muted);
+  font-size: 12.5px;
+  line-height: 30px;
+}

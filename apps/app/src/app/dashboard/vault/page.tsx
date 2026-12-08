@@ -5,7 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BadgeCheck, Check, LockKeyhole, LockKeyholeOpen, X } from "@/components/ui/icons";
-import { Banner, Button, Input, FieldLabel, Tag } from "@/components/ui";
+import { Banner, Input, FieldLabel } from "@/components/ui";
+import "./app-cards.css";
 import { getSupabase } from "@/lib/supabase";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { ApiError, apiGet, authFetch, getOAuthConnectCode, getTelegramLinkCode } from "@/lib/api";
@@ -175,6 +176,10 @@ export default function VaultPage() {
   // kept so saves can merge the twitter key without clobbering anything
   // else the user set (same pattern as the "You" page).
   const [twitterUsernameInput, setTwitterUsernameInput] = useState("");
+  // The link and handle fields stay folded until asked for: always open, they made one card twice its neighbours'
+  // height and sat under a button that did the same thing.
+  const [linkedinFormOpen, setLinkedinFormOpen] = useState(false);
+  const [twitterFormOpen, setTwitterFormOpen] = useState(false);
   const [personaProfile, setPersonaProfile] = useState<Record<string, unknown>>({});
   // Whether this server encrypts app tokens in its database. Unknown until it has answered.
   const [tokensEncrypted, setTokensEncrypted] = useState<boolean | null>(null);
@@ -474,6 +479,7 @@ export default function VaultPage() {
             setLinkedinNotice(
               "Connected. Paste your LinkedIn profile link below so your agent can read your profile. The LinkedIn sign-in alone does not say which profile is yours.",
             );
+            setLinkedinFormOpen(true);
           }
         })();
       }
@@ -557,6 +563,7 @@ export default function VaultPage() {
       });
       if (res.ok) {
         setTwitterUsernameInput("");
+        setTwitterFormOpen(false);
         const sb = getSupabase();
         const { data: { session } } = await sb.auth.getSession();
         if (session?.access_token) {
@@ -675,10 +682,10 @@ export default function VaultPage() {
         return;
       }
       if (!conn.linkedin.read) {
-        // Signed in, profile not read yet. Reading is driven by the profile link, so point at the paste field
+        // Signed in, profile not read yet. Reading is driven by the profile link, so open the paste field
         // instead of starting a read that would skip.
         setLinkedinNotice("Paste your LinkedIn profile link below so your agent can read your profile.");
-        document.getElementById("linkedin-profile-url-input")?.focus();
+        setLinkedinFormOpen(true);
         return;
       }
       await connectLinkedIn();
@@ -703,8 +710,8 @@ export default function VaultPage() {
       return;
     }
     if (id === "twitter") {
-      // No OAuth for Twitter — jump the user to the username input.
-      document.getElementById("twitter-username-input")?.focus();
+      // No OAuth for Twitter: connecting is typing the handle.
+      setTwitterFormOpen(true);
       return;
     }
     if (id === "github" || id === "notion") {
@@ -739,17 +746,22 @@ export default function VaultPage() {
   // An API that does not say which apps it has (an older one) is taken to have them all.
   const notSetUp = (provider: string) => (setUp[provider] === false ? NOT_SET_UP : undefined);
 
+  const linkedinLinked = conn.linkedin.signedIn || conn.linkedin.read;
+  // Without the service that reads public profiles, a pasted link would be saved and never read.
+  const linkedinLinkUsable = setUp.linkedin_profile !== false;
+  const twitterLinked = !!conn.twitter.username;
+
   const connectorCards = [
     {
-      connected: conn.linkedin.signedIn || conn.linkedin.read || linkedinScraping,
+      connected: linkedinLinked || linkedinScraping,
       card: (
-<ConnectorCard
+        <ConnectorCard
           key="linkedin"
           id="linkedin"
           unavailable={notSetUp("linkedin")}
           icon={<AppLogo app="linkedin" />}
           name="LinkedIn"
-          connected={conn.linkedin.signedIn || conn.linkedin.read}
+          connected={linkedinLinked}
           pending={linkedinScraping}
           pendingLabel="Reading…"
           loading={loading}
@@ -760,42 +772,58 @@ export default function VaultPage() {
               ? "Your agent knows your LinkedIn and may post for you. It asks you before each post."
               : "Connecting shares your name and photo, nothing else. Your agent never posts unless you press Allow posting."
           }
-          meta={
-            linkedinScraping
-              ? "Reading your profile from LinkedIn. This usually takes one or two minutes."
-              : conn.linkedin.read
-                ? `${conn.linkedin.write ? "Can post" : "Cannot post"} · Last read ${timeAgo(conn.linkedin.lastReadIso) || "recently"}`
-                : conn.linkedin.signedIn
-                  ? linkedinNotice ||
-                    `Connected${conn.linkedin.name ? ` as ${conn.linkedin.name}` : ""}. ${conn.linkedin.write ? "Can post" : "Cannot post"}.`
-                  : linkedinNotice || undefined
+          permission={conn.linkedin.write ? "Can post" : "Read only"}
+          account={
+            linkedinLinked || linkedinScraping
+              ? {
+                  title: conn.linkedin.name || "Your LinkedIn profile",
+                  detail: linkedinScraping
+                    ? "Reading your profile. This usually takes one or two minutes."
+                    : conn.linkedin.read
+                      ? `Last read ${timeAgo(conn.linkedin.lastReadIso) || "recently"}`
+                      : "Profile not read yet",
+                  tools: [
+                    ...(conn.linkedin.read
+                      ? [{ label: "Read again", onClick: () => void connectLinkedIn(true), disabled: linkedinScraping }]
+                      : []),
+                    ...(linkedinLinkUsable && !linkedinFormOpen
+                      ? [
+                          {
+                            label: conn.linkedin.read ? "Use another link" : "Add profile link",
+                            onClick: () => setLinkedinFormOpen(true),
+                            disabled: linkedinScraping,
+                          },
+                        ]
+                      : []),
+                  ],
+                  readout: conn.linkedin.read ? (
+                    <>
+                      <p>{conn.linkedin.headline || "(no headline set)"}</p>
+                      {(conn.linkedin.currentTitle || conn.linkedin.currentCompany) && (
+                        <p>
+                          Current: {conn.linkedin.currentTitle || "not set"}
+                          {conn.linkedin.currentCompany ? ` @ ${conn.linkedin.currentCompany}` : ""}
+                        </p>
+                      )}
+                      <p>
+                        {conn.linkedin.skillsCount ?? 0} skill{conn.linkedin.skillsCount === 1 ? "" : "s"} ·{" "}
+                        {conn.linkedin.postsCount ?? 0} recent post{conn.linkedin.postsCount === 1 ? "" : "s"}
+                      </p>
+                      {conn.linkedin.profileUrl && (
+                        <a href={conn.linkedin.profileUrl} target="_blank" rel="noreferrer">
+                          View the profile we scraped ↗
+                        </a>
+                      )}
+                    </>
+                  ) : undefined,
+                }
+              : undefined
           }
-          extra={
-            conn.linkedin.read ? (
-              <div className="what-we-read">
-                <div><strong>What your agent read:</strong> {conn.linkedin.headline || "(no headline set)"}</div>
-                {(conn.linkedin.currentTitle || conn.linkedin.currentCompany) && (
-                  <div>
-                    Current: {conn.linkedin.currentTitle || "not set"}
-                    {conn.linkedin.currentCompany ? ` @ ${conn.linkedin.currentCompany}` : ""}
-                  </div>
-                )}
-                <div>
-                  {conn.linkedin.skillsCount ?? 0} skill{conn.linkedin.skillsCount === 1 ? "" : "s"} ·{" "}
-                  {conn.linkedin.postsCount ?? 0} recent post{conn.linkedin.postsCount === 1 ? "" : "s"}
-                </div>
-                {conn.linkedin.profileUrl && (
-                  <div>
-                    <a href={conn.linkedin.profileUrl} target="_blank" rel="noreferrer">
-                      View the profile we scraped ↗
-                    </a>
-                  </div>
-                )}
-              </div>
-            ) : undefined
+          // Once the profile is read, or while the open field already explains the next step, the notice is stale.
+          notice={
+            !conn.linkedin.read && !linkedinScraping && !linkedinFormOpen ? linkedinNotice ?? undefined : undefined
           }
           connectLabel="Connect LinkedIn"
-          permission={conn.linkedin.write ? "Can post" : undefined}
           confirmNote={
             conn.linkedin.write
               ? "This signs your agent out of LinkedIn, removes what it read and the right to post."
@@ -805,53 +833,42 @@ export default function VaultPage() {
           onAskDisconnect={() => setConfirming("linkedin")}
           onCancelConfirm={() => setConfirming(null)}
           onConfirmDisconnect={() => disconnect("linkedin")}
-          secondaryActions={
-            confirming
-              ? []
-              : [
-                  ...(conn.linkedin.read
-                    ? [{ label: "Refresh now", onClick: () => void connectLinkedIn(true), disabled: linkedinScraping }]
-                    : []),
-                  ...((conn.linkedin.signedIn || conn.linkedin.read) && !conn.linkedin.write
-                    ? [{ label: "Allow posting", onClick: () => oauthLinkedIn(true) }]
-                    : []),
-                ]
-          }
-          // Without the service that reads public profiles, a pasted link or handle would be saved and never read.
-          footer={
-            setUp.linkedin_profile === false ? undefined : (
-            <div className="linkedin-url-footer">
-              <FieldLabel htmlFor="linkedin-profile-url-input">LinkedIn profile link</FieldLabel>
-              <p className="field-hint">
-                {conn.linkedin.read
-                  ? "Wrong profile above? Paste your exact profile link to fix it."
-                  : "Paste your profile link and press \u201cUse this link\u201d. That is how your agent finds your profile: the LinkedIn sign-in alone does not say which one is yours."}
-              </p>
-              <div className="linkedin-url-row">
-                <Input
-                  id="linkedin-profile-url-input"
-                  type="text"
-                  placeholder="https://www.linkedin.com/in/your-name"
-                  value={linkedinUrlInput}
-                  onChange={(e) => setLinkedinUrlInput(e.target.value)}
-                  disabled={working === "linkedin" || linkedinScraping}
-                />
-                <Button
-                  size="sm"
-                  variant="tertiary"
-                  disabled={!linkedinUrlInput.trim() || working === "linkedin" || linkedinScraping}
-                  onClick={() => {
+          actions={[
+            ...(linkedinLinked && !conn.linkedin.write
+              ? [{ label: "Allow posting", onClick: () => oauthLinkedIn(true) }]
+              : []),
+            // A profile can be read from its link alone, before or without the LinkedIn sign-in.
+            ...(!linkedinLinked && !linkedinScraping && linkedinLinkUsable
+              ? [{ label: "Paste profile link", onClick: () => setLinkedinFormOpen(true), ghost: true }]
+              : []),
+          ]}
+          form={
+            linkedinLinkUsable
+              ? {
+                  open: linkedinFormOpen,
+                  inputId: "linkedin-profile-url-input",
+                  label: "LinkedIn profile link",
+                  hint: conn.linkedin.read
+                    ? "Wrong profile? Paste your exact profile link to fix it."
+                    : "That is how your agent finds your profile: the LinkedIn sign-in alone does not say which one is yours.",
+                  placeholder: "https://www.linkedin.com/in/your-name",
+                  value: linkedinUrlInput,
+                  onChange: setLinkedinUrlInput,
+                  submitLabel: "Use this link",
+                  busy: working === "linkedin" || linkedinScraping,
+                  onSubmit: () => {
                     const url = linkedinUrlInput.trim();
                     if (!url) return;
                     void connectLinkedIn(true, url);
                     setLinkedinUrlInput("");
-                  }}
-                >
-                  Use this link
-                </Button>
-              </div>
-            </div>
-            )
+                    setLinkedinFormOpen(false);
+                  },
+                  onCancel: () => {
+                    setLinkedinUrlInput("");
+                    setLinkedinFormOpen(false);
+                  },
+                }
+              : undefined
           }
         />
       ),
@@ -870,9 +887,13 @@ export default function VaultPage() {
           working={working === "calendar"}
           confirming={confirming === "calendar"}
           description="Your agent reads your calendar, titles and times included, and can add or remove events. When someone else's agent asks for a change, your rules decide: by default it waits for your yes."
-          meta={conn.calendar.connected ? "Reading your primary calendar" : undefined}
+          account={
+            conn.calendar.connected
+              ? { title: "Your primary calendar", detail: "Reads events and can add or remove them" }
+              : undefined
+          }
           connectLabel="Let my agent use my calendar"
-          permission={conn.calendar.connected ? "Can edit" : undefined}
+          permission="Can edit"
           confirmNote={googleSiblingsNote(conn, "calendar")}
           onConnect={() => handleConnect("calendar")}
           onAskDisconnect={() => setConfirming("calendar")}
@@ -895,9 +916,9 @@ export default function VaultPage() {
           working={working === "email"}
           confirming={confirming === "email"}
           description="Your agent can search your inbox and send mail for you when you ask it to in chat."
-          meta={conn.email.connected ? "Read + send via Gmail" : undefined}
+          account={conn.email.connected ? { title: "Your Gmail inbox", detail: "Read and send" } : undefined}
           connectLabel="Let my agent send mail for me"
-          permission={conn.email.connected ? "Can send" : undefined}
+          permission="Can send"
           confirmNote={googleSiblingsNote(conn, "email")}
           onConnect={() => handleConnect("email")}
           onAskDisconnect={() => setConfirming("email")}
@@ -920,9 +941,13 @@ export default function VaultPage() {
           working={working === "drive"}
           confirming={confirming === "drive"}
           description="Your agent makes documents, spreadsheets and folders in your Google Drive, and can open the ones it made. The rest of your Drive stays out of its reach."
-          meta={conn.drive.connected ? "Only the files it makes" : undefined}
+          account={
+            conn.drive.connected
+              ? { title: "Only the files it makes", detail: "The rest of your Drive stays closed to it" }
+              : undefined
+          }
           connectLabel="Let my agent make files in Drive"
-          permission={conn.drive.connected ? "Can create" : undefined}
+          permission="Can create"
           confirmNote={googleSiblingsNote(conn, "drive")}
           onConnect={() => handleConnect("drive")}
           onAskDisconnect={() => setConfirming("drive")}
@@ -944,6 +969,11 @@ export default function VaultPage() {
           working={working === "telegram"}
           confirming={confirming === "telegram"}
           description="Your agent can text with you on Telegram. Message it from your phone, and its replies show here too."
+          account={
+            conn.telegram.connected
+              ? { title: "Your Telegram chat", detail: "Replies there show here too" }
+              : undefined
+          }
           connectLabel="Let my agent text me on Telegram"
           unavailable={TELEGRAM_BOT ? notSetUp("telegram") : NOT_SET_UP}
           confirmNote="Your agent will stop replying on Telegram."
@@ -955,7 +985,7 @@ export default function VaultPage() {
       ),
     },
     {
-      connected: !!conn.twitter.username || twitterScraping,
+      connected: twitterLinked || twitterScraping,
       card: (
         <ConnectorCard
           key="twitter"
@@ -963,79 +993,71 @@ export default function VaultPage() {
           unavailable={notSetUp("twitter")}
           icon={<AppLogo app="x" />}
           name="X (Twitter)"
-          connected={!!conn.twitter.username}
+          connected={twitterLinked}
           pending={twitterScraping}
           pendingLabel="Reading…"
           loading={loading}
           working={working === "twitter"}
           confirming={confirming === "twitter"}
           description="Your agent reads your public X posts to learn what you care about. It reads the public profile only, and posts nothing."
-          meta={
-            conn.twitter.read
-              ? `Read ${conn.twitter.tweetsCount ?? 0} tweet${conn.twitter.tweetsCount === 1 ? "" : "s"} · Last read ${timeAgo(conn.twitter.lastReadIso) || "recently"}`
-              : conn.twitter.username
-                ? twitterNotice || `Connected as @${conn.twitter.username}. The first read is under way.`
-                : twitterNotice || undefined
+          permission="Read only"
+          account={
+            twitterLinked || twitterScraping
+              ? {
+                  title: conn.twitter.username ? `@${conn.twitter.username}` : "Your X profile",
+                  detail: conn.twitter.read
+                    ? `Read ${conn.twitter.tweetsCount ?? 0} post${conn.twitter.tweetsCount === 1 ? "" : "s"} · Last read ${timeAgo(conn.twitter.lastReadIso) || "recently"}`
+                    : "The first read is under way",
+                  tools: [
+                    ...(conn.twitter.read
+                      ? [{ label: "Read again", onClick: () => void refreshTwitter(), disabled: twitterScraping }]
+                      : []),
+                    ...(notSetUp("twitter") || twitterFormOpen
+                      ? []
+                      : [{ label: "Change handle", onClick: () => setTwitterFormOpen(true) }]),
+                  ],
+                  readout: conn.twitter.read ? (
+                    <>
+                      <p>Your latest {conn.twitter.tweetsCount ?? 0} posts</p>
+                      {conn.twitter.interests && conn.twitter.interests.length > 0 && (
+                        <p>Currently into: {conn.twitter.interests.slice(0, 6).join(", ")}</p>
+                      )}
+                      <a href={`https://x.com/${conn.twitter.username}`} target="_blank" rel="noreferrer">
+                        View the profile we scraped ↗
+                      </a>
+                    </>
+                  ) : undefined,
+                }
+              : undefined
           }
-          extra={
-            conn.twitter.read ? (
-              <div className="what-we-read">
-                <div><strong>What your agent read:</strong> your latest {conn.twitter.tweetsCount ?? 0} posts</div>
-                {conn.twitter.interests && conn.twitter.interests.length > 0 && (
-                  <div>
-                    Currently into: {conn.twitter.interests.slice(0, 6).join(", ")}
-                  </div>
-                )}
-                <div>
-                  <a href={`https://x.com/${conn.twitter.username}`} target="_blank" rel="noreferrer">
-                    View the profile we scraped ↗
-                  </a>
-                </div>
-              </div>
-            ) : undefined
-          }
+          notice={!conn.twitter.read ? twitterNotice ?? undefined : undefined}
           connectLabel="Add my username"
           confirmNote="This clears your saved username and any scraped post data."
           onConnect={() => handleConnect("twitter")}
           onAskDisconnect={() => setConfirming("twitter")}
           onCancelConfirm={() => setConfirming(null)}
           onConfirmDisconnect={() => disconnect("twitter")}
-          secondaryActions={
-            conn.twitter.read && !confirming
-              ? [
-                  { label: "Refresh now", onClick: () => void refreshTwitter(), disabled: twitterScraping },
-                ]
-              : []
-          }
-          footer={
-            notSetUp("twitter") ? undefined : (
-            <div className="linkedin-url-footer">
-              <FieldLabel htmlFor="twitter-username-input">Twitter / X username</FieldLabel>
-              <p className="field-hint">
-                {conn.twitter.username
-                  ? "Wrong handle above? Paste your exact handle to fix it."
-                  : "Know your handle? Paste it, and your agent reads your public X profile from there."}
-              </p>
-              <div className="linkedin-url-row">
-                <Input
-                  id="twitter-username-input"
-                  type="text"
-                  placeholder="@handle or https://x.com/handle"
-                  value={twitterUsernameInput}
-                  onChange={(e) => setTwitterUsernameInput(e.target.value)}
-                  disabled={working === "twitter"}
-                />
-                <Button
-                  size="sm"
-                  variant="tertiary"
-                  disabled={!twitterUsernameInput.trim() || working === "twitter"}
-                  onClick={() => void saveTwitterUsername()}
-                >
-                  Use this handle
-                </Button>
-              </div>
-            </div>
-            )
+          form={
+            notSetUp("twitter")
+              ? undefined
+              : {
+                  open: twitterFormOpen,
+                  inputId: "twitter-username-input",
+                  label: "X username",
+                  hint: conn.twitter.username
+                    ? "Wrong handle? Paste your exact handle to fix it."
+                    : "Your agent reads your public X profile from there.",
+                  placeholder: "@handle or https://x.com/handle",
+                  value: twitterUsernameInput,
+                  onChange: setTwitterUsernameInput,
+                  submitLabel: "Use this handle",
+                  busy: working === "twitter",
+                  onSubmit: () => void saveTwitterUsername(),
+                  onCancel: () => {
+                    setTwitterUsernameInput("");
+                    setTwitterFormOpen(false);
+                  },
+                }
           }
         />
       ),
@@ -1054,11 +1076,13 @@ export default function VaultPage() {
           working={working === "github"}
           confirming={confirming === "github"}
           description="Your agent reads your GitHub profile to learn what you build. It reads only, and never changes your repositories."
-          meta={
+          permission="Read only"
+          account={
             conn.github.connected
-              ? conn.github.username
-                ? `Connected as @${conn.github.username}`
-                : "Connected"
+              ? {
+                  title: conn.github.username ? `@${conn.github.username}` : "Your GitHub account",
+                  detail: "Your profile, not your code",
+                }
               : undefined
           }
           connectLabel="Connect my GitHub"
@@ -1084,8 +1108,13 @@ export default function VaultPage() {
           working={working === "notion"}
           confirming={confirming === "notion"}
           description="Your agent reads and writes the Notion pages you pick when you connect. Pages you do not pick stay out of its reach."
+          account={
+            conn.notion.connected
+              ? { title: "The pages you picked", detail: "Other pages stay out of its reach" }
+              : undefined
+          }
           connectLabel="Connect my Notion"
-          permission={conn.notion.connected ? "Can edit" : undefined}
+          permission="Can edit"
           confirmNote="Your agent will lose access to your Notion pages."
           onConnect={() => handleConnect("notion")}
           onAskDisconnect={() => setConfirming("notion")}
@@ -1162,7 +1191,7 @@ export default function VaultPage() {
         {connectedCards.length === 0 ? (
           <section className="connections-section">
             <h2>Apps your agent can use</h2>
-            <div className="connectors-grid">{connectorCards.map((c) => c.card)}</div>
+            <div className="app-cards-grid">{connectorCards.map((c) => c.card)}</div>
           </section>
         ) : (
           <>
@@ -1170,14 +1199,14 @@ export default function VaultPage() {
               <h2>
                 Connected <span>{connectedCards.length}</span>
               </h2>
-              <div className="connectors-grid">{connectedCards.map((c) => c.card)}</div>
+              <div className="app-cards-grid">{connectedCards.map((c) => c.card)}</div>
             </section>
             {notConnectedCards.length > 0 && (
               <section className="connections-section">
                 <h2>
                   Not connected <span>{notConnectedCards.length}</span>
                 </h2>
-                <div className="connectors-grid">{notConnectedCards.map((c) => c.card)}</div>
+                <div className="app-cards-grid">{notConnectedCards.map((c) => c.card)}</div>
               </section>
             )}
           </>
@@ -1374,10 +1403,40 @@ function VaultCheck({ ok, children }: { ok: boolean; children: React.ReactNode }
   );
 }
 
-interface SecondaryAction {
+interface CardAction {
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  /** Drawn as plain text: a way round the card's main step, not a step of its own. */
+  ghost?: boolean;
+}
+
+/** Which account the agent holds for an app, said once, under the card's description. */
+interface CardAccount {
+  /** The name, handle or place connected: "@handle", "Your primary calendar". */
+  title: string;
+  /** One quiet line under it: when it was last read, or what the agent may do there. */
+  detail?: string;
+  /** Small text actions that belong to this account, such as reading it again. */
+  tools?: CardAction[];
+  /** What the agent read, folded until asked for so a card that has read something keeps its neighbours' size. */
+  readout?: React.ReactNode;
+}
+
+/** A field the card opens on demand, such as LinkedIn's profile link. Its buttons take the footer while open. */
+interface CardForm {
+  open: boolean;
+  inputId: string;
+  label: string;
+  hint: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  submitLabel: string;
+  /** While true the field and its submit button are disabled: a read is starting or already running. */
+  busy: boolean;
+  onSubmit: () => void;
+  onCancel: () => void;
 }
 
 interface ConnectorCardProps {
@@ -1394,15 +1453,11 @@ interface ConnectorCardProps {
   working: boolean;
   confirming: boolean;
   description: string;
-  meta?: string;
-  /** Short badge next to the status pill for connections that can act on
-   *  the user's behalf (post, send), not just read — e.g. "Can post",
-   *  "Can send". Omit for read-only connections. */
+  /** What the connection may do, shown beside the status once connected: "Can edit", "Read only". */
   permission?: string;
-  /** Extra content (e.g. a "what we actually read" preview) rendered
-   *  between the meta line and the action buttons. Only shown when
-   *  `connected`. */
-  extra?: React.ReactNode;
+  account?: CardAccount;
+  /** A message about the last thing tried on this card, such as a read that did not start. */
+  notice?: string;
   connectLabel: string;
   /** Why this app cannot be connected on this server yet. Shown where the connect button would be. */
   unavailable?: string;
@@ -1412,20 +1467,14 @@ interface ConnectorCardProps {
   onAskDisconnect: () => void;
   onCancelConfirm: () => void;
   onConfirmDisconnect: () => void;
-  /** Extra buttons shown next to Disconnect once connected — e.g. a manual
-   *  "Refresh now". Without these, a connected card offered no action
-   *  except disconnecting, so a stuck or stale connection had no in-place
-   *  fix short of a full disconnect + reconnect. */
-  secondaryActions?: SecondaryAction[];
-  /** Rendered at the very bottom of the card, in every state (connected,
-   *  pending, not connected) — unlike `extra`, which only shows once
-   *  connected. Used for things that need to work regardless of state,
-   *  e.g. LinkedIn's "paste your profile URL" correction, which has to be
-   *  reachable both before first connecting and after a wrong auto-match. */
-  footer?: React.ReactNode;
+  /** Footer buttons beside the main one. Without them a connected card offered nothing but Disconnect, so a
+   *  connection missing a right (posting) had no in-place fix short of a full disconnect and reconnect. */
+  actions?: CardAction[];
+  form?: CardForm;
 }
 
 function ConnectorCard({
+  id,
   icon,
   name,
   connected,
@@ -1435,9 +1484,9 @@ function ConnectorCard({
   working,
   confirming,
   description,
-  meta,
   permission,
-  extra,
+  account,
+  notice,
   connectLabel,
   unavailable,
   confirmNote,
@@ -1445,74 +1494,166 @@ function ConnectorCard({
   onAskDisconnect,
   onCancelConfirm,
   onConfirmDisconnect,
-  secondaryActions,
-  footer,
+  actions = [],
+  form,
 }: ConnectorCardProps) {
+  const [readoutOpen, setReadoutOpen] = useState(false);
   const statusText = loading
-    ? "…"
+    ? "Checking…"
     : pending
       ? pendingLabel || "Working…"
       : connected
         ? "Connected"
         : "Not connected";
+  const tone = loading ? "is-loading" : pending ? "is-pending" : connected ? "is-on" : "is-off";
+  const confirmOpen = confirming && connected;
+  const formOpen = !!form?.open && !confirmOpen;
+  const formId = form ? `${form.inputId}-form` : undefined;
+  const nameId = `app-card-${id}-name`;
+  const readoutId = `app-card-${id}-readout`;
+  const tools = confirmOpen ? [] : (account?.tools ?? []);
+  const canSubmit = !!form && !!form.value.trim() && !form.busy;
+
+  let footer: React.ReactNode;
+  if (confirmOpen) {
+    footer = (
+      <>
+        <button type="button" className="pd-btn app-card-ghost" onClick={onCancelConfirm}>
+          Cancel
+        </button>
+        <button type="button" className="pd-btn app-card-danger" onClick={onConfirmDisconnect} disabled={working}>
+          {working ? "Disconnecting…" : "Disconnect"}
+        </button>
+      </>
+    );
+  } else if (formOpen && form) {
+    footer = (
+      <>
+        <button type="button" className="pd-btn app-card-ghost" onClick={form.onCancel}>
+          Cancel
+        </button>
+        <button type="submit" form={formId} className="pd-btn pd-btn--primary" disabled={!canSubmit}>
+          {form.submitLabel}
+        </button>
+      </>
+    );
+  } else {
+    const extra = actions.map((action) => (
+      <button
+        key={action.label}
+        type="button"
+        className={action.ghost ? "pd-btn app-card-ghost" : "pd-btn"}
+        onClick={action.onClick}
+        disabled={action.disabled || working}
+      >
+        {action.label}
+      </button>
+    ));
+    footer = connected ? (
+      <>
+        <button type="button" className="pd-btn app-card-ghost" onClick={onAskDisconnect}>
+          Disconnect
+        </button>
+        {extra}
+      </>
+    ) : (
+      <>
+        {extra}
+        {unavailable ? (
+          <span className="app-card-unavailable">{unavailable}</span>
+        ) : (
+          <button type="button" className="pd-btn pd-btn--primary" onClick={onConnect} disabled={working}>
+            {working ? "Opening…" : connectLabel}
+          </button>
+        )}
+      </>
+    );
+  }
+
   return (
-    <div
-      className={`connector-card ${
-        loading ? "loading" : pending ? "pending" : connected ? "" : "disconnected"
-      }`}
-    >
-      <span className="ico" aria-hidden="true">{icon}</span>
-      <div className="connector-main">
-      <div className="top-row">
-        <span className="name">{name}</span>
-        {permission && connected && <Tag>{permission}</Tag>}
-        <span className="status">{statusText}</span>
-      </div>
-      <p className="description">{description}</p>
-      {confirming && confirmNote && (
-        <p className="confirm-note">{confirmNote}</p>
-      )}
-      {connected && extra}
-      <div className="bottom-row">
-        {meta && !confirming && <span className="meta">{meta}</span>}
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {connected ? (
-            confirming ? (
-              <>
-                <Button size="sm" variant="tertiary" onClick={onCancelConfirm}>Cancel</Button>
-                <Button size="sm" variant="destructive" onClick={onConfirmDisconnect} disabled={working}>
-                  {working ? "…" : "Disconnect"}
-                </Button>
-              </>
-            ) : (
-              <>
-                {secondaryActions?.map((action) => (
-                  <Button
-                    key={action.label}
-                    size="sm"
-                    variant="tertiary"
-                    onClick={action.onClick}
-                    disabled={action.disabled ?? working}
-                  >
-                    {action.label}
-                  </Button>
-                ))}
-                <Button size="sm" variant="tertiary" onClick={onAskDisconnect}>
-                  Disconnect
-                </Button>
-              </>
-            )
-          ) : unavailable ? (
-            <span>{unavailable}</span>
-          ) : (
-            <Button size="sm" onClick={onConnect} disabled={working}>
-              {working ? "Opening…" : connectLabel}
-            </Button>
+    <article className={`app-card ${tone}`} aria-labelledby={nameId}>
+      <header className="app-card-head">
+        <span className="app-card-ico" aria-hidden="true">{icon}</span>
+        <div className="app-card-title">
+          <h3 id={nameId}>{name}</h3>
+          <div className="app-card-pills">
+            <span className="app-pill app-pill--status" aria-live="polite">{statusText}</span>
+            {permission && connected && !loading && <span className="app-pill">{permission}</span>}
+          </div>
+        </div>
+      </header>
+
+      <p className="app-card-desc" title={description}>{description}</p>
+
+      {account && (
+        <div className="app-card-account">
+          <p className="app-card-who">
+            <b>{account.title}</b>
+            {account.detail && <span>{account.detail}</span>}
+          </p>
+          {(tools.length > 0 || (account.readout && !confirmOpen)) && (
+            <div className="app-card-tools">
+              {account.readout && !confirmOpen && (
+                <button
+                  type="button"
+                  className="app-card-link"
+                  aria-expanded={readoutOpen}
+                  aria-controls={readoutId}
+                  onClick={() => setReadoutOpen((open) => !open)}
+                >
+                  {readoutOpen ? "Hide what it read" : "What it read"}
+                </button>
+              )}
+              {tools.map((tool) => (
+                <button
+                  key={tool.label}
+                  type="button"
+                  className="app-card-link"
+                  onClick={tool.onClick}
+                  disabled={tool.disabled || working}
+                >
+                  {tool.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {readoutOpen && account.readout && !confirmOpen && (
+            <div id={readoutId} className="app-card-readout">{account.readout}</div>
           )}
         </div>
-      </div>
-      {!confirming && footer}
-      </div>
-    </div>
+      )}
+
+      {notice && !confirmOpen && !formOpen && <p className="app-card-notice">{notice}</p>}
+      {confirmOpen && confirmNote && <p className="app-card-confirm">{confirmNote}</p>}
+
+      {formOpen && form && (
+        <form
+          id={formId}
+          className="app-card-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (canSubmit) form.onSubmit();
+          }}
+        >
+          <FieldLabel htmlFor={form.inputId}>{form.label}</FieldLabel>
+          <p className="app-card-hint">{form.hint}</p>
+          <Input
+            id={form.inputId}
+            type="text"
+            placeholder={form.placeholder}
+            value={form.value}
+            onChange={(event) => form.onChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") form.onCancel();
+            }}
+            disabled={form.busy}
+            // The field opens only when the person asked for it, so the cursor belongs in it.
+            autoFocus
+          />
+        </form>
+      )}
+
+      <footer className="app-card-foot">{footer}</footer>
+    </article>
   );
 }
