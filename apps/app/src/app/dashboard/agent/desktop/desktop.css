@@ -47,7 +47,7 @@
   --dk-r-row: 6px;
 
   /* The shell's own. */
-  --dk-r-win: 16px;
+  --dk-r-win: 12px;
   --dk-glass: rgba(255, 255, 255, 0.5);
   --dk-glass-text: rgba(0, 0, 0, 0.86);
   --dk-glass-hot: rgba(0, 0, 0, 0.1);
@@ -290,15 +290,15 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
+  height: 28px;
   padding-right: 10px;
   border-bottom: 1px solid var(--dk-line);
   background: var(--dk-bar);
   user-select: none;
 }
-.dk-win.is-tall .dk-win-bar { height: 52px; }
+.dk-win.is-tall .dk-win-bar { height: 38px; }
 .dk-lights { display: flex; align-items: center; gap: 8px; flex: none; height: 100%; padding: 0 4px 0 10px; }
-.dk-win.is-tall .dk-lights { padding-left: 19px; padding-right: 8px; }
+.dk-win.is-tall .dk-lights { padding-left: 13px; padding-right: 6px; }
 .dk-light {
   display: grid;
   place-items: center;
@@ -321,7 +321,7 @@
 .dk-win-title {
   overflow: hidden;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

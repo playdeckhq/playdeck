@@ -27,13 +27,14 @@ interface WindowKind {
 
 // Opened one after another, as a job of the agent opens them, the windows stand almost side by side, so all of
 // the job can be read at its end: the terminal top left, the browser beside it, files and mail below them, the
-// conversation down the right edge. Only the mail reaches a little over the browser.
+// conversation down the right edge. Only the mail reaches a little over the browser. The minimums stay under
+// those shares at the desktop's width inside the page (about 1,000px), or a window grows into its neighbour.
 export const WINDOWS: Readonly<Record<DeskApp, WindowKind>> = {
   chat: { tall: false, showTitle: true, min: { w: 280, h: 300 }, frame: { x: 0.745, y: 0.025, w: 0.245, h: 0.95 } },
-  terminal: { tall: false, showTitle: true, min: { w: 380, h: 200 }, frame: { x: 0.012, y: 0.025, w: 0.305, h: 0.45 } },
-  files: { tall: true, showTitle: false, min: { w: 460, h: 250 }, frame: { x: 0.026, y: 0.5, w: 0.362, h: 0.475 } },
+  terminal: { tall: false, showTitle: true, min: { w: 300, h: 200 }, frame: { x: 0.012, y: 0.025, w: 0.305, h: 0.45 } },
+  files: { tall: true, showTitle: false, min: { w: 360, h: 230 }, frame: { x: 0.026, y: 0.5, w: 0.362, h: 0.475 } },
   browser: { tall: true, showTitle: false, min: { w: 420, h: 260 }, frame: { x: 0.327, y: 0.012, w: 0.408, h: 0.52 } },
-  mail: { tall: false, showTitle: true, min: { w: 480, h: 260 }, frame: { x: 0.396, y: 0.465, w: 0.34, h: 0.51 } },
+  mail: { tall: false, showTitle: true, min: { w: 360, h: 240 }, frame: { x: 0.396, y: 0.465, w: 0.34, h: 0.51 } },
   schedules: { tall: false, showTitle: true, min: { w: 340, h: 240 }, frame: { x: 0.24, y: 0.1, w: 0.36, h: 0.62 } },
   record: { tall: true, showTitle: true, min: { w: 480, h: 240 }, frame: { x: 0.14, y: 0.14, w: 0.52, h: 0.64 } },
 };

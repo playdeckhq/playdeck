@@ -21,8 +21,20 @@ test("every window opens wholly on the desktop and above the dock, in the page a
 test("on a desktop smaller than a window's minimum the window is the size of the desktop", () => {
   const area = { w: 360, h: 420 };
   const rect = openingRect("mail", area, DOCK);
-  assert.deepEqual(rect, { x: 0, y: 96, w: 360, h: 260 });
-  assert.deepEqual(smallest("mail", area), { w: 360, h: 260 });
+  assert.deepEqual(rect, { x: 0, y: 116, w: 360, h: 240 });
+  assert.deepEqual(smallest("mail", area), { w: 360, h: 240 });
+});
+
+test("at the desktop's width inside the page, side-by-side windows do not grow into each other", () => {
+  const area = { w: 1060, h: 600 };
+  const right = (app: "terminal" | "files") => {
+    const rect = openingRect(app, area, DOCK);
+    return rect.x + rect.w;
+  };
+  assert.ok(right("terminal") <= openingRect("browser", area, DOCK).x, "the terminal stops before the browser");
+  assert.ok(right("files") <= openingRect("mail", area, DOCK).x, "files stops before the mail");
+  const mail = openingRect("mail", area, DOCK);
+  assert.ok(mail.x + mail.w <= openingRect("chat", area, DOCK).x, "the mail stops before the conversation");
 });
 
 test("a window left outside after the desktop shrank is brought back in, keeping its size when it fits", () => {
