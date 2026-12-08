@@ -6,8 +6,8 @@ import json
 import logging
 import re
 import uuid
-from collections.abc import Iterable
-from contextlib import aclosing
+from collections.abc import Iterable, Iterator
+from contextlib import aclosing, contextmanager
 from contextvars import ContextVar
 
 import config
@@ -42,8 +42,12 @@ def _persist_chat_message(
     """Best-effort write to `chat_messages`. Failures don't break the
     LLM turn — we log and move on. Skipped for agent-to-agent
     conversations (which use a `thread:<uuid>` conversation_id and
-    have their own DM-side persistence in dm_messages)."""
+    have their own DM-side persistence in dm_messages), and for a chat that
+    holds outside words (agent/workflow_runs.py): read back later, that text
+    would stand as the owner's own words."""
     if not conversation_id or conversation_id.startswith("thread:"):
+        return
+    if workflow_runs.carries_outside_words(conversation_id):
         return
     if not content:
         return
@@ -82,6 +86,8 @@ def _load_history_from_db(user_id: str, conversation_id: str, limit: int = 200) 
     produced it.
     """
     if not conversation_id or conversation_id.startswith("thread:"):
+        return []
+    if workflow_runs.carries_outside_words(conversation_id):
         return []
     try:
         sb = config.get_supabase()
@@ -731,6 +737,27 @@ def _refuse_owner_turn_tool(fn_name: str, is_external: bool, surface: str) -> di
     return {"status": "error", "error": "not_in_this_turn", "error_message": _NOT_IN_AN_OWNER_TURN}
 
 
+@contextmanager
+def _guarded_if_outside_words(
+    conversation_id: str, turn: workflow_runs.OutsideWordsTurn | None = None
+) -> Iterator[None]:
+    """
+    A turn in a chat that holds outside words (a workflow run started by a mail or a web call, or the owner going on in
+    that chat) asks the owner first and gets no OWNER_TURN_TOOLS (agent/workflow_runs.py says why). Security: the chat's
+    earlier text is in the model's history, so the owner writing in it does not make that text theirs. A streamed turn
+    enters this once per step and passes its one `turn`, so its computer's network mode is read once.
+    """
+    if not workflow_runs.carries_outside_words(conversation_id):
+        yield
+        return
+    token = _held_from_owner_turn_tools.set(True)
+    try:
+        with workflow_runs.asking_the_owner_first(turn=turn):
+            yield
+    finally:
+        _held_from_owner_turn_tools.reset(token)
+
+
 # Google's three apps, and the piece of a granted scope that shows each one is connected. The Vault page tells them
 # apart by the same pieces (apps/app, dashboard/vault/page.tsx), so the agent and that page name the same apps.
 _GOOGLE_APPS = (("Calendar", "calendar"), ("Gmail", "gmail"), ("Drive", "drive.file"))
@@ -999,7 +1026,7 @@ def _maybe_stage_approval(
     held = workflow_runs.hold(fn_name, fn_args)
     if held is not None:
         return held
-    if workflow_runs.needs_owner_yes(fn_name):
+    if workflow_runs.needs_owner_yes(fn_name, user_id):
         return _stage_for_outside_words(user_id, fn_name, fn_args, conversation_id)
     if not is_external:
         if fn_name in own_sends.TOOLS and not _is_seeded_user(user_id) and own_sends.mode(user_id) == own_sends.SHOW:
@@ -1102,11 +1129,13 @@ def _stage_owner_draft(user_id: str, fn_name: str, fn_args: dict, conversation_i
 
 def _stage_for_outside_words(user_id: str, fn_name: str, fn_args: dict, conversation_id: str | None) -> dict:
     """
-    A send asked for in a workflow run that a mail or a web call started (agent/workflow_runs.py says why): staged as
-    an approval card, whatever the owner's rules say, and run only on their yes (api/approvals.py). When the card
-    cannot be staged, nothing runs.
+    A tool call asked for in a chat that a mail or a web call started through a workflow (agent/workflow_runs.py says
+    why): staged as an approval card, whatever the owner's rules say, and run only on their yes (api/approvals.py).
+    When the card cannot be staged, nothing runs.
     """
-    summary = f"{workflow_runs.held_summary(fn_name, fn_args)}. Asked for in a workflow run that a mail or a web call started."
+    summary = (
+        f"{workflow_runs.held_summary(fn_name, fn_args)}. Asked for in a workflow chat that a mail or a web call started."
+    )
     try:
         row = config.get_supabase().table("pending_approvals").insert({
             "user_id":   user_id,
@@ -3197,7 +3226,7 @@ async def handle_user_message(
     # A test run's sends are held whoever started it; api/agent_events.py starts the hold itself to read what was held.
     is_test_run = surface == workflow_runs.SURFACE_TEST and not workflow_runs.is_holding()
     try:
-        with workflow_runs.holding_sends(is_test_run), activity.turn(
+        with workflow_runs.holding_sends(is_test_run), _guarded_if_outside_words(conversation_id), activity.turn(
             user_id, conversation_id, activity.surface_for(is_external, surface), message
         ) as feed:
             outcome = await _reply_to_message(
@@ -3683,11 +3712,12 @@ async def handle_user_message_stream(
             surface=surface,
             _engine=_engine,
         )
+        outside_words = workflow_runs.OutsideWordsTurn()
         async with aclosing(turn):
             while True:
                 # The tools a step runs reach the feed through activity.current() (run_command's live output). Set for
-                # one step at a time, never across this generator's yield.
-                with activity.stepping(feed):
+                # one step at a time, never across this generator's yield. So is the guard of a chat with outside words.
+                with activity.stepping(feed), _guarded_if_outside_words(conversation_id, outside_words):
                     try:
                         event = await anext(turn)
                     except StopAsyncIteration:

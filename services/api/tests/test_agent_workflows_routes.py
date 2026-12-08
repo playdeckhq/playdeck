@@ -67,6 +67,8 @@ class Body:
         self.output_pieces: list[str] = []
         self.output_fails = False
         self.exec_seconds = 0.0
+        # The computer's network mode its status answers, the body's default; None answers the status with a failure.
+        self.network_mode: str | None = "packages"
         self._printed = ""
         self._done = False
         self._lock = threading.Lock()
@@ -86,6 +88,12 @@ class Body:
             return self._workflows(method, path.removeprefix("/internal/agents/ada/workflows"), json)
         if path == "/internal/agents/ada/computer/exec":
             return self._exec(json)
+        if path == "/internal/agents/ada/computer/status":
+            if self.network_mode is None:
+                return httpx.Response(500, json={"error": "internal"})
+            return httpx.Response(200, json={
+                "name": "ada", "state": "active", "level": "verified", "mode": self.network_mode, "computer": {},
+            })
         if path.startswith("/internal/agents/ada/computer/output/"):
             return self._output(path)
         if path == "/internal/agents/ada/browser/screenshot":

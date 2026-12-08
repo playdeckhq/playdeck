@@ -17,13 +17,19 @@ orchestrator._maybe_stage_approval, the step both engines take before every tool
 stages an approval card, nor writes a receipt. It lasts for the block of holding_sends(), and turns started from inside
 it (a delegation) hold too, since they run in copies of its context.
 
-Runs started by outside words. A real run whose event carries input (a mail from a listed sender, a call to the
-private web link) is an owner's turn whose request holds someone else's text. Security: the owner's rules may let some
-sends run alone in their own turns, and that text must never reach them that way. So within asking_the_owner_first()
-every HELD_TOOLS call waits for the owner's yes on an approval card (orchestrator._maybe_stage_approval), whatever their
-rules say. SELF_STAGING_TOOLS are let through: each of them stages its own card on every call and does nothing else
-until the owner's yes, which runs it with a release key kept on that card. Commands and files on the agent's computer
-run as in any owner's turn.
+Runs started by outside words. A run whose event carries input (a mail from a listed sender, a call to the private
+web link) is an owner's turn whose request holds someone else's text. Security: that text must never act through the
+owner's tools on its own, nor send what the agent can read to a host it names. So within asking_the_owner_first() only
+OUTSIDE_WORDS_ALLOWED run directly: the agent's own files and a few reads of the owner's data inside Playdeck that
+take no address to reach. Commands (ALLOWED_OFF_THE_OPEN_NETWORK) run directly only while the computer's network is
+"off" or "packages", read from the body once per turn (OutsideWordsTurn). Every other tool, one added later included, waits for the owner's yes on an approval card
+(orchestrator._maybe_stage_approval), whatever their rules say. SELF_STAGING_TOOLS are let through: each of them stages
+its own card on every call and does nothing else until the owner's yes, which runs it with a release key kept on that
+card. In a test run, HELD_TOOLS are held before that.
+
+Such a run has a chat id of its own kind (outside_words_conversation_id). Its text is never written to the owner's
+chat history nor read back from it (orchestrator._persist_chat_message), so a later turn never takes it for the owner's
+words; and a turn that goes on in that chat asks the owner first in the same way, without OWNER_TURN_TOOLS.
 
 How a run ended (the pass rule). The request asks the agent to write a line starting "Could not do step <n>:" for any
 step it could not carry out. A run failed when its turn raised or its reply holds such a line; otherwise it passed (a
@@ -32,7 +38,9 @@ test) or is done (a real run). A held send counts as done for a test.
 
 from __future__ import annotations
 
+import logging
 import re
+import threading
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -41,6 +49,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from agent import body_client, own_sends
+
+logger = logging.getLogger(__name__)
 
 KIND_WORKFLOW = "workflow"
 SURFACE_RUN = "workflow"
@@ -82,8 +92,56 @@ HELD_TOOLS: frozenset[str] = own_sends.TOOLS | frozenset({
     "append_notion_blocks",
     "draft_gmail_reply",
     "draft_gmail_replies",
+}) | frozenset({
+    # Writes into the owner's own record: a test run must not leave facts, a brief, todos or a name behind it.
+    "remember_this",
+    "remember_this_structured",
+    "forget_this",
+    "append_to_my_brief",
+    "replace_my_brief",
+    "clear_my_brief",
+    "add_todo",
+    "update_my_name",
+    "refresh_my_style",
 })
-HELD = {"status": "held", "message": "Test run: this was held back and not sent."}
+# The only tools a run started by outside words may run without the owner's yes. Security: each either works on the
+# agent's own files (the first three, fixed scripts with no network) or only reads the owner's data inside Playdeck and
+# the agent's own mailbox, taking no address or link, so none of them can be aimed at a host the outside text names.
+# Anything not listed here or in ALLOWED_OFF_THE_OPEN_NETWORK is staged, every tool added later included.
+# tests/test_workflow_events.py checks every registered tool against this.
+OUTSIDE_WORDS_ALLOWED: frozenset[str] = frozenset({
+    "read_file",
+    "write_file",
+    "list_files",
+    "read_agent_mail",
+    "list_calendar_events",
+    "what_do_you_know_about_me",
+    "what_do_i_really_know_about",
+    "read_my_brief",
+    "list_my_todos",
+    "list_pending_meetings",
+    "get_current_time",
+    "calculate",
+})
+# Run without the owner's yes only while the computer cannot reach a host of the outside text's choosing: its network is
+# "off", or "packages", which lets only GET and HEAD to npm, PyPI and Debian and git fetch from GitHub
+# (services/agents/src/network.ts, PACKAGE_HOSTS). On "open", or when the mode cannot be read, they are staged.
+ALLOWED_OFF_THE_OPEN_NETWORK: frozenset[str] = frozenset({"run_command"})
+_NO_HOST_OF_ITS_CHOOSING = frozenset({"off", "packages"})
+# The writes into the owner's record, and the argument that says what each would write, for its one-line summary.
+_RECORD_WRITES: dict[str, tuple[str, ...]] = {
+    "remember_this": ("fact",),
+    "remember_this_structured": ("value",),
+    "forget_this": ("fact_statement",),
+    "append_to_my_brief": ("text",),
+    "replace_my_brief": ("content",),
+    "clear_my_brief": (),
+    "add_todo": ("title",),
+    "update_my_name": ("name",),
+    "refresh_my_style": (),
+}
+_OUTSIDE_WORDS_CHAT = "outside:"
+HELD ={"status": "held", "message": "Test run: this was held back and not sent."}
 # The HELD_TOOLS that never act on a call: each stages its own approval card, every time, in the owner's turns too
 # (mcp/tools/mail.py, mcp/tools/browser.py, mcp/tools/a2a_open.py, mcp/tools/brought_tools.py). Their card carries a
 # release key the owner's yes passes back, so staging them as other tools are staged would break that yes.
@@ -170,27 +228,75 @@ def holding_sends(active: bool = True) -> Iterator[list[dict]]:
         _held.reset(token)
 
 
-# Whether the current turn is a real run whose request carries outside words. A flag every copy of the context reads, so
-# a turn started from inside the run (a delegation) asks the owner first too.
-_outside_words: ContextVar[bool] = ContextVar("workflow_outside_words", default=False)
+class OutsideWordsTurn:
+    """One turn in a chat that holds outside words, with its computer's network mode read once for the whole turn."""
+
+    def __init__(self) -> None:
+        self._mode: str | None = None
+        self._read = False
+        self._lock = threading.Lock()
+
+    def network_mode(self, user_id: str) -> str | None:
+        """The network mode of the owner's computer, from the body, or None when it cannot be read."""
+        # A lock, as the turn's tools may ask from worker threads at once; the body is asked once all the same.
+        with self._lock:
+            if not self._read:
+                self._mode = _network_mode_from_the_body(user_id)
+                self._read = True
+            return self._mode
+
+
+def _network_mode_from_the_body(user_id: str) -> str | None:
+    try:
+        name = body_client.name_for_user(user_id)
+        if name is None:
+            return None
+        mode = body_client.computer_status(name).get("mode")
+    except (body_client.NoAgent, body_client.BodyRefused, body_client.BodyUnavailable, ValueError) as error:
+        logger.warning("[workflow_runs] %s: the computer's network mode could not be read: %s", user_id[:8], type(error).__name__)
+        return None
+    return mode if mode in body_client.NETWORK_MODES else None
+
+
+# The current turn when it is one in a chat that holds outside words, else None. Every copy of the context reads it, so a
+# turn started from inside the run (a delegation) asks the owner first too, and shares the network mode read for it.
+_outside_words: ContextVar[OutsideWordsTurn | None] = ContextVar("workflow_outside_words", default=None)
 
 
 @contextmanager
-def asking_the_owner_first(active: bool = True) -> Iterator[None]:
-    """Within this block, when `active`, every HELD_TOOLS call but SELF_STAGING_TOOLS waits for the owner's yes."""
+def asking_the_owner_first(active: bool = True, turn: OutsideWordsTurn | None = None) -> Iterator[None]:
+    """
+    Within this block, when `active`, every call but OUTSIDE_WORDS_ALLOWED and SELF_STAGING_TOOLS waits for the owner's
+    yes, and run_command does unless the computer cannot reach any host it names. `turn` is passed by a caller that
+    enters this block more than once for one turn (a streamed turn, step by step), so the mode is read only once.
+    """
     if not active:
         yield
         return
-    token = _outside_words.set(True)
+    token = _outside_words.set(turn or OutsideWordsTurn())
     try:
         yield
     finally:
         _outside_words.reset(token)
 
 
-def needs_owner_yes(tool: str) -> bool:
+def needs_owner_yes(tool: str, user_id: str) -> bool:
     """Whether this call must be staged for the owner's yes instead of run, because outside words started the turn."""
-    return _outside_words.get() and tool in HELD_TOOLS and tool not in SELF_STAGING_TOOLS
+    turn = _outside_words.get()
+    if turn is None or tool in OUTSIDE_WORDS_ALLOWED or tool in SELF_STAGING_TOOLS:
+        return False
+    if tool in ALLOWED_OFF_THE_OPEN_NETWORK:
+        return turn.network_mode(user_id) not in _NO_HOST_OF_ITS_CHOOSING
+    return True
+
+
+def outside_words_conversation_id() -> str:
+    """A new chat id for a run whose request carries outside words (carries_outside_words knows it again)."""
+    return f"{_OUTSIDE_WORDS_CHAT}{uuid.uuid4()}"
+
+
+def carries_outside_words(conversation_id: str | None) -> bool:
+    return bool(conversation_id) and conversation_id.startswith(_OUTSIDE_WORDS_CHAT)
 
 
 def is_holding() -> bool:
@@ -213,6 +319,10 @@ def held_summary(tool: str, args: dict) -> str:
     if tool == "browser_act":
         step = " ".join(part for part in (_first_text(args, ("action",)), _first_text(args, ("target",))) if part)
         return _short(f"Browser step: {step}" if step else "Browser step")
+    if tool in _RECORD_WRITES:
+        what = _first_text(args, _RECORD_WRITES[tool])
+        words = tool.replace("_", " ").capitalize()
+        return _short(f"{words}: {what}" if what else words)
     recipient = _first_text(args, ("to", "recipient", "target_name", "card_url", "entity_id", "target_agent_id", "url"))
     about = _first_text(args, ("subject", "title", "summary", "action", "slug", "tool", "task"))
     if recipient and about:

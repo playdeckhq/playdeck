@@ -44,9 +44,10 @@ owner changed or removed since is skipped, answered 200 with nothing run and not
 turn in a chat of its own, with surface "workflow", or "workflow_test" for a test run, in which every send is held back
 (workflow_runs.holding_sends). When the turn ends, its outcome goes back to the body's run route, the receipt is
 written ("Ran workflow <name>", "Tested workflow <name>"), and a real run's reply goes to Telegram as a schedule's does.
-A run whose input came from a mail or a web call is not filed in the owner's memory (sealed_memory.kept_out), and each
-send it asks for waits for the owner's yes on an approval card, whatever their rules say
-(workflow_runs.asking_the_owner_first).
+A run whose input came from a mail or a web call is not filed in the owner's memory (sealed_memory.kept_out), and its
+chat is one of outside words (workflow_runs.outside_words_conversation_id): kept out of the owner's chat history, and
+every tool it asks for but a few reads and the agent's own computer waits for the owner's yes on an approval card,
+whatever their rules say (workflow_runs.OUTSIDE_WORDS_ALLOWED).
 """
 
 from __future__ import annotations
@@ -576,12 +577,13 @@ async def run_workflow(event: workflow_runs.WorkflowEvent) -> None:
         reply, waiting, errored = "", 0, False
         held: list[dict] = []
         # A chat of its own for every run, as a schedule's (_turn says why); the body keeps it with the run.
-        conversation_id = str(uuid.uuid4())
+        # A run started by outside words gets a chat of that kind, which asks the owner first (handle_user_message).
+        if event.input is not None:
+            conversation_id = workflow_runs.outside_words_conversation_id()
+        else:
+            conversation_id = str(uuid.uuid4())
         try:
-            # A test holds every send; a real run started by outside words asks the owner first for each one.
-            with workflow_runs.holding_sends(event.test) as held, workflow_runs.asking_the_owner_first(
-                not event.test and event.input is not None
-            ):
+            with workflow_runs.holding_sends(event.test) as held:
                 outcome = await _workflow_turn(event, conversation_id)
             reply = str(outcome.get("reply") or "")
             waiting = _waiting_for_approval(outcome.get("actions_taken"))
