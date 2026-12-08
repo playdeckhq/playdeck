@@ -15,6 +15,14 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname, "../.."),
   transpilePackages: ['react-markdown', 'remark-gfm', 'vfile', 'unified', 'mdast-util-from-markdown', 'mdast-util-to-string', 'micromark', 'decode-named-character-reference'],
   allowedDevOrigins: ['app.playdeck.co'],
+  experimental: {
+    // With scope hoisting on, the production build of this Next version leaves three modules of
+    // @concordium/web-sdk out of every chunk while the SDK's chunk still asks for them, so loading the SDK
+    // (Verify with your Concordium wallet, proofs, the off switch) fails with "module factory is not
+    // available" on every page load. Off, every module is emitted. Check a build with
+    // apps/app/scripts/missing-modules.py before turning it back on.
+    turbopackScopeHoisting: false,
+  },
 
   // Security headers for agent-published pages. script-src is disabled
   // because the content is user/agent-generated HTML.
