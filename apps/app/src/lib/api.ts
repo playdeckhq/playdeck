@@ -236,6 +236,16 @@ export async function apiGet<T = unknown>(
 }
 
 /**
+ * A GET whose answer is a file, such as a picture, and not JSON. Never cached: the picture changes under one address.
+ * Fails with an ApiError, like the other calls, when the answer is not a success.
+ */
+export async function apiGetBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await authFetch(`${API_BASE}${path}`, { signal, cache: "no-store" });
+  if (!res.ok) throw await apiFailure(res);
+  return res.blob();
+}
+
+/**
  * Drop cache entries whose paths START WITH the prefix. Call after
  * mutations so the next GET pulls fresh state — e.g.
  * `invalidate("/api/groups/")` after creating, leaving, or archiving

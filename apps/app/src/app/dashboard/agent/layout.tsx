@@ -13,6 +13,7 @@ const TABS: readonly { href: string; label: string }[] = [
   { href: `${ROOT}/computer`, label: "Computer" },
   { href: `${ROOT}/mail`, label: "Mail" },
   { href: `${ROOT}/schedules`, label: "Schedules" },
+  { href: `${ROOT}/workflows`, label: "Workflows" },
   { href: `${ROOT}/browser`, label: "Browser" },
   { href: `${ROOT}/channels`, label: "Channels" },
 ];

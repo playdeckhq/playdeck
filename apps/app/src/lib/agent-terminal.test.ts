@@ -19,7 +19,7 @@ function screen() {
 }
 
 function run(fields: Partial<TerminalRun> & Pick<TerminalRun, "id">): TerminalRun {
-  return { by: "agent", cmd: "", state: "typing", exitCode: null, ms: null, stdout: "", stderr: "", cut: false, note: null, ...fields };
+  return { by: "agent", cmd: "", state: "typing", exitCode: null, ms: null, stdout: "", stderr: "", cut: false, note: null, stream: null, ...fields };
 }
 
 const PROMPT = "alex@computer:/workspace$ ";
@@ -152,4 +152,30 @@ test("a recording takes no keys, and playing it again starts the screen over", (
   assert.equal(shown.words(), `alex's computer\r\n${PROMPT}ls\r\nnotes\r\n${PROMPT}`);
   made.sync([]);
   assert.ok(shown.words().endsWith(`alex's computer\r\n${PROMPT}`));
+});
+
+test("output that streams while a command runs is written as it comes, and its answer adds only the rest", () => {
+  const { shown, made } = session();
+  made.sync([]);
+  const running = (stdout: string) => run({ id: "c1", cmd: "make", state: "running", stdout });
+  made.sync([running("")]);
+  made.sync([running("step 1\n")]);
+  made.sync([running("step 1\nstep 2")]);
+  assert.equal(shown.words(), `${PROMPT}make\r\nstep 1\r\nstep 2`);
+  made.sync([run({ id: "c1", cmd: "make", state: "done", exitCode: 0, stdout: "step 1\nstep 2\nstep 3\n" })]);
+  assert.equal(shown.words(), `${PROMPT}make\r\nstep 1\r\nstep 2\r\nstep 3\r\n${PROMPT}`, "nothing written twice");
+});
+
+test("when the whole output is not what streamed, the screen is drawn again from the runs", () => {
+  const { shown, made } = session();
+  made.banner(["alex's computer"]);
+  made.sync([run({ id: "c0", cmd: "pwd", state: "done", exitCode: 0, stdout: "/workspace\n" })]);
+  made.sync([run({ id: "c0", cmd: "pwd", state: "done", exitCode: 0, stdout: "/workspace\n" }), run({ id: "c1", cmd: "make", state: "running", stdout: "out\nerr\n" })]);
+  made.sync([
+    run({ id: "c0", cmd: "pwd", state: "done", exitCode: 0, stdout: "/workspace\n" }),
+    run({ id: "c1", cmd: "make", state: "done", exitCode: 2, stdout: "out\n", stderr: "err\n" }),
+  ]);
+  const redrawn = `alex's computer\r\n${PROMPT}pwd\r\n/workspace\r\n${PROMPT}make\r\nout\r\nerr\r\n[exit 2]\r\n${PROMPT}`;
+  assert.ok(shown.words().endsWith(redrawn));
+  assert.equal(shown.words().split("[exit 2]").length, 2, "the end is written once");
 });

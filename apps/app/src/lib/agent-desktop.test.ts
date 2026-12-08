@@ -234,3 +234,39 @@ test("a refusal of something the owner did themselves speaks to them, and every 
   const ran = { status: "done", exit_code: 0, error: "stopped" };
   assert.equal(inOwnerWords(ran), ran, "a command that ran is never reworded, whatever it carries");
 });
+
+test("a page read with a picture keeps when it was taken; a step without one keeps the last, a new page drops it", () => {
+  const read = play([
+    { type: "tool_call_start", id: "b1", name: "browser_open" },
+    { type: "tool_call_end", id: "b1", name: "browser_open", arguments: { url: "https://example.com" } },
+    { type: "tool_result", id: "b1", name: "browser_open", result: { status: "done", shot_at: 1765180800000, page: { url: "https://example.com/", title: "Example", text: "Hi" } } },
+  ]);
+  assert.equal(read.browser?.shotAt, 1765180800000);
+  const refused = play(
+    [
+      { type: "tool_call_start", id: "b2", name: "browser_act" },
+      { type: "tool_result", id: "b2", name: "browser_act", result: { status: "error", error: "refused", error_message: "No." } },
+    ],
+    read,
+  );
+  assert.equal(refused.browser?.shotAt, 1765180800000);
+  const next = play(
+    [
+      { type: "tool_call_start", id: "b3", name: "browser_open" },
+      { type: "tool_call_end", id: "b3", name: "browser_open", arguments: { url: "https://example.org" } },
+    ],
+    read,
+  );
+  assert.equal(next.browser?.shotAt, null);
+});
+
+test("a workflow tool opens the Workflows window and, once it answers, has the window ask again", () => {
+  const state = play([
+    { type: "tool_call_start", id: "w1", name: "save_workflow" },
+    { type: "tool_call_end", id: "w1", name: "save_workflow", arguments: { name: "Daily plan" } },
+    { type: "tool_result", id: "w1", name: "save_workflow", result: { status: "done" } },
+  ]);
+  assert.deepEqual(state.open, ["workflows"]);
+  assert.equal(state.workflowsChanged, 1);
+  assert.equal(state.schedulesChanged, 0);
+});

@@ -42,7 +42,7 @@ import { ApiError } from "@/lib/api";
 import { messageOf } from "@/lib/concordium";
 
 import { AboutPanel } from "./AboutPanel";
-import { BrowserApp, FilesApp, MailApp, RecordApp, SchedulesApp } from "./apps";
+import { BrowserApp, FilesApp, MailApp, RecordApp, SchedulesApp, WorkflowsApp } from "./apps";
 import { ChatApp } from "./ChatApp";
 import { DeskWindow } from "./DeskWindow";
 import { Dock } from "./Dock";
@@ -78,6 +78,10 @@ const WORKING_WORDS: Record<string, string> = {
   browser_close: "Closing the browser",
   read_agent_mail: "Reading its mail",
   send_agent_mail: "Writing a mail",
+  save_workflow: "Saving a workflow",
+  update_workflow: "Changing a workflow",
+  test_workflow: "Starting a test run",
+  run_workflow: "Starting a workflow",
 };
 
 /** How often the menu bar asks how the computer is. Asking never wakes it. */
@@ -227,7 +231,7 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
   const clock = useLocalClock();
   const { playback, play } = useReplay(recording, dispatch);
   const nextTurn = useCallback(() => setTurn((count) => count + 1), []);
-  useActivityFeed(live, feedBook, dispatch, nextTurn);
+  useActivityFeed(live, feedBook, desk.busy, dispatch, nextTurn);
 
   // Leaving the page ends a turn that is still streaming.
   useEffect(() => () => sending.current?.abort(), []);
@@ -452,7 +456,7 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
       case "browser": {
         const url = desk.browser?.url ?? "";
         const reload = live && url !== "" ? () => ask(`Open ${url} in your browser again.`) : null;
-        return <BrowserApp name={name} browser={desk.browser} canTakeOver={live && level === "facts"} onReload={reload} />;
+        return <BrowserApp name={name} browser={desk.browser} canTakeOver={live && level === "facts"} onReload={reload} showsPicture={live} />;
       }
       case "mail":
         return <MailApp name={name} drafts={desk.drafts} live={live} turn={turn} onDecide={live ? decide : null} deciding={deciding} />;
@@ -460,6 +464,8 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
         // Both counts only go up, so their sum changes whenever either does: after every turn, and as soon as a
         // schedule tool answered in the middle of one.
         return <SchedulesApp name={name} turn={turn + desk.schedulesChanged} />;
+      case "workflows":
+        return <WorkflowsApp name={name} turn={turn + desk.workflowsChanged} />;
       case "record":
         return <RecordApp userId={userId} turn={turn} />;
     }

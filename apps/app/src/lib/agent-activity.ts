@@ -13,6 +13,8 @@ import { FEED_CALL_PREFIX, type DeskAction, type FeedTurn } from "./agent-deskto
 
 export const ACTIVITY_PAGE_SIZE = 100;
 export const POLL_EVERY_MS = 3_000;
+/** While a turn runs, its terminal output comes through the feed, so it is read every second. */
+export const POLL_RUNNING_MS = 1_000;
 export const POLL_BACKED_OFF_MS = 15_000;
 /** Errors in a row after which the desktop asks less often, so a broken API is not asked every few seconds. */
 export const FAILURES_BEFORE_BACKING_OFF = 2;
@@ -28,7 +30,7 @@ const NOTE_CHARS = 240;
 // Any run of spaces, tabs and line breaks: a note is one line.
 const WHITE_SPACE = /\s+/g;
 
-const ACTIVITY_TYPES = ["turn_start", "tool_call", "tool_result", "turn_end"] as const;
+const ACTIVITY_TYPES = ["turn_start", "tool_call", "tool_progress", "tool_result", "turn_end"] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 export interface ActivityEvent {
@@ -140,6 +142,9 @@ const SURFACE_LABELS: ReadonlyMap<string, string> = new Map([
   ["whatsapp", "WhatsApp"],
   // A request from another agent (services/api/agent/activity.py, FROM_ANOTHER_AGENT).
   ["agent", "Another agent"],
+  ["workflow", "Workflow"],
+  // A workflow's test run, in which every send is held back.
+  ["workflow_test", "Test run"],
 ]);
 
 /** What started a turn, in words, or null for a place this build has no words for. */
@@ -294,7 +299,33 @@ function onToolResult(book: FeedBook, event: ActivityEvent, now: number): Step {
   };
 }
 
-/** One event of the feed, read onto the desktop. The page's own turns give no actions. */
+function streamOf(args: unknown): string {
+  const stream = isRecord(args) ? args.stream_id : null;
+  return typeof stream === "string" ? stream : "";
+}
+
+/**
+ * Output of a command while it runs (services/api: `run_command` polls the computer and records what it printed).
+ * It goes to the terminal as it comes, with no typing; the command's own answer later replaces it with the whole
+ * output. The page's own turn shows its tool calls from its own stream, so its output carries no call id here and
+ * goes to the command the page itself shows running.
+ */
+function onToolProgress(book: FeedBook, event: ActivityEvent, now: number): Step {
+  const text = event.text ?? "";
+  if (event.tool !== "run_command" || text === "") return { book, actions: [] };
+  const conversation = event.conversation_id;
+  const stream = streamOf(event.args);
+  const progress = (id: string): DeskAction => ({ kind: "event", event: { type: "tool_progress", id, name: "run_command", stream, text } });
+  if (isOwn(book, conversation)) return { book, actions: [progress("")] };
+  const turn = book.turns[conversation];
+  if (turn === undefined) return { book, actions: [] };
+  const seen: FeedBook = { ...book, turns: { ...book.turns, [conversation]: { ...turn, seenAt: now } } };
+  // The oldest open command of the turn, the same one its answer will go to (onToolResult).
+  const call = turn.calls.find((open) => open.tool === "run_command");
+  return { book: seen, actions: call === undefined ? [] : [progress(call.id)] };
+}
+
+/** One event of the feed, read onto the desktop. The page's own turns give no actions, but for their live output. */
 export function readEvent(book: FeedBook, event: ActivityEvent, now: number): Step {
   const conversation = event.conversation_id;
   if (event.type === "turn_start") return onTurnStart(book, event, now);
@@ -302,6 +333,7 @@ export function readEvent(book: FeedBook, event: ActivityEvent, now: number): St
     if (!isOwn(book, conversation)) return endTurn(book, conversation, event.text);
     return { book: { ...book, ownRunning: book.ownRunning.filter((item) => item !== conversation) }, actions: [] };
   }
+  if (event.type === "tool_progress") return onToolProgress(book, event, now);
   if (isOwn(book, conversation)) return { book, actions: [] };
   return event.type === "tool_call" ? onToolCall(book, event, now) : onToolResult(book, event, now);
 }
@@ -338,6 +370,15 @@ export function afterRestart(book: FeedBook): Step {
     openCalls: turn.calls.map((call) => call.id),
   }));
   return { book: { ...book, cursor: 0, boot: null, lastId: 0, ownRunning: [], turns: {} }, actions };
+}
+
+/**
+ * How long to wait before the next read: longer after errors in a row, a second while any turn runs (the page's own,
+ * or one started elsewhere that is on screen), and a few seconds otherwise.
+ */
+export function pollDelay(book: FeedBook, isOwnBusy: boolean, failures: number): number {
+  if (failures >= FAILURES_BEFORE_BACKING_OFF) return POLL_BACKED_OFF_MS;
+  return isOwnBusy || Object.keys(book.turns).length > 0 ? POLL_RUNNING_MS : POLL_EVERY_MS;
 }
 
 /** Turns that have said nothing for too long are ended, so none is shown as running for good. */

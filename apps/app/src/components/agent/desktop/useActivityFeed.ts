@@ -1,17 +1,15 @@
 "use client";
 
-import { useEffect, type Dispatch, type RefObject } from "react";
+import { useEffect, useRef, type Dispatch, type RefObject } from "react";
 
 import {
   ACTIVITY_PAGE_SIZE,
-  FAILURES_BEFORE_BACKING_OFF,
   MAX_CATCH_UP_PAGES,
-  POLL_BACKED_OFF_MS,
-  POLL_EVERY_MS,
   afterRestart,
   catchUp,
   endQuietTurns,
   isRestart,
+  pollDelay,
   readActivityPage,
   readFromStart,
   takePage,
@@ -24,14 +22,28 @@ import type { DeskAction } from "@/lib/agent-desktop";
 import { ApiError } from "@/lib/api";
 
 /**
- * Reads the agent's activity feed while the page is in view and puts it on the desktop: every few seconds, more
- * slowly after errors, not at all while the page is hidden. The first read catches up from the start of the feed.
- * An API without the feed answers 404, and the desktop then goes on for this visit as it did before the feed.
+ * Reads the agent's activity feed while the page is in view and puts it on the desktop: every second while a turn
+ * runs, every few seconds otherwise, more slowly after errors, not at all while the page is hidden. The first read
+ * catches up from the start of the feed. An API without the feed answers 404, and the desktop then goes on for this
+ * visit as it did before the feed.
  *
  * `book` is shared with the page, which notes its own turns in it before it sends them (lib/agent-activity.ts).
- * `onTurnEnded` is called after a turn started elsewhere ended, so the windows that load from the API ask again.
+ * `isOwnBusy` says the page's own turn is running. `onTurnEnded` is called after a turn started elsewhere ended, so
+ * the windows that load from the API ask again.
  */
-export function useActivityFeed(live: boolean, book: RefObject<FeedBook>, dispatch: Dispatch<DeskAction>, onTurnEnded: () => void): void {
+export function useActivityFeed(
+  live: boolean,
+  book: RefObject<FeedBook>,
+  isOwnBusy: boolean,
+  dispatch: Dispatch<DeskAction>,
+  onTurnEnded: () => void,
+): void {
+  // Read when the next wait is chosen. Kept out of the effect's inputs: a turn starting must not restart the reading.
+  const ownBusy = useRef(isOwnBusy);
+  useEffect(() => {
+    ownBusy.current = isOwnBusy;
+  });
+
   useEffect(() => {
     if (!live) return;
     const controller = new AbortController();
@@ -83,7 +95,7 @@ export function useActivityFeed(live: boolean, book: RefObject<FeedBook>, dispat
 
     const later = () => {
       if (isOver || timer !== null || document.visibilityState !== "visible") return;
-      timer = window.setTimeout(tick, failures >= FAILURES_BEFORE_BACKING_OFF ? POLL_BACKED_OFF_MS : POLL_EVERY_MS);
+      timer = window.setTimeout(tick, pollDelay(book.current, ownBusy.current, failures));
     };
 
     function tick() {

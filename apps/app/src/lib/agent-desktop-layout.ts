@@ -36,6 +36,8 @@ export const WINDOWS: Readonly<Record<DeskApp, WindowKind>> = {
   browser: { tall: true, showTitle: false, min: { w: 420, h: 260 }, frame: { x: 0.327, y: 0.012, w: 0.408, h: 0.52 } },
   mail: { tall: false, showTitle: true, min: { w: 360, h: 240 }, frame: { x: 0.396, y: 0.465, w: 0.34, h: 0.51 } },
   schedules: { tall: false, showTitle: true, min: { w: 340, h: 240 }, frame: { x: 0.24, y: 0.1, w: 0.36, h: 0.62 } },
+  // Offset from Schedules, so the two opened together do not sit exactly one over the other.
+  workflows: { tall: false, showTitle: true, min: { w: 340, h: 240 }, frame: { x: 0.3, y: 0.06, w: 0.38, h: 0.62 } },
   record: { tall: true, showTitle: true, min: { w: 480, h: 240 }, frame: { x: 0.14, y: 0.14, w: 0.52, h: 0.64 } },
 };
 

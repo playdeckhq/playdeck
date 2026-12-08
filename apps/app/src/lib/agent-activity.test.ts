@@ -4,6 +4,9 @@ import test from "node:test";
 import {
   ACTIVITY_PAGE_SIZE,
   NEW_BOOK,
+  POLL_BACKED_OFF_MS,
+  POLL_EVERY_MS,
+  POLL_RUNNING_MS,
   TURN_GIVES_UP_MS,
   afterRestart,
   catchUp,
@@ -11,6 +14,7 @@ import {
   isRestart,
   noteFor,
   ownTurnSent,
+  pollDelay,
   readActivityPage,
   readFromStart,
   surfaceLabel,
@@ -356,4 +360,67 @@ test("the clock shows the viewer's own time and zone", () => {
   const at = Date.parse("2026-12-08T14:05:00Z");
   assert.equal(deskClockWords(at, "UTC", "en-GB"), "Tue 8 Dec  14:05 UTC");
   assert.equal(deskClockWords(at, "Asia/Kolkata", "en-IN"), "Tue 8 Dec  07:35 pm IST");
+});
+
+// ── Workflows and live output ──
+
+test("a workflow's turns say so in the menu bar, its test runs as a test run", () => {
+  assert.equal(workingPhase(false, [{ conversation: "c", surface: "workflow" }]), "Working · Workflow");
+  assert.equal(workingPhase(false, [{ conversation: "c", surface: "workflow_test" }]), "Working · Test run");
+});
+
+function progress(conversation: string, text: string, stream = "s1"): ActivityEvent {
+  return ev(conversation, "tool_progress", { tool: "run_command", args: { stream_id: stream }, text });
+}
+
+test("a command's output is added to its terminal run as it comes, and its answer replaces it with the whole output", () => {
+  const start = takePage(NEW_BOOK, page([ev("w", "turn_start", { surface: "workflow" }), ev("w", "tool_call", { tool: "run_command", args: { cmd: "make" } })]), NOW);
+  const first = takePage(start.book, page([progress("w", "step 1\n"), progress("w", "step 2\n")]), NOW);
+  const running = desk([...start.actions, ...first.actions]);
+  assert.equal(running.runs.length, 1);
+  assert.equal(running.runs[0].state, "running");
+  assert.equal(running.runs[0].stdout, "step 1\nstep 2\n");
+
+  const result = { status: "done", exit_code: 0, ms: 900, output: { stdout: "step 1\nstep 2\nstep 3\n", stderr: "" } };
+  const end = takePage(first.book, page([ev("w", "tool_result", { tool: "run_command", result })]), NOW);
+  const done = desk(end.actions, running);
+  assert.equal(done.runs[0].state, "done");
+  assert.equal(done.runs[0].stdout, "step 1\nstep 2\nstep 3\n", "replaced, not added to");
+});
+
+test("output that comes after its command ended, or from another command's stream, is left out", () => {
+  const start = takePage(NEW_BOOK, page([ev("w", "turn_start"), ev("w", "tool_call", { tool: "run_command", args: { cmd: "a" } }), progress("w", "a1\n", "sa")]), NOW);
+  const shown = desk(start.actions);
+  assert.equal(shown.runs[0].stream, "sa");
+  // Another stream for the same running command is not its output.
+  const wrong = takePage(start.book, page([progress("w", "b1\n", "sb")]), NOW);
+  assert.equal(desk(wrong.actions, shown).runs[0].stdout, "a1\n");
+  const ended = desk(takePage(start.book, page([ev("w", "tool_result", { tool: "run_command", result: RAN })]), NOW).actions, shown);
+  const late = takePage(start.book, page([progress("w", "a2\n", "sa")]), NOW);
+  assert.equal(desk(late.actions, ended).runs[0].stdout, "hi\n");
+});
+
+test("the page's own turn gets its live output too, on the command it shows running", () => {
+  const own: DeskState = desk([
+    { kind: "asked", message: "build it" },
+    { kind: "event", event: { type: "tool_call_start", id: "call_1", name: "run_command" } },
+    { kind: "event", event: { type: "tool_call_end", id: "call_1", name: "run_command", arguments: { cmd: "make" } } },
+  ]);
+  const step = takePage(ownTurnSent(NEW_BOOK, "mine"), page([ev("mine", "turn_start", { surface: "web" }), progress("mine", "compiling\n", "s9")]), NOW);
+  assert.equal(desk(step.actions, own).runs[0].stdout, "compiling\n");
+});
+
+test("a progress event without text or for another tool does nothing", () => {
+  const start = takePage(NEW_BOOK, page([ev("w", "turn_start"), ev("w", "tool_call", { tool: "run_command", args: { cmd: "a" } })]), NOW);
+  assert.deepEqual(takePage(start.book, page([progress("w", "")]), NOW).actions, []);
+  assert.deepEqual(takePage(start.book, page([ev("w", "tool_progress", { tool: "browser_open", text: "x" })]), NOW).actions, []);
+});
+
+test("the feed is read every second while a turn runs, every three seconds otherwise, and slower after errors", () => {
+  assert.equal(pollDelay(NEW_BOOK, false, 0), POLL_EVERY_MS);
+  assert.equal(pollDelay(NEW_BOOK, true, 0), POLL_RUNNING_MS);
+  const elsewhere = takePage(NEW_BOOK, page([ev("s", "turn_start")]), NOW).book;
+  assert.equal(pollDelay(elsewhere, false, 0), POLL_RUNNING_MS);
+  assert.equal(pollDelay(elsewhere, true, 2), POLL_BACKED_OFF_MS);
+  assert.equal(pollDelay(NEW_BOOK, false, 1), POLL_EVERY_MS);
 });

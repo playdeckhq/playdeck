@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
+  Blocks,
   ChevronLeft,
   ChevronRight,
   ChevronsUpDown,
@@ -27,6 +28,7 @@ import { messageOf } from "@/lib/concordium";
 import { getHandoff, isLiveViewLink } from "@/lib/agent-browser";
 import { getMailbox, type AgentMail } from "@/lib/agent-mail";
 import { OUTCOME_WORDS, getSchedules, isOutcome, momentWords, whenWords, type Schedule, type ScheduleOutcome } from "@/lib/agent-schedules";
+import { STATUS_WORDS, getBrowserShot, getWorkflows, triggerWords, zoneDay, type Workflow, type WorkflowStatus } from "@/lib/agent-workflows";
 import { getReceipts, type OwnReceipt, type Receipt } from "@/lib/receipts";
 import { sizeWords, type BrowserView, type FileRow, type FilesView, type MailDraft } from "@/lib/agent-desktop";
 
@@ -483,15 +485,52 @@ function paragraphsOf(text: string): string[] {
     .filter((part) => part !== "");
 }
 
+/**
+ * The browser's picture of the page taken at `shotAt`, as an address the page can show, or null while there is none.
+ * It is fetched with the owner's sign-in, so an <img> cannot load it by itself: it comes as a file and is shown from
+ * memory. The last picture stays until the next one is in, so a step on the same page does not flash empty.
+ */
+function usePagePicture(shotAt: number | null): string | null {
+  const [picture, setPicture] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (shotAt === null) return;
+    const controller = new AbortController();
+    getBrowserShot(controller.signal)
+      .then((blob) => {
+        if (controller.signal.aborted) return;
+        setPicture(blob === null ? null : URL.createObjectURL(blob));
+      })
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return;
+        // The text of the page is still there; a picture that did not come is only left out.
+        console.error("Getting the picture of the browser's page failed", cause);
+        setPicture(null);
+      });
+    return () => controller.abort();
+  }, [shotAt]);
+
+  // Each picture is held in memory until the next one replaces it or the window closes.
+  useEffect(() => {
+    if (picture === null) return;
+    return () => URL.revokeObjectURL(picture);
+  }, [picture]);
+
+  return shotAt === null ? null : picture;
+}
+
 interface BrowserProps {
   name: string;
   browser: BrowserView | null;
   canTakeOver: boolean;
   /** Reads the page on screen again. Null while the desktop shows a recording. */
   onReload: (() => void) | null;
+  /** False in a recording: the picture the API has is of the live browser, not the recorded one. */
+  showsPicture: boolean;
 }
 
-export function BrowserApp({ name, browser, canTakeOver, onReload }: BrowserProps) {
+export function BrowserApp({ name, browser, canTakeOver, onReload, showsPicture }: BrowserProps) {
+  const picture = usePagePicture(showsPicture ? (browser?.shotAt ?? null) : null);
   const [problem, setProblem] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
 
@@ -571,6 +610,10 @@ export function BrowserApp({ name, browser, canTakeOver, onReload }: BrowserProp
       ) : wasRead || browser.title !== "" || paragraphs.length > 0 ? (
         <div className="dka-reader-scroll">
           <article className="dka-reader" data-state={browser.state}>
+            {picture !== null && (
+              // eslint-disable-next-line @next/next/no-img-element -- an in-memory picture (a blob: address) that next/image cannot load.
+              <img className="dka-shot" src={picture} alt={`The page as ${name}'s browser sees it`} />
+            )}
             <p className="dka-reader-tag">
               {browser.state === "closed" && <span className="dka-tag">Closed</span>}
               <span>Reader. The page&rsquo;s text as {name} read it.</span>
@@ -930,6 +973,77 @@ export function SchedulesApp({ name, turn }: { name: string; turn: number }) {
           <ul className="dka-tasks">
             {data.schedules.map((schedule) => (
               <TaskRow key={schedule.id} schedule={schedule} />
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Workflows ───────────────────────────────────────────────────────
+
+const WORKFLOW_TONE: Record<WorkflowStatus, Tone> = { draft: "plain", testing: "warn", live: "good", paused: "plain", failed_test: "bad" };
+
+// getWorkflows answers null on an API without workflows; wrapped, so that null is not taken for "still loading".
+const loadWorkflows = () => getWorkflows().then((list) => ({ list }));
+
+function FlowRow({ workflow }: { workflow: Workflow }) {
+  const status = STATUS_WORDS[workflow.status];
+  return (
+    <li className="dka-task">
+      <span className="dka-task-mark" aria-hidden="true">
+        <Blocks size={12} />
+      </span>
+      <div className="dka-task-main">
+        <p className="dka-task-what" dir="auto">
+          {workflow.name}
+        </p>
+        <p className="dka-task-meta">
+          <span className="dka-task-last">
+            <Dot tone={WORKFLOW_TONE[workflow.status]} />
+            {status.words}
+          </span>
+          <span>{triggerWords(workflow.trigger, zoneDay(workflow))}</span>
+          {workflow.status === "live" && workflow.next_run_at !== null && <span>next {momentWords(workflow.next_run_at)}</span>}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+export function WorkflowsApp({ name, turn }: { name: string; turn: number }) {
+  const { data, error } = useLoaded(loadWorkflows, turn, "your agent's workflows");
+  const list = data?.list ?? null;
+  return (
+    <div className="dka-sched">
+      {error && <Banner tone="bad">{error}</Banner>}
+      {data === null && !error && (
+        <div className="dka-center">
+          <Quiet>Opening the workflows</Quiet>
+        </div>
+      )}
+      {data !== null && list === null && (
+        <div className="dka-center">
+          <Quiet>Workflows are not available yet.</Quiet>
+        </div>
+      )}
+      {list !== null && list.workflows.length === 0 && (
+        <div className="dka-center">
+          <Quiet>
+            {name} has no workflows yet. Do a job with {name} in the chat, then say &ldquo;save this as a workflow&rdquo;.
+          </Quiet>
+        </div>
+      )}
+      {list !== null && list.workflows.length > 0 && (
+        <div className="dka-sched-scroll">
+          <header className="dka-sched-head">
+            <h3>Workflows</h3>
+            <span>{list.workflows.length}</span>
+          </header>
+          <ul className="dka-tasks">
+            {list.workflows.map((workflow) => (
+              <FlowRow key={workflow.id} workflow={workflow} />
             ))}
           </ul>
         </div>

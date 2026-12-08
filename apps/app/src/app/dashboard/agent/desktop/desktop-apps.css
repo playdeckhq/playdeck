@@ -1,5 +1,6 @@
 /*
- * The insides of the desktop's app windows ("dka-"): Files, Browser, Mail, Schedules and Record.
+ * The insides of the desktop's app windows ("dka-"): Files, Browser, Mail, Schedules and Record. Workflows is a list
+ * of the same kind as Schedules and wears its classes.
  *
  * Every colour, font and control radius is one of the desktop's --dk-* tokens, so a window follows the desktop into
  * light and dark with nothing said here. Panes are told apart by the sidebar material and by hairlines; nothing has
@@ -574,6 +575,16 @@
   font-size: 11px;
   line-height: 14px;
   color: var(--dk-text-2);
+}
+/* The browser's picture of the page. Most pages are white like the window, so a soft shadow, not a line, sets it off. */
+.dka-shot {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 0 16px;
+  border-radius: 8px;
+  background: var(--dk-control);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 20px -10px rgba(0, 0, 0, 0.3);
 }
 .dka-tag {
   padding: 1px 6px;

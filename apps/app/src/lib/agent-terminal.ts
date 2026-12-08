@@ -3,7 +3,7 @@
  *
  * A terminal emulator is a stream: text goes in and is never taken back. This turns the runs the desktop keeps
  * (lib/agent-desktop.ts) into that stream, one run after another: the prompt, the command typed out, what the
- * computer printed. It also reads the owner's keys at the waiting prompt and hands a finished line to `onRun`.
+ * computer printed (as it comes while the command runs, then the rest from its answer). It also reads the owner's keys at the waiting prompt and hands a finished line to `onRun`.
  * Nothing here knows about the emulator itself; it writes to a `Screen`, so it is tested with a plain one.
  *
  * The computer runs every command on its own, starting in /workspace (services/agents: nothing a command sets is
@@ -73,9 +73,17 @@ export function resultText(run: TerminalRun): string {
 // How far a run has got on screen.
 type Stage = "prompt" | "typing" | "typed" | "ended";
 
+function onScreen(text: string): string {
+  return text.replace(LINE_BREAK, "\r\n");
+}
+
 export class TerminalSession {
   private readonly prompt: string;
   private readonly stages = new Map<string, Stage>();
+  /** What has been written of a running command's output as it came, by run. Its end is written after it. */
+  private readonly streamed = new Map<string, string>();
+  /** True while the screen is drawn again from the runs: every command is then written whole. */
+  private isRedrawing = false;
   private runs: TerminalRun[] = [];
   /** A prompt is on screen and the owner may type. */
   private isWaiting = false;
@@ -176,7 +184,7 @@ export class TerminalSession {
       if (run.state === "typing") return false;
       // A run that is already over when it is first seen is drawn whole: it happened before this window showed it.
       const isOver = run.state !== "running";
-      if (this.options.typeEveryMs === 0 || isOver) {
+      if (this.options.typeEveryMs === 0 || isOver || this.isRedrawing) {
         this.screen.write(asLines(run.cmd));
         stage = "typed";
         this.stages.set(run.id, stage);
@@ -188,11 +196,57 @@ export class TerminalSession {
     }
     if (stage === "typing") return false;
     if (stage === "typed") {
-      if (run.state === "typing" || run.state === "running") return false;
-      this.screen.write(resultText(run));
+      if (run.state === "typing") return false;
+      if (run.state === "running") {
+        this.writeStreamed(run);
+        return false;
+      }
+      if (!this.writeEnd(run)) return false;
       this.stages.set(run.id, "ended");
     }
     return true;
+  }
+
+  /** The output a running command has printed since the last write, as it is, with no typing. */
+  private writeStreamed(run: TerminalRun): void {
+    const written = this.streamed.get(run.id) ?? "";
+    // The desktop only ever adds to a running command's output, so what was written is where it starts.
+    if (run.stdout.length <= written.length || !run.stdout.startsWith(written)) return;
+    this.screen.write(onScreen(run.stdout.slice(written.length)));
+    this.streamed.set(run.id, run.stdout);
+  }
+
+  /**
+   * Writes the end of a run. Its answer holds the whole output, which replaces what streamed: when the streamed text
+   * is the start of it, only the rest is written; when it is not (error output came in between, or it was cut), the
+   * screen is drawn again from the runs, and false says this run was already written by that.
+   */
+  private writeEnd(run: TerminalRun): boolean {
+    const full = resultText(run);
+    const written = this.streamed.get(run.id);
+    this.streamed.delete(run.id);
+    if (written === undefined || written === "") {
+      this.screen.write(full);
+      return true;
+    }
+    const shown = onScreen(written);
+    if (full.startsWith(shown)) {
+      this.screen.write(full.slice(shown.length));
+      return true;
+    }
+    this.redraw();
+    return false;
+  }
+
+  /** Clears the screen and writes every run again whole, as they are now. */
+  private redraw(): void {
+    this.startOver();
+    this.isRedrawing = true;
+    try {
+      this.advance();
+    } finally {
+      this.isRedrawing = false;
+    }
   }
 
   /** Puts a prompt where the run's command goes. Null while it is not yet known whose command it is. */
@@ -236,6 +290,7 @@ export class TerminalSession {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.stages.clear();
+    this.streamed.clear();
     this.isWaiting = false;
     this.line = "";
     this.sent = null;

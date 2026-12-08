@@ -10,7 +10,7 @@
  * arrive here as the same three tool events, marked `by: "you"`, so one path draws both.
  */
 
-export const DESK_APPS = ["chat", "terminal", "files", "browser", "mail", "schedules", "record"] as const;
+export const DESK_APPS = ["chat", "terminal", "files", "browser", "mail", "schedules", "workflows", "record"] as const;
 export type DeskApp = (typeof DESK_APPS)[number];
 
 /** The agent's tools that show on the desktop, and the app each one opens (names from services/api/mcp/tools). */
@@ -27,12 +27,25 @@ const TOOL_APP: Readonly<Record<string, DeskApp>> = {
   create_schedule: "schedules",
   list_schedules: "schedules",
   delete_schedule: "schedules",
+  save_workflow: "workflows",
+  list_workflows: "workflows",
+  update_workflow: "workflows",
+  test_workflow: "workflows",
+  run_workflow: "workflows",
+  pause_workflow: "workflows",
+  resume_workflow: "workflows",
+  delete_workflow: "workflows",
 };
 
 /** Every tool call of a turn seen through the activity feed has an id that starts with this (lib/agent-activity.ts). */
 export const FEED_CALL_PREFIX = "feed-";
 
 const SCHEDULE_TOOLS: ReadonlySet<string> = new Set(["create_schedule", "list_schedules", "delete_schedule"]);
+const WORKFLOW_TOOLS: ReadonlySet<string> = new Set(
+  Object.entries(TOOL_APP)
+    .filter(([, app]) => app === "workflows")
+    .map(([tool]) => tool),
+);
 
 export function appOfTool(tool: string): DeskApp | null {
   return TOOL_APP[tool] ?? null;
@@ -71,6 +84,11 @@ export interface TerminalRun {
   cut: boolean;
   /** Why nothing ran, in the API's words. */
   note: string | null;
+  /**
+   * The output stream the computer streamed for it (a `tool_progress` event's stream_id), once one was taken. A
+   * stream already taken by one run is never appended to another.
+   */
+  stream: string | null;
 }
 
 export interface FileRow {
@@ -104,6 +122,8 @@ export interface BrowserView {
   elements: number;
   state: "loading" | "read" | "waiting" | "refused" | "closed";
   note: string | null;
+  /** When the browser took a picture of the page (Unix ms), or null when there is none of this page. */
+  shotAt: number | null;
 }
 
 export interface MailDraft {
@@ -154,6 +174,8 @@ export interface DeskState {
   feeds: FeedTurn[];
   /** Goes up each time a schedule tool answers, so the Schedules window asks for its list again. */
   schedulesChanged: number;
+  /** The same for the workflow tools and the Workflows window. */
+  workflowsChanged: number;
 }
 
 export const WORKSPACE = "/workspace";
@@ -174,6 +196,7 @@ export const EMPTY_DESK: DeskState = {
   calls: {},
   feeds: [],
   schedulesChanged: 0,
+  workflowsChanged: 0,
 };
 
 export type DeskAction =
@@ -267,7 +290,7 @@ function started(state: DeskState, id: string, tool: string, by: TerminalRun["by
   if (app === null) return state;
   const next: DeskState = { ...state, ...shown(state, app), calls: { ...state.calls, [id]: { tool, args: {} } } };
   if (tool === "run_command") {
-    const run: TerminalRun = { id, by, cmd: "", state: "typing", exitCode: null, ms: null, stdout: "", stderr: "", cut: false, note: null };
+    const run: TerminalRun = { id, by, cmd: "", state: "typing", exitCode: null, ms: null, stdout: "", stderr: "", cut: false, note: null, stream: null };
     next.runs = [...state.runs, run].slice(-MAX_RUNS);
   }
   if (tool === "send_agent_mail") {
@@ -294,7 +317,7 @@ function argued(state: DeskState, id: string, args: Record<string, unknown>): De
       break;
     case "browser_open":
       // A call with no address asks about a step that waits for the owner; the page on screen stays.
-      if (text(args.url) !== "") next.browser = { url: text(args.url), title: "", text: "", cut: false, elements: 0, state: "loading", note: null };
+      if (text(args.url) !== "") next.browser = { url: text(args.url), title: "", text: "", cut: false, elements: 0, state: "loading", note: null, shotAt: null };
       break;
     case "send_agent_mail":
       next.drafts = state.drafts.map((draft) =>
@@ -374,15 +397,18 @@ function relistAfter(files: FilesView, tool: string): string | null {
 }
 
 function browsed(browser: BrowserView | null, tool: string, result: Record<string, unknown>): BrowserView | null {
-  if (tool === "browser_close") return browser === null ? null : { ...browser, state: "closed" };
-  const view: BrowserView = browser ?? { url: "", title: "", text: "", cut: false, elements: 0, state: "loading", note: null };
+  // A closed browser has no page left to picture.
+  if (tool === "browser_close") return browser === null ? null : { ...browser, state: "closed", shotAt: null };
+  const view: BrowserView = browser ?? { url: "", title: "", text: "", cut: false, elements: 0, state: "loading", note: null, shotAt: null };
+  // A step that did nothing leaves the page, and so its picture, as it was; one that took a new picture says so.
+  const shotAt = whole(result.shot_at) ?? view.shotAt;
   const failure = failureOf(result);
-  if (failure !== null) return { ...view, state: "refused", note: failure.note };
+  if (failure !== null) return { ...view, state: "refused", note: failure.note, shotAt };
   if (result.status === "queued_for_approval" || result.status === "waiting") {
-    return { ...view, state: "waiting", note: text(result.summary) || text(result.message) || "This step waits for your yes." };
+    return { ...view, state: "waiting", note: text(result.summary) || text(result.message) || "This step waits for your yes.", shotAt };
   }
   const page = record(result.page);
-  if (Object.keys(page).length === 0) return view;
+  if (Object.keys(page).length === 0) return { ...view, shotAt };
   const read = capped(text(page.text));
   return {
     url: text(page.url) || view.url,
@@ -392,6 +418,8 @@ function browsed(browser: BrowserView | null, tool: string, result: Record<strin
     elements: Array.isArray(page.elements) ? page.elements.length : 0,
     state: "read",
     note: null,
+    // A page read without a picture is a page the old picture does not show.
+    shotAt: whole(result.shot_at),
   };
 }
 
@@ -434,7 +462,38 @@ function answered(state: DeskState, id: string, result: Record<string, unknown>)
       break;
   }
   if (SCHEDULE_TOOLS.has(call.tool)) next.schedulesChanged = state.schedulesChanged + 1;
+  if (WORKFLOW_TOOLS.has(call.tool)) next.workflowsChanged = state.workflowsChanged + 1;
   return next;
+}
+
+/** The run a `tool_progress` event belongs to: its call when it names one, else the page's own running command. */
+function progressTarget(runs: readonly TerminalRun[], id: string): number {
+  if (id !== "") return runs.findIndex((run) => run.id === id);
+  // The page's own turn: its events reach the feed with no call id of this page, and it runs one command at a time.
+  for (let index = runs.length - 1; index >= 0; index -= 1) {
+    const run = runs[index];
+    if (run.by === "agent" && run.state === "running" && !run.id.startsWith(FEED_CALL_PREFIX)) return index;
+  }
+  return -1;
+}
+
+/**
+ * More output of a running command, as the computer printed it. Only a running command takes it, and only from its
+ * own stream: the feed is read a second or so behind, so output of a command that already ended can arrive while the
+ * next one runs. The command's final answer replaces all of it (ranCommand).
+ */
+function progressed(state: DeskState, id: string, stream: string, more: string): DeskState {
+  if (more === "") return state;
+  const index = progressTarget(state.runs, id);
+  const run = state.runs[index];
+  if (run === undefined || run.state !== "running") return state;
+  if (stream !== "") {
+    if (run.stream !== null && run.stream !== stream) return state;
+    if (run.stream === null && state.runs.some((other) => other.stream === stream)) return state;
+  }
+  const output = capped(run.stdout + more);
+  const grown: TerminalRun = { ...run, stdout: output.text, cut: run.cut || output.cut, stream: stream === "" ? run.stream : stream };
+  return { ...state, runs: state.runs.map((item, at) => (at === index ? grown : item)) };
 }
 
 /** A turn started elsewhere began: its quiet line goes into the conversation, and it counts as running. */
@@ -499,6 +558,8 @@ function onEvent(state: DeskState, event: StreamEvent): DeskState {
       return argued(state, id, record(event.arguments));
     case "tool_result":
       return answered(state, id, record(event.result));
+    case "tool_progress":
+      return progressed(state, id, text(event.stream), text(event.text));
     case "text":
       return { ...state, said: state.said + text(event.delta) };
     case "text_to_thinking":
@@ -564,6 +625,7 @@ export const APP_NAMES: Readonly<Record<DeskApp, string>> = {
   browser: "Browser",
   mail: "Mail",
   schedules: "Schedules",
+  workflows: "Workflows",
   record: "Record",
 };
 
