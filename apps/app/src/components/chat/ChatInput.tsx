@@ -20,14 +20,16 @@ import {
   ArrowUpRight,
   Code2,
   X,
+  CalendarPlus,
 } from "@/components/ui/icons";
+import { MeetingScheduler } from "@/components/scheduler";
 import ConnectedApps from "./ConnectedApps";
 import { reachLine, useConnectedApps } from "@/lib/connected-apps";
 import { useDashboard } from "@/contexts/DashboardContext";
 import { QUICK_PROMPTS } from "./quickPrompts";
 import { getSupabase } from "@/lib/supabase";
 import { apiFailure, apiGet, reach } from "@/lib/api";
-import { suggestSlashCommands, type SlashCommandDef } from "@/lib/services-commands";
+import { CHAT_SLASH_COMMANDS, suggestSlashCommands, type SlashCommandDef } from "@/lib/services-commands";
 import { ActivityGlow } from "@/components/ui/ActivityGlow";
 import { AgentOrb, type AgentDoing } from "@/components/ui/AgentOrb";
 import { DotGrid } from "@/components/ui/DotGrid";
@@ -82,6 +84,8 @@ export interface ChatInputHandle {
 }
 
 const MAX_CHARS = 3000;
+// "/meet" on its own, or "/meet coffee with Sam Friday": the words after it become the scheduler's first line.
+const MEET_COMMAND = /^\/meet(?:\s+([\s\S]*))?$/i;
 
 const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput(
   {
@@ -314,9 +318,27 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
     ta.style.overflowY = ta.scrollHeight > max ? "auto" : "hidden";
   }, [value]);
 
+  // The meeting scheduler takes the composer's place while it is open. `id` gives each opening a fresh card.
+  const [meeting, setMeeting] = useState<{ id: number; text: string } | null>(null);
+  const openMeeting = useCallback((text: string) => {
+    setAddOpen(false);
+    setToolsOpen(false);
+    setMeeting({ id: Date.now(), text: text.trim() });
+    setValue("");
+  }, []);
+  const closeMeeting = useCallback(() => {
+    setMeeting(null);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  }, []);
+
   const handleSend = () => {
     let t = value.trim();
     if (!t || disabled) return;
+    const meetCommand = MEET_COMMAND.exec(t);
+    if (meetCommand) {
+      openMeeting(meetCommand[1] ?? "");
+      return;
+    }
     const pickedTitles = todoSuggestions
       .filter((s) => selectedTodoIds.has(s.id))
       .map((s) => s.title);
@@ -345,7 +367,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
   // When the input starts with `/` and the user is still typing the command
   // name (no space yet), show a small popover above the input listing the
   // matching commands. Arrow keys + Enter/Tab to pick; Esc to dismiss.
-  const slashSuggestions: SlashCommandDef[] = suggestSlashCommands(value) || [];
+  const slashSuggestions: SlashCommandDef[] = suggestSlashCommands(value, CHAT_SLASH_COMMANDS) || [];
   // Once the todo picker takes over (see below), it owns the popover UI.
   const slashOpen = slashSuggestions.length > 0 && !todoPickerOpen;
   const [slashIndex, setSlashIndex] = useState(0);
@@ -358,6 +380,10 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
 
   const pickSlashCommand = useCallback(
     (cmd: SlashCommandDef) => {
+      if (cmd.name === "meet") {
+        openMeeting("");
+        return;
+      }
       if (cmd.name === "todo") {
         setTodoInsert({ prefix: "", suffix: "" });
         setTodoPickerOpen(true);
@@ -376,7 +402,7 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
         el.setSelectionRange(cmd.insertText.length, cmd.insertText.length);
       });
     },
-    [],
+    [openMeeting],
   );
 
   // ── "/todo" picker — lists my open todos with a checkbox per row so I
@@ -531,6 +557,16 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
     );
   }
 
+  if (meeting) {
+    return (
+      <div className="chat-input-frame">
+        <div className="chat-input-wrap sch-in-composer">
+          <MeetingScheduler key={meeting.id} initialText={meeting.text} onClose={closeMeeting} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="chat-input-frame">
       <div className="chat-input-wrap">
@@ -636,6 +672,12 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                 onChange={(e) => {
                   const next = e.target.value.slice(0, MAX_CHARS);
                   const caret = e.target.selectionStart ?? next.length;
+                  // "/meet " followed by a space switches to the scheduler; the rest of the line goes with it.
+                  const meetCommand = next.startsWith("/meet ") ? MEET_COMMAND.exec(next) : null;
+                  if (meetCommand) {
+                    openMeeting(meetCommand[1] ?? "");
+                    return;
+                  }
                   setValue(next);
                   if (!todoPickerOpen) {
                     const trigger = detectTodoTrigger(next, caret);
@@ -827,6 +869,17 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(function ChatInput
                     </div>
                   )}
                 </div>
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() => openMeeting("")}
+                  disabled={disabled}
+                  aria-label="Schedule a meeting"
+                  title="Schedule a meeting (/meet)"
+                >
+                  <CalendarPlus />
+                  <span className="tool-btn-label">Meet</span>
+                </button>
               </div>
               <button
                 type="button"

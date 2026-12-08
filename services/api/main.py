@@ -27,6 +27,7 @@ from api.guards import public
 from api.oauth_routes import router as oauth_router
 from api.chat import router as chat_router
 from api.connections import router as connections_router
+from api.scheduler import router as scheduler_router
 from api.people import router as people_router
 from api.persona import router as persona_router
 from api.concordium import router as concordium_router
@@ -228,6 +229,7 @@ app.include_router(passkey_auth_router, prefix="/api/auth/passkey", tags=["Auth"
 app.include_router(oauth_router, prefix="/api/oauth", tags=["OAuth"])
 app.include_router(chat_router, prefix="/api/chat", tags=["Chat"])
 app.include_router(connections_router, prefix="/api/connections", tags=["Connections"])
+app.include_router(scheduler_router, prefix="/api/scheduler", tags=["Scheduler"])
 app.include_router(people_router, prefix="/api/people", tags=["People"])
 app.include_router(persona_router, prefix="/api/persona", tags=["Persona"])
 app.include_router(concordium_router, prefix="/api/concordium", tags=["Concordium"])

@@ -147,6 +147,16 @@ def record_meeting_booked(user_id: str, title: str | None, accepted_by: str, *, 
     )
 
 
+def record_event_booked(user_id: str, title: str, guest_count: int, *, failed: bool) -> None:
+    """The owner booked a meeting themselves, from the scheduler in the chat box; Google invited the guests."""
+    invited = f", inviting {guest_count} guest{'' if guest_count == 1 else 's'}" if guest_count else ""
+    receipts.record(
+        user_id, kind="action", decided_by="you", outcome="failed" if failed else "done",
+        what=f"Put {_named({'title': title}, 'title', 'an event')} on your calendar{invited}",
+        detail=IN_THE_APP, app="calendar",
+    )
+
+
 def acts_outside(tool_name: str) -> bool:
     """True for a tool that changes something outside the persona, or reaches someone else."""
     return tool_name in _ACTS

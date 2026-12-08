@@ -205,6 +205,7 @@ export const HELP_TEXT = `**Slash commands**
 - \`/agents <query>\` — search the entire Playdeck Network: people's agents, services and standalone agents (e.g. \`/agents influencer discovery\`). Each result has a **Call** button (fill in the agent's inputs and run it) and a **Let my agent handle it** button.
 - \`/services <query>\` — narrow search to capability-style services only (e.g. \`/services translate text\`).
 - \`/card <service name or id>\` — fetch a service's live card (description, inputs, status).
+- \`/meet <who and when>\` — in your own chat: find a time everyone is free and book it on your calendar (e.g. \`/meet coffee with Sam Friday at 10am\`).
 - \`/help\` — show this help.
 
 For natural-language requests like *"find a competitor research agent and run it"* your agent will search, read the card, and call it automatically — slash commands are a faster, deterministic path.`;
@@ -267,16 +268,31 @@ export const SLASH_COMMANDS: SlashCommandDef[] = [
 ];
 
 /**
+ * The commands of the owner's own chat with their agent: the shared ones, and the meeting scheduler, which books on
+ * the owner's own calendar and so has no place in a team's chat.
+ */
+export const CHAT_SLASH_COMMANDS: SlashCommandDef[] = [
+  ...SLASH_COMMANDS,
+  {
+    name: "meet",
+    args: "<who and when>",
+    description: "Find a time everyone is free and book it on your calendar.",
+    example: "/meet coffee with Sam Friday at 10am",
+    insertText: "/meet ",
+  },
+];
+
+/**
  * Match a partial command at the start of `text`. Returns the slice of
  * commands whose name starts with the typed prefix, or `null` if the input
  * is not in a "still typing the command name" state (e.g. the user has
  * already typed an argument after a space).
  */
-export function suggestSlashCommands(text: string): SlashCommandDef[] | null {
+export function suggestSlashCommands(text: string, commands: SlashCommandDef[] = SLASH_COMMANDS): SlashCommandDef[] | null {
   if (!text.startsWith("/")) return null;
   const space = text.indexOf(" ");
   if (space !== -1) return null; // already typing args — no more suggestions
   const prefix = text.slice(1).toLowerCase();
-  if (!prefix) return SLASH_COMMANDS;
-  return SLASH_COMMANDS.filter((c) => c.name.startsWith(prefix));
+  if (!prefix) return commands;
+  return commands.filter((c) => c.name.startsWith(prefix));
 }
