@@ -194,12 +194,21 @@ describe("market rules", () => {
     expect(sniffPhotoType(new TextEncoder().encode("<svg onload=alert(1)>"))).toBeNull();
   });
 
+  it("matches a search word by word, so a phrase finds listings that hold its words apart", () => {
+    const query = parseBrowseQuery(new URLSearchParams({ q: "  Logo   design logo " }));
+    expect(query.ok && query.value.patterns).toEqual(["%logo%", "%design%"]);
+    const long = parseBrowseQuery(new URLSearchParams({ q: "a b c d e f g h i j" }));
+    expect(long.ok && long.value.patterns.length).toBe(8);
+  });
+
   it("escapes LIKE's own characters in a search and checks every filter", () => {
     const query = parseBrowseQuery(new URLSearchParams({ q: "50%_off\\" }));
-    expect(query.ok && query.value.pattern).toBe("%50\\%\\_off\\\\%");
+    expect(query.ok && query.value.patterns).toEqual(["%50\\%\\_off\\\\%"]);
     for (const bad of [{ limit: "500" }, { cursor: "nope" }, { category: "bikes" }, { kind: "physical" }, { region_only: "US" }]) {
       expect(parseBrowseQuery(new URLSearchParams(bad)).ok).toBe(false);
     }
+    const none = parseBrowseQuery(new URLSearchParams());
+    expect(none.ok && none.value.patterns).toEqual([]);
     const region = parseBrowseQuery(new URLSearchParams({ region_only: "EU" }));
     expect(region.ok && region.value.region).toBe("EU");
   });

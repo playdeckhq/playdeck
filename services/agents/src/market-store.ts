@@ -448,7 +448,7 @@ export async function browseListings(db: D1Database, query: BrowseQuery): Promis
   if (query.maxPrice !== null) add("l.price_micro_ccd <= ?", Number(query.maxPrice));
   if (query.region === "none") conditions.push("l.region_only IS NULL");
   else if (query.region !== null) add("l.region_only = ?", query.region);
-  if (query.pattern !== null) add("(l.title LIKE ? ESCAPE '\\' OR l.description LIKE ? ESCAPE '\\')", query.pattern);
+  for (const pattern of query.patterns) add("(l.title LIKE ? ESCAPE '\\' OR l.description LIKE ? ESCAPE '\\')", pattern);
   if (query.after !== null) {
     values.push(query.after.createdAt, query.after.id);
     conditions.push(`(l.created_at, l.id) < (?${values.length - 1}, ?${values.length})`);

@@ -735,8 +735,8 @@ function moveDelivery(current: DealState, target: DealStatus, sent: Delivery | u
 // ── Browsing ─────────────────────────────────────────────────────────
 
 export interface BrowseQuery {
-  /** LIKE pattern with % and _ escaped by "\", or null. */
-  readonly pattern: string | null;
+  /** One LIKE pattern per word of the search, % and _ escaped by "\"; a listing must match every one. Empty: no search. */
+  readonly patterns: readonly string[];
   readonly category: Category | null;
   readonly kind: Kind | null;
   readonly maxPrice: bigint | null;
@@ -748,6 +748,9 @@ export interface BrowseQuery {
 
 /* Matches the characters LIKE treats specially, and its escape character. */
 const LIKE_SPECIAL = /[\\%_]/g;
+// A search is matched word by word, so "logo design" finds "Logo concepts for your design studio". Past this many
+// words the rest are dropped: each word is one more LIKE over every listing.
+const SEARCH_WORDS_MAX = 8;
 
 export function parseBrowseQuery(params: URLSearchParams): FieldCheck<BrowseQuery> {
   const q = (params.get("q") ?? "").trim();
@@ -769,7 +772,9 @@ export function parseBrowseQuery(params: URLSearchParams): FieldCheck<BrowseQuer
   if (rawLimit !== null && rawLimit !== "" && !LIMIT_PATTERN.test(rawLimit)) return fail("limit_invalid");
   const limit = rawLimit === null || rawLimit === "" ? DEFAULT_PAGE_LIMIT : Math.min(Number(rawLimit), MAX_PAGE_LIMIT);
   return pass({
-    pattern: q === "" ? null : `%${q.replace(LIKE_SPECIAL, (special) => `\\${special}`)}%`,
+    patterns: [...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))]
+      .slice(0, SEARCH_WORDS_MAX)
+      .map((word) => `%${word.replace(LIKE_SPECIAL, (special) => `\\${special}`)}%`),
     category,
     kind,
     maxPrice,
