@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from agent.persona_manager import get_persona_status
 from api.auth import get_current_user
+from api.guards import Caller
 from api.persona import (
     AgentChannelSend,
     ThreadCreateRequest,
@@ -141,9 +142,12 @@ async def create_people_introduction(
     if not thread_id:
         raise HTTPException(status_code=500, detail="Could not open the introduction thread.")
 
+    # Called as a plain function, so FastAPI fills in no dependency: without the caller passed here, the send
+    # raised after the message was saved and the intro was never delivered.
     send_result = await agent_channel_send(
         user_id,
         AgentChannelSend(thread_id=thread_id, content=message),
+        caller=Caller(user_id=user_id),
     )
 
     return {

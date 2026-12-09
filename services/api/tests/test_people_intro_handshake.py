@@ -169,3 +169,30 @@ async def test_agent_send_leaves_accepted_messages_as_plain_text(monkeypatch):
 
     assert captured["data"] is None
     assert captured["decided_by"] == "rule"
+
+
+@pytest.mark.asyncio
+async def test_people_introduction_sends_as_the_signed_in_owner(monkeypatch):
+    from api import people
+
+    sent = {}
+
+    monkeypatch.setattr(people, "get_persona_status", lambda _user_id: {"deployed": True, "agent_id": "zns:sender"})
+    monkeypatch.setattr(people, "create_thread", lambda _user_id, _req: {"thread": {"id": "thread-1"}, "status": "created"})
+
+    async def fake_send(user_id, req, caller):
+        sent.update(user_id=user_id, thread_id=req.thread_id, caller=caller)
+        return {"delivery": {"delivered": True}, "message": {"id": "msg-1"}}
+
+    monkeypatch.setattr(people, "agent_channel_send", fake_send)
+
+    result = await people.create_people_introduction(
+        people.IntroductionCreateRequest(target_agent_id="zns:receiver", message="Hello"),
+        user={"id": "sender-user"},
+    )
+
+    assert result["status"] == "sent"
+    assert sent["thread_id"] == "thread-1"
+    assert isinstance(sent["caller"], Caller)
+    assert sent["caller"].user_id == "sender-user"
+    assert sent["caller"].is_service is False
