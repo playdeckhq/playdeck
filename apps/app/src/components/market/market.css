@@ -1413,18 +1413,13 @@
 }
 .mk-see-all:hover { background: var(--v2-surface-raised); }
 
-/* Three to a row in the app's column, four where the column is wide; a shelf never wraps a lone card. */
+/* Three to a row: each store row shows three (Browse.tsx, SHELF_ROW), so every row is full or ends the shelf. */
 .mk-shelf-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
-.mk-shelf > .mk-shelf-row:not(.mk-shelf-row--wide) > :nth-child(n + 4) { display: none; }
-.mk-shelf[aria-labelledby="mk-shelf-one"] > .mk-shelf-row > :nth-child(n + 4),
-.mk-shelf[aria-labelledby="mk-results"] > .mk-shelf-row > :nth-child(n + 4) { display: flex; }
 @container (min-width: 900px) {
-  .mk-shelf-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .mk-shelf > .mk-shelf-row:not(.mk-shelf-row--wide) > :nth-child(4) { display: flex; }
   .mk-trust { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .mk-shelf-row .mk-card-photo { aspect-ratio: 4 / 3; }
@@ -1506,7 +1501,16 @@
   .mk-rail-item[aria-pressed="true"] { background: var(--look-paint); color: #fff; }
   .mk-rail-item[aria-pressed="true"] .mk-rail-count { color: rgba(255, 255, 255, 0.8); }
   .mk-rail .mk-tile { width: 30px; height: 30px; border-radius: 999px; }
-  .mk-shelf-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mk-shelf > .mk-shelf-row:not(.mk-shelf-row--wide) > :nth-child(n + 3) { display: none; }
+  /* A shelf slides sideways on a phone, like a store's carousel, so three cards never leave one alone on a line. */
+  .mk-shelf-row:not(.mk-shelf-row--wide) {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 72%;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .mk-shelf-row:not(.mk-shelf-row--wide)::-webkit-scrollbar { display: none; }
+  .mk-shelf-row:not(.mk-shelf-row--wide) > * { scroll-snap-align: start; }
   .mk-card--wide .mk-card-photo { width: 110px; }
 }

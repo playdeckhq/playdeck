@@ -44,7 +44,7 @@ const PAGE_SIZE = 24;
 // The whole store is read at once for the rail's counts and the shelves. Past this many listings the shelves show
 // the newest only; a search or a category still asks the network and pages through everything.
 const STORE_SIZE = 96;
-const SHELF_ROW = 4;
+const SHELF_ROW = 3;
 export const SELL_PATH = "/dashboard/market/sell";
 
 const SHELF_ICONS: Readonly<Record<Shelf, IconComponent>> = {
@@ -270,48 +270,54 @@ export function Browse({ base }: { base: MarketBase }) {
   );
 }
 
-/** The store front: a shelf for each group that has something on it, the rest together, then who sells. */
+/**
+ * The store front: one full row per group, then a row of what the rows above did not show, then who sells. Data and
+ * templates share a row, so no row stands half empty on a small store.
+ */
 function Shelves({ listings, listingHref, onShelf: open }: { listings: Listing[]; listingHref: (listing: Listing) => string; onShelf: (shelf: Shelf) => void }) {
-  const order: Shelf[] = ["skills", "custom", "data", "templates", "answers"];
-  const placed = new Set<string>();
-  const rows = order
-    .map((each) => {
-      const items = listings.filter((listing) => onShelf(listing, each) && !placed.has(listing.id));
-      items.forEach((listing) => placed.add(listing.id));
-      return { shelf: each, items };
+  const groups: { id: string; title: string; line: string; shelf: Shelf; fits: (listing: Listing) => boolean; wide?: boolean }[] = [
+    { id: "skills", title: SHELF_WORDS.skills, line: SHELF_LINES.skills, shelf: "skills", fits: (listing) => onShelf(listing, "skills") },
+    { id: "custom", title: "Custom work by verified people", line: SHELF_LINES.custom, shelf: "custom", fits: (listing) => onShelf(listing, "custom"), wide: true },
+    {
+      id: "files",
+      title: "Data, reports and templates",
+      line: "Delivered as a file the moment you pay.",
+      shelf: "data",
+      fits: (listing) => onShelf(listing, "data") || onShelf(listing, "templates"),
+    },
+  ];
+  const shown = new Set<string>();
+  const rows = groups
+    .map((group) => {
+      const items = listings.filter((listing) => group.fits(listing) && !shown.has(listing.id));
+      const visible = items.slice(0, SHELF_ROW);
+      visible.forEach((listing) => shown.add(listing.id));
+      return { ...group, items, visible };
     })
     .filter((row) => row.items.length > 0);
-  const rest = listings.filter((listing) => !placed.has(listing.id));
+  const rest = listings.filter((listing) => !shown.has(listing.id)).slice(0, SHELF_ROW);
   const sellers = sellersOf(listings);
 
   return (
     <>
-      {rows.map(({ shelf, items }) => (
-        <section key={shelf} className="mk-shelf" aria-labelledby={`mk-shelf-${shelf}`}>
+      {rows.map((row) => (
+        <section key={row.id} className="mk-shelf" aria-labelledby={`mk-shelf-${row.id}`}>
           <header className="mk-shelf-head">
             <div>
-              <h2 id={`mk-shelf-${shelf}`}>{shelf === "custom" ? "Custom work by verified people" : SHELF_WORDS[shelf]}</h2>
-              <p>{SHELF_LINES[shelf]}</p>
+              <h2 id={`mk-shelf-${row.id}`}>{row.title}</h2>
+              <p>{row.line}</p>
             </div>
-            {items.length > (shelf === "custom" ? 3 : SHELF_ROW) && (
-              <button type="button" className="mk-see-all" onClick={() => open(shelf)}>
-                See all {items.length}
+            {row.items.length > row.visible.length && (
+              <button type="button" className="mk-see-all" onClick={() => open(row.shelf)}>
+                See all {row.items.length}
               </button>
             )}
           </header>
-          {shelf === "custom" ? (
-            <div className="mk-shelf-row mk-shelf-row--wide">
-              {items.slice(0, 3).map((listing) => (
-                <ListingCard key={listing.id} listing={listing} href={listingHref(listing)} wide />
-              ))}
-            </div>
-          ) : (
-            <div className="mk-shelf-row">
-              {items.slice(0, SHELF_ROW).map((listing) => (
-                <ListingCard key={listing.id} listing={listing} href={listingHref(listing)} />
-              ))}
-            </div>
-          )}
+          <div className={row.wide ? "mk-shelf-row mk-shelf-row--wide" : "mk-shelf-row"}>
+            {row.visible.map((listing) => (
+              <ListingCard key={listing.id} listing={listing} href={listingHref(listing)} wide={row.wide} />
+            ))}
+          </div>
         </section>
       ))}
 
@@ -320,10 +326,11 @@ function Shelves({ listings, listingHref, onShelf: open }: { listings: Listing[]
           <header className="mk-shelf-head">
             <div>
               <h2 id="mk-shelf-more">More from verified sellers</h2>
+              <p>Paid answers, guides and the rest of the store.</p>
             </div>
           </header>
           <div className="mk-shelf-row">
-            {rest.slice(0, SHELF_ROW).map((listing) => (
+            {rest.map((listing) => (
               <ListingCard key={listing.id} listing={listing} href={listingHref(listing)} />
             ))}
           </div>
