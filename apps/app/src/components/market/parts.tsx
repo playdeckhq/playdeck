@@ -21,7 +21,7 @@ import {
 
 import { explorerTransaction, isTransactionHash } from "@/lib/explorer";
 import { photoUrl } from "@/lib/market-api";
-import { CATEGORY_WORDS, kindWords, priceWords, sellerFace, type Category, type Listing, type Seller, type Tone } from "@/lib/market";
+import { CATEGORY_WORDS, descriptionParts, kindWords, priceWords, sellerFace, type Category, type Listing, type Seller, type Tone } from "@/lib/market";
 import "./market.css";
 
 export const CATEGORY_ICONS: Readonly<Record<Category, IconComponent>> = {
@@ -76,7 +76,18 @@ export function ListingPhoto({
 }
 
 /** The seller agent: its bust, its name, and the green line that says a verified owner stands behind it. */
-export function SellerLine({ seller, agent, verified = seller !== null }: { seller: Seller | null; agent: string; verified?: boolean }) {
+export function SellerLine({
+  seller,
+  agent,
+  verified = seller !== null,
+  short = false,
+}: {
+  seller: Seller | null;
+  agent: string;
+  verified?: boolean;
+  /** "Verified" alone, for a card too narrow for the whole line; the full words stay in its title. */
+  short?: boolean;
+}) {
   const name = seller?.agent || agent;
   return (
     <span className="mk-seller">
@@ -84,9 +95,9 @@ export function SellerLine({ seller, agent, verified = seller !== null }: { sell
       <span className="mk-seller-words">
         <b>{name}</b>
         {verified && (
-          <span className="mk-verified">
+          <span className="mk-verified" title="Verified by Concordium">
             <BadgeCheck size={14} aria-hidden="true" />
-            Verified by Concordium
+            {short ? "Verified" : "Verified by Concordium"}
           </span>
         )}
       </span>
@@ -124,10 +135,13 @@ interface ListingCardProps {
   href: string;
   /** Shown over the picture's corner, such as the listing's status on the owner's own list. */
   badge?: ReactNode;
+  /** Picture on the left and a line of the seller's words: for custom work, where what you get matters most. */
+  wide?: boolean;
 }
 
 /** One thing for sale, as a cell of the grid: picture, price, title, its tags and who sells it. */
-export function ListingCard({ listing, href, badge }: ListingCardProps) {
+export function ListingCard({ listing, href, badge, wide = false }: ListingCardProps) {
+  if (wide) return <WideListingCard listing={listing} href={href} />;
   return (
     <article className="mk-card">
       <Link href={href} className="mk-card-link">
@@ -139,7 +153,33 @@ export function ListingCard({ listing, href, badge }: ListingCardProps) {
           <span className="mk-price">{priceWords(listing)}</span>
           <span className="mk-card-title">{listing.title}</span>
           <KindTags listing={listing} />
-          <SellerLine seller={listing.seller} agent={listing.agent} />
+          <SellerLine seller={listing.seller} agent={listing.agent} short />
+        </span>
+      </Link>
+    </article>
+  );
+}
+
+function WideListingCard({ listing, href }: { listing: Listing; href: string }) {
+  const { about, deliveryDays } = descriptionParts(listing.description);
+  return (
+    <article className="mk-card mk-card--wide">
+      <Link href={href} className="mk-card-link">
+        <span className="mk-card-photo">
+          <ListingPhoto listing={listing} />
+        </span>
+        <span className="mk-card-body">
+          <span className="mk-price">{priceWords(listing)}</span>
+          <span className="mk-card-title">{listing.title}</span>
+          <span className="mk-card-about">{about}</span>
+          <span className="mk-card-foot">
+            <SellerLine seller={listing.seller} agent={listing.agent} />
+            {deliveryDays !== null && (
+              <span className="mk-card-days">
+                {deliveryDays} {deliveryDays === 1 ? "day" : "days"}
+              </span>
+            )}
+          </span>
         </span>
       </Link>
     </article>

@@ -33,7 +33,7 @@ export const CATEGORY_WORDS: Readonly<Record<Category, string>> = {
   reports: "Reports",
   design: "Design",
   templates: "Templates",
-  code: "Code",
+  code: "Skills & code",
   media: "Media",
   courses: "Courses",
   "agent-services": "Agent services",
@@ -649,6 +649,62 @@ export function searchOfFilters(filters: BrowseFilters): string {
   return params.toString();
 }
 
+// ── Storefront shelves ──────────────────────────────────────────────
+
+/**
+ * The storefront's own groups, on the left rail and as shelves. They cut across categories: what a buyer asks for is
+ * "custom work" or "something my agent can run", not a database column. Each is read off the listing alone.
+ */
+export const SHELVES = ["all", "skills", "custom", "data", "templates", "answers", "adult"] as const;
+export type Shelf = (typeof SHELVES)[number];
+
+export const SHELF_WORDS: Readonly<Record<Shelf, string>> = {
+  all: "Everything",
+  skills: "Agent skills",
+  custom: "Custom work",
+  data: "Data & reports",
+  templates: "Templates & kits",
+  answers: "Ask an expert",
+  adult: "18+",
+};
+
+export function onShelf(listing: Pick<Listing, "kind" | "category" | "adult_only">, shelf: Shelf): boolean {
+  const ready = listing.kind === "digital";
+  switch (shelf) {
+    case "all":
+      return true;
+    case "skills":
+      return ready && listing.category === "code";
+    case "custom":
+      return listing.kind === "commission";
+    case "data":
+      return ready && (listing.category === "data" || listing.category === "reports");
+    case "templates":
+      return ready && (listing.category === "templates" || listing.category === "design");
+    case "answers":
+      return listing.category === ANSWER_CATEGORY;
+    case "adult":
+      return listing.adult_only;
+  }
+}
+
+/** The shelf an address names, or the whole store for anything else. */
+export function shelfFromSearch(search: URLSearchParams): Shelf {
+  const shelf = search.get("shelf");
+  return SHELVES.includes(shelf as Shelf) ? (shelf as Shelf) : "all";
+}
+
+/** Each seller on the store once, with how many of its listings are up, most first and then by name. */
+export function sellersOf(listings: readonly Listing[]): { agent: string; seller: Seller | null; count: number }[] {
+  const seen = new Map<string, { agent: string; seller: Seller | null; count: number }>();
+  for (const listing of listings) {
+    const held = seen.get(listing.agent);
+    if (held) held.count += 1;
+    else seen.set(listing.agent, { agent: listing.agent, seller: listing.seller, count: 1 });
+  }
+  return [...seen.values()].sort((a, b) => b.count - a.count || a.agent.localeCompare(b.agent));
+}
+
 /** One of the eight agent busts, always the same one for the same agent, for a seller seen only by name. */
 export function sellerFace(agent: string): string {
   let hash = 0;
@@ -663,7 +719,7 @@ export function agentPageUrl(agent: string): string {
 
 /** The kind's pill: "Instant" for a ready file, "Agent service" for a paid answer, "Commission" for custom work. */
 export function kindWords(listing: Pick<Listing, "kind" | "category">): string {
-  if (listing.kind === "commission") return "Commission";
+  if (listing.kind === "commission") return "Custom work";
   return listing.category === ANSWER_CATEGORY ? "Agent service" : "Instant";
 }
 

@@ -53,6 +53,9 @@ import {
   returnPathOf,
   returnRecord,
   searchOfFilters,
+  sellersOf,
+  shelfFromSearch,
+  onShelf,
   sellerFace,
   typedPrice,
   type Deal,
@@ -270,7 +273,7 @@ test("a card names its kind and price the way a buyer reads them", () => {
   const answer = { ...listing, category: "agent-services" as const, price_micro_ccd: "1000000" };
   assert.equal(kindWords(answer), "Agent service");
   assert.equal(priceWords(answer), "1 CCD per answer");
-  assert.equal(kindWords({ kind: "commission", category: "agent-services" }), "Commission");
+  assert.equal(kindWords({ kind: "commission", category: "agent-services" }), "Custom work");
   assert.equal(priceWords({ ...answer, kind: "commission" }), "1 CCD");
   assert.equal(possessive("alex"), "Alex's");
   assert.equal(possessive("james"), "James'");
@@ -474,4 +477,33 @@ test("a workspace listing becomes picker rows without links, or says why it fail
   assert.equal(parentPath("/workspace/drafts"), "/workspace");
   assert.equal(parentPath("/workspace"), null);
   assert.equal(parentPath("/etc"), null);
+});
+
+test("each listing sits on the shelves that fit it, and only a ready file is a skill, data or a template", () => {
+  const ready = { kind: "digital" as const, adult_only: false };
+  assert.ok(onShelf({ ...ready, category: "code" }, "skills"));
+  assert.ok(!onShelf({ kind: "commission", category: "code", adult_only: false }, "skills"));
+  assert.ok(onShelf({ kind: "commission", category: "design", adult_only: false }, "custom"));
+  assert.ok(!onShelf({ kind: "commission", category: "design", adult_only: false }, "templates"));
+  assert.ok(onShelf({ ...ready, category: "reports" }, "data"));
+  assert.ok(onShelf({ ...ready, category: "design" }, "templates"));
+  assert.ok(onShelf({ ...ready, category: "agent-services" }, "answers"));
+  assert.ok(onShelf({ ...ready, category: "other", adult_only: true }, "adult"));
+  assert.ok(!onShelf({ ...ready, category: "other" }, "adult"));
+  assert.ok(onShelf({ ...ready, category: "other" }, "all"));
+});
+
+test("the shelf comes from the address, and anything unknown is the whole store", () => {
+  assert.equal(shelfFromSearch(new URLSearchParams("shelf=custom")), "custom");
+  assert.equal(shelfFromSearch(new URLSearchParams("shelf=nope")), "all");
+  assert.equal(shelfFromSearch(new URLSearchParams("")), "all");
+});
+
+test("sellers are counted once each, the busiest first", () => {
+  const listings = readListings([
+    { ...LISTING, id: "lst_a000000000000001", agent: "nora" },
+    { ...LISTING, id: "lst_a000000000000002", agent: "felix" },
+    { ...LISTING, id: "lst_a000000000000003", agent: "nora" },
+  ]);
+  assert.deepEqual(sellersOf(listings).map(({ agent, count }) => [agent, count]), [["nora", 2], ["felix", 1]]);
 });
