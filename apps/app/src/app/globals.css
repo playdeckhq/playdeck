@@ -119,7 +119,7 @@ html:has(.mk-public) {
   scrollbar-gutter: stable;
   /* The sign-in page's cloud field under a pale veil, so the app's card reads as lying on the same ground. */
   background:
-    linear-gradient(rgba(246, 243, 249, 0.12), rgba(246, 243, 249, 0.12)),
+    linear-gradient(rgba(246, 243, 249, 0.27), rgba(246, 243, 249, 0.27)),
     url("/signin/clouds.webp") center / cover no-repeat fixed,
     #f3f1f5;
 }
@@ -5891,12 +5891,13 @@ a.inbox-card:hover,
 
   /* The look itself. A shared rule reads each of these with what it drew before as its fallback, so a page that
      keeps the earlier look (the next rule) gets it back by leaving them unset. */
-  --look-paint: linear-gradient(105deg, #333c66 0%, #6a4390 52%, #c9508c 100%);
+  /* Look C (9 Dec): the same navy, plum and rose as before, each a little deeper and less loud. */
+  --look-paint: linear-gradient(105deg, #30395f 0%, #5d4487 55%, #a9527f 100%);
   --look-r: 999px;
   --look-pad: 14px;
   --look-main: var(--look-paint);
-  --look-main-hover: linear-gradient(105deg, #404a7c 0%, #7b51a6 52%, #d6619b 100%);
-  --look-main-shadow: 0 8px 18px -10px rgba(106, 67, 144, 0.75);
+  --look-main-hover: linear-gradient(105deg, #3c4672 0%, #6c519b 55%, #b9628f 100%);
+  --look-main-shadow: 0 8px 18px -10px rgba(70, 52, 112, 0.7);
   --look-main-text-shadow: none;
   --look-quiet: linear-gradient(var(--v2-surface), var(--v2-surface)) padding-box, var(--look-paint) border-box;
   --look-quiet-hover:
@@ -19767,18 +19768,19 @@ img.agt-hero-figure {
    Each icon with a hue draws in its own colour; the second tone is a lighter shade of it. The hue outweighs the
    grey that older card and row rules give every svg (a class plus the attribute), and the boxes listed at the end
    hand their own colour back to the icon. */
+/* The -600 shades (9 Dec): the -500 ones washed out on the pale page. */
 :root {
-  --hue-indigo: #6366f1;
-  --hue-violet: #8b5cf6;
-  --hue-sky: #0ea5e9;
-  --hue-blue: #3b82f6;
-  --hue-cyan: #06b6d4;
-  --hue-teal: #14b8a6;
-  --hue-emerald: #10b981;
-  --hue-amber: #f59e0b;
-  --hue-orange: #f97316;
-  --hue-rose: #f43f5e;
-  --hue-pink: #ec4899;
+  --hue-indigo: #4f46e5;
+  --hue-violet: #7c3aed;
+  --hue-sky: #0284c7;
+  --hue-blue: #2563eb;
+  --hue-cyan: #0891b2;
+  --hue-teal: #0d9488;
+  --hue-emerald: #059669;
+  --hue-amber: #d97706;
+  --hue-orange: #ea580c;
+  --hue-rose: #e11d48;
+  --hue-pink: #db2777;
 }
 [data-theme="dark"] {
   --hue-indigo: #818cf8;
@@ -19807,6 +19809,46 @@ img.agt-hero-figure {
 .pd-icon[data-hue="pink"] { color: var(--hue-pink); }
 /* A filled button or a coloured tile already chose the icon's colour (white on a fill, the tile's own tone). */
 :is(.pd-btn--primary, [class*="tone-"], .dk-icon, .send-btn, .topbar-btn.is-primary, .wal-card, .pd-starter-ico) .pd-icon[data-hue] { color: inherit; }
+/* The second tone at 55% (it was 38%), so an icon's light half still shows on a light page. */
+.pd-icon [opacity=".38"] { opacity: 0.55; }
+
+/* Look C (9 Dec): a page's mark in the sidebar and the top bar stands on a soft tile of the icon's own colour, so
+   it never washes into the page behind it. */
+:is(.nav-icon, .topbar-mark):has(> .pd-icon[data-hue="indigo"]) { --ic: var(--hue-indigo); }
+:is(.nav-icon, .topbar-mark):has(> .pd-icon[data-hue="violet"]) { --ic: var(--hue-violet); }
+:is(.nav-icon, .topbar-mark):has(> .pd-icon[data-hue="sky"]) { --ic: var(--hue-sky); }
+:is(.nav-icon, .topbar-mark):has(> .pd-icon[data-hue="blue"]) { --ic: var(--hue-blue); }
+:is(.nav-icon, .topbar-mark):has(> .pd-icon[data-hue="cyan"]) { --ic: var(--hue-cyan); }
+:is(.nav-icon, .topbar-mark):has(> .pd-icon[data-hue="teal"]) { --ic: var(--hue-teal); }
+:is(.nav-icon, .topbar-mark):has(> .pd-icon[data-hue="emerald"]) { --ic: var(--hue-emerald); }
+:is(.nav-icon, .topbar-mark):has(> .pd-icon[data-hue="amber"]) { --ic: var(--hue-amber); }
+:is(.nav-icon, .topbar-mark):has(> .pd-icon[data-hue="orange"]) { --ic: var(--hue-orange); }
+:is(.nav-icon, .topbar-mark):has(> .pd-icon[data-hue="rose"]) { --ic: var(--hue-rose); }
+:is(.nav-icon, .topbar-mark):has(> .pd-icon[data-hue="pink"]) { --ic: var(--hue-pink); }
+.app-shell-v2 .app-sidebar .nav-item .nav-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ic, transparent) 13%, transparent);
+}
+.app-shell-v2 .app-sidebar .nav-item .nav-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.app-shell-v2 .topbar-v2 .topbar-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ic, transparent) 13%, transparent);
+}
+.app-shell-v2 .topbar-v2 .topbar-mark svg {
+  width: 26px;
+  height: 26px;
+}
+@media (max-width: 900px) {
+  .app-shell-v2 .topbar-v2 .topbar-mark { width: 32px; height: 32px; border-radius: 10px; }
+  .app-shell-v2 .topbar-v2 .topbar-mark svg { width: 20px; height: 20px; }
+}
 
 /* ── Sidebar, quiet version (8 Dec) ───────────────────────────────────
    The sidebar read as a separate white column with a ruled edge, a lilac search well and a lilac bar under the
