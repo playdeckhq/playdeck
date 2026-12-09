@@ -1409,8 +1409,6 @@
   .mk-trust { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .mk-shelf-row .mk-card-photo { aspect-ratio: 4 / 3; }
-.mk-shelf-row .mk-card-title { font-size: 16.5px; min-height: 2.4em; }
-.mk-shelf-row .mk-card-body { padding: 10px 14px 14px; gap: 5px; }
 
 /* Custom work: one long card per row, picture left, so the seller's own words have room. */
 /* Custom work keeps one card per line: its seller's words need the width, and three across cut the titles. */
@@ -1486,4 +1484,152 @@
   .mk-shelf-row:not(.mk-shelf-row--wide)::-webkit-scrollbar { display: none; }
   .mk-shelf-row:not(.mk-shelf-row--wide) > * { scroll-snap-align: start; }
   .mk-card--wide .mk-card-photo { width: 110px; }
+}
+
+/* ── Solid colours, no gradients (asked for 9 Dec): the Marketplace's main buttons, tabs and chips take one deep ink
+   instead of the painted gradient the rest of the app wears. ── */
+:is(.mk-dash, .mk-browse, .mk-item, .mk-sell) {
+  --mk-solid: #2a2f4c;
+  --mk-solid-hover: #3a4066;
+  --look-paint: var(--mk-solid);
+  --look-main: var(--mk-solid);
+  --look-main-hover: var(--mk-solid-hover);
+  --look-main-shadow: none;
+}
+[data-theme="dark"] :is(.mk-dash, .mk-browse, .mk-item, .mk-sell) {
+  --mk-solid: #5b4f96;
+  --mk-solid-hover: #6b5fa8;
+}
+
+/* Browse, Buying, Selling on the left and Sell on the right: one bar, one height. */
+.mk-dash-bar { min-height: 40px; }
+.mk-tabs { gap: 6px; }
+.mk-tabs button { height: 40px; padding: 0 20px; font-size: 15px; }
+.mk-tabs button[aria-selected="true"] { background: var(--mk-solid); }
+.mk-sell-btn { height: 40px; padding: 0 20px; font-size: 15px; }
+
+/* The shelf chips stay on one line; a narrow window slides them sideways with no scroll bar showing. */
+.mk-rail {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -2px;
+  padding: 0 2px;
+}
+.mk-rail::-webkit-scrollbar { display: none; }
+.mk-rail-item {
+  gap: 7px;
+  height: 38px;
+  padding: 0 15px 0 13px;
+  font-size: 14.5px;
+}
+.mk-rail-item[aria-pressed="true"] { background: var(--mk-solid); }
+.mk-rail-item[aria-pressed="true"] .pd-icon[data-hue] { color: inherit; }
+
+/* How buying works, as one quiet line of ticks rather than four boxes. */
+.mk-trust {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 22px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0;
+  padding: 0;
+}
+.mk-trust::-webkit-scrollbar { display: none; }
+.mk-trust li {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  background: none;
+  color: var(--v2-ink-secondary);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.mk-trust .pd-icon[data-hue] { color: var(--success); }
+
+/* ── Cards as a store lists them: the photo, the title, who sells it, one grey line, the price. No fill, no tags. ── */
+.mk-card { overflow: visible; border-radius: 0; background: none; }
+.mk-card-photo { margin: 0; aspect-ratio: 3 / 2; border-radius: 14px; }
+.mk-card-body { gap: 5px; padding: 11px 2px 2px; }
+.mk-card-title {
+  font-family: inherit;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: -0.005em;
+}
+.mk-card-link:hover .mk-card-title { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.mk-card-by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--v2-ink-secondary);
+  font-size: 13.5px;
+}
+.mk-card-by img { flex: none; border-radius: 50%; background: var(--v2-surface-raised); }
+.mk-card-by > span:not(.mk-card-tick) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-card-tick { display: inline-flex; color: var(--success); }
+.mk-card-meta { color: var(--v2-ink-muted); font-size: 13px; line-height: 1.35; }
+.mk-card-price {
+  margin-top: auto;
+  padding-top: 4px;
+  color: var(--v2-ink);
+  font-size: 16.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Custom work: a row with the photo, the seller's own words, and the price at the right. */
+/* The rows' hover fill reaches past the heading's edge, so the photos and words line up with the heading. */
+.mk-shelf-row--wide { row-gap: 2px; margin: 0 -10px; }
+.mk-card--wide .mk-card-link {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 10px;
+  border-radius: 18px;
+  transition: background 140ms ease;
+}
+.mk-card--wide .mk-card-link:hover { background: var(--v2-group); }
+.mk-card--wide .mk-card-photo { flex: none; width: 196px; margin: 0; aspect-ratio: 4 / 3; }
+.mk-card--wide .mk-card-body { flex: 1; justify-content: flex-start; gap: 6px; padding: 4px 0 0; }
+.mk-card--wide .mk-card-title { font-size: 17px; }
+.mk-card--wide .mk-card-about {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--v2-ink-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.mk-card-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 4px 6px 0 0;
+}
+.mk-card-side .mk-card-price { margin: 0; padding: 0; font-size: 18px; }
+.mk-card-from { color: var(--v2-ink-muted); font-size: 12.5px; }
+
+/* Shelf headings in the app's own sans, so the store reads like one. */
+.mk-shelf-head h2 { font-family: inherit; font-size: 20px; font-weight: 650; letter-spacing: -0.015em; }
+.mk-shelf-head p { font-size: 14px; color: var(--v2-ink-muted); }
+.mk-shelf { gap: 14px; }
+.mk-shelf-row { column-gap: 18px; row-gap: 22px; }
+
+@media (max-width: 900px) {
+  .mk-card--wide .mk-card-link { gap: 12px; padding: 6px; }
+  .mk-card--wide .mk-card-photo { width: 110px; }
+  .mk-card--wide .mk-card-about { -webkit-line-clamp: 3; }
+  .mk-card-side { padding: 2px 2px 0 0; }
+  .mk-card-side .mk-card-price { font-size: 15.5px; }
+  .mk-card-from { display: none; }
 }

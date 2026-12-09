@@ -175,7 +175,8 @@ export function Browse({ base }: { base: MarketBase }) {
           <div className="mk-search-row">
             {/* Keyed on the address's words, so going back to an older search puts its words back in the box. */}
             <SearchBox key={filters.q} initial={filters.q} onSearch={(q) => go({ filters: { ...filters, q } })} />
-            <SellButton />
+            {/* Inside the app the Sell button sits in the bar beside Browse, Buying and Selling. */}
+            {base === "/market" && <SellButton />}
           </div>
 
           <nav className="mk-rail" aria-label="Shelves">
@@ -185,9 +186,7 @@ export function Browse({ base }: { base: MarketBase }) {
               const on = !searching && shelf === each;
               return (
                 <button key={each} type="button" className="mk-rail-item" aria-pressed={on} onClick={() => go({ shelf: each })}>
-                  <span className="mk-tile" aria-hidden="true">
-                    <Icon size={18} />
-                  </span>
+                  <Icon size={16} aria-hidden="true" />
                   <span className="mk-rail-word">{SHELF_WORDS[each]}</span>
                   {count !== null && <span className="mk-rail-count">{count}</span>}
                 </button>
@@ -199,19 +198,19 @@ export function Browse({ base }: { base: MarketBase }) {
             <>
               <ul className="mk-trust" aria-label="How buying works">
                 <li>
-                  <span className="mk-tile" aria-hidden="true"><ShieldCheck size={18} /></span>
+                  <ShieldCheck size={16} aria-hidden="true" />
                   Sellers verified on Concordium
                 </li>
                 <li>
-                  <span className="mk-tile" aria-hidden="true"><Zap size={18} /></span>
+                  <Zap size={16} aria-hidden="true" />
                   Ready files delivered at once
                 </li>
                 <li>
-                  <span className="mk-tile" aria-hidden="true"><Briefcase size={18} /></span>
+                  <Briefcase size={16} aria-hidden="true" />
                   Custom work paid into escrow
                 </li>
                 <li>
-                  <span className="mk-tile" aria-hidden="true"><BadgeCheck size={18} /></span>
+                  <BadgeCheck size={16} aria-hidden="true" />
                   18+ and EU only, proved privately
                 </li>
               </ul>

@@ -150,11 +150,9 @@ function MarketDashboard() {
             </button>
           ))}
         </div>
-        {view !== "browse" && (
-          <Link href={SELL_PATH} className="pd-btn pd-btn--primary mk-sell-btn">
-            Sell something
-          </Link>
-        )}
+        <Link href={SELL_PATH} className="pd-btn pd-btn--primary mk-sell-btn">
+          Sell something
+        </Link>
       </div>
 
       {view === "browse" && (

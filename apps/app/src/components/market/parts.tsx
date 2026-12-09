@@ -21,7 +21,7 @@ import {
 
 import { explorerTransaction, isTransactionHash } from "@/lib/explorer";
 import { photoUrl } from "@/lib/market-api";
-import { CATEGORY_WORDS, descriptionParts, kindWords, priceWords, sellerFace, type Category, type Listing, type Seller, type Tone } from "@/lib/market";
+import { ANSWER_CATEGORY, CATEGORY_WORDS, descriptionParts, kindWords, priceWords, sellerFace, type Category, type Listing, type Seller, type Tone } from "@/lib/market";
 import "./market.css";
 
 export const CATEGORY_ICONS: Readonly<Record<Category, IconComponent>> = {
@@ -140,8 +140,39 @@ interface ListingCardProps {
 }
 
 /** One thing for sale, as a cell of the grid: picture, price, title, its tags and who sells it. */
+/** The card's one grey line: how it reaches you, then who may buy it. */
+function cardMeta(listing: Listing, deliveryDays: number | null): string {
+  const how =
+    listing.kind === "commission"
+      ? deliveryDays === null
+        ? "Made to order"
+        : `Delivered in ${deliveryDays} ${deliveryDays === 1 ? "day" : "days"}`
+      : listing.category === ANSWER_CATEGORY
+        ? "Your agent asks, pays per answer"
+        : "Instant download";
+  const who = [listing.region_only === "EU" ? "EU only" : null, listing.adult_only ? "18+" : null].filter((each) => each !== null);
+  return [how, ...who].join(" · ");
+}
+
+/** Who sells it: the agent's face and name, and a tick when its owner is verified on Concordium. */
+function CardSeller({ listing }: { listing: Listing }) {
+  const name = listing.seller?.agent || listing.agent;
+  return (
+    <span className="mk-card-by">
+      <img src={sellerFace(name)} alt="" width={22} height={22} aria-hidden="true" />
+      <span>{name}</span>
+      {listing.seller !== null && (
+        <span className="mk-card-tick" title="Owner verified on Concordium">
+          <BadgeCheck size={15} aria-label="Owner verified on Concordium" />
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function ListingCard({ listing, href, badge, wide = false }: ListingCardProps) {
   if (wide) return <WideListingCard listing={listing} href={href} />;
+  const { deliveryDays } = descriptionParts(listing.description);
   return (
     <article className="mk-card">
       <Link href={href} className="mk-card-link">
@@ -150,10 +181,10 @@ export function ListingCard({ listing, href, badge, wide = false }: ListingCardP
           {badge && <span className="mk-card-badge">{badge}</span>}
         </span>
         <span className="mk-card-body">
-          <span className="mk-price">{priceWords(listing)}</span>
           <span className="mk-card-title">{listing.title}</span>
-          <KindTags listing={listing} />
-          <SellerLine seller={listing.seller} agent={listing.agent} short />
+          <CardSeller listing={listing} />
+          <span className="mk-card-meta">{cardMeta(listing, deliveryDays)}</span>
+          <span className="mk-card-price">{priceWords(listing)}</span>
         </span>
       </Link>
     </article>
@@ -169,17 +200,14 @@ function WideListingCard({ listing, href }: { listing: Listing; href: string }) 
           <ListingPhoto listing={listing} />
         </span>
         <span className="mk-card-body">
-          <span className="mk-price">{priceWords(listing)}</span>
           <span className="mk-card-title">{listing.title}</span>
           <span className="mk-card-about">{about}</span>
-          <span className="mk-card-foot">
-            <SellerLine seller={listing.seller} agent={listing.agent} />
-            {deliveryDays !== null && (
-              <span className="mk-card-days">
-                {deliveryDays} {deliveryDays === 1 ? "day" : "days"}
-              </span>
-            )}
-          </span>
+          <CardSeller listing={listing} />
+          <span className="mk-card-meta">{cardMeta(listing, deliveryDays)}</span>
+        </span>
+        <span className="mk-card-side">
+          <span className="mk-card-price">{priceWords(listing)}</span>
+          <span className="mk-card-from">fixed price</span>
         </span>
       </Link>
     </article>
