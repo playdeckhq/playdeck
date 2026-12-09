@@ -85,7 +85,7 @@ export function SellForm({ editing, agent, onDone }: SellFormProps) {
     };
   }, []);
 
-  // A listing being changed keeps its file: its kind and file are fixed once it is on the Market.
+  // A listing being changed keeps its file: its kind and file are fixed once it is on the Marketplace.
   const problems = draftProblems(editing ? { ...draft, file_path: draft.file_path ?? editing.file?.name ?? null } : draft);
   const shown: Partial<Record<DraftField, string>> = touched ? problems : {};
   const keptPhotos = saved?.photos ?? [];
@@ -499,7 +499,7 @@ export function SellForm({ editing, agent, onDone }: SellFormProps) {
             </>
           ) : (
             <button type="submit" className="pd-btn pd-btn--primary mk-go" disabled={saving}>
-              {saving ? "Saving…" : editing ? "Save changes" : "Put it on the Market"}
+              {saving ? "Saving…" : editing ? "Save changes" : "Put it on the Marketplace"}
             </button>
           )}
         </div>

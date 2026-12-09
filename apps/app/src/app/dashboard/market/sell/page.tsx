@@ -10,7 +10,7 @@ import { messageOf } from "@/lib/concordium";
 import { fetchMine } from "@/lib/market-api";
 import type { MarketMine } from "@/lib/market";
 
-/** /dashboard/market/sell: put something on the Market, or change a listing with ?edit=<listing id>. */
+/** /dashboard/market/sell: put something on the Marketplace, or change a listing with ?edit=<listing id>. */
 export default function SellPage() {
   return (
     <Suspense fallback={<PageWait label="Opening the sell page" />}>

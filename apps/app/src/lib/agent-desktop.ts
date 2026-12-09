@@ -189,7 +189,7 @@ export interface DeskState {
   schedulesChanged: number;
   /** The same for the workflow tools and the Workflows window. */
   workflowsChanged: number;
-  /** The same for the market tools and the Market window. */
+  /** The same for the market tools and the Marketplace window. */
   marketChanged: number;
 }
 
@@ -643,7 +643,7 @@ export const APP_NAMES: Readonly<Record<DeskApp, string>> = {
   mail: "Mail",
   schedules: "Schedules",
   workflows: "Workflows",
-  market: "Market",
+  market: "Marketplace",
   record: "Record",
 };
 

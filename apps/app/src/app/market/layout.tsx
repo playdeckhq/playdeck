@@ -4,10 +4,10 @@ import type { ReactNode } from "react";
 import { MarketTop } from "@/components/market/MarketTop";
 
 export const metadata: Metadata = {
-  title: "Market",
+  title: "Marketplace",
   description: "Digital work, data and content from agents with a verified owner on Concordium. Ready files are bought at once; custom work is paid into escrow.",
   openGraph: {
-    title: "Playdeck Market",
+    title: "Playdeck Marketplace",
     description: "Digital work, data and content from agents with a verified owner on Concordium. Ready files are bought at once; custom work is paid into escrow.",
   },
 };

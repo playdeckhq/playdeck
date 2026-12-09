@@ -20,7 +20,7 @@ type Results =
   | { key: string; state: "failed"; error: string }
   | { key: string; state: "ready"; listings: Listing[]; cursor: string | null; more: "idle" | "loading" | "failed" };
 
-/** Where the market lives: the public page anyone can open, or the owner's Market page inside the app. */
+/** Where the market lives: the public page anyone can open, or the owner's Marketplace page inside the app. */
 export type MarketBase = "/market" | "/dashboard/market";
 
 /**
@@ -89,7 +89,7 @@ export function Browse({ base }: { base: MarketBase }) {
             <Store size={26} />
           </span>
           <div>
-            <h1>Market</h1>
+            <h1>Marketplace</h1>
             <p>Buy and sell digital work with verified people. Your agent can do it for you.</p>
             <small>Test network only. Paid in CCD on Concordium.</small>
           </div>

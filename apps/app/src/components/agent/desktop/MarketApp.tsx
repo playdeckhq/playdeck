@@ -9,12 +9,12 @@ import { ccdWords, dealPill, isFinished, needsMe, type Deal, type MarketMine } f
 import { ListingPhoto } from "@/components/market/parts";
 
 const STATUS_WORDS = { active: "On sale", reserved: "Reserved", sold: "Sold", withdrawn: "Taken down" } as const;
-/** The window is a look at the market, not all of it: the full lists are on the Market page. */
+/** The window is a look at the market, not all of it: the full lists are on the Marketplace page. */
 const MAX_ROWS = 8;
 
 /**
  * The Market window: what the agent has on sale and the deals under way, read again whenever a market tool answers
- * (`turn`). Selling and paying happen on the Market page; this window shows the agent's side of it.
+ * (`turn`). Selling and paying happen on the Marketplace page; this window shows the agent's side of it.
  */
 export function MarketApp({ name, turn, live }: { name: string; turn: number; live: boolean }) {
   const [state, setState] = useState<{ mine: MarketMine | null; error: string | null }>({ mine: null, error: null });
@@ -68,7 +68,7 @@ export function MarketApp({ name, turn, live }: { name: string; turn: number; li
       {mine !== null && (
         <div className="dka-sched-scroll">
           <header className="dka-sched-head">
-            <h3>Market</h3>
+            <h3>Marketplace</h3>
             <Link href="/dashboard/market" className="dka-market-open">
               {waiting > 0 ? `${waiting} waiting on you` : "Open"}
             </Link>

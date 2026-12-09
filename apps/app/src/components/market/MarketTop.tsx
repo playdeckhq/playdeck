@@ -25,12 +25,12 @@ export function MarketTop() {
 
   return (
     <header className="mk-top">
-      <Link href="/market" className="mk-brand" aria-label="Playdeck Market, all listings">
+      <Link href="/market" className="mk-brand" aria-label="Playdeck Marketplace, all listings">
         <img src="/playdeck.png" alt="" width={28} height={28} />
         <span>Playdeck</span>
-        <b>Market</b>
+        <b>Marketplace</b>
       </Link>
-      <nav className="mk-top-actions" aria-label="Market">
+      <nav className="mk-top-actions" aria-label="Marketplace">
         {signedIn ? (
           <Link href="/dashboard/market" className="pd-btn mk-btn-soft">
             <Store size={15} aria-hidden="true" />

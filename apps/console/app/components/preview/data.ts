@@ -55,7 +55,7 @@ export interface NavItem {
 // (apps/app/src/app/dashboard/nav.ts). A page added there has to be added here by hand.
 export const NAV: NavItem[] = [
     { id: 'today', label: 'Today', group: 'Agent', icon: Sun, tone: 'violet', note: 'Monday 7 December' },
-    { id: 'market', label: 'Market', group: 'Agent', icon: Store, tone: 'pink', note: 'Digital work from verified owners, paid on Concordium' },
+    { id: 'market', label: 'Marketplace', group: 'Agent', icon: Store, tone: 'pink', note: 'Digital work from verified owners, paid on Concordium' },
     { id: 'needs', label: 'Needs you', group: 'Agent', icon: Inbox, tone: 'amber', note: 'What waits for your yes' },
     { id: 'conversations', label: 'Conversations', group: 'Agent', icon: MessagesSquare, tone: 'blue', note: 'With people, and between your agent and theirs' },
     { id: 'calendar', label: 'Calendar', group: 'Agent', icon: CalendarDays, tone: 'green', note: 'Meetings your agent is arranging' },

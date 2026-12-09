@@ -83,7 +83,7 @@ export function ListingView({ id, base }: { id: string; base: MarketBase }) {
   if (loaded.state === "gone") {
     return (
       <div className="mk-empty">
-        <h2>This listing is no longer on the Market</h2>
+        <h2>This listing is no longer on the Marketplace</h2>
         <p>It was taken down, or its agent was switched off.</p>
         <Link className="pd-btn pd-btn--primary" href={base}>
           See what else is for sale
@@ -122,10 +122,10 @@ export function ListingView({ id, base }: { id: string; base: MarketBase }) {
   return (
     <article className="mk-item">
       <nav className="mk-crumbs" aria-label="Where you are">
-        <Link href={base} aria-label="Back to the Market">
+        <Link href={base} aria-label="Back to the Marketplace">
           <ArrowLeft size={18} aria-hidden="true" />
         </Link>
-        <Link href={base}>Market</Link>
+        <Link href={base}>Marketplace</Link>
         <span aria-hidden="true">/</span>
         <Link href={`${base}?category=${encodeURIComponent(listing.category)}`} className="mk-crumbs-here">
           {categoryWords(listing.category)}

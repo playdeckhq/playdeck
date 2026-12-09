@@ -119,7 +119,7 @@ const CONCORDIUM_PARTS: Part[] = [
     {
         part: 'Market escrow',
         code: `smart contract ${ESCROW_INSTANCE}`,
-        does: 'Our own contract, playdeck_escrow, holds the price of custom work bought on Playdeck Market. The seller signs the delivered file’s hash on chain, the buyer has 3 days to release or reject, and a rejected deal can never be claimed by the seller. No admin, no fee, no arbiter yet. Deployed on testnet 9 Dec. Step left: the first deal.',
+        does: 'Our own contract, playdeck_escrow, holds the price of custom work bought on Playdeck Marketplace. The seller signs the delivered file’s hash on chain, the buyer has 3 days to release or reject, and a rejected deal can never be claimed by the seller. No admin, no fee, no arbiter yet. Deployed on testnet 9 Dec. Step left: the first deal.',
         state: 'In build',
         href: ESCROW_ON_EXPLORER,
     },

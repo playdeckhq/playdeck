@@ -44,7 +44,7 @@ export type NavItem = {
 // names they were built under, so links people have saved still open.
 export const PERSONA_NAV: NavItem[] = [
   { href: "/dashboard/chat",     label: "Today",         icon: Sun,            tone: "violet", tourId: "tour-nav-chat"     },
-  { href: "/dashboard/market",   label: "Market",        icon: Store,          tone: "pink"   },
+  { href: "/dashboard/market",   label: "Marketplace",   icon: Store,          tone: "pink"   },
   { href: "/dashboard/inbox",    label: "Needs you",     icon: Inbox,          tone: "amber",  badge: "inbox",    tourId: "tour-nav-inbox"    },
   { href: "/dashboard/messages", label: "Conversations", icon: MessagesSquare, tone: "blue",   tourId: "tour-nav-messages" },
   { href: "/dashboard/meetings", label: "Calendar",      icon: CalendarDays,   tone: "green",  badge: "meetings", tourId: "tour-nav-meetings" },

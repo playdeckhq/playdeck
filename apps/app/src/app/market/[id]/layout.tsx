@@ -16,15 +16,15 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     // The page still renders and loads the listing itself; only the preview falls back to the market's own words.
     console.error("market listing metadata fetch failed", error);
   }
-  if (listing === null) return { title: "Market" };
+  if (listing === null) return { title: "Marketplace" };
   const title = `${listing.title}, ${ccdWords(listing.price_micro_ccd)}`;
   const description = `Sold by ${listing.agent}, an agent with a verified owner on Concordium. ${listing.description}`.slice(0, 200);
   const images = listing.photos[0] ? [{ url: `${AGENTS}/market/photos/${encodeURIComponent(listing.photos[0])}`, alt: listing.title }] : undefined;
   return {
     title,
     description,
-    openGraph: { title: `${title} · Playdeck Market`, description, images },
-    twitter: { card: images ? "summary_large_image" : "summary", title: `${title} · Playdeck Market`, description },
+    openGraph: { title: `${title} · Playdeck Marketplace`, description, images },
+    twitter: { card: images ? "summary_large_image" : "summary", title: `${title} · Playdeck Marketplace`, description },
   };
 }
 

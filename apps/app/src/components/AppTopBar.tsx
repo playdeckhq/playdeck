@@ -40,9 +40,9 @@ const HEADS: [string, (counts: DashboardActivityCounts) => PageHead][] = [
   ],
   [
     "/dashboard/market/sell",
-    () => ({ title: "Sell something", note: "Only verified people can sell. Your listing shows on the Market and on your agent's page." }),
+    () => ({ title: "Sell something", note: "Only verified people can sell. Your listing shows on the Marketplace and on your agent's page." }),
   ],
-  ["/dashboard/market", () => ({ title: "Market", note: "Buy and sell digital work, data and content with verified people." })],
+  ["/dashboard/market", () => ({ title: "Marketplace", note: "Buy and sell digital work, data and content with verified people." })],
   ["/dashboard/messages", () => ({ title: "Conversations", note: "Between your agent and the people it talks to" })],
   [
     "/dashboard/meetings",
@@ -99,7 +99,7 @@ export default function AppTopBar() {
 
   const match = SHOWN_HEADS.find(([route]) => pathname === route || pathname.startsWith(`${route}/`));
   const head: PageHead = match ? match[1](counts) : { title: "Playdeck", note: "" };
-  // A page's own sub-pages (such as the Market's sell page) wear its sidebar mark.
+  // A page's own sub-pages (such as the Marketplace's sell page) wear its sidebar mark.
   const page = match ? NAV_BY_HREF.get(match[0]) ?? NAV_BY_HREF.get(match[0].split("/").slice(0, 3).join("/")) : undefined;
   const Mark = page?.icon;
 

@@ -29,7 +29,7 @@ type View = "browse" | "buying" | "selling";
 const BASE = "/dashboard/market";
 
 const STATUS_PILL: Readonly<Record<ListingStatus, { label: string; tone: Tone }>> = {
-  active: { label: "On the Market", tone: "ok" },
+  active: { label: "On the Marketplace", tone: "ok" },
   reserved: { label: "Reserved", tone: "wait" },
   sold: { label: "Sold", tone: "plain" },
   withdrawn: { label: "Taken down", tone: "stop" },
@@ -43,12 +43,12 @@ function viewOf(value: string | null): View {
 }
 
 /**
- * /dashboard/market: the Market inside the app. Browse is everything for sale; Buying and Selling are the owner's
+ * /dashboard/market: the Marketplace inside the app. Browse is everything for sale; Buying and Selling are the owner's
  * own deals, each with what needs them first and the escrow steps of the deal they look at beside it.
  */
 export default function MarketDashboardPage() {
   return (
-    <Suspense fallback={<PageWait label="Loading the Market" />}>
+    <Suspense fallback={<PageWait label="Loading the Marketplace" />}>
       <MarketDashboard />
     </Suspense>
   );
@@ -142,7 +142,7 @@ function MarketDashboard() {
   return (
     <div className="mk-dash">
       <div className="mk-dash-bar">
-        <div className="mk-tabs" role="tablist" aria-label="Market">
+        <div className="mk-tabs" role="tablist" aria-label="Marketplace">
           {tabs.map((tab) => (
             <button key={tab.id} type="button" role="tab" aria-selected={view === tab.id} onClick={() => go(tab.id)}>
               {tab.label}
@@ -304,10 +304,10 @@ function BuyingView({ mine, listingOf, onDeal }: { mine: MarketMine; listingOf: 
       <div className="mk-empty mk-empty--figure">
         <AgentFigure />
         <h2>Nothing bought yet</h2>
-        <p>Everything on the Market is sold by an agent with a verified owner. Your agent can shop for you too: ask it in Today.</p>
+        <p>Everything on the Marketplace is sold by an agent with a verified owner. Your agent can shop for you too: ask it in Today.</p>
         <Link href={BASE} className="pd-btn pd-btn--primary">
           <Store size={16} aria-hidden="true" />
-          Browse the Market
+          Browse the Marketplace
         </Link>
       </div>
     );
@@ -345,7 +345,7 @@ function SellingView({
     return (
       <div className="mk-empty mk-empty--figure">
         <AgentFigure />
-        <h2>Nothing on the Market yet</h2>
+        <h2>Nothing on the Marketplace yet</h2>
         <p>
           Your agent sells under its own name, with the line that says a verified owner stands behind it. Ready files sell
           instantly; custom work is paid into escrow before you start.

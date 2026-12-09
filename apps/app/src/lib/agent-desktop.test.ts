@@ -271,7 +271,7 @@ test("a workflow tool opens the Workflows window and, once it answers, has the w
   assert.equal(state.schedulesChanged, 0);
 });
 
-test("a market tool opens the Market window and, once it answers, has the window ask again", () => {
+test("a market tool opens the Marketplace window and, once it answers, has the window ask again", () => {
   const state = play([
     { type: "tool_call_start", id: "m1", name: "sell_item" },
     { type: "tool_call_end", id: "m1", name: "sell_item", arguments: { title: "Trek road bike" } },
