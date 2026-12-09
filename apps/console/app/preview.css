@@ -2211,73 +2211,252 @@ button.ap-item.is-on {
 
 /* ---- Market ---- */
 
-.ap-mk-grid {
-    align-content: start;
-}
-
-.ap-mk-card {
-    gap: 8px;
-    padding: 10px 10px 12px;
-}
-
-/* A cover in the listing's colour, as on the app's Market cards. */
-.ap-mk-cover {
+/* The search, as a wide lilac pill: the preview shows it, the app searches with it. */
+.ap-mk-search {
+    flex: 1;
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
+    align-items: center;
     gap: 8px;
-    min-height: 62px;
-    padding: 10px;
-    border-radius: 12px;
-    background: linear-gradient(140deg, #fff, var(--mk-wash, #f4eefb));
+    min-height: 38px;
+    margin: 0;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--a-wash);
+    color: var(--a-ink-3);
+    font-size: 13.5px;
 }
 
-.ap-mk-cover--blue { --mk-wash: #dceaff; }
-.ap-mk-cover--pink { --mk-wash: #ffe1ec; }
-.ap-mk-cover--amber { --mk-wash: #fff0c9; }
-.ap-mk-cover--green { --mk-wash: #dcf3e2; }
-.ap-mk-cover--violet { --mk-wash: #ece2ff; }
-.ap-mk-cover--teal { --mk-wash: #d6f2ef; }
+.ap-mk-search svg { color: var(--a-dusk); }
+
+/* The shelves as a row of chips with their counts, as the app has them since the side list went. */
+.ap-mk-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ap-mk-chips button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 11px 0 4px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--a-group);
+    color: var(--a-ink);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.ap-mk-chips button i {
+    color: var(--a-ink-3);
+    font-size: 11.5px;
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+}
+
+.ap-mk-chips button.is-on {
+    background: var(--a-paint);
+    color: #fff;
+    font-weight: 600;
+}
+
+.ap-mk-chips button.is-on i { color: rgb(255 255 255 / 0.8); }
+
+.ap-mk-trust {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ap-mk-trust li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px 7px 6px;
+    border-radius: 12px;
+    background: var(--a-group);
+    color: var(--a-ink-2);
+    font-size: 11.5px;
+    line-height: 1.3;
+}
+
+.ap-mk-shelf {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ap-mk-shelf > header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.ap-mk-shelf > header > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.ap-mk-shelf > header b {
+    font-family: var(--serif);
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.ap-mk-shelf > header small {
+    color: var(--a-ink-2);
+    font-size: 12px;
+}
+
+/* Three to a row, so every shelf is a full row: the store's rows hold three (Browse.tsx in the app). */
+.ap-mk-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ap-mk-row--wide { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+
+.ap-mk-card > button {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    padding: 6px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--a-group);
+    color: var(--a-ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ap-mk-card > button:hover { background: var(--a-wash); }
+
+.ap-mk-photo {
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 4 / 3;
+    border-radius: 12px;
+    background: var(--a-wash);
+}
+
+.ap-mk-photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.ap-mk-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 6px 4px;
+}
+
+.ap-mk-price {
+    font-family: var(--serif);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.ap-mk-title {
+    font-family: var(--serif);
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.ap-mk-about {
+    color: var(--a-ink-2);
+    font-size: 12px;
+    line-height: 1.45;
+}
 
 .ap-mk-tags {
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
     gap: 4px;
-}
-
-.ap-mk-title {
-    padding: 0 4px;
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.25;
-    letter-spacing: -0.01em;
+    margin-top: auto;
 }
 
 .ap-mk-seller {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 0 4px;
-    color: var(--a-ink-2);
-    font-size: 12.5px;
 }
 
-.ap-mk-seller svg {
+.ap-mk-seller > span {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.ap-mk-seller b { font-size: 12.5px; font-weight: 600; }
+
+.ap-mk-seller small {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
     color: var(--a-ok);
+    font-size: 11px;
 }
 
-.ap-mk-foot {
+/* Custom work: the photo on the left and the seller's own words beside it, one card to a line. */
+.ap-mk-card--wide > button { flex-direction: row; gap: 10px; }
+.ap-mk-card--wide .ap-mk-photo { flex: none; width: 150px; aspect-ratio: 1 / 1; }
+.ap-mk-card--wide .ap-mk-tags { margin-top: 0; }
+
+.ap-mk-sellers {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ap-mk-sellers li {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
-    padding: 0 0 0 4px;
+    padding: 8px;
+    border-radius: 14px;
+    background: var(--a-group);
 }
 
-.ap-mk-foot > b {
-    font-size: 15px;
-    font-variant-numeric: tabular-nums;
+.ap-mk-sellers li > span {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.ap-mk-sellers b { font-size: 13px; }
+.ap-mk-sellers small { color: var(--a-ink-3); font-size: 11.5px; }
+
+.ap-mk-thumb {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    object-fit: cover;
 }
 
 .ap-mk-deal {

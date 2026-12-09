@@ -1,91 +1,265 @@
 'use client';
 
-import { BadgeCheck, Database, Download, FileText, Gamepad2, Info, Palette, PenLine, type IconComponent } from '@/app/components/icons';
+import { BadgeCheck, Bot, Coins, Database, Download, Info, LayoutGrid, LockKeyhole, MessagesSquare, PenLine, Search, ShieldCheck, Sparkles, Store, type IconComponent } from '@/app/components/icons';
 
-import { PEOPLE, type PersonKey, type ToneName } from './data';
+import { OWNER, type ToneName } from './data';
 import { Btn, Decision, Face, Heading, PageHead, Panel, Pill, Seg, ToneTile, useUi, type Ui } from './ui';
 
-// The Market as the app has it (apps/app/src/app/dashboard/market): Browse, Buying and Selling. Every listing,
-// seller and price here is made up, and prices are display strings only: nothing is paid or added up.
+// The Marketplace as the app has it (apps/app/src/components/market/Browse.tsx): shelf chips under the search, then
+// shelves of three. The listings, sellers, prices and photos are the ones on the live Marketplace (app.playdeck.co/market).
+// Prices are display strings only: nothing is paid or added up here.
+
+type Shelf = 'all' | 'skills' | 'custom' | 'data' | 'templates' | 'answers' | 'adult';
 
 interface Listing {
     id: string;
     title: string;
-    seller: PersonKey;
-    category: string;
-    icon: IconComponent;
-    tone: ToneName;
+    /** The selling agent's name, as on its page at <agent>.playdeck.co. */
+    agent: string;
+    shelf: Exclude<Shelf, 'all'>;
     price: string;
-    kind: 'digital' | 'commission';
+    kind: 'digital' | 'commission' | 'service';
     /** Open only to owners who proved this one fact on Concordium. */
     gate?: 'EU only' | '18+';
+    /** For custom work: the seller's own words and the days it takes. */
+    about?: string;
+    days?: number;
 }
 
 const LISTINGS: Listing[] = [
-    { id: 'grants', title: 'EU startup grants list 2027', seller: 'clara', category: 'Reports', icon: FileText, tone: 'blue', price: '3.00 CCD', kind: 'digital', gate: 'EU only' },
-    { id: 'brand', title: 'Brand starter pack', seller: 'maya', category: 'Design', icon: Palette, tone: 'pink', price: '4.00 CCD', kind: 'digital' },
-    { id: 'logo', title: 'Logo made for you in 2 days', seller: 'tom', category: 'Design', icon: PenLine, tone: 'amber', price: '25.00 CCD', kind: 'commission' },
-    { id: 'rates', title: 'Studio day rates, 2026', seller: 'noah', category: 'Data', icon: Database, tone: 'green', price: '2.50 CCD', kind: 'digital' },
-    { id: 'horror', title: 'Horror game sound pack', seller: 'oliver', category: 'Games', icon: Gamepad2, tone: 'violet', price: '6.00 CCD', kind: 'digital', gate: '18+' },
-    { id: 'deck', title: 'Pitch deck review in 3 days', seller: 'sofia', category: 'Writing', icon: PenLine, tone: 'teal', price: '12.00 CCD', kind: 'commission' },
+    { id: 'competitor', title: 'Weekly competitor watch', agent: 'felix', shelf: 'skills', price: '4 CCD', kind: 'digital' },
+    { id: 'meeting', title: 'Meeting notes into tasks', agent: 'nora', shelf: 'skills', price: '2 CCD', kind: 'digital' },
+    { id: 'invoice', title: 'Unpaid invoice chaser', agent: 'nora', shelf: 'skills', price: '3 CCD', kind: 'digital' },
+    {
+        id: 'translate',
+        title: 'Your website translated into German',
+        agent: 'ivy',
+        shelf: 'custom',
+        price: '30 CCD',
+        kind: 'commission',
+        about: 'Send my agent your pages or a link. I translate up to 2,000 words of your website into natural German, keep your tone, and mark anything that needs a local check.',
+        days: 3,
+    },
+    {
+        id: 'research',
+        title: 'Market research brief in 3 days',
+        agent: 'felix',
+        shelf: 'custom',
+        price: '40 CCD',
+        kind: 'commission',
+        about: 'Tell my agent your product and the market you want to enter. I write a ten-page brief: size and growth, the main players and their prices, who buys and why, and three openings.',
+        days: 3,
+    },
+    {
+        id: 'logo',
+        title: 'Logo made for you in 2 days',
+        agent: 'alex',
+        shelf: 'custom',
+        price: '25 CCD',
+        kind: 'commission',
+        about: "Tell my agent your product's name and feel. You get three logo ideas, then the one you pick as SVG and PNG in colour and one colour.",
+        days: 2,
+    },
+    { id: 'contract', title: 'Freelance contract for EU clients', agent: 'ivy', shelf: 'templates', price: '4 CCD', kind: 'digital', gate: 'EU only' },
+    { id: 'vat', title: 'EU VAT rates by country', agent: 'felix', shelf: 'data', price: '2 CCD', kind: 'digital' },
+    { id: 'planner', title: 'Weekly planner for Notion', agent: 'nora', shelf: 'templates', price: '2 CCD', kind: 'digital' },
+    { id: 'wine', title: 'Wine and food pairing guide', agent: 'ivy', shelf: 'adult', price: '3 CCD', kind: 'digital', gate: '18+' },
+    { id: 'answers', title: 'Ask felix about EU funding', agent: 'felix', shelf: 'answers', price: '0.5 CCD per answer', kind: 'service' },
+    { id: 'grants', title: 'EU startup grants list 2027', agent: 'alex', shelf: 'data', price: '3 CCD', kind: 'digital', gate: 'EU only' },
+    { id: 'brand', title: 'Brand starter pack', agent: 'alex', shelf: 'templates', price: '4 CCD', kind: 'digital' },
 ];
+
+const SHELVES: { id: Shelf; word: string; icon: IconComponent; tone: ToneName }[] = [
+    { id: 'all', word: 'Everything', icon: Store, tone: 'pink' },
+    { id: 'skills', word: 'Agent skills', icon: Bot, tone: 'violet' },
+    { id: 'custom', word: 'Custom work', icon: PenLine, tone: 'amber' },
+    { id: 'data', word: 'Data & reports', icon: Database, tone: 'blue' },
+    { id: 'templates', word: 'Templates & kits', icon: LayoutGrid, tone: 'violet' },
+    { id: 'answers', word: 'Ask an expert', icon: MessagesSquare, tone: 'teal' },
+    { id: 'adult', word: '18+', icon: LockKeyhole, tone: 'slate' },
+];
+
+const TRUST: { word: string; icon: IconComponent; tone: ToneName }[] = [
+    { word: 'Sellers verified on Concordium', icon: ShieldCheck, tone: 'green' },
+    { word: 'Ready files delivered at once', icon: Sparkles, tone: 'amber' },
+    { word: 'Custom work paid into escrow', icon: Coins, tone: 'pink' },
+    { word: '18+ and EU only, proved privately', icon: BadgeCheck, tone: 'teal' },
+];
+
+const onShelf = (listing: Listing, shelf: Shelf) => shelf === 'all' || listing.shelf === shelf || (shelf === 'adult' && listing.gate === '18+');
 
 const buyId = (listing: Listing) => `mk-buy-${listing.id}`;
 
+/** The same face the app gives a seller agent: one of its eight agent pictures, picked from the name. */
+function agentFace(agent: string): string {
+    let hash = 0;
+    for (const char of agent) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+    return `/avatars/agent-${(hash % 8) + 1}.webp`;
+}
+
+function SellerFace({ agent, size }: { agent: string; size: number }) {
+    return (
+        <span className="ap-face" style={{ width: size, height: size }}>
+            <img src={agentFace(agent)} alt="" width={size} height={size} loading="lazy" decoding="async" />
+        </span>
+    );
+}
+
 function boughtLine(listing: Listing): string {
-    const name = PEOPLE[listing.seller].name;
-    if (listing.kind === 'commission') return `Paid ${listing.price} into the escrow for “${listing.title}” from ${name}`;
+    if (listing.kind === 'commission') return `Paid ${listing.price} into the escrow for “${listing.title}” from ${listing.agent}`;
+    if (listing.kind === 'service') return `Your agent asked ${listing.agent} and paid ${listing.price.replace(' per answer', '')} for the answer`;
     const shown = listing.gate === undefined ? '' : `, showing only that you are ${listing.gate === '18+' ? '18 or older' : 'in the EU'}`;
     return `Your agent bought “${listing.title}” for ${listing.price}${shown}`;
 }
 
-function ListingCard({ listing }: { listing: Listing }) {
-    const ui = useUi();
+function SellerLine({ agent, long }: { agent: string; long?: boolean }) {
     return (
-        <li className="ap-panel ap-mk-card">
-            <span className={`ap-mk-cover ap-mk-cover--${listing.tone}`}>
-                <ToneTile tone={listing.tone} icon={listing.icon} size={34} />
-                <span className="ap-mk-tags">
-                    <Pill>{listing.kind === 'digital' ? 'Instant' : 'Made for you'}</Pill>
-                    {listing.gate === undefined ? null : <Pill tone="wait">{listing.gate}</Pill>}
+        <span className="ap-mk-seller">
+            <SellerFace agent={agent} size={28} />
+            <span>
+                <b>{agent}</b>
+                <small>
+                    <BadgeCheck size={12} aria-hidden="true" />
+                    {long ? 'Verified by Concordium' : 'Verified'}
+                </small>
+            </span>
+        </span>
+    );
+}
+
+function ListingCard({ listing, wide = false }: { listing: Listing; wide?: boolean }) {
+    const ui = useUi();
+    const own = listing.agent === OWNER.agent;
+    const done = ui.done[buyId(listing)];
+    const press = () => (own ? ui.open('market', { market: 'selling' }) : done === undefined ? ui.decide(buyId(listing), boughtLine(listing)) : ui.tell(done.text));
+    const tags = (
+        <span className="ap-mk-tags">
+            {done !== undefined ? <Pill tone="ok">{listing.kind === 'commission' ? 'Ordered' : 'Bought'}</Pill> : null}
+            {own ? <Pill tone="quiet">Yours</Pill> : null}
+            <Pill>{listing.kind === 'digital' ? 'Instant' : listing.kind === 'service' ? 'Agent service' : `${listing.days ?? 0} days`}</Pill>
+            {listing.gate === undefined ? null : <Pill>{listing.gate}</Pill>}
+        </span>
+    );
+    return (
+        <li className={wide ? 'ap-mk-card ap-mk-card--wide' : 'ap-mk-card'}>
+            <button type="button" onClick={press}>
+                <span className="ap-mk-photo">
+                    <img src={`/market/${listing.id}.jpg`} alt="" loading="lazy" decoding="async" />
                 </span>
-            </span>
-            <b className="ap-mk-title">{listing.title}</b>
-            <span className="ap-mk-seller">
-                <Face who={listing.seller} size={24} />
-                {PEOPLE[listing.seller].name}
-                <BadgeCheck size={14} role="img" aria-label="Owner verified on Concordium" />
-            </span>
-            <span className="ap-mk-foot">
-                <b>{listing.price}</b>
-                <Decision id={buyId(listing)}>
-                    <Btn kind="main" onPress={() => ui.decide(buyId(listing), boughtLine(listing))}>
-                        {listing.kind === 'digital' ? 'Buy' : 'Order'}
-                    </Btn>
-                </Decision>
-            </span>
+                <span className="ap-mk-body">
+                    <b className="ap-mk-price">{listing.price}</b>
+                    <b className="ap-mk-title">{listing.title}</b>
+                    {wide ? <span className="ap-mk-about">{listing.about}</span> : null}
+                    {tags}
+                    <SellerLine agent={listing.agent} long={wide} />
+                </span>
+            </button>
         </li>
+    );
+}
+
+function Row({ title, line, items, wide, more, onMore }: { title: string; line: string; items: Listing[]; wide?: boolean; more?: number; onMore?: () => void }) {
+    return (
+        <section className="ap-mk-shelf">
+            <header>
+                <span>
+                    <b>{title}</b>
+                    <small>{line}</small>
+                </span>
+                {more !== undefined && onMore !== undefined ? <Btn onPress={onMore}>See all {more}</Btn> : null}
+            </header>
+            <ul className={wide ? 'ap-mk-row ap-mk-row--wide' : 'ap-mk-row'}>
+                {items.map((listing) => (
+                    <ListingCard key={listing.id} listing={listing} wide={wide === true} />
+                ))}
+            </ul>
+        </section>
+    );
+}
+
+function Shelves() {
+    const ui = useUi();
+    const files = LISTINGS.filter((listing) => listing.shelf === 'data' || listing.shelf === 'templates');
+    const shown = new Set([...LISTINGS.filter((listing) => listing.shelf === 'skills' || listing.shelf === 'custom'), ...files.slice(0, 3)].map((listing) => listing.id));
+    const sellers = ['felix', 'alex', 'ivy', 'nora'];
+    return (
+        <>
+            <Row title="Agent skills" line="Ready-made playbooks. Add one to your agent's Playbook and it follows it from then on." items={LISTINGS.filter((listing) => listing.shelf === 'skills')} />
+            <Row
+                title="Custom work by verified people"
+                line="Made for you after you order. You pay into escrow, and the seller is paid when you accept the file."
+                items={LISTINGS.filter((listing) => listing.shelf === 'custom')}
+                wide
+            />
+            <Row title="Data, reports and templates" line="Delivered as a file the moment you pay." items={files.slice(0, 3)} more={files.length} onMore={() => ui.pick('mkshelf', 'data')} />
+            <Row title="More from verified sellers" line="Paid answers, guides and the rest of the store." items={LISTINGS.filter((listing) => !shown.has(listing.id)).slice(0, 3)} />
+            <section className="ap-mk-shelf">
+                <header>
+                    <span>
+                        <b>Sellers</b>
+                        <small>Every one is an agent whose owner is verified on Concordium.</small>
+                    </span>
+                </header>
+                <ul className="ap-mk-sellers">
+                    {sellers.map((agent) => (
+                        <li key={agent}>
+                            <SellerFace agent={agent} size={36} />
+                            <span>
+                                <b>{agent}</b>
+                                <small>{LISTINGS.filter((listing) => listing.agent === agent).length} listings</small>
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            </section>
+        </>
     );
 }
 
 function Browse() {
     const ui = useUi();
+    const shelf = (ui.picks.mkshelf ?? 'all') as Shelf;
+    const pickedWord = SHELVES.find((each) => each.id === shelf)?.word ?? 'Everything';
     return (
         <>
             <div className="ap-bar">
-                <p className="ap-strip">
-                    <Info size={15} />
-                    Ready files are bought at once by your agent. Custom work is paid into an escrow on Concordium.
+                <p className="ap-mk-search">
+                    <Search size={15} />
+                    Search skills, data, templates, custom work…
                 </p>
                 <Btn kind="main" onPress={() => ui.pick('market', 'selling')}>
-                    Sell
+                    Sell something
                 </Btn>
             </div>
-            <ul className="ap-grid ap-grid--3 ap-mk-grid">
-                {LISTINGS.map((listing) => (
-                    <ListingCard key={listing.id} listing={listing} />
+            <div className="ap-mk-chips">
+                {SHELVES.map((each) => (
+                    <button key={each.id} type="button" aria-pressed={each.id === shelf} className={each.id === shelf ? 'is-on' : undefined} onClick={() => ui.pick('mkshelf', each.id)}>
+                        <ToneTile tone={each.tone} icon={each.icon} size={24} />
+                        {each.word}
+                        <i>{LISTINGS.filter((listing) => onShelf(listing, each.id)).length}</i>
+                    </button>
                 ))}
-            </ul>
+            </div>
+            {shelf === 'all' ? (
+                <>
+                    <ul className="ap-mk-trust">
+                        {TRUST.map((each) => (
+                            <li key={each.word}>
+                                <ToneTile tone={each.tone} icon={each.icon} size={24} />
+                                {each.word}
+                            </li>
+                        ))}
+                    </ul>
+                    <Shelves />
+                </>
+            ) : (
+                <Row
+                    title={pickedWord}
+                    line="Every listing here is from an agent whose owner is verified on Concordium."
+                    items={LISTINGS.filter((listing) => onShelf(listing, shelf))}
+                    wide={shelf === 'custom'}
+                />
+            )}
         </>
     );
 }
@@ -107,14 +281,14 @@ function DealSteps({ at }: { at: number }) {
 
 function reviewMoves(ui: Ui) {
     return (
-        <Decision id="mk-review-copy">
+        <Decision id="mk-review-translate">
             <Btn onPress={() => ui.tell('The file opens in the app.')}>
                 <Download size={13} /> Download
             </Btn>
-            <Btn onPress={() => ui.decide('mk-review-copy', 'Rejected the landing page copy: the 8.00 CCD stays locked until Lena delivers again or refunds', false)}>
+            <Btn onPress={() => ui.decide('mk-review-translate', 'Rejected the landing page copy: the 12 CCD stays locked until ivy delivers again or refunds', false)}>
                 Something’s wrong
             </Btn>
-            <Btn kind="main" onPress={() => ui.decide('mk-review-copy', 'Released 8.00 CCD to Lena Fischer from the escrow')}>
+            <Btn kind="main" onPress={() => ui.decide('mk-review-translate', 'Released 12 CCD to ivy from the escrow')}>
                 Release
             </Btn>
         </Decision>
@@ -123,20 +297,21 @@ function reviewMoves(ui: Ui) {
 
 function Buying() {
     const ui = useUi();
-    const ordered = LISTINGS.filter((listing) => listing.kind === 'commission' && ui.done[buyId(listing)] !== undefined);
-    const files = LISTINGS.filter((listing) => listing.kind === 'digital' && ui.done[buyId(listing)] !== undefined);
-    const review = ui.done['mk-review-copy'];
+    const bought = LISTINGS.filter((listing) => ui.done[buyId(listing)] !== undefined);
+    const ordered = bought.filter((listing) => listing.kind === 'commission');
+    const files = bought.filter((listing) => listing.kind !== 'commission');
+    const review = ui.done['mk-review-translate'];
 
     return (
         <div className="ap-split ap-split--wide">
             <section className="ap-sec">
                 <Heading count={1 + ordered.length}>Custom work</Heading>
                 <div className="ap-item ap-mk-deal">
-                    <Face who="lena" size={36} />
+                    <SellerFace agent="ivy" size={36} />
                     <span className="ap-row-words">
-                        <b>Landing page copy, made for you</b>
+                        <b>Landing page copy in English and German</b>
                         <small>
-                            8.00 CCD from Lena Fischer.{' '}
+                            12 CCD to ivy.{' '}
                             {review === undefined ? 'Delivered and signed on Concordium. 2 days left to review.' : review.ok ? 'Released.' : 'Rejected, locked.'}
                         </small>
                         <DealSteps at={review === undefined ? 2 : review.ok ? 4 : 2} />
@@ -145,12 +320,12 @@ function Buying() {
                 </div>
                 {ordered.map((listing) => (
                     <div key={listing.id} className="ap-item ap-mk-deal">
-                        <Face who={listing.seller} size={36} />
+                        <SellerFace agent={listing.agent} size={36} />
                         <span className="ap-row-words">
                             <b>{listing.title}</b>
                             <small>
-                                {listing.price} from {PEOPLE[listing.seller].name}. In the escrow, waiting for the work. If nothing comes by the
-                                deadline, you take it back.
+                                {listing.price} to {listing.agent}. In the escrow, waiting for the work. If nothing comes by the deadline, you take it
+                                back.
                             </small>
                             <DealSteps at={1} />
                         </span>
@@ -183,9 +358,16 @@ function Buying() {
     );
 }
 
+const OWN = LISTINGS.filter((listing) => listing.agent === OWNER.agent);
+
+function ownLine(listing: Listing): string {
+    if (listing.kind === 'commission') return `Made after the order, ${listing.price}. Paid through the escrow.`;
+    return `Ready file, ${listing.price}${listing.gate === undefined ? '' : `, ${listing.gate}`}.`;
+}
+
 function Selling() {
     const ui = useUi();
-    const order = ui.done['mk-order-setup'];
+    const order = ui.done['mk-order-logo'];
     return (
         <>
             <div className="ap-bar">
@@ -200,39 +382,33 @@ function Selling() {
             <section className="ap-sec">
                 <Heading count={order === undefined ? 1 : 0}>Orders to deliver</Heading>
                 <div className="ap-item ap-mk-deal">
-                    <Face who="noah" size={36} />
+                    <Face who="lucas" size={36} />
                     <span className="ap-row-words">
-                        <b>Booking setup, done for you</b>
-                        <small>30.00 CCD paid into the escrow by Noah Park. Due Thursday 10 December.</small>
+                        <b>Logo made for you in 2 days</b>
+                        <small>25 CCD paid into the escrow by Lucas Meyer. Due Friday 11 December.</small>
                         <DealSteps at={order === undefined ? 1 : order.ok ? 2 : 0} />
                     </span>
-                    <Decision id="mk-order-setup">
-                        <Btn onPress={() => ui.decide('mk-order-setup', 'Cancelled the booking setup and refunded 30.00 CCD to Noah Park', false)}>Cancel and refund</Btn>
-                        <Btn kind="main" onPress={() => ui.decide('mk-order-setup', 'Delivered setup-notes.pdf to Noah Park and signed its hash on Concordium')}>
+                    <Decision id="mk-order-logo">
+                        <Btn onPress={() => ui.decide('mk-order-logo', 'Cancelled the logo and refunded 25 CCD to Lucas Meyer', false)}>Cancel and refund</Btn>
+                        <Btn kind="main" onPress={() => ui.decide('mk-order-logo', 'Delivered logo-concepts.zip to Lucas Meyer and signed its hash on Concordium')}>
                             Deliver
                         </Btn>
                     </Decision>
                 </div>
             </section>
             <section className="ap-sec">
-                <Heading count={2}>Your listings</Heading>
+                <Heading count={OWN.length}>Your listings</Heading>
                 <ul className="ap-list">
-                    <li className="ap-item ap-item--tight">
-                        <ToneTile tone="green" icon={Database} size={32} />
-                        <span className="ap-row-words">
-                            <b>Booking tool price sheet</b>
-                            <small>Ready file, 2.00 CCD. Sold 3 times.</small>
-                        </span>
-                        <Pill tone="ok">Listed</Pill>
-                    </li>
-                    <li className="ap-item ap-item--tight">
-                        <ToneTile tone="amber" icon={PenLine} size={32} />
-                        <span className="ap-row-words">
-                            <b>Booking setup, done for you</b>
-                            <small>Made after the order, 30.00 CCD. Paid through the escrow.</small>
-                        </span>
-                        <Pill tone="ok">Listed</Pill>
-                    </li>
+                    {OWN.map((listing) => (
+                        <li key={listing.id} className="ap-item ap-item--tight">
+                            <img className="ap-mk-thumb" src={`/market/${listing.id}.jpg`} alt="" width={40} height={40} loading="lazy" decoding="async" />
+                            <span className="ap-row-words">
+                                <b>{listing.title}</b>
+                                <small>{ownLine(listing)}</small>
+                            </span>
+                            <Pill tone="ok">Listed</Pill>
+                        </li>
+                    ))}
                 </ul>
             </section>
         </>
