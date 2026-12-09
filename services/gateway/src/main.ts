@@ -1,16 +1,18 @@
+import { ConcordiumGRPCWebClient } from '@concordium/web-sdk';
 import { serve } from '@hono/node-server';
 
 import { agentIdLaneFromSettings } from './agentid';
 import { anchorHead } from './anchor';
 import { createGateway } from './app';
-import { ConcordiumAnchors } from './concordium';
+import { ConcordiumAnchors, NODE_PORT, NODE_URL } from './concordium';
 import { personaDoors } from './door';
+import { escrowAddressFrom, escrowNodeOf } from './escrow';
 import { ownerFactsFinder } from './ownerfacts';
 import { OwnerProofs, ownerProofHandlers } from './ownerproof';
 import { apiSpendPolicy, sponsoredFacilitator } from './pay';
 import { FileReceipts } from './receipts';
 import { anchorsFile, optionalSetting, receiptsFile, setting, wholeNumber } from './settings';
-import { Sponsor } from './sponsor';
+import { Sponsor, nodeOf, sponsoredCalls } from './sponsor';
 import { openLogStore } from './store';
 import { ConcordiumAccounts } from './wallet';
 
@@ -39,8 +41,12 @@ const gateKey = setting('GATEWAY_KEY');
 // The sponsor pays fees only for transfers the payer's owner budgeted; the API answers from its budgets.
 const payments =
     sponsorExport === undefined ? undefined : await sponsoredFacilitator(sponsorExport, apiSpendPolicy(upstream, gateKey));
-// The same account also pays the fee of an owner's own registry calls (sponsor.ts), so an owner can hold 0 CCD.
-const sponsor = sponsorExport === undefined ? undefined : await Sponsor.fromExport(sponsorExport);
+// Playdeck Market's escrow instance, "<index>,<subindex>". Unset: no escrow calls are sponsored and nothing is read.
+const escrow = escrowAddressFrom(optionalSetting('ESCROW_CONTRACT'));
+const node = new ConcordiumGRPCWebClient(NODE_URL, NODE_PORT);
+// The same account also pays the fee of an owner's own registry calls (sponsor.ts), so an owner can hold 0 CCD, and
+// of a buyer's escrow calls once the escrow is set.
+const sponsor = sponsorExport === undefined ? undefined : await Sponsor.fromExport(sponsorExport, nodeOf(node), sponsoredCalls(escrow));
 // The account that anchors receipts also anchors an owner's proof of a fact: the request before the wallet
 // answers it and the checked record after (ownerproof.ts).
 const anchorExport = optionalSetting('GATEWAY_ANCHOR_EXPORT');
@@ -60,6 +66,8 @@ const app = createGateway({
     ...(payments === undefined ? {} : { payments: { facilitator: payments.client } }),
     ...(sponsor === undefined ? {} : { sponsor }),
     ...(ownerProofs === undefined ? {} : { ownerProofs }),
+    // Reading the escrow needs no account, so the API can confirm escrow transactions whether or not fees are sponsored.
+    ...(escrow === undefined ? {} : { escrow: { contract: escrow, node: escrowNodeOf(node) } }),
     // Reading anchors back needs no account, so receipts can be checked whether or not this gateway anchors.
     receipts: { file: receiptsFile(), anchorsFile: anchorsFile(), log, chain: ConcordiumAnchors.reader(), publicChecksPerMinute: publicPerMinute },
     // Reading an account's keys needs no account either, so a wallet signature can always be checked.
@@ -90,6 +98,7 @@ const app = createGateway({
 serve({ fetch: app.fetch, hostname: host, port }, (address) => {
     console.log(`gateway listening on http://${address.address}:${address.port}`);
     if (payments !== undefined) console.log(`asking each persona's price in CCD on Concordium testnet, fees carried by ${payments.sponsor}`);
+    if (escrow !== undefined) console.log(`Playdeck Market escrow at <${escrow.index},${escrow.subindex}>`);
 });
 
 // With an account to pay the fee, the newest receipt is anchored on Concordium at a fixed pace. An anchor that

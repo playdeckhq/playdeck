@@ -15,6 +15,7 @@ import {
 } from '@concordium/web-sdk';
 
 import { NODE_PORT, NODE_URL } from './concordium';
+import { ESCROW_CALLS, ESCROW_PAYABLE_CALL, escrowKey, type EscrowAddress } from './escrow';
 import { setting, walletExport } from './settings';
 import { logStore, type LogStore } from './store';
 
@@ -36,6 +37,11 @@ import { logStore, type LogStore } from './store';
 //     another owner's account and spend that owner's free calls for the day. The caller is the API's keyed hash of
 //     the signed-in user (sponsoring.py, _caller), so the log holds no user id.
 // What the call does is checked by the contract when it runs; the sponsor's checks only bound what it pays for.
+//
+// Playdeck Market's escrow (contracts/concordium/escrow) is sponsored the same way once its instance is set
+// (ESCROW_CONTRACT): `open`, `release` and `refund`, under the same dry run, energy cap and daily counts. A sponsored
+// `open` carries the buyer's own CCD as its amount; the sponsor pays the fee only, never any of the amount. Whether the
+// deal is the one the buyer agreed to is the API's check, not the sponsor's: the dry run only shows the contract takes it.
 
 /** The registries whose owner calls are sponsored, and the entrypoints of each. Nothing else is co-signed. */
 export const SPONSORED_CALLS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
@@ -58,6 +64,17 @@ export const SPONSORED_CALLS: ReadonlyMap<string, ReadonlySet<string>> = new Map
  * chain shows it.
  */
 export const REVOKE_CALLS: ReadonlySet<string> = new Set(['CIS-8.revoke', 'CIS-8004.revoke']);
+
+/**
+ * The calls sponsored with the escrow at `escrow` added, or the registries' alone when the escrow is off. The escrow
+ * is named by a setting, so a wrong setting can only ever add `open`, `release` and `refund` of one instance.
+ */
+export function sponsoredCalls(escrow: EscrowAddress | undefined): ReadonlyMap<string, ReadonlySet<string>> {
+    if (escrow === undefined) return SPONSORED_CALLS;
+    const calls = new Map(SPONSORED_CALLS);
+    calls.set(escrowKey(escrow), new Set(ESCROW_CALLS));
+    return calls;
+}
 
 /**
  * The most execution energy one sponsored call may ask for. Registry calls use a few thousand; this bounds the fee
@@ -125,6 +142,8 @@ export interface SponsorCall {
     receiveName: string;
     parameterHex: string;
     energy: bigint;
+    /** Micro CCD sent with the call, the sender's own. Only the escrow's `open` takes any; absent means none. */
+    amount?: bigint;
 }
 
 export type DryRun = { ok: true; usedEnergy: bigint } | { ok: false; reason: string };
@@ -170,7 +189,10 @@ export function parseSponsorCall(body: unknown): SponsorCall | string {
     if (!DIGITS.test(index) || !DIGITS.test(subindex) || !DIGITS.test(energy)) return 'the call has no contract address or energy';
     if (typeof receiveName !== 'string' || typeof parameterHex !== 'string' || !PARAMETER_HEX.test(parameterHex)) return 'the call has no entrypoint or parameter';
     if (fields['network'] !== undefined && fields['network'] !== 'testnet') return 'only Concordium testnet calls are sponsored';
-    return { caller, sender, contract: { index: BigInt(index), subindex: BigInt(subindex) }, receiveName, parameterHex, energy: BigInt(energy) };
+    const sent = call['amount_micro_ccd'];
+    if (sent !== undefined && (typeof sent !== 'string' || !DIGITS.test(sent))) return 'the call names an amount that is not a whole number of micro CCD';
+    const parsed: SponsorCall = { caller, sender, contract: { index: BigInt(index), subindex: BigInt(subindex) }, receiveName, parameterHex, energy: BigInt(energy) };
+    return sent === undefined ? parsed : { ...parsed, amount: BigInt(sent) };
 }
 
 export class Sponsor {
@@ -186,7 +208,9 @@ export class Sponsor {
         private readonly node: SponsorNode,
         private readonly now: () => number = Date.now,
         private readonly limits: SponsorLimits = { perCaller: DAILY_PER_CALLER, total: DAILY_TOTAL },
-        private readonly record: SponsorRecord = { store: logStore(), file: sponsoredFile() }
+        private readonly record: SponsorRecord = { store: logStore(), file: sponsoredFile() },
+        /** Which contracts and entrypoints are co-signed (sponsoredCalls). */
+        private readonly calls: ReadonlyMap<string, ReadonlySet<string>> = SPONSORED_CALLS
     ) {}
 
     /**
@@ -195,13 +219,17 @@ export class Sponsor {
      * are read at start; if the log cannot be read then, they are read again on the first call. Until they can be,
      * every call but a revoke is refused.
      */
-    static async fromExport(exportFile: string, node: SponsorNode = nodeOf(new ConcordiumGRPCWebClient(NODE_URL, NODE_PORT))): Promise<Sponsor> {
+    static async fromExport(
+        exportFile: string,
+        node: SponsorNode = nodeOf(new ConcordiumGRPCWebClient(NODE_URL, NODE_PORT)),
+        calls: ReadonlyMap<string, ReadonlySet<string>> = SPONSORED_CALLS
+    ): Promise<Sponsor> {
         const text = await walletExport(exportFile);
         const parsed = JSON.parse(text) as { environment?: string; value?: { address?: string } };
         if (parsed.environment !== 'testnet' || typeof parsed.value?.address !== 'string') {
             throw new Error('the wallet export for sponsoring is not a testnet account');
         }
-        const sponsor = new Sponsor(parsed.value.address, buildAccountSigner(parseWallet(text)), node);
+        const sponsor = new Sponsor(parsed.value.address, buildAccountSigner(parseWallet(text)), node, Date.now, undefined, undefined, calls);
         await sponsor.load().catch((cause: unknown) => {
             console.error('the sponsored calls of today could not be read at start:', cause instanceof Error ? cause.message : cause);
         });
@@ -274,9 +302,12 @@ export class Sponsor {
 
     /** Check one call and co-sign it as sponsor, or say why not. Nothing is sent to the chain here. */
     async sponsor(call: SponsorCall): Promise<Sponsored> {
-        const allowed = SPONSORED_CALLS.get(`${call.contract.index},${call.contract.subindex}`);
-        if (allowed === undefined) return refuse(403, 'only calls to the Concordium Key Registry and Agent Registry are sponsored');
+        const allowed = this.calls.get(`${call.contract.index},${call.contract.subindex}`);
+        if (allowed === undefined) return refuse(403, "only calls to the Concordium Key Registry and Agent Registry, and to Playdeck's escrow, are sponsored");
         if (!allowed.has(call.receiveName)) return refuse(403, `${call.receiveName} is not an owner call that is sponsored`);
+        const amount = call.amount ?? 0n;
+        // The allow-list tied the entrypoint to its contract, so this names the escrow's own `open`.
+        if (amount !== 0n && call.receiveName !== ESCROW_PAYABLE_CALL) return refuse(403, `${call.receiveName} takes no CCD`);
         if (call.energy <= 0n || call.energy > MAX_SPONSORED_ENERGY) return refuse(403, `a sponsored call may use at most ${MAX_SPONSORED_ENERGY} energy`);
         let sender: AccountAddress.Type;
         try {
@@ -302,13 +333,13 @@ export class Sponsor {
             // Without the node nothing is co-signed on a guess.
             return refuse(503, 'the Concordium node could not be reached to check the call');
         }
-        if (!tried.ok) return refuse(403, `the registry would refuse this call: ${tried.reason}`);
+        if (!tried.ok) return refuse(403, `the ${ESCROW_CALLS.includes(call.receiveName) ? 'escrow' : 'registry'} would refuse this call: ${tried.reason}`);
         if (tried.usedEnergy > call.energy) return refuse(403, 'the call needs more energy than it asks for');
 
         const expiry = TransactionExpiry.fromDate(new Date(this.now() + CALL_LIFETIME_MS));
         const signable = Transaction.updateContract(
             {
-                amount: CcdAmount.zero(),
+                amount: CcdAmount.fromMicroCcd(amount),
                 address: ContractAddress.create(call.contract.index, call.contract.subindex),
                 receiveName: ReceiveName.fromString(call.receiveName),
                 message: Parameter.fromHexString(call.parameterHex),
@@ -382,6 +413,8 @@ export function nodeOf(client: ConcordiumGRPCWebClient): SponsorNode {
                 method: ReceiveName.fromString(call.receiveName),
                 parameter: Parameter.fromHexString(call.parameterHex),
                 invoker: AccountAddress.fromBase58(call.sender),
+                // The escrow's `open` refuses a call with no CCD, so the dry run sends what the real call will.
+                amount: CcdAmount.fromMicroCcd(call.amount ?? 0n),
                 energy: Energy.create(call.energy),
             });
             if (result.tag === 'success') return { ok: true, usedEnergy: result.usedEnergy.value };

@@ -23,6 +23,8 @@ const GATEWAY_SETTINGS = [
     'GATEWAY_AGENT_ID_CHAIN',
     'GATEWAY_AGENT_ID_CREDENTIAL',
     'GATEWAY_AGENT_ID_RPC',
+    // Playdeck Market's escrow instance, "<index>,<subindex>". Unset, the gate sponsors and reads no escrow.
+    'ESCROW_CONTRACT',
 ] as const;
 
 // Matches the gateway's routes for the API alone: /internal and anything under it.
@@ -56,7 +58,7 @@ function timingSafeEqual(a: string, b: string): boolean {
 }
 
 export default {
-    fetch(request, env) {
+    async fetch(request, env) {
         // On a server these routes are closed at the front door and the API reaches them inside the machine.
         // Here the API reaches the gateway over the same address as everyone else, so the door opens for the
         // gate key alone. The gateway checks the key again on each of these routes.
@@ -64,6 +66,22 @@ export default {
             const key = request.headers.get('X-Gate-Key');
             if (key === null || !timingSafeEqual(key, env.GATEWAY_KEY)) return new Response(null, { status: 404 });
         }
-        return getContainer(env.PERSONA_GATE).fetch(request);
+        return passedOn(new URL(request.url).pathname, await getContainer(env.PERSONA_GATE).fetch(request));
     },
 } satisfies ExportedHandler<Env>;
+
+/**
+ * The container library answers 500 in plain text of its own when it cannot hand a request to the gateway: the
+ * container is starting, or is being replaced by a deploy ("Failed to start container", "Container suddenly
+ * disconnected"). That is what a paid call got on 8 Dec in the middle of a deploy, before any 402. The gateway's own
+ * 500s are always JSON (services/gateway/src/app.ts onError), so a plain one is the platform's, and the caller is
+ * told to try again shortly instead of being handed a fault that looks like the gate's.
+ */
+async function passedOn(path: string, answer: Response): Promise<Response> {
+    if (answer.status !== 500 || (answer.headers.get('content-type') ?? '').includes('application/json')) return answer;
+    console.error(`the gate container could not take ${path}: ${(await answer.text()).slice(0, 300)}`);
+    return Response.json(
+        { error: 'gate_restarting', detail: 'The gate is starting or being replaced. Try again in a few seconds.' },
+        { status: 503, headers: { 'Retry-After': '5', 'Cache-Control': 'no-store' } }
+    );
+}

@@ -14,6 +14,7 @@ import {
     type SponsorCall,
     type SponsorNode,
     type SponsorRecord,
+    sponsoredCalls,
 } from '../src/sponsor';
 import type { LogStore } from '../src/store';
 
@@ -517,5 +518,90 @@ describe('the sponsor route on the gate', () => {
         expect(answer.status).toBe(400);
         expect(await answer.json()).toEqual({ sponsored: false, reason: 'the request names no caller' });
         expect(asked).toHaveLength(0);
+    });
+});
+
+describe('the escrow of Playdeck Market', () => {
+    const ESCROW = { index: 13001n, subindex: 0n };
+    const escrowCall = (receiveName: string, overrides: Partial<SponsorCall> = {}): SponsorCall =>
+        call({ contract: ESCROW, receiveName, parameterHex: '0700000000000000', energy: 5_000n, ...overrides });
+
+    function escrowSponsor(dryRun?: DryRun) {
+        const { stub, asked } = node(dryRun);
+        const store = new MemoryLogStore();
+        const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 11, 9, 9), LIMITS, record(store), sponsoredCalls(ESCROW));
+        return { sponsor: s, asked, store };
+    }
+
+    it('adds open, release and refund of the one instance named, and nothing when none is named', () => {
+        expect(sponsoredCalls(undefined)).toBe(SPONSORED_CALLS);
+        const calls = sponsoredCalls(ESCROW);
+        expect([...(calls.get('13001,0') ?? [])].sort()).toEqual(['playdeck_escrow.open', 'playdeck_escrow.refund', 'playdeck_escrow.release']);
+        expect(calls.get('12801,0')).toEqual(SPONSORED_CALLS.get('12801,0'));
+        expect(calls.get('12802,0')).toEqual(SPONSORED_CALLS.get('12802,0'));
+    });
+
+    it("co-signs an open that carries the buyer's own amount, and dry-runs it with that amount", async () => {
+        const { sponsor: s, asked } = escrowSponsor();
+        const answer = await s.sponsor(escrowCall('playdeck_escrow.open', { amount: 40_000_000n }));
+        expect(answer.ok).toBe(true);
+        if (!answer.ok) return;
+        expect(asked[0]?.amount).toBe(40_000_000n);
+        const signable = Transaction.fromJSONString(answer.transaction, Transaction.signableFromJSON);
+        const json = Transaction.toJSON(signable) as unknown as { header: { sender: string; sponsor: { account: string } }; payload: { receiveName: string; amount: bigint } };
+        expect(json.header.sender).toBe(OWNER);
+        expect(json.header.sponsor.account).toBe(SPONSOR);
+        expect(json.payload.receiveName).toBe('playdeck_escrow.open');
+        expect(BigInt(json.payload.amount)).toBe(40_000_000n);
+    });
+
+    it('co-signs a release and a refund, which move no CCD of the sender', async () => {
+        const { sponsor: s } = escrowSponsor();
+        expect((await s.sponsor(escrowCall('playdeck_escrow.release'))).ok).toBe(true);
+        expect((await s.sponsor(escrowCall('playdeck_escrow.refund'))).ok).toBe(true);
+    });
+
+    it.each([
+        ['CCD on a release', escrowCall('playdeck_escrow.release', { amount: 1n }), 'playdeck_escrow.release takes no CCD'],
+        ['CCD on a refund', escrowCall('playdeck_escrow.refund', { amount: 1n }), 'takes no CCD'],
+        ['CCD on a registry call', call({ amount: 5n }), 'CIS-8004.register takes no CCD'],
+        ['a read of the escrow', escrowCall('playdeck_escrow.view'), 'playdeck_escrow.view is not an owner call'],
+        ['another escrow instance', escrowCall('playdeck_escrow.open', { contract: { index: 13002n, subindex: 0n }, amount: 1n }), 'only calls to the Concordium Key Registry'],
+        ['too much energy', escrowCall('playdeck_escrow.open', { amount: 1n, energy: MAX_SPONSORED_ENERGY + 1n }), 'at most'],
+    ])('refuses %s without asking the node', async (_name, refused, reason) => {
+        const { sponsor: s, asked } = escrowSponsor();
+        const answer = await s.sponsor(refused);
+        expect(answer).toMatchObject({ ok: false, status: 403 });
+        if (answer.ok) return;
+        expect(answer.reason).toContain(reason);
+        expect(asked).toHaveLength(0);
+    });
+
+    it('sponsors no escrow call while the escrow is not set', async () => {
+        const answer = await sponsor().sponsor.sponsor(escrowCall('playdeck_escrow.open', { amount: 1n }));
+        expect(answer).toMatchObject({ ok: false, status: 403 });
+    });
+
+    it('says the escrow, not a registry, would refuse a call that fails its dry run', async () => {
+        const answer = await escrowSponsor({ ok: false, reason: 'RejectedReceive' }).sponsor.sponsor(escrowCall('playdeck_escrow.release'));
+        expect(answer).toEqual({ ok: false, status: 403, reason: 'the escrow would refuse this call: RejectedReceive' });
+    });
+
+    it("counts escrow calls in the caller's free calls of the day", async () => {
+        const { sponsor: s } = escrowSponsor();
+        for (let i = 0; i < DAILY_PER_CALLER; i += 1) expect((await s.sponsor(escrowCall('playdeck_escrow.release'))).ok).toBe(true);
+        expect(await s.sponsor(escrowCall('playdeck_escrow.open', { amount: 1n }))).toMatchObject({ ok: false, status: 429 });
+    });
+
+    it('reads the amount the API passes on, and refuses one that is not a whole number', () => {
+        const body = {
+            caller: OWNER_CALLER,
+            sender: OWNER,
+            call: { contract_address: { index: 13001, subindex: 0 }, receive_name: 'playdeck_escrow.open', parameter_hex: '00', suggested_energy: 5000, amount_micro_ccd: '40000000' },
+        };
+        expect(parseSponsorCall(body)).toMatchObject({ receiveName: 'playdeck_escrow.open', amount: 40_000_000n });
+        for (const amount of ['-1', '1.5', 40, '', '0x10']) {
+            expect(parseSponsorCall({ ...body, call: { ...body.call, amount_micro_ccd: amount } })).toBe('the call names an amount that is not a whole number of micro CCD');
+        }
     });
 });

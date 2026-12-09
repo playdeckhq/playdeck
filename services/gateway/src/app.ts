@@ -9,6 +9,7 @@ import {
     type GateReceipt,
     type KnownPeer,
     type OpenLanes,
+    type OwnerFact,
     type ReceiptSink,
     type VerifiedAgent,
 } from '@linkgate/gate/web';
@@ -16,6 +17,8 @@ import type { FacilitatorClient } from '@x402/core/server';
 import { Hono, type Context } from 'hono';
 
 import { checkAnchors, readAnchors, readReceipts, type Anchor, type AnchorChain } from './anchor';
+import { decodeDealView, escrowTransactionAnswer, type EscrowAddress, type EscrowNode } from './escrow';
+import { mountMarketDoor, type HeldDecision } from './market';
 import { CallPrices, Paywalls, callPriceFrom, paidIn, settlementOf, type CallPrice, type PriceAmount } from './pay';
 import { mountGateUrls } from './gateurl';
 import { mountMcpDoor, type PersonaCall } from './mcpdoor';
@@ -92,6 +95,11 @@ export interface GatewayConfig {
         /** Let in agents whose key the holder of an Agent ID stands behind on BNB Chain (agentid.ts). */
         agentId?: AgentIdLookup;
     };
+    /**
+     * Playdeck Market's escrow instance and a node to read it on. With it set, the API can read a deal and confirm
+     * what a transaction did to the escrow (escrow.ts).
+     */
+    escrow?: { contract: EscrowAddress; node: EscrowNode };
     /** How to reach the API. Tests pass their own. */
     fetch?: typeof fetch;
 }
@@ -113,6 +121,10 @@ const PUBLIC_CHECKS_PER_MINUTE = 10;
 
 /** Larger requests are refused before they are read. A message between agents is a few kilobytes. */
 const MAX_BODY_BYTES = 1_048_576;
+
+// Matches a deal id of the escrow: a u64 in digits.
+const DEAL_ID = /^[0-9]{1,20}$/;
+const U64_MAX = 18_446_744_073_709_551_615n;
 
 // Matches a user id as the app writes it: a UUID, 8-4-4-4-12 hex digits.
 const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -138,7 +150,7 @@ const TO_API = ['content-type', 'accept'];
 const TO_API_FOR_PUSH = [...TO_API, 'authorization'];
 const TO_CALLER = ['content-type', 'cache-control'];
 
-function refuse(status: 400 | 401 | 404 | 413 | 502 | 503, error: string): Response {
+function refuse(status: 400 | 401 | 404 | 413 | 500 | 502 | 503, error: string): Response {
     return Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
@@ -309,6 +321,29 @@ export function createGateway(config: GatewayConfig): Hono {
               };
     const badgeGate = holdingReceipts(config.gate);
     const openGate = lanes === undefined ? badgeGate : holdingReceipts({ ...config.gate, lanes });
+    // Playdeck Market's doors have no agent door rule of their own: a signed buyer needs a verified owner, an 18+ or
+    // EU-only item an owner who proved that fact, recently enough by the gate's own default.
+    const marketGate = (facts: readonly OwnerFact[]): GateOptions =>
+        holdingReceipts({ ...config.gate, door: async () => (facts.length === 0 ? { level: 'verified' } : { level: 'facts', facts: [...facts] }) });
+
+    /** Runs the gate on a request with its decision held back, to be written once it is known how the request ends. */
+    async function decideHeld(request: Request, options: GateOptions): Promise<HeldDecision> {
+        const slot: { decision?: GateReceipt } = {};
+        const outcome = await decisions.run(slot, () => guard(request, options));
+        return {
+            outcome,
+            write: async (turnedOut = {}) => {
+                if (record === undefined || slot.decision === undefined) return true;
+                try {
+                    await record.write({ ...slot.decision, ...turnedOut });
+                    return true;
+                } catch (cause) {
+                    console.error('a market decision could not be written:', cause instanceof Error ? cause.message : cause);
+                    return false;
+                }
+            },
+        };
+    }
 
     const charging =
         config.payments === undefined
@@ -725,7 +760,52 @@ export function createGateway(config: GatewayConfig): Hono {
         return c.json(answer.body, answer.status, { 'Cache-Control': 'no-store' });
     }
 
+    /** One escrow deal, read on chain. Only the API may ask. */
+    async function escrowDeal(c: Context): Promise<Response> {
+        const escrow = config.escrow;
+        if (escrow === undefined) return refuse(404, 'not_found');
+        if (!fromApi(c)) return refuse(401, 'gate_key_required');
+        const id = c.req.param('id') ?? '';
+        if (!DEAL_ID.test(id) || BigInt(id) > U64_MAX) return refuse(404, 'not_found');
+        try {
+            const said = await escrow.node.view(escrow.contract, BigInt(id));
+            if (!said.found) return refuse(404, 'not_found');
+            return c.json(decodeDealView(said.hex), 200, { 'Cache-Control': 'no-store' });
+        } catch (cause) {
+            // The node could not be asked, or answered bytes that are no deal. Nothing is said on a guess.
+            console.error(`escrow deal ${id} could not be read:`, cause instanceof Error ? cause.message : cause);
+            return refuse(503, 'chain_unavailable');
+        }
+    }
+
+    /** What one transaction did to the escrow: pending, failed, or final with the escrow's own events. Only the API may ask. */
+    async function escrowTransaction(c: Context): Promise<Response> {
+        const escrow = config.escrow;
+        if (escrow === undefined) return refuse(404, 'not_found');
+        if (!fromApi(c)) return refuse(401, 'gate_key_required');
+        const hash = (c.req.param('hash') ?? '').toLowerCase();
+        if (!SHA256_HEX.test(hash)) return refuse(404, 'not_found');
+        try {
+            const said = await escrow.node.transaction(hash);
+            if (said === null) return refuse(404, 'not_found');
+            return c.json(escrowTransactionAnswer(said, escrow.contract), 200, { 'Cache-Control': 'no-store' });
+        } catch (cause) {
+            console.error(`escrow transaction ${hash} could not be read:`, cause instanceof Error ? cause.message : cause);
+            return refuse(503, 'chain_unavailable');
+        }
+    }
+
+    // A fault in a handler answers as JSON the gateway wrote, never as a bare text page. The platform in front of the
+    // gateway (infra/cloudflare/gate) answers 500 in plain text when the gateway itself cannot be reached, and the two
+    // must be told apart from the outside: that is how the 500 of 8 Dec was traced.
+    app.onError((cause, c) => {
+        console.error(`${c.req.method} ${new URL(c.req.url).pathname} failed:`, cause);
+        return refuse(500, 'gateway_error');
+    });
+
     app.get('/health', (c) => c.json({ status: 'ok' }));
+    app.get('/internal/escrow/deals/:id', escrowDeal);
+    app.get('/internal/escrow/tx/:hash', escrowTransaction);
     app.post('/internal/sponsor', sponsorCall);
     app.post('/internal/owner-proof/start', (c) => ownerProof(c, 'start'));
     app.post('/internal/owner-proof/finish', (c) => ownerProof(c, 'finish'));
@@ -760,6 +840,22 @@ export function createGateway(config: GatewayConfig): Hono {
         asCalled: (c) => addressCalled(new URL(c.req.url), c.req.header('x-forwarded-host')),
         allowedOrigins: publicOrigins.map((origin) => origin.origin),
     });
+    // Playdeck Market's digital items, bought over x402 (market.ts). Only with payments set: without a facilitator
+    // nothing can be sold.
+    if (config.payments !== undefined) {
+        mountMarketDoor(app, {
+            upstream: config.upstream,
+            gateKey: config.gateKey,
+            facilitator: config.payments.facilitator,
+            gateFor: marketGate,
+            decide: decideHeld,
+            asCalled: (c) => addressCalled(new URL(c.req.url), c.req.header('x-forwarded-host')),
+            callerOf: callerAddress,
+            ...(config.open?.publicPerMinute === undefined ? {} : { anonymousPerMinute: config.open.publicPerMinute }),
+            ...(config.gate.now === undefined ? {} : { now: config.gate.now }),
+            ...(config.fetch === undefined ? {} : { fetch: config.fetch }),
+        });
+    }
     // Everything else on the API belongs to the owner's own app and is not reachable from here.
     app.all('*', () => refuse(404, 'not_found'));
 

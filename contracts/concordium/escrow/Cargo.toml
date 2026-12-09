@@ -1,0 +1,25 @@
+[package]
+name = "playdeck_escrow"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Escrow for Playdeck Market: a buyer pays in, releases to the seller, or gets a refund. No admin, no fee, no upgrade."
+publish = false
+
+# Built on its own, not as part of any workspace above it.
+[workspace]
+
+# concordium-std 11 because cargo-concordium 5 builds for the wasm32v1-none target, which version 10 does not support.
+[dependencies]
+concordium-std = "11"
+
+[dev-dependencies]
+concordium-smart-contract-testing = "5"
+concordium-std = "11"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "s"
+codegen-units = 1
