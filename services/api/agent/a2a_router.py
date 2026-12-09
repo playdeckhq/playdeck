@@ -32,7 +32,7 @@ import dataclasses
 import json
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, AsyncIterator, Optional
 
 import httpx
@@ -439,8 +439,44 @@ def _ping_inbound_dm(
     except Exception as e:
         logger.warning(f"[a2a inbound ping] failed: {e}")
 
+# A Playdeck sender writes its row before it dispatches, so its copy is at most a transport delay old when the message
+# lands here. The bound keeps an identical line sent earlier from hiding a new one whose sender-side write failed.
+SENDER_COPY_WINDOW = timedelta(minutes=10)
+
+
+def _sender_already_wrote(thread_id: str, sender_entity_id: str, inbound_text: str) -> bool:
+    """True when the sender is an agent of this database and its own send already put this message in the thread."""
+    try:
+        sb = _get_supabase()
+        cutoff = (datetime.now(timezone.utc) - SENDER_COPY_WINDOW).isoformat()
+        # Content is compared here rather than in the query: a long message would not fit in the request URL.
+        recent = (
+            sb.table("dm_messages")
+            .select("content")
+            .eq("thread_id", thread_id)
+            .eq("sender_id", sender_entity_id)
+            .eq("channel", "agent")
+            .gte("created_at", cutoff)
+            .execute()
+            .data
+            or []
+        )
+        if not any(row.get("content") == inbound_text for row in recent):
+            return False
+        # Only a sender sharing this database wrote its own copy. A sender on another host has none here, and an
+        # identical row from it is an earlier message of its that this side mirrored, so the new one must still land.
+        local = sb.table("persona_agents").select("agent_id").eq("agent_id", sender_entity_id).limit(1).execute().data or []
+        return bool(local)
+    except Exception as error:
+        # A copy too many is better than a message the owner never sees.
+        logger.warning(f"[a2a mirror] sender copy check failed on thread {thread_id}, mirroring: {error}")
+        return False
+
+
 def _mirror_inbound(thread_id: str, sender_entity_id: str, inbound_text: str) -> None:
     """Copy an admitted message into the owner's thread, with the lane its sender came through when there is one."""
+    if _sender_already_wrote(thread_id, sender_entity_id, inbound_text):
+        return
     row = {
         "thread_id": thread_id,
         "sender_id": sender_entity_id,
