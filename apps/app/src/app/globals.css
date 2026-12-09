@@ -7489,9 +7489,9 @@ a.inbox-card:hover,
 @media (min-width: 901px) and (max-height: 900px) {
   .today-activity li:nth-child(n + 4) { display: none; }
 }
-/* Shorter than 780 (722 of the page's), the four panels are taller than the column. The three shortcuts go first:
-   each is also a row of the sidebar. */
-@media (min-width: 901px) and (max-height: 780px) {
+/* Shorter than 680 (630 of the page's), the four panels are taller than the column even in their tight form. The
+   three shortcuts go first: each is also a row of the sidebar. */
+@media (min-width: 901px) and (max-height: 680px) {
   .today-quick-card { display: none; }
 }
 /* A phone: the chat is the page. The panels and the records are one tap away in the menu. */
