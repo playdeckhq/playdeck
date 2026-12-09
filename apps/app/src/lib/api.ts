@@ -114,6 +114,27 @@ export async function reach(url: string, init?: RequestInit): Promise<Response> 
 // reads an older answer than it would have got by asking itself.
 const GETS_ON_THE_WAY = new Map<string, Promise<Response>>();
 
+// The hosted API stops after a quiet half hour and restarts after a deploy; a request landing in those few seconds
+// never reaches it, or comes back as a 503 the platform wrote. A GET changes nothing, so it is asked once more after
+// a short wait before the page says the server could not be reached.
+const GET_RETRY_AFTER_MS = 1500;
+
+/** A plain GET, asked a second time if the first never reached the API or found it starting up. */
+export async function getTwice(
+  url: string,
+  headers: Headers,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
+): Promise<Response> {
+  try {
+    const first = await reach(url, { headers });
+    if (first.status !== 503) return first;
+  } catch (error) {
+    if (!(error instanceof Error) || !(error.cause instanceof TypeError)) throw error;
+  }
+  await wait(GET_RETRY_AFTER_MS);
+  return reach(url, { headers });
+}
+
 /** True for a GET that carries nothing but headers, so two of them to one address are the same request. */
 function isPlainGet(init: RequestInit): boolean {
   const method = (init.method ?? "GET").toUpperCase();
@@ -125,7 +146,7 @@ async function sharedGet(url: string, headers: Headers): Promise<Response> {
   const key = `${headers.get("Authorization") ?? ""}\n${url}`;
   let onTheWay = GETS_ON_THE_WAY.get(key);
   if (!onTheWay) {
-    onTheWay = reach(url, { headers }).finally(() => GETS_ON_THE_WAY.delete(key));
+    onTheWay = getTwice(url, headers).finally(() => GETS_ON_THE_WAY.delete(key));
     GETS_ON_THE_WAY.set(key, onTheWay);
   }
   // A Response body can be read once, so every caller reads a clone.
