@@ -88,7 +88,7 @@ const WORKING_WORDS: Record<string, string> = {
   make_offer: "Making an offer",
   respond_to_offer: "Answering an offer",
   buy_digital: "Buying a file",
-  start_safe_buy: "Ordering custom work",
+  start_commission: "Ordering custom work",
   deliver_commission: "Delivering custom work",
 };
 

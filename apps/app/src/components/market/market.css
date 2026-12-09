@@ -776,6 +776,7 @@
   font-size: 14px;
 }
 .mk-move--note p { flex: 1 1 240px; margin: 0; }
+.mk-move--stop { background: var(--danger-soft); color: var(--v2-ink); }
 
 .mk-progress { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .mk-progress-head { margin: 0; font-size: 14.5px; font-weight: 600; }

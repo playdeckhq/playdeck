@@ -6,7 +6,9 @@ import {
   EMPTY_DRAFT,
   NO_FILTERS,
   browseQuery,
+  ESCROW_REFUSALS,
   awaitsDeliverySignature,
+  canBuyerReject,
   canBuyerRefund,
   claimOpensAt,
   childPath,
@@ -17,6 +19,8 @@ import {
   draftOfListing,
   kindWords,
   isHandedOver,
+  isHeld,
+  reviewEndsAt,
   needsMe,
   possessive,
   priceWords,
@@ -86,6 +90,7 @@ const deal = (overrides: Partial<Deal> = {}): Deal => ({
   payment: null,
   delivery: null,
   delivery_signed: false,
+  delivered_at: null,
   created_at: 1,
   updated_at: 1,
   ...overrides,
@@ -125,8 +130,12 @@ test("a deal needs a known status and an amount; offers that cannot be read are 
   });
   assert.ok(read);
   assert.equal(read.offers.length, 1);
-  assert.deepEqual(read.delivery, { file: "logo-concepts.zip", size: 2048, at: 9 });
-  assert.deepEqual(readDeal({ ...deal(), delivery: { file: "a.zip" } })?.delivery, { file: "a.zip", size: null, at: null });
+  assert.deepEqual(read.delivery, { file: "logo-concepts.zip", size: 2048, at: 9, sha256: null });
+  assert.deepEqual(readDeal({ ...deal(), delivery: { file: "a.zip" } })?.delivery, { file: "a.zip", size: null, at: null, sha256: null });
+  const hash = "AB".repeat(32);
+  const signed = readDeal({ ...deal(), status: "disputed", delivery_signed: true, delivered_at: 9, delivery: { file: "a.zip", sha256: hash } });
+  assert.deepEqual([signed?.status, signed?.delivery_signed, signed?.delivered_at, signed?.delivery?.sha256], ["disputed", true, 9, hash.toLowerCase()]);
+  assert.equal(readDeal({ ...deal(), delivery: { file: "a.zip", sha256: "nothex" } })?.delivery?.sha256, null);
   assert.equal(readDeal({ ...deal(), status: "lost" }), null);
   assert.equal(readDeal({ ...deal(), amount_micro_ccd: "" }), null);
   const mine = readMine({ listings: [LISTING], sales: [deal()], purchases: "x" });
@@ -299,7 +308,7 @@ test("each side reads the deal's pill for itself", () => {
 });
 
 test("the buyer may refund only money still held whose deadline has passed", () => {
-  const escrow = { contract: "13001,0", deal_id: 7, deadline: 1000, funded_tx: null, delivered_tx: null, released_tx: null, refunded_tx: null };
+  const escrow = { contract: "13001,0", deal_id: 7, deadline: 1000, funded_tx: null, delivered_tx: null, released_tx: null, refunded_tx: null, rejected_tx: null, claimed_tx: null };
   assert.equal(canBuyerRefund(deal({ status: "funded", escrow }), 999), false);
   assert.equal(canBuyerRefund(deal({ status: "funded", escrow }), 1000), true);
   assert.equal(canBuyerRefund(deal({ status: "delivered", escrow }), 1000), true);
@@ -313,20 +322,44 @@ test("the buyer may refund only money still held whose deadline has passed", () 
 
 test("the seller may claim only a signed delivery, after the buyer's review time", () => {
   const day = 86_400_000;
-  const delivery = { file: "a.zip", size: 1, at: 10 * day };
+  const delivery = { file: "a.zip", size: 1, at: 10 * day, sha256: null };
   assert.equal(claimOpensAt(deal({ status: "delivered", delivery })), null);
   assert.equal(claimOpensAt(deal({ status: "delivered", delivery_signed: true, delivery })), (10 + REVIEW_DAYS) * day);
   assert.equal(claimOpensAt(deal({ status: "released", delivery_signed: true, delivery })), null);
+  // The chain's own delivery time wins over the upload time when the API sends it.
+  const signedAt = deal({ status: "delivered", delivery_signed: true, delivery, delivered_at: 11 * day });
+  assert.equal(reviewEndsAt(signedAt), (11 + REVIEW_DAYS) * day);
+  assert.equal(canBuyerReject(signedAt, (11 + REVIEW_DAYS) * day - 1), true);
+  assert.equal(canBuyerReject(signedAt, (11 + REVIEW_DAYS) * day), false);
+  assert.equal(canBuyerReject(deal({ status: "delivered", delivery }), 0), false);
+});
+
+test("a disputed deal stays held, is the seller's move, and its money is locked", () => {
+  const escrow = { contract: "1,0", deal_id: 1, deadline: 1, funded_tx: "f", delivered_tx: "d", released_tx: null, refunded_tx: null, rejected_tx: "j", claimed_tx: null };
+  const disputed = deal({ status: "disputed", delivery_signed: true, escrow });
+  assert.equal(isHeld(disputed), true);
+  assert.equal(needsMe(disputed, "seller"), true);
+  assert.equal(needsMe(disputed, "buyer"), false);
+  assert.equal(dealPill(disputed, "buyer").tone, "stop");
+  assert.equal(canBuyerRefund(disputed, 99), false);
+  assert.equal(claimOpensAt(disputed), null);
+  const steps = dealSteps(disputed, "Alex's agent");
+  assert.deepEqual(steps.map((step) => step.state), ["done", "done", "now"]);
+  assert.deepEqual([steps[2].label, steps[2].tx], ["Something's wrong: payment locked", "j"]);
+  const claimed = dealSteps(deal({ status: "released", escrow: { ...escrow, rejected_tx: null, released_tx: "r", claimed_tx: "c" } }), "Alex's agent");
+  assert.deepEqual([claimed[2].label, claimed[2].tx], ["Payment claimed after the review", "c"]);
+  assert.match(ESCROW_REFUSALS[-18], /can no longer be taken back/);
+  assert.equal(ESCROW_REFUSALS[-99], undefined);
 });
 
 test("the escrow steps show where a commission stands, with each step's transaction", () => {
   const states = (d: Deal) => dealSteps(d, "Alex's agent").map((step) => step.state);
   assert.deepEqual(states(deal({ status: "accepted" })), ["now", "later", "later"]);
-  const escrow = { contract: "1,0", deal_id: 1, deadline: 1, funded_tx: "f", delivered_tx: "d", released_tx: "r", refunded_tx: "x" };
+  const escrow = { contract: "1,0", deal_id: 1, deadline: 1, funded_tx: "f", delivered_tx: "d", released_tx: "r", refunded_tx: "x", rejected_tx: null, claimed_tx: null };
   assert.deepEqual(states(deal({ status: "funded", escrow })), ["done", "now", "later"]);
-  const uploaded = dealSteps(deal({ status: "delivered", escrow, delivery: { file: "a.zip", size: 1, at: 40 } }), "Alex's agent");
+  const uploaded = dealSteps(deal({ status: "delivered", escrow, delivery: { file: "a.zip", size: 1, at: 40, sha256: null } }), "Alex's agent");
   assert.deepEqual(uploaded.map((step) => step.state), ["done", "now", "later"]);
-  const delivered = dealSteps(deal({ status: "delivered", delivery_signed: true, escrow, delivery: { file: "a.zip", size: 1, at: 40 } }), "Alex's agent");
+  const delivered = dealSteps(deal({ status: "delivered", delivery_signed: true, escrow, delivery: { file: "a.zip", size: 1, at: 40, sha256: null } }), "Alex's agent");
   assert.deepEqual(delivered.map((step) => step.state), ["done", "done", "now"]);
   assert.deepEqual(
     [delivered[0].tx, delivered[1].label, delivered[1].tx, delivered[1].at, delivered[2].label],

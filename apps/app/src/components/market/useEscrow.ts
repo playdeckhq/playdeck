@@ -2,9 +2,9 @@
 
 import { useCallback, useState } from "react";
 
-import { WalletRejected, connectWallet, messageOf, type SentStep } from "@/lib/concordium";
+import { ChainRefused, WalletRejected, connectWallet, messageOf, type SentStep } from "@/lib/concordium";
 import { confirmEscrow, prepareEscrow, sponsorEscrow } from "@/lib/market-api";
-import { escrowCall, loadPending, pendingIsSettled, savePending, type Deal, type EscrowAction, type PendingStep } from "@/lib/market";
+import { ESCROW_REFUSALS, escrowCall, loadPending, pendingIsSettled, savePending, type Deal, type EscrowAction, type PendingStep } from "@/lib/market";
 
 /** Where one escrow step stands, from finding the wallet to Playdeck recording it. */
 export type EscrowPhase =
@@ -109,7 +109,11 @@ export function useEscrow(deal: Deal, onDeal: (deal: Deal) => void): EscrowRun {
       };
       run().catch((cause: unknown) => {
         if (cause instanceof WalletRejected) setNotice(cause.message);
-        else setError(messageOf(cause));
+        else if (cause instanceof ChainRefused && cause.code !== null && ESCROW_REFUSALS[cause.code]) {
+          // The transaction was final and refused, so nothing moved and the kept step is no longer worth checking.
+          keep(null);
+          setError(`${ESCROW_REFUSALS[cause.code]} Nothing changed.`);
+        } else setError(messageOf(cause));
         setPhase({ kind: "idle" });
       });
     },

@@ -43,7 +43,7 @@ const TOOL_APP: Readonly<Record<string, DeskApp>> = {
   make_offer: "market",
   respond_to_offer: "market",
   buy_digital: "market",
-  start_safe_buy: "market",
+  start_commission: "market",
   deliver_commission: "market",
 };
 

@@ -229,6 +229,16 @@ export class WalletError extends Error {}
 /** The owner closed the wallet's request without approving it. A choice, not a failure. */
 export class WalletRejected extends WalletError {}
 
+/** The chain refused a sent call. `code` is the contract's own error code when the contract itself refused it. */
+export class ChainRefused extends WalletError {
+  constructor(
+    message: string,
+    readonly code: number | null,
+  ) {
+    super(message);
+  }
+}
+
 /** One step the owner sent: the transaction, and the account that paid its fee when it was not the owner. */
 export interface SentStep {
   hash: string;
@@ -428,7 +438,8 @@ export async function connectWallet(onFound?: () => void): Promise<Wallet> {
     // Undefined means the call went through. A reason, or null for one the SDK cannot name, means it did not.
     const refusal = sdk.getTransactionRejectReason(summary);
     if (refusal !== undefined) {
-      throw new WalletError(`The chain refused the step (${refusal?.tag ?? "no reason given"}). Nothing changed.`);
+      const code = refusal?.tag === sdk.RejectReasonTag.RejectedReceive ? refusal.rejectReason : null;
+      throw new ChainRefused(`The chain refused the step (${refusal?.tag ?? "no reason given"}). Nothing changed.`, code);
     }
   }
 

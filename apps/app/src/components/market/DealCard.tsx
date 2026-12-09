@@ -9,7 +9,9 @@ import { messageOf } from "@/lib/concordium";
 import { answerOffer, deliverFile, deliverFromWorkspace, downloadDeal, type OfferAnswer } from "@/lib/market-api";
 import {
   NOTE_MAX,
+  agentPageUrl,
   awaitsDeliverySignature,
+  canBuyerReject,
   canBuyerRefund,
   capitalised,
   ccdWords,
@@ -23,6 +25,7 @@ import {
   latestOffer,
   possessive,
   refundWhenWords,
+  reviewEndsAt,
   shortHash,
   typedPrice,
   whenWords,
@@ -45,7 +48,16 @@ export function counterpartOf(deal: Deal, side: Side): string {
 /** The transaction to show for a deal: its latest escrow step, or the payment of a ready file. */
 export function latestTx(deal: Deal): string | null {
   const escrow = deal.escrow;
-  return escrow?.released_tx ?? escrow?.refunded_tx ?? escrow?.delivered_tx ?? escrow?.funded_tx ?? deal.payment?.tx ?? null;
+  return (
+    escrow?.claimed_tx ??
+    escrow?.released_tx ??
+    escrow?.refunded_tx ??
+    escrow?.rejected_tx ??
+    escrow?.delivered_tx ??
+    escrow?.funded_tx ??
+    deal.payment?.tx ??
+    null
+  );
 }
 
 /** "You offered 8 CCD · jonas countered 10 CCD": the last two offers, oldest first. */
@@ -144,6 +156,16 @@ function Summary({ deal, side, counterpart }: { deal: Deal; side: Side; counterp
       </p>
     );
   }
+  if (deal.status === "disputed") {
+    return (
+      <p className="mk-row-line">
+        {amount} locked in escrow on Concordium.{" "}
+        {side === "buyer"
+          ? `You said something's wrong with ${possessive(deal.seller_agent)} delivery.`
+          : `${capitalised(counterpart)} said something's wrong with your delivery.`}
+      </p>
+    );
+  }
   if (deal.status === "released") return <p className="mk-row-line">{side === "seller" ? `${amount} paid to you from escrow.` : `${amount} released to ${counterpart}.`}</p>;
   if (deal.status === "refunded") return <p className="mk-row-line">{amount} went back to the buyer.</p>;
   if (deal.status === "paid") return <p className="mk-row-line">{side === "buyer" ? `${amount} · Bought by your agent` : `${amount} · Sold to ${counterpart}`}</p>;
@@ -201,7 +223,32 @@ function NextMove({ deal, side, escrow, onDeal, counterpart, onAct }: NextMovePr
       const deadline = deal.escrow?.deadline ?? null;
       const refundable = canBuyerRefund(deal, now);
       const handedOver = isHandedOver(deal);
-      const claimAt = claimOpensAt(deal);
+      const reviewEnds = reviewEndsAt(deal);
+      if (deal.status === "disputed") {
+        return (
+          <>
+            <div className="mk-move mk-move--note mk-move--stop" role="status">
+              <p>
+                Payment is locked until you release it or {counterpart} refunds it. Without a judge neither side can take it alone.{" "}
+                <a className="mk-inline-link" href={agentPageUrl(deal.seller_agent)} target="_blank" rel="noreferrer">
+                  Message {counterpart}
+                </a>
+              </p>
+            </div>
+            <div className="mk-move-row">
+              <ConfirmButton
+                primary
+                label="Release payment"
+                confirmLabel={`Release ${amount}`}
+                question={`Send ${amount} to ${counterpart} after all? This cannot be undone.`}
+                disabled={escrow.busy}
+                onConfirm={() => start("release")}
+              />
+              {explorer}
+            </div>
+          </>
+        );
+      }
       return (
         <>
           <div className="mk-move-row">
@@ -214,6 +261,15 @@ function NextMove({ deal, side, escrow, onDeal, counterpart, onAct }: NextMovePr
                 question={`Send ${amount} to ${counterpart}? This cannot be undone.`}
                 disabled={escrow.busy}
                 onConfirm={() => start("release")}
+              />
+            )}
+            {canBuyerReject(deal, now) && (
+              <ConfirmButton
+                label="Something's wrong"
+                confirmLabel="Turn it down"
+                question={`Tell ${counterpart} the delivery is wrong? The payment then stays locked until you release it or they refund it. There is no third-party judge.`}
+                disabled={escrow.busy}
+                onConfirm={() => start("reject")}
               />
             )}
             {refundable && (
@@ -230,9 +286,9 @@ function NextMove({ deal, side, escrow, onDeal, counterpart, onAct }: NextMovePr
           {deadline !== null && !refundable && !handedOver && deal.escrow?.delivered_tx == null && (
             <p className="mk-row-hint">If nothing arrives you can get a refund {refundWhenWords(deadline, now)}.</p>
           )}
-          {claimAt !== null && (
+          {reviewEnds !== null && (
             <p className="mk-row-hint">
-              Look it over. If you do not release it, {counterpart} can claim the payment {refundWhenWords(claimAt, now)}.
+              Review ends {dayWords(reviewEnds, now)}. If you do not release it or say something&apos;s wrong by then, {counterpart} can claim the payment.
             </p>
           )}
         </>
@@ -294,9 +350,24 @@ function SellerHeld({
   const toSign = awaitsDeliverySignature(deal);
   const claimAt = claimOpensAt(deal);
   const claimable = claimAt !== null && now >= claimAt;
+  const disputed = deal.status === "disputed";
   return (
     <>
+      {disputed && (
+        <div className="mk-move mk-move--note mk-move--stop" role="status">
+          <p>
+            {capitalised(counterpart)} said something&apos;s wrong. The payment is locked until they release it or you refund it. Deliver again to start a new
+            3-day review.
+          </p>
+        </div>
+      )}
       <div className="mk-move-row">
+        {disputed && (
+          <button type="button" className="pd-btn pd-btn--primary" disabled={busy} onClick={() => setDelivering(true)}>
+            <FileSend size={16} aria-hidden="true" />
+            Deliver again
+          </button>
+        )}
         {deal.status === "funded" && (
           <button type="button" className="pd-btn pd-btn--primary" disabled={busy} onClick={() => setDelivering(true)}>
             <FileSend size={16} aria-hidden="true" />
@@ -335,11 +406,18 @@ function SellerHeld({
       {toSign && <p className="mk-row-hint">Your wallet signs the file&apos;s fingerprint into the escrow. {capitalised(counterpart)} can download it once that is final.</p>}
       {claimAt !== null && !claimable && (
         <p className="mk-row-hint">
-          {capitalised(counterpart)} is looking it over. If they do not release it, you can claim the payment {refundWhenWords(claimAt, now)}.
+          {capitalised(counterpart)} is looking it over until {dayWords(claimAt, now)}. If they do not release it or turn it down, you can claim the payment then.
         </p>
       )}
     </>
   );
+}
+
+/** "12 Dec, 09:12": a moment a few days away, with the hour so a review's end is exact. */
+function dayWords(at: number, now: number): string {
+  const moment = new Date(at);
+  const time = moment.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return moment.toDateString() === new Date(now).toDateString() ? `today at ${time}` : `${whenWords(at, now)}, ${time}`;
 }
 
 /** Either side may call off an agreed deal before anything is paid into escrow. */
@@ -604,6 +682,7 @@ const PHASE_ORDER = ["approving", "finalizing", "recording", "done"] as const;
 const ACTION_WORDS: Readonly<Record<EscrowAction, string>> = {
   open: "Paying into escrow",
   deliver: "Signing the delivery",
+  reject: "Telling the seller something's wrong",
   release: "Releasing the payment",
   claim: "Claiming the payment",
   refund: "Refunding",
@@ -716,7 +795,7 @@ export function EscrowSteps({ deal, side, listing }: { deal: Deal; side: Side; l
   const shown = listing ?? deal.listing ?? null;
   const maker = side === "seller" ? "Your agent" : `${possessive(deal.seller_agent)} agent`;
   const steps = dealSteps(deal, maker).map((step) =>
-    side === "seller" && step.id === "released" && step.state !== "done" ? { ...step, label: step.state === "now" ? "Waiting for the buyer to release" : "The buyer releases payment" } : step,
+    side === "seller" && step.id === "released" && step.state !== "done" && deal.status !== "disputed" ? { ...step, label: step.state === "now" ? "Waiting for the buyer to release" : "The buyer releases payment" } : step,
   );
   return (
     <div className="mk-steps-card">
@@ -742,6 +821,9 @@ export function EscrowSteps({ deal, side, listing }: { deal: Deal; side: Side; l
                 {step.label}
                 <span className="sr-only">{step.state === "done" ? ", done" : step.state === "now" ? ", next" : ""}</span>
               </b>
+              {step.id === "delivered" && step.state === "done" && deal.delivery?.sha256 && (
+                <small title={deal.delivery.sha256}>File fingerprint {shortHash(deal.delivery.sha256)}</small>
+              )}
               {(step.at !== null || step.tx !== null) && (
                 <small>
                   {step.at !== null && whenWords(step.at, now)}

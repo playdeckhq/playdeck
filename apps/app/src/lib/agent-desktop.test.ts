@@ -280,7 +280,7 @@ test("a market tool opens the Market window and, once it answers, has the window
   assert.deepEqual(state.open, ["market"]);
   assert.equal(state.marketChanged, 1);
   assert.equal(state.workflowsChanged, 0);
-  for (const tool of ["my_listings", "withdraw_listing", "search_market", "make_offer", "respond_to_offer", "buy_digital", "start_safe_buy", "deliver_commission"]) {
+  for (const tool of ["my_listings", "withdraw_listing", "search_market", "make_offer", "respond_to_offer", "buy_digital", "start_commission", "deliver_commission"]) {
     assert.equal(appOfTool(tool), "market", tool);
   }
 });

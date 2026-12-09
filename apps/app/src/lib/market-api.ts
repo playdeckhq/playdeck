@@ -208,6 +208,7 @@ export async function buyNow(listingId: string): Promise<BuyAnswer> {
 const ESCROW_SEGMENT: Readonly<Record<EscrowAction, string>> = {
   open: "escrow",
   deliver: "deliver",
+  reject: "reject",
   release: "release",
   claim: "claim",
   refund: "refund",

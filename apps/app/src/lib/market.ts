@@ -91,6 +91,8 @@ export type DealStatus =
   | "declined"
   | "funded"
   | "delivered"
+  /** The buyer said the delivery is wrong: the money stays locked until one side gives in (no arbiter for now). */
+  | "disputed"
   | "released"
   | "refunded"
   | "paid"
@@ -110,8 +112,12 @@ export interface Escrow {
   funded_tx: string | null;
   /** The seller's signed delivery on chain: the SHA-256 of the file the buyer gets, in the escrow contract. */
   delivered_tx: string | null;
+  /** The buyer's "something's wrong" on chain. */
+  rejected_tx: string | null;
   released_tx: string | null;
   refunded_tx: string | null;
+  /** A release the seller took after the review time without the buyer's word. */
+  claimed_tx: string | null;
 }
 
 export interface Deal {
@@ -127,12 +133,14 @@ export interface Deal {
   escrow: Escrow | null;
   payment: { tx: string; asset: string } | null;
   /** A commission's delivered file, or a digital item's file once paid. `at` is when it was delivered. */
-  delivery: { file: string; size: number | null; at: number | null } | null;
+  delivery: { file: string; size: number | null; at: number | null; sha256: string | null } | null;
   /**
    * True once the seller signed, on chain, the hash of the file the buyer would download. Until then an uploaded
    * delivery stays with Playdeck: the buyer cannot download it and may still take a refund after the deadline.
    */
   delivery_signed: boolean;
+  /** When the delivery was signed on chain, when the API sends it; the buyer's review time runs from here. */
+  delivered_at: number | null;
   created_at: number;
   updated_at: number;
   /** The listing as it was when the deal was read, when the API sends it along. */
@@ -236,6 +244,7 @@ const DEAL_STATUSES: readonly DealStatus[] = [
   "declined",
   "funded",
   "delivered",
+  "disputed",
   "released",
   "refunded",
   "paid",
@@ -253,6 +262,10 @@ function readOffer(value: unknown): Offer | null {
   };
 }
 
+function sha256OrNull(value: unknown): string | null {
+  return typeof value === "string" && /^[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : null;
+}
+
 function readEscrow(value: unknown): Escrow | null {
   const raw = fields(value);
   if (raw === null) return null;
@@ -262,8 +275,10 @@ function readEscrow(value: unknown): Escrow | null {
     deadline: numOrNull(raw.deadline),
     funded_tx: strOrNull(raw.funded_tx),
     delivered_tx: strOrNull(raw.delivered_tx),
+    rejected_tx: strOrNull(raw.rejected_tx),
     released_tx: strOrNull(raw.released_tx),
     refunded_tx: strOrNull(raw.refunded_tx),
+    claimed_tx: strOrNull(raw.claimed_tx),
   };
 }
 
@@ -290,9 +305,10 @@ export function readDeal(value: unknown): Deal | null {
     payment: payment !== null && str(payment.tx) !== "" ? { tx: str(payment.tx), asset: str(payment.asset) || "CCD" } : null,
     delivery:
       delivery !== null && str(delivery.file) !== ""
-        ? { file: str(delivery.file), size: numOrNull(delivery.size), at: numOrNull(delivery.at) }
+        ? { file: str(delivery.file), size: numOrNull(delivery.size), at: numOrNull(delivery.at), sha256: sha256OrNull(delivery.sha256) }
         : null,
     delivery_signed: raw.delivery_signed === true,
+    delivered_at: numOrNull(raw.delivered_at),
     created_at: num(raw.created_at),
     updated_at: num(raw.updated_at),
     listing: raw.listing === undefined ? undefined : readListing(raw.listing),
@@ -648,7 +664,7 @@ export function isFinished(deal: Pick<Deal, "status">): boolean {
 
 /** Money is held by the escrow contract: paid in, not yet released or refunded. */
 export function isHeld(deal: Pick<Deal, "status">): boolean {
-  return deal.status === "funded" || deal.status === "delivered";
+  return deal.status === "funded" || deal.status === "delivered" || deal.status === "disputed";
 }
 
 /** The buyer has the commission's file: the seller uploaded it and signed its delivery on chain. */
@@ -680,6 +696,8 @@ export function dealPill(deal: Pick<Deal, "status" | "offers" | "delivery_signed
     case "delivered":
       if (!deal.delivery_signed) return side === "seller" ? { label: "Sign the delivery", tone: "wait" } : { label: "In the works", tone: "plain" };
       return side === "buyer" ? { label: "Delivered", tone: "wait" } : { label: "Delivered", tone: "ok" };
+    case "disputed":
+      return { label: side === "buyer" ? "You said something's wrong" : "Buyer said something's wrong", tone: "stop" };
     case "released":
       return { label: side === "seller" ? "Paid to you" : "Done", tone: "ok" };
     case "paid":
@@ -712,7 +730,7 @@ export function isMyTurnToAnswer(deal: Pick<Deal, "status" | "offers">, side: "b
 export function needsMe(deal: Pick<Deal, "status" | "offers" | "delivery_signed">, side: "buyer" | "seller"): boolean {
   if (isMyTurnToAnswer(deal, side)) return true;
   if (side === "buyer") return deal.status === "accepted" || isHandedOver(deal);
-  return deal.status === "funded" || awaitsDeliverySignature(deal);
+  return deal.status === "funded" || deal.status === "disputed" || awaitsDeliverySignature(deal);
 }
 
 /**
@@ -720,7 +738,8 @@ export function needsMe(deal: Pick<Deal, "status" | "offers" | "delivery_signed"
  * was ever signed on chain (the contract refuses a buyer's refund after one, services/api/api/market.py _refund_deal).
  */
 export function canBuyerRefund(deal: Pick<Deal, "status" | "escrow">, now: number): boolean {
-  return isHeld(deal) && deal.escrow?.deadline != null && now >= deal.escrow.deadline && deal.escrow.delivered_tx === null;
+  const unsignedUpload = deal.status === "funded" || deal.status === "delivered";
+  return unsignedUpload && deal.escrow?.deadline != null && now >= deal.escrow.deadline && deal.escrow.delivered_tx === null;
 }
 
 // The buyer's review time after a signed delivery (services/api/agent/concordium/escrow.py REVIEW_DAYS): after it,
@@ -729,14 +748,41 @@ export const REVIEW_DAYS = 3;
 const DAY_MS = 86_400_000;
 
 /**
- * When the seller may claim the money, or null while there is no signed delivery. The review time runs from the
- * delivery signed on chain, which is a little after the upload this reads (`delivery.at`); the API refuses a claim
- * that is early and says until when, so a slightly early button costs only that sentence.
+ * When the buyer's review of a signed delivery ends, or null while there is none. It runs from the delivery signed on
+ * chain (`delivered_at`); without that the upload time stands in, a little early, and the API's refusal of an early
+ * claim says the exact time.
  */
-export function claimOpensAt(deal: Pick<Deal, "status" | "delivery_signed" | "delivery">): number | null {
-  if (!isHandedOver(deal) || deal.delivery?.at == null) return null;
-  return deal.delivery.at + REVIEW_DAYS * DAY_MS;
+export function reviewEndsAt(deal: Pick<Deal, "status" | "delivery_signed" | "delivery" | "delivered_at">): number | null {
+  if (!isHandedOver(deal)) return null;
+  const from = deal.delivered_at ?? deal.delivery?.at ?? null;
+  return from === null ? null : from + REVIEW_DAYS * DAY_MS;
 }
+
+/** When the seller may claim the money without a release: the end of a quiet review. Never while disputed. */
+export function claimOpensAt(deal: Pick<Deal, "status" | "delivery_signed" | "delivery" | "delivered_at">): number | null {
+  return reviewEndsAt(deal);
+}
+
+/** The buyer may say "something's wrong" while a signed delivery's review is running. */
+export function canBuyerReject(deal: Pick<Deal, "status" | "delivery_signed" | "delivery" | "delivered_at">, now: number): boolean {
+  const ends = reviewEndsAt(deal);
+  return ends !== null && now < ends;
+}
+
+/**
+ * The escrow contract's refusals (contracts/concordium/escrow, error codes) in words for the owner. A code that is
+ * not here falls back to the wallet's own sentence.
+ */
+export const ESCROW_REFUSALS: Readonly<Record<number, string>> = {
+  [-16]: "Nothing has been delivered on Concordium yet.",
+  [-17]: "The buyer's 3-day review is still running. Claim the payment after it ends.",
+  [-18]: "The seller delivered, so the money can no longer be taken back by the buyer. Release it, or ask the seller to cancel.",
+  [-19]: "The deadline to deliver has passed. Refund the buyer, or agree a new deal.",
+  [-20]: "The 3-day review is over, so the delivery can no longer be turned down.",
+  [-21]: "The buyer said something's wrong. Until one side gives in, the money stays locked: the buyer can release it, the seller can refund it or deliver again.",
+  [-22]: "This deal's arbiter is not one the contract accepts.",
+  [-23]: "Only the deal's arbiter can settle it.",
+};
 
 export type StepState = "done" | "now" | "later";
 
@@ -754,17 +800,31 @@ export interface DealStep {
  * The road of a deal as a short timeline. A commission: paid into escrow, delivered, released (or refunded in place
  * of the last step). A ready file: one step, paid. `maker` names who delivers, such as "Alex's agent" or "Your agent".
  */
-export function dealSteps(deal: Pick<Deal, "kind" | "status" | "escrow" | "payment" | "delivery" | "delivery_signed">, maker: string): DealStep[] {
+export function dealSteps(
+  deal: Pick<Deal, "kind" | "status" | "escrow" | "payment" | "delivery" | "delivery_signed" | "delivered_at">,
+  maker: string,
+): DealStep[] {
   if (deal.kind === "digital") {
     const paid = deal.status === "paid";
     return [{ id: "paid", label: paid ? "Paid by your agent" : "Your agent pays", state: paid ? "done" : "now", tx: deal.payment?.tx ?? null, at: null }];
   }
   const refunded = deal.status === "refunded";
-  const funded = ["funded", "delivered", "released", "refunded"].includes(deal.status);
+  const funded = ["funded", "delivered", "disputed", "released", "refunded"].includes(deal.status);
   // A file counts as delivered once its delivery is signed on chain; an upload alone has not reached the buyer.
-  const delivered = isHandedOver(deal) || deal.status === "released" || (refunded && deal.escrow?.delivered_tx != null);
+  const disputed = deal.status === "disputed";
+  const delivered = isHandedOver(deal) || disputed || deal.status === "released" || (refunded && deal.escrow?.delivered_tx != null);
   const closed = deal.status === "released" || refunded;
-  const lastLabel = refunded ? "Refunded to the buyer" : deal.status === "released" ? "Payment released" : delivered ? "Waiting for you to release" : "Release payment";
+  const lastLabel = refunded
+    ? "Refunded to the buyer"
+    : deal.status === "released"
+      ? deal.escrow?.claimed_tx
+        ? "Payment claimed after the review"
+        : "Payment released"
+      : disputed
+        ? "Something's wrong: payment locked"
+        : delivered
+          ? "Waiting for you to release"
+          : "Release payment";
   return [
     { id: "funded", label: funded ? "Paid into escrow" : "Pay into escrow", state: funded ? "done" : "now", tx: deal.escrow?.funded_tx ?? null, at: null },
     {
@@ -772,13 +832,13 @@ export function dealSteps(deal: Pick<Deal, "kind" | "status" | "escrow" | "payme
       label: delivered ? `${maker} delivered` : `${maker} delivers`,
       state: delivered ? "done" : refunded ? "later" : funded ? "now" : "later",
       tx: deal.escrow?.delivered_tx ?? null,
-      at: deal.delivery?.at ?? null,
+      at: deal.delivered_at ?? deal.delivery?.at ?? null,
     },
     {
       id: "released",
       label: lastLabel,
       state: closed ? "done" : delivered ? "now" : "later",
-      tx: refunded ? deal.escrow?.refunded_tx ?? null : deal.escrow?.released_tx ?? null,
+      tx: refunded ? deal.escrow?.refunded_tx ?? null : disputed ? deal.escrow?.rejected_tx ?? null : deal.escrow?.claimed_tx ?? deal.escrow?.released_tx ?? null,
       at: null,
     },
   ];
@@ -821,10 +881,11 @@ export function shortHash(hash: string): string {
 // ── The escrow call ─────────────────────────────────────────────────
 
 /**
- * The escrow contract's calls a wallet signs in Market: the buyer opens (pays in) and releases; the seller signs a
- * delivery and, after the buyer's review time, claims; either side refunds under the contract's rules.
+ * The escrow contract's calls a wallet signs in Market: the buyer opens (pays in), releases, or rejects a delivery
+ * during its review; the seller signs a delivery and, after a quiet review, claims; either side refunds under the
+ * contract's rules.
  */
-export type EscrowAction = "open" | "deliver" | "release" | "claim" | "refund";
+export type EscrowAction = "open" | "deliver" | "reject" | "release" | "claim" | "refund";
 
 /** What POST /api/market/deals/{id}/…/prepare answers. */
 export interface EscrowPrepared {
@@ -962,7 +1023,7 @@ export function readPending(stored: string | null): PendingStep | null {
   }
   const raw = fields(parsed);
   if (raw === null) return null;
-  const action = oneOf(raw.action, ["open", "deliver", "release", "claim", "refund"] as const, "open");
+  const action = oneOf(raw.action, ["open", "deliver", "reject", "release", "claim", "refund"] as const, "open");
   const hash = str(raw.hash);
   return /^[0-9a-f]{64}$/.test(hash) && raw.action === action ? { action, hash, account: str(raw.account), at: num(raw.at) } : null;
 }
@@ -989,5 +1050,6 @@ export function savePending(dealId: string, step: PendingStep | null): void {
 export function pendingIsSettled(step: PendingStep, deal: Pick<Deal, "status" | "delivery_signed">): boolean {
   if (step.action === "open") return deal.status !== "accepted";
   if (step.action === "deliver") return deal.status !== "delivered" || deal.delivery_signed;
+  if (step.action === "reject") return deal.status !== "delivered";
   return deal.status === "released" || deal.status === "refunded";
 }
