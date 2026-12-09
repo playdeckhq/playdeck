@@ -972,9 +972,14 @@ function deliveryFileName(header: string | null): string | null {
 const DELIVERABLE: readonly DealStatus[] = ["funded", "delivered", "disputed"];
 
 /** A commission that can take a delivery now, or the refusal. */
-function deliverableRefusal(deal: DealRecord): Response | null {
+function deliverableRefusal(deal: DealRecord, now: number): Response | null {
   if (deal.kind !== "commission") return refuse(409, "not_commission");
   if (!DELIVERABLE.includes(deal.status)) return refuse(409, "status_not_allowed");
+  // Escrow v2 has one deadline: the seller delivers before it, the buyer may refund an undelivered deal from it. The
+  // chain refuses a late delivery (TooLate), so the body refuses it too rather than store a file the chain never sees.
+  // A disputed deal takes a revised delivery at any time.
+  const deadline = deal.escrow?.deadline ?? null;
+  if (deal.status !== "disputed" && deadline !== null && now >= deadline) return refuse(409, "past_deadline");
   return null;
 }
 
@@ -1010,7 +1015,7 @@ export const putDelivery: Handler = async (context) => {
   if (env.WORKSPACES === undefined) return refuse(503, "not_configured");
   const deal = await dealInPath(context);
   if (deal instanceof Response) return deal;
-  const refusal = deliverableRefusal(deal);
+  const refusal = deliverableRefusal(deal, now);
   if (refusal !== null) return refusal;
   const name = deliveryFileName(context.request.headers.get("X-File-Name"));
   if (name === null) return refuse(400, "file_name_invalid");
@@ -1038,7 +1043,7 @@ export const deliverFromWorkspace: Handler = async (context) => {
   const name = parseFileName(fileNameOf(relativePath));
   if (name === null) return refuse(400, "file_path_invalid");
   // Checked before the copy, so a deal that cannot take a file never costs the seller computer seconds.
-  const refusal = deliverableRefusal(deal);
+  const refusal = deliverableRefusal(deal, now);
   if (refusal !== null) return refusal;
   const outcome = await (await bodyOf(env, deal.sellerAgent)).exportMarketFile(relativePath);
   if (!outcome.ok) return fileRefusal(outcome);

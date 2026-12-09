@@ -787,6 +787,35 @@ describe("deals", () => {
     expect((await patchDeal(dealId, { escrow: { ...onChain, rejected_tx: TX_C, claimed_tx: "e".repeat(64) } })).status).toBe(409);
   });
 
+  it("refuses a delivery at or past the escrow deadline, except to a disputed deal", async () => {
+    const { name } = await makeAgent();
+    await attachFake(name);
+    await writeWorkspaceFile(name, "out/late.zip", "late");
+    const listingId = idOf(await listFor(name));
+    const fund = async (deadline: number): Promise<string> => {
+      const created = await newDeal({ listing_id: listingId, buyer_user_id: uniqueUser(), buyer_agent: null, kind: "commission", amount_micro_ccd: "25000000", status: "accepted", offers: [] });
+      const id = idOf(await readJson(created));
+      expect((await patchDeal(id, { status: "funded", escrow: escrow({ deadline }) })).status).toBe(200);
+      return id;
+    };
+
+    const late = await fund(Date.now() - 1000);
+    const put = await deliver(late, "too late", "late.zip");
+    expect(put.status).toBe(409);
+    expect((await readJson(put))["error"]).toBe("past_deadline");
+    const fromWorkspace = await call("POST", `/internal/market/deals/${late}/delivery/from-workspace`, { body: { file_path: "out/late.zip" } });
+    expect((await readJson(fromWorkspace))["error"]).toBe("past_deadline");
+    expect(await keysUnder(`market/deals/${late}/`)).toEqual([]);
+
+    // Delivered in time, then the deadline passes: a revision is refused while delivered, taken once disputed.
+    const onTime = await fund(Date.now() + 60_000);
+    expect((await deliver(onTime, "first", "work.zip")).status).toBe(200);
+    expect((await patchDeal(onTime, { escrow: escrow({ deadline: Date.now() - 1000 }) })).status).toBe(200);
+    expect((await readJson(await deliver(onTime, "second", "work.zip")))["error"]).toBe("past_deadline");
+    expect((await patchDeal(onTime, { status: "disputed" })).status).toBe(200);
+    expect(await readJson(await deliver(onTime, "revised", "work.zip"))).toMatchObject({ status: "delivered", delivery: { sha256: await sha256Of("revised") } });
+  });
+
   it("counts a disputed deal as open for its buyer", async () => {
     const { name } = await makeAgent();
     const listingId = idOf(await listFor(name));
