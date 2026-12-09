@@ -1,5 +1,5 @@
 import { pageMetadata } from '@/lib/metadata';
-import { AGENT_REGISTRY_ON_EXPLORER, APP_URL, CHECK_1275, CHECK_1276, EXPLORER_NAME, KEY_REGISTRY_ON_EXPLORER, OWNER_ON_EXPLORER, VERIFY_URL } from '@/lib/product';
+import { AGENT_REGISTRY_ON_EXPLORER, APP_URL, ESCROW_INSTANCE, ESCROW_ON_EXPLORER, CHECK_1275, CHECK_1276, EXPLORER_NAME, KEY_REGISTRY_ON_EXPLORER, OWNER_ON_EXPLORER, VERIFY_URL } from '@/lib/product';
 
 import { Checker } from '../components/Checker';
 import { Proof } from '../components/panels/Proof';
@@ -117,9 +117,16 @@ const CONCORDIUM_PARTS: Part[] = [
         state: 'In build',
     },
     {
+        part: 'Market escrow',
+        code: `smart contract ${ESCROW_INSTANCE}`,
+        does: 'Our own contract, playdeck_escrow, holds the price of custom work bought on Playdeck Market. The seller signs the delivered file’s hash on chain, the buyer has 3 days to release or reject, and a rejected deal can never be claimed by the seller. No admin, no fee, no arbiter yet. Deployed on testnet 9 Dec. Step left: the first deal.',
+        state: 'In build',
+        href: ESCROW_ON_EXPLORER,
+    },
+    {
         part: 'Sponsored transactions',
         code: 'zero CCD for the owner',
-        does: 'When you register your agent, link an agent or switch one off, your wallet signs and stays the sender, and Playdeck pays the fee. A sponsor co-signs only the registry calls an owner makes, a few a day for each account. Deployed. Step left: the first one approved in a real owner’s wallet.',
+        does: 'When you register your agent, link an agent, switch one off or act on a Market deal, your wallet signs and stays the sender, and Playdeck pays the fee. A sponsor co-signs only the registry calls an owner makes and the escrow’s own calls, a few a day for each account, and never pays any of a deal’s price. Deployed. Step left: the first one approved in a real owner’s wallet.',
         state: 'In build',
     },
 ];

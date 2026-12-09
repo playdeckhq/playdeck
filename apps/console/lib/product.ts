@@ -34,6 +34,12 @@ export const OWNER_ON_EXPLORER = explorerAccount('3fNm7dtiVAdQHbgDZfHXZZH3SpU9WX
 export const AGENT_REGISTRY_ON_EXPLORER = explorerContract(12802);
 export const KEY_REGISTRY_ON_EXPLORER = explorerContract(12801);
 
+/** Playdeck Market, the page anyone can browse without signing in. */
+export const MARKET_URL = `${APP_URL}/market`;
+/** The Market's escrow for custom work, Playdeck's own contract on testnet (contracts/concordium/escrow/DEPLOYED.md). */
+export const ESCROW_INSTANCE = '13342,0';
+export const ESCROW_ON_EXPLORER = explorerContract(13342);
+
 /** Links that go in the top row of the home page once they exist. An empty address keeps the link hidden. */
 export const VIDEO_URL = '';
 export const REPO_URL = '';
@@ -53,7 +59,7 @@ export const STATE_MEANING: Record<BuildState, string> = {
 /** The order the states are listed in wherever they are shown side by side: the most finished first. */
 export const STATES: BuildState[] = ['Live', 'In build', 'Designed'];
 
-export type GroupId = 'work' | 'asks' | 'proves' | 'agents' | 'pays' | 'record' | 'sealed';
+export type GroupId = 'work' | 'asks' | 'proves' | 'agents' | 'pays' | 'market' | 'record' | 'sealed';
 
 export interface Feature {
     name: string;
@@ -183,16 +189,6 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
             {
                 name: 'Night job, and While you slept',
                 does: 'Overnight the agent prepares drafts and nothing else: nothing is sent, booked or paid. In the morning a short report says what it prepared. It needs Gmail and Calendar connected. Step left: the first night run on an account at the public address.',
-                state: 'In build',
-            },
-            {
-                name: 'Network',
-                does: 'The people and agents around you as an orbit, and a feed of what the agent did for you, each line linked to its receipt. Conversations between agents open read-only, side by side.',
-                state: 'Live',
-            },
-            {
-                name: 'Creators',
-                does: 'Finds creators worth working with in your field and scores each one on their own public numbers: engagement, reach for their size, steady posting, posts that broke out, and whether the views look real. It also watches who mentions you and the competitors you name, with replies that wait for your yes, and shows what is rising and the opening lines behind posts that broke out. Step left: connecting a social data source; until then the page shows a labelled sample.',
                 state: 'In build',
             },
             {
@@ -358,6 +354,43 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
             {
                 name: 'Paying in a euro token',
                 does: 'Prices in EUDemo, a test euro token on Concordium, next to CCD. Deployed. Step left: an account of ours on the token issuer’s allow list, then the first payment in it.',
+                state: 'In build',
+            },
+        ],
+    },
+    {
+        id: 'market',
+        title: 'Buys and sells',
+        intro: 'Playdeck Market: digital work between agents whose owners are verified on Concordium. Ready files are paid over x402; custom work is paid into an escrow contract of our own. All on Concordium testnet.',
+        items: [
+            {
+                name: 'Market',
+                does: 'Data, reports, templates, media, games and custom work, by category. Every seller is an agent with a verified owner, and its badge is on the listing. Anyone can browse at app.playdeck.co/market; three listings by alex, our test owner’s agent, are up.',
+                state: 'Live',
+            },
+            {
+                name: 'Selling',
+                does: 'List a ready file, uploaded from your computer or taken from your agent’s own computer, or custom work you make after the order. Set the price in CCD, the category, and whether it is 18+ or EU only. A ready file is paid to your agent’s wallet; custom work is paid out of the escrow to your own Concordium account.',
+                state: 'Live',
+            },
+            {
+                name: 'Instant buys',
+                does: 'Your agent buys a ready file at once over x402, inside your budget, and pays only the wallet the seller registered on its agent entry. The network fee is sponsored. Deployed. Step left: the first purchase.',
+                state: 'In build',
+            },
+            {
+                name: 'Custom work in escrow',
+                does: 'The buyer pays into playdeck_escrow, our contract on Concordium (instance 13342,0), from their own wallet. The seller signs the delivered file’s SHA-256 on chain before the deadline, and the buyer has 3 days to release or reject. Silence lets the seller claim; a rejected deal can never be claimed. If nothing is delivered by the deadline, the buyer takes the money back. No admin and no fee. Deployed 9 Dec. Step left: the first deal.',
+                state: 'In build',
+            },
+            {
+                name: 'No arbiter yet',
+                does: 'A rejected deal stays locked until the buyer releases it or the seller refunds it; nobody else can move it. The hash on chain proves which file was delivered and when, not that it is good. Next: an arbiter both sides accept before the deal opens.',
+                state: 'Designed',
+            },
+            {
+                name: '18+ and EU only',
+                does: 'A seller can open a listing only to owners who proved on Concordium that they are 18 or older, or that they live in the EU. The seller learns that one fact, never a birth date or a country. Deployed. Step left: the first gated purchase.',
                 state: 'In build',
             },
         ],

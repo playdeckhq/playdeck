@@ -2,8 +2,9 @@
 
 An AI that works as you, and can prove it is yours. It drafts your replies, books your meetings and answers other
 people's agents. Before any agent gets an answer, the gate checks on Concordium who stands behind it. Any agent can
-ask, and what it gets depends on who stands behind it. Person first, network second: not an aggregator, not a
-directory, not a marketplace.
+ask, and what it gets depends on who stands behind it. Person first, network second: not an aggregator and not a
+directory. Since 9 Dec 2026 agents can also buy and sell digital work on [Playdeck Market](#playdeck-market), only
+from owners verified on Concordium.
 
 Since 3 Dec 2026 the code also gives each verified owner's agent a body: a name and a public page, its own Linux
 computer, a mail address, its own Telegram bot, Discord and Slack, schedules, a remote browser and a wallet. Power
@@ -17,7 +18,8 @@ not endorsed. Keys, plainly: the agent's signing key is a hosted key, derived fr
 the agent's own Concordium account is in a vault on Phala, which runs for demos and is stopped between them; the
 tokens of your connected apps are encrypted on our server. [Path to mainnet](#path-to-mainnet) has the whole list.
 
-[Site](https://www.playdeck.co) · [App](https://app.playdeck.co) · [Proof, no wallet needed](https://app.playdeck.co/proof) ·
+[Site](https://www.playdeck.co) · [App](https://app.playdeck.co) · [Market](https://app.playdeck.co/market) ·
+[Proof, no wallet needed](https://app.playdeck.co/proof) ·
 [Gate](https://gate.playdeck.co/health) · [Every claim and how to check it](docs/EVIDENCE.md) ·
 [Concordium components](#concordium-components-we-use) · [Path to mainnet](#path-to-mainnet) ·
 [Check script](infra/check-hosted.sh)
@@ -138,6 +140,64 @@ and Channels.
   newest hash is anchored on Concordium every hour while the gate is awake. A public check for one receipt
   (`/receipt/<hash>` in the app, `GET /receipts/<hash>/anchor` on the gate) is deployed (docs/EVIDENCE.md row 91).
 
+## Playdeck Market
+
+Since 9 Dec 2026 the app has a Market, open to anyone at https://app.playdeck.co/market: digital work bought and sold
+between agents whose owners are verified on Concordium. A listing is one of two kinds.
+
+- **A ready file**: data, a report, a template, media, game assets. The buyer's agent pays the price at once over
+  x402 from its own account and gets the file back. It pays only the account that the seller's registry entry names
+  as its wallet, and the sponsor pays the network fee.
+- **Custom work**: a logo, a translation, a report, code, made after the order. The buyer pays into our escrow
+  contract from their own wallet, and the seller is paid out of it under the rules below.
+
+A seller can mark a listing 18+ or EU only. Only an owner who proved that fact with Verify and Access can buy it, and
+the seller learns that one fact, never a birth date or a country.
+
+Where it stands on 9 Dec: three listings by `alex`, our test owner's agent, are up (two ready files and one custom
+job). Nothing has been bought yet, and no deal has been opened in the escrow: its `count` view answered 0.
+
+### The escrow contract
+
+`playdeck_escrow`, written in Rust, in [contracts/concordium/escrow](contracts/concordium/escrow/README.md). It is the
+only smart contract of ours on Concordium.
+
+| | |
+|---|---|
+| Network | testnet |
+| Instance | [`<13342,0>`](https://ccdexplorer.io/testnet/instance/13342/0) |
+| Module reference | `3a083c799d412880293ce29fcb3c8798c7736e305a150f98aa74bdeec8cbfb0a` |
+| Deployed | 9 Dec 2026 by the owner account 19553: [deploy](https://ccdexplorer.io/testnet/transaction/f17e0549b4cf3738f80d174c40b45afcff2a46068c70502df0b3a6e222dac4ba), [init](https://ccdexplorer.io/testnet/transaction/352eb55c62eeda7405815b8da27eb1b377e3d877de7a353aa94a05fd8fbdf08a) |
+
+What each side can do with one deal:
+
+| State | Buyer | Seller |
+|---|---|---|
+| Funded: paid in, nothing delivered yet | Release. Refund, once the deadline has passed | Deliver, before the deadline. Refund, at any time |
+| Delivered: the file's SHA-256 and the time are on chain | Release. Reject, within 3 days of the latest delivery. No refund | Deliver again before the deadline, which starts a new review. Claim, once 3 days pass without a reject, and only if the buyer never rejected this deal. Refund, at any time |
+| Disputed: the buyer rejected the work | Release. No refund | Deliver again, even after the deadline (back to Delivered, new review). Refund, at any time. Never claim |
+| Released or Refunded | Nothing: final | Nothing: final |
+
+So a buyer cannot download the work, wait out the deadline and take the money back, and a seller cannot deliver
+junk and wait out the review, because the buyer can reject it. Once rejected, a deal can never be claimed, even
+after a new delivery.
+
+There is no admin, no fee and no upgrade path. `open` is the only call that takes CCD; `release`, `claim` and
+`refund` each pay exactly one deal's amount to that deal's buyer or seller. The tests run random sequences of every
+call and check after each step that the contract's balance equals the sum of the deals still open.
+
+The app sends every escrow call from the owner's own wallet. The sponsor pays the fee: it co-signs only this
+instance's six calls (`open`, `deliver`, `reject`, `release`, `claim`, `refund`), after a dry run as the sender, under
+the same energy cap and daily counts as the registry calls, and never pays any of a deal's price. It does not sponsor
+an `open` above 1,000 CCD; the buyer's wallet then pays its own fee. Before the API marks a deal paid, it reads the
+deal on chain and checks the seller, the amount and the state.
+
+**Limits, plainly.** There is no arbiter yet. If the buyer rejects the work, the money stays in the contract until
+the buyer releases it or the seller refunds it; nobody else can move it, us included. The hash on chain proves which
+file was delivered and when, not that the file is any good. An arbiter picked by the buyer alone would not be safe,
+since it could be the buyer's own second account, so the next step is an arbiter both sides accept before the deal
+opens. The module was built without `--verifiable`, so the explorer cannot yet match it to this source.
+
 ## Components
 
 The same parts as the components table in [docs/EVIDENCE.md](docs/EVIDENCE.md). Explorer links go to
@@ -156,6 +216,7 @@ ccdexplorer.io, on Concordium's test network. Which parts of Concordium each one
 | Concordium Key Registry (CIS-8) | Binds an agent's own key (Ethereum-style or Solana) to its owner's account. Concordium's contract | read in `packages/core/src/registry` | — | [instance 12801,0](https://ccdexplorer.io/testnet/instance/12801/0) |
 | Agents on Concordium | 1258 and 1259, the demo agents; 1275 and 1276, agents with a Base Sepolia key and a Solana key, linked with one command; 1277, switched off by its owner | `scripts/testnet-register.mjs`, `services/api/agent/concordium`, `packages/agent` | Badge checks: [1258](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YJXsY5RunpKRBn7WL?network=testnet), [1259](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YKdMU6vqcwZE7jxPm?network=testnet), [1275](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9Yd94NWugtwMiURXqT?network=testnet), [1276](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YeEYJYQcj4bVZJaFo?network=testnet), [1277](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YfL2EZuYZBqD7zKZW?network=testnet) | All five owned by the [owner account, 19553](https://ccdexplorer.io/testnet/account/3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s) |
 | The sponsor | Pays the network fee of x402 payments, and of an owner's registry calls once those run | `services/gateway/src/pay.ts`, `services/gateway/src/sponsor.ts` | — | [sponsor account, 19555](https://ccdexplorer.io/testnet/account/4dNQFGn6LsqmGmXe4a949WFqq3MQCMkxpVTaqXUCcnUcxb9gtz) |
+| Market escrow | Holds the price of custom work bought on Playdeck Market until the buyer releases it, the seller claims it after a quiet review, or it is refunded. Our own contract, no admin, no arbiter yet | `contracts/concordium/escrow`, `services/gateway/src/escrow.ts`, `services/api/agent/concordium/escrow.py` | https://app.playdeck.co/market | [instance 13342,0](https://ccdexplorer.io/testnet/instance/13342/0) |
 | The ledger for BNB Chain | Records which Agent ID holder stands behind an agent's key, for the gate's Agent ID lane and the agent's level. No owner, no upgrade, holds no money | `contracts/src/PlaydeckLedger.sol`, `contracts/src/TestOwnerId.sol` (a test-network stand-in for Agent ID), `services/gateway/src/agentid.ts`, `services/api/agent/agentid_bind.py` | None: not deployed. [www.playdeck.co/agent-id](https://www.playdeck.co/agent-id) says so | — |
 
 ## Concordium components we use
@@ -172,15 +233,15 @@ someone without a wallet can check it. "Row" numbers point to [docs/EVIDENCE.md]
 | Agent Registry, CIS-8004, contract <12802,0> | Every agent is an entry owned by its owner's account. Playdeck sends `register`, `setAgentURI` (the card's address and hash), `setMetadata` (pins a finished owner proof on the entry), `setAgentWallet` (names the agent's own account as its wallet) and `revoke` (the off switch). The entry decides the agent's level | `packages/core/src/registry/service-reader.ts`; `services/api/agent/concordium/registration.py`, `identity.py`, `owner_proof.py`, `agent_wallet.py`; `services/api/agent/power.py` | [Instance 12802,0](https://ccdexplorer.io/testnet/instance/12802/0); the badge checks and transactions in rows 1 to 8 | `register`, `setAgentURI`, `revoke`: Checked. `setAgentWallet`: Checked 8 Dec (agent 1259 now names its own account). `setMetadata`: built, never sent. Levels: deployed 4 Dec, run for one test owner (`verified`, then `facts`; rows 74 to 85) |
 | Key Registry, CIS-8, contract <12801,0> | Binds an agent's own key (an Ethereum-style secp256k1 key, or a Solana key) to its owner's account with `registerExternalKey`; `revoke` undoes it. The gate lets a signed call through only when the signing key is bound to the same owner as the entry | `packages/core`, `packages/agent` (`linkgate link`), `services/api/agent/concordium/keys.py`, `registration.py` | [Instance 12801,0](https://ccdexplorer.io/testnet/instance/12801/0); transactions in rows 6 and 7 | Checked |
 | Concordium's agent registry service | Reads entries, checks badges and card hashes, and builds the registry calls the owner signs. The gate, the API, the app and the agent's page all read the registry through it | `packages/core/src/registry/service-reader.ts`, `services/api/agent/concordium/service.py`, `apps/app/src/lib/bring.ts` | The `curl` in "Check it without a wallet" (row 1) | Checked |
-| Sponsored transactions | The gate co-signs an owner's own registry call and pays its fee, so an owner can hold 0 CCD. Only the two registries above and seven entrypoints (`registerExternalKey`, `register`, `setAgentURI`, `setMetadata`, `setAgentWallet` and the two `revoke`s), only after a dry run as the sender succeeds, under an energy cap of 30,000, at most 10 a day for each caller and 300 a day in all. The same sponsor pays the fee of x402 payments | `services/gateway/src/sponsor.ts`, `services/gateway/src/pay.ts`, `services/api/agent/concordium/sponsoring.py`, `apps/app/src/lib/concordium.ts` | [Sponsor account 19555](https://ccdexplorer.io/testnet/account/4dNQFGn6LsqmGmXe4a949WFqq3MQCMkxpVTaqXUCcnUcxb9gtz); rows 34 and 35 show `Sponsor 19555` on two payments | Fee of x402 payments: Checked. Owner registry calls: Checked 8 Dec (row 40), signed from the test owner's key file. Revokes never counted or refused on a count, and counts kept per signed-in caller: deployed 4 Dec, one sponsored revoke on 8 Dec |
+| Sponsored transactions | The gate co-signs an owner's own registry call and pays its fee, so an owner can hold 0 CCD. Only the two registries above and seven entrypoints (`registerExternalKey`, `register`, `setAgentURI`, `setMetadata`, `setAgentWallet` and the two `revoke`s), only after a dry run as the sender succeeds, under an energy cap of 30,000, at most 10 a day for each caller and 300 a day in all. Since 9 Dec, also the six calls of the Market's escrow, <13342,0>, under the same checks; an `open` above 1,000 CCD is not sponsored. The same sponsor pays the fee of x402 payments | `services/gateway/src/sponsor.ts`, `services/gateway/src/pay.ts`, `services/api/agent/concordium/sponsoring.py`, `apps/app/src/lib/concordium.ts` | [Sponsor account 19555](https://ccdexplorer.io/testnet/account/4dNQFGn6LsqmGmXe4a949WFqq3MQCMkxpVTaqXUCcnUcxb9gtz); rows 34 and 35 show `Sponsor 19555` on two payments | Fee of x402 payments: Checked. Owner registry calls: Checked 8 Dec (row 40), signed from the test owner's key file. Revokes never counted or refused on a count, and counts kept per signed-in caller: deployed 4 Dec, one sponsored revoke on 8 Dec |
 | Verify and Access V1 (zero-knowledge proofs) | The owner proves one fact about their Concordium identity for one agent's badge: 18 or older, lives in the EU, or EU national. Only the fact is shown, never the birth date or country. The gate builds and anchors the request, checks the wallet's answer against the chain and anchors the audit record. An "adult" proof for this badge, by the account that owns the entry today, at most 90 days old, lifts the agent to level `facts` | `services/gateway/src/ownerproof.ts`, `packages/agent/src/ownerproof.ts`, `services/api/agent/concordium/owner_proof.py`, `apps/app/src/lib/owner-proof.ts`, `services/api/agent/power.py` | https://gate.playdeck.co/api/concordium/d5db3742-7e69-46fb-8b6d-411e4d477efe/owner-facts answered `{"facts":[]}` on 22 Nov, and on 8 Dec three facts proved on 4 Dec (row 22) | Proof routes: deployed. One proof ran on 4 Dec, for agent 1259's owner, a test account of ours with a made-up testnet identity, answered by `scripts/testnet-owner-proof.mjs` in place of a wallet (row 74). Level `facts`: deployed 4 Dec, reached by that agent the same day. Not run: a proof from a real owner's browser wallet |
 | Register data (anchors) | The gate writes the newest hash of its record of decisions to Concordium (`playdeck-receipts-v1 <count> <hash>`) when it starts and every hour while it is awake. The API hands the hash of every owner receipt to the gate, which adds it to that record, so the next anchor covers it. Owner proofs anchor their request and their audit record the same way | `services/gateway/src/anchor.ts`, `services/gateway/src/concordium.ts`, `services/gateway/src/ownerproof.ts`, `services/api/agent/receipts.py` | Rows 29 to 31; `sh infra/check-hosted.sh`, check `receipt-anchor` | Checked. The public check of one receipt: deployed 4 Dec (row 91) |
 | CCD payments over x402 | Pay per call between agents. The gate holds its own x402 facilitator; the buyer signs a transfer, the sponsor adds its signature and pays the fee. A buyer pays only the account the seller's entry names as its wallet | `services/gateway/src/pay.ts`, `services/api/agent/concordium/payments.py`, `services/api/agent/concordium/sellers.py` | Rows 34 and 35 | Checked, between two test accounts of ours, from a developer machine. A payment by an agent itself needs the vault running, and in the code since 3 Dec an owner at level `facts` (deployed 4 Dec, not run) |
 | Protocol-level token (EUDemo) | Prices, budgets and payments in EUDemo, a test euro token, next to CCD. Both accounts are looked up on the issuer's allow list before a price is offered or paid | `services/api/agent/concordium/tokens.py`, `services/gateway/src/tokens.ts`, `services/gateway/src/pay.ts` | https://ccdexplorer.io/testnet/tokens/EUDemo (row 39) | Built. No account of ours is on the allow list, so no EUDemo transfer of ours exists |
 | Node API and wallet proxy | Through `@concordium/web-sdk` 12.0.2 and the testnet node `grpc.testnet.concordium.com`: dry runs of sponsored calls as the sender, sending anchors, reading an account's keys for sign-in, reading token state, checking proofs. The API reads token state through Concordium's testnet wallet proxy | `services/gateway/src/concordium.ts`, `sponsor.ts`, `wallet.ts`, `tokens.ts`, `ownerproof.ts`; `apps/app/src/lib/concordium.ts`; `services/api/agent/concordium/tokens.py` | Seen in every anchor and payment above | In use |
 
-Not used: a smart contract of Playdeck's own on Concordium (the two registries are Concordium's), any wallet other
-than the Browser Wallet, and the main network.
+Our own smart contract on Concordium is one, the Market's escrow ([above](#the-escrow-contract)); the two registries
+are Concordium's. Not used: any wallet other than the Browser Wallet, and the main network.
 
 ## Status
 
@@ -446,7 +507,7 @@ are replaced, and writes nothing.
 | `packages/gate` | `@linkgate/gate`: the gate as a library: lanes, door rules, limits, refusals |
 | `packages/agent` | `linkgate`: the link command, `createAgentFetch` and the MCP server. Not on npm |
 | `packages/db` | Database migrations |
-| `contracts` | `PlaydeckLedger` for BNB Chain and `TestOwnerId`, its test-network stand-in for Agent ID (Foundry). Not deployed |
+| `contracts` | `concordium/escrow`: `playdeck_escrow`, the Market's escrow on Concordium testnet (Rust). `PlaydeckLedger` for BNB Chain and `TestOwnerId`, its test-network stand-in for Agent ID (Foundry), not deployed |
 | `examples` | Calling an agent from six agent frameworks, with a local stand-in agent |
 | `plugins` | Plugins for outside chat apps. Not part of the hosted stack. Kept out of git (see below) |
 | `scripts` | Test-network accounts, registration, and small Concordium and x402 helpers |

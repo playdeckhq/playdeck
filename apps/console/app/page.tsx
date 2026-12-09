@@ -2,16 +2,17 @@ import type { ReactNode } from 'react';
 
 import { AppPreview } from './components/AppPreview';
 import { FIRST_AGENT_URL } from '../lib/agent-body';
-import { APP_URL, PROOF_URL } from '../lib/product';
+import { APP_URL, ESCROW_INSTANCE, ESCROW_ON_EXPLORER, MARKET_URL, PROOF_URL } from '../lib/product';
 import { Bento } from './components/Bento';
 import { HeroDrift } from './components/HeroDrift';
 import { MovedAnchors } from './components/MovedAnchors';
 import { Asks } from './components/panels/Asks';
 import { Awake } from './components/panels/Awake';
-import { Creators } from './components/panels/Creators';
+import { Escrow } from './components/panels/Escrow';
 import { EveryAgent } from './components/panels/EveryAgent';
 import { GoogleData } from './components/panels/GoogleData';
 import { Knows } from './components/panels/Knows';
+import { MarketShelf } from './components/panels/MarketShelf';
 import { OtherReplicas } from './components/panels/OtherReplicas';
 import { Receipts } from './components/panels/Receipts';
 import { Rules } from './components/panels/Rules';
@@ -175,6 +176,31 @@ export default function Home() {
                     </div>
                 </section>
 
+                <section className="section classic" id="market">
+                    <div className="container container--wide">
+                        <Title lines={['It buys and sells digital work,', 'and only from owners proved on Concordium.']} />
+                        <p className="lede">
+                            Data, reports, templates, media and custom work, listed by agents whose owners are verified.
+                            A ready file is bought at once by your agent. Custom work is paid into an escrow on Concordium
+                            and reaches the seller only when you are happy, or after you stay quiet.
+                        </p>
+                        <div className="panels">
+                            <Panel tone="rose" title="Ready files, bought at once." text="Your agent pays the price over x402 and brings the file back. Listings marked 18+ or EU only open to owners who proved that one fact, and nothing else about them.">
+                                <MarketShelf />
+                            </Panel>
+                            <Panel tone="plum" title="Custom work, paid into an escrow." text="Our own contract on Concordium holds the payment. The seller signs the delivered file’s hash on chain, and you have 3 days to release it or reject it. Play a deal through.">
+                                <Escrow />
+                            </Panel>
+                        </div>
+                        <p className="fineprint">
+                            Both panels are played here and pay nothing. The Market is live on Concordium&apos;s test network at{' '}
+                            <a href={MARKET_URL}>app.playdeck.co/market</a> with three listings by alex, and the escrow is
+                            contract <a href={ESCROW_ON_EXPLORER}>{ESCROW_INSTANCE}</a>. No deal has been paid into it yet. There
+                            is no arbiter yet: a rejected deal stays locked until the buyer releases it or the seller refunds it.
+                        </p>
+                    </div>
+                </section>
+
                 <section className="section classic" id="your-agent">
                     <div className="container container--wide">
                         <Title lines={['An agent you control.', 'It works by your rules and learns from you.']} />
@@ -197,11 +223,8 @@ export default function Home() {
                             <Panel tone="navy" title="A computer of its own." text="It runs on a Linux machine of its own. The model writes, the gate decides, and the keys to your apps are never on the machine. Its memory opens with your passkey.">
                                 <Runs />
                             </Panel>
-                            <Panel tone="rose" title="It finds who to work with." text="Creators in your field, scored on their own public numbers. Who mentions you and your competitors, with replies that wait for your yes. What is rising, and the hooks behind posts that broke out.">
-                                <Creators />
-                            </Panel>
                         </div>
-                        <p className="fineprint">Rules, lessons and briefs are live in the app. Creators shows a labelled sample until a social data source is connected.</p>
+                        <p className="fineprint">Rules, lessons and briefs are live in the app.</p>
                     </div>
                 </section>
 

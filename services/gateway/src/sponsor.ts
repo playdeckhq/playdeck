@@ -39,8 +39,8 @@ import { logStore, type LogStore } from './store';
 // What the call does is checked by the contract when it runs; the sponsor's checks only bound what it pays for.
 //
 // Playdeck Market's escrow (contracts/concordium/escrow) is sponsored the same way once its instance is set
-// (ESCROW_CONTRACT): `open`, `deliver`, `release`, `claim` and `refund`, under the same dry run, energy cap and daily
-// counts. A sponsored `open` carries the buyer's own CCD as its amount; the sponsor pays the fee only, never any of the
+// (ESCROW_CONTRACT): `open`, `deliver`, `reject`, `release`, `claim` and `refund`, under the same dry run, energy cap
+// and daily counts. A sponsored `open` carries the buyer's own CCD as its amount; the sponsor pays the fee only, never any of the
 // amount. Whether the deal is the one the buyer agreed to is the API's check, not the sponsor's: the dry run only shows
 // the contract takes it.
 
@@ -68,8 +68,8 @@ export const REVOKE_CALLS: ReadonlySet<string> = new Set(['CIS-8.revoke', 'CIS-8
 
 /**
  * The calls sponsored with the escrow at `escrow` added, or the registries' alone when the escrow is off. The escrow
- * is named by a setting, so a wrong setting can only ever add `open`, `deliver`, `release`, `claim` and `refund` of
- * one instance.
+ * is named by a setting, so a wrong setting can only ever add `open`, `deliver`, `reject`, `release`, `claim` and
+ * `refund` of one instance.
  */
 export function sponsoredCalls(escrow: EscrowAddress | undefined): ReadonlyMap<string, ReadonlySet<string>> {
     if (escrow === undefined) return SPONSORED_CALLS;

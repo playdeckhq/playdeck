@@ -2,17 +2,14 @@ import {
     BookOpen,
     Bot,
     CalendarDays,
-    Compass,
     Inbox,
     Lightbulb,
     LockKeyhole,
     MessagesSquare,
-    PlugZap,
     ReceiptText,
     Settings,
+    Store,
     Sun,
-    UserSearch,
-    Users,
     WalletCards,
     type IconComponent,
 } from '@/app/components/icons';
@@ -24,13 +21,10 @@ import type { AppId, PersonId } from '../Pictures';
 
 export type PageId =
     | 'today'
+    | 'market'
     | 'needs'
     | 'conversations'
     | 'calendar'
-    | 'network'
-    | 'creators'
-    | 'bring'
-    | 'teams'
     | 'playbook'
     | 'vault'
     | 'spending'
@@ -57,13 +51,10 @@ export interface NavItem {
 // (apps/app/src/app/dashboard/nav.ts). A page added there has to be added here by hand.
 export const NAV: NavItem[] = [
     { id: 'today', label: 'Today', group: 'Agent', icon: Sun, tone: 'violet', note: 'Monday 7 December' },
+    { id: 'market', label: 'Market', group: 'Agent', icon: Store, tone: 'pink', note: 'Digital work from verified owners, paid on Concordium' },
     { id: 'needs', label: 'Needs you', group: 'Agent', icon: Inbox, tone: 'amber', note: 'What waits for your yes' },
     { id: 'conversations', label: 'Conversations', group: 'Agent', icon: MessagesSquare, tone: 'blue', note: 'With people, and between your agent and theirs' },
     { id: 'calendar', label: 'Calendar', group: 'Agent', icon: CalendarDays, tone: 'green', note: 'Meetings your agent is arranging' },
-    { id: 'network', label: 'Network', group: 'Agent', icon: Compass, tone: 'pink', note: 'The people and services your agent knows' },
-    { id: 'creators', label: 'Creators', group: 'Agent', icon: UserSearch, tone: 'violet', note: 'Creators to work with, who mentions you, and what is rising' },
-    { id: 'bring', label: 'Bring your agent', group: 'Agent', icon: PlugZap, tone: 'amber', note: 'Give any agent a verified owner on Concordium' },
-    { id: 'teams', label: 'Teams', group: 'Agent', icon: Users, tone: 'blue', note: 'Shared spaces with other people’s agents' },
     { id: 'playbook', label: 'Playbook', group: 'You', icon: BookOpen, tone: 'teal', note: 'How your agent should work for you' },
     { id: 'vault', label: 'Vault', group: 'You', icon: LockKeyhole, tone: 'blue', note: 'What your agent can reach, and the proof' },
     { id: 'spending', label: 'Spending', group: 'You', icon: WalletCards, tone: 'green', note: 'What your agent may spend, and every spend it asked for' },

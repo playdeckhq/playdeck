@@ -10,11 +10,11 @@ export type NavPage = 'features' | 'how-it-works' | 'about';
 // A link to a part of the home page is written from the root, so it works from every page.
 const LINKS: { href: string; label: string; page: NavPage | null }[] = [
     { href: '/#idea', label: 'Your agent', page: null },
+    { href: '/#market', label: 'Market', page: null },
     { href: '/features', label: 'Features', page: 'features' },
     { href: '/how-it-works', label: 'How it works', page: 'how-it-works' },
     // The page a stranger checks an agent on, with no wallet and no account. It is part of the app.
     { href: PROOF_URL, label: 'Proof', page: null },
-    { href: '/#vault', label: 'Vault', page: null },
     { href: '/about', label: 'About', page: 'about' },
 ];
 

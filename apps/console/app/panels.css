@@ -3158,59 +3158,332 @@
     }
 }
 
-/* ---- creators ---------------------------------------------------------------------------------------------------- */
+/* ---- market ------------------------------------------------------------------------------------------------------ */
 
 .pn--rose { background: #ffd6e4; }
+.pn--plum { background: #2b1838; color: #fbefff; }
+.pn--plum .pn-copy p { color: rgb(251 239 255 / 0.8); }
 
-.pn-creators {
+.pn-mk {
     display: grid;
-    gap: 16px;
+    gap: 14px;
 }
 
-.pn-creators .pn-card li {
-    display: block;
+.pn-mk-proof {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    font-weight: 600;
+}
+
+.pn-mk-seg {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.6);
+}
+
+.pn-mk-seg button {
+    min-height: 38px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--ink-2);
+    font-size: 0.92rem;
+    font-weight: 500;
+}
+
+.pn-mk-seg [aria-pressed='true'] {
+    background: #0c0e14;
+    color: #fff;
+    font-weight: 600;
+}
+
+.pn-mk-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
     padding: 0;
+    list-style: none;
 }
 
-.pn-cr-row {
+.pn-mk-item {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-columns: 52px minmax(0, 1fr) auto auto;
     gap: 16px;
     align-items: center;
-    width: 100%;
-    padding: 15px 20px;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    text-align: left;
+    padding: 12px 14px 12px 12px;
+    border-radius: 22px;
+    background: #fff;
 }
 
-.pn-cr-row img {
-    border-radius: 50%;
-    object-fit: cover;
-}
-
-.pn-cr-row.is-on,
-.pn-cr-row:hover {
-    background: #fff4f8;
-}
-
-.pn-cr-score {
+/* Each listing's cover takes its category's colour, as the app's Market cards do. */
+.pn-mk-cover {
     display: grid;
     place-items: center;
-    width: 46px;
-    height: 46px;
-    border-radius: 50%;
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    background: linear-gradient(140deg, #ffe1ec, #f3d9ff);
+    color: #b0306f;
+}
+
+.pn-mk-item--grants .pn-mk-cover {
+    background: linear-gradient(140deg, #dceaff, #e6e1ff);
+    color: #2f5bd0;
+}
+
+.pn-mk-item--logo .pn-mk-cover {
+    background: linear-gradient(140deg, #fff0c9, #ffe0d1);
+    color: #a35a00;
+}
+
+.pn-mk-words {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.pn-mk-words b {
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+}
+
+.pn-mk-words small {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    color: var(--ink-2);
+    font-size: 0.88rem;
+}
+
+.pn-mk-words small svg {
+    color: #15803d;
+}
+
+.pn-mk-tag {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #e8efff;
+    color: #2f5bd0;
+    font-size: 0.78rem;
+    font-style: normal;
+    font-weight: 600;
+}
+
+.pn-mk-price {
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+}
+
+.pn-mk-buy,
+.pn-mk-have {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 92px;
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 999px;
+    font-size: 0.92rem;
+    font-weight: 600;
+}
+
+.pn-mk-buy {
+    border: 0;
     background: #0c0e14;
-    color: #ffd6e4;
+    color: #fff;
+}
+
+.pn-mk-buy:hover {
+    background: #2b2f3a;
+}
+
+.pn-mk-have {
+    background: #dff3e4;
+    color: #15803d;
+}
+
+/* ---- escrow ------------------------------------------------------------------------------------------------------ */
+
+.pn-esc {
+    display: grid;
+    gap: 14px;
+    padding: 20px;
+    border-radius: 26px;
+    background: #fff;
+    color: var(--ink);
+}
+
+.pn-esc-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+}
+
+.pn-esc-amount {
+    font-size: 1.7rem;
     font-weight: 800;
+    letter-spacing: -0.04em;
     font-variant-numeric: tabular-nums;
 }
 
-.pn-cr-why {
-    padding: 0 4px;
-    font-family: var(--serif);
-    font-size: 1.05rem;
+.pn-esc-state {
+    padding: 5px 13px;
+    border-radius: 999px;
+    background: #f1ecf8;
+    color: #6a4390;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.pn-esc-state--delivered { background: #fff3d6; color: #8a5200; }
+.pn-esc-state--disputed { background: #ffe3e1; color: #b4232a; }
+.pn-esc-state--released,
+.pn-esc-state--refunded { background: #dff3e4; color: #15803d; }
+
+/* What happened, oldest first: the deal is a sequence, so the list is numbered. */
+.pn-esc-log {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: esc;
+}
+
+.pn-esc-log li {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: #f6f3fa;
     line-height: 1.45;
-    color: rgb(16 17 20 / 0.8);
+    counter-increment: esc;
+    animation: pn-esc-in 220ms ease both;
+}
+
+.pn-esc-log li::before {
+    content: counter(esc);
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #2b1838;
+    color: #fbefff;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+@keyframes pn-esc-in {
+    from {
+        opacity: 0;
+        translate: 0 4px;
+    }
+}
+
+.pn-esc-moves {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pn-esc-move {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 18px 0 8px;
+    border: 0;
+    border-radius: 999px;
+    background: #f1ecf8;
+    color: var(--ink);
+    font-size: 0.94rem;
+    font-weight: 600;
+}
+
+.pn-esc-move small {
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: #fff;
+    color: var(--ink-2);
+    font-size: 0.76rem;
+    font-weight: 600;
+}
+
+.pn-esc-move--you {
+    background: #2b1838;
+    color: #fff;
+}
+
+.pn-esc-move--you small {
+    background: rgb(255 255 255 / 0.16);
+    color: #fbefff;
+}
+
+.pn-esc-move--time {
+    background: #fff3d6;
+}
+
+.pn-esc-move--again {
+    justify-self: start;
+    padding-left: 16px;
+}
+
+.pn-esc-move:hover {
+    filter: brightness(0.96);
+}
+
+.pn-esc-note {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #ffe3e1;
+    color: #7f1d1d;
+    line-height: 1.45;
+}
+
+@media (max-width: 700px) {
+    .pn-mk-item {
+        grid-template-columns: 44px minmax(0, 1fr) auto;
+        gap: 10px 12px;
+    }
+
+    .pn-mk-cover {
+        width: 44px;
+        height: 44px;
+    }
+
+    .pn-mk-buy,
+    .pn-mk-have {
+        grid-column: 2 / -1;
+        justify-self: start;
+    }
+
+    .pn-esc {
+        padding: 14px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pn-esc-log li {
+        animation: none;
+    }
 }
