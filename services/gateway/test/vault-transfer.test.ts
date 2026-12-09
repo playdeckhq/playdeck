@@ -4,7 +4,7 @@ import type { PaymentPayload } from '@x402/core/types';
 import type { FacilitatorClient } from '@x402/core/server';
 import { describe, expect, it } from 'vitest';
 
-import { NETWORK, apiSpendPolicy, playdeckMemo, receiptHashInMemo, spendTermsOf, withAllowList, withSpendPolicy, type SpendTerms } from '../src/pay';
+import { NETWORK, apiSpendPolicy, playdeckMemo, receiptHashInMemo, spendTermsOf, withAllowList, withSpendPolicy, withoutOwnPayments, type SpendTerms } from '../src/pay';
 
 // A transfer exactly as services/vault/vault.py signs it for a persona: these fields, signed with a key of 32 bytes
 // of 0x22. Made by the vault's own code; if either side's encoding drifts, the signature below stops matching.
@@ -153,6 +153,25 @@ describe('the sponsor asks before it co-signs', () => {
         expect(settled).toMatchObject({ success: false, errorReason: 'spend_not_approved', transaction: '' });
         expect((await unreachable.settle(request, request.accepted)).success).toBe(false);
         expect(reached).toEqual({ verify: 0, settle: 0 });
+    });
+
+    it('never co-signs a payment from its own account, under any alias of it', async () => {
+        const { client, reached } = sponsor();
+        const guarded = withoutOwnPayments(client, SPONSOR);
+        const ok = payment(FROM_THE_VAULT);
+        expect((await guarded.verify(ok, ok.accepted)).isValid).toBe(true);
+        // The same account written another way: the first 29 bytes kept, the last 3 changed.
+        const bytes = new Uint8Array(AccountAddress.toBuffer(AccountAddress.fromBase58(SPONSOR)));
+        bytes.set([0xff, 0xfe, 0xfd], 29);
+        const alias = AccountAddress.toBase58(AccountAddress.fromBuffer(bytes.buffer));
+        for (const payer of [SPONSOR, alias]) {
+            const own = payment({ ...FROM_THE_VAULT, header: { ...FROM_THE_VAULT.header, sender: payer } });
+            expect(await guarded.verify(own, own.accepted)).toMatchObject({ isValid: false, invalidReason: 'sponsor_cannot_pay' });
+            expect(await guarded.settle(own, own.accepted)).toMatchObject({ success: false, errorReason: 'sponsor_cannot_pay', transaction: '' });
+        }
+        const unreadable = payment({ version: 1 });
+        expect((await guarded.settle(unreadable, unreadable.accepted)).success).toBe(false);
+        expect(reached).toEqual({ verify: 1, settle: 0 });
     });
 
     it('refuses a payment it cannot read', async () => {

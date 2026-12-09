@@ -1,13 +1,17 @@
 // The bytes of Playdeck Market's escrow (contracts/concordium/escrow, contract `playdeck_escrow`), written and read by
 // hand for the escrow scripts. Layout as concordium-std serializes it, integers little-endian:
 //   AccountAddress 32 bytes · Amount u64 micro CCD · Timestamp u64 ms · String u32 length + UTF-8 · enum u8 tag
+//   HashSha2256 32 bytes · Option<T> u8 (0 None, 1 Some) then T when Some
 // The contract's test `wire_format_is_what_the_gateway_reads` pins the same bytes that escrow-codec.test.mjs checks.
 import { AccountAddress } from '@concordium/web-sdk';
 
 export const CONTRACT_NAME = 'playdeck_escrow';
 /** The listing id the contract keeps is at most this many bytes. */
 export const MAX_LISTING_BYTES = 64;
-const STATES = ['funded', 'released', 'refunded'];
+/** In the contract's tag order: the position is the tag. */
+const STATES = ['funded', 'released', 'refunded', 'delivered', 'disputed'];
+// Matches a SHA-256 written as 64 hex digits.
+const SHA256_HEX = /^[0-9a-f]{64}$/i;
 /** EscrowError, in order: the reject code is minus the position, starting at -1. */
 export const ERRORS = [
     'NotBuyer',
@@ -25,6 +29,12 @@ export const ERRORS = [
     'LogFailed',
     'TransferFailed',
     'IdOverflow',
+    'NotDelivered',
+    'ReviewNotOver',
+    'AlreadyDelivered',
+    'TooLate',
+    'ReviewOver',
+    'InDispute',
 ];
 
 /** The contract's name for a reject code, or the code itself when it is not one of the contract's. */
@@ -45,14 +55,21 @@ function text(value) {
     return Buffer.concat([length, utf8]);
 }
 
+const accountBytes = (address) => Buffer.from(AccountAddress.toBuffer(AccountAddress.fromBase58(address)));
+
 /** The parameter of `open`, as hex. Throws on a listing the contract would refuse for length. */
 export function openParameterHex({ seller, listing, deadlineMs }) {
     if (Buffer.byteLength(listing, 'utf8') > MAX_LISTING_BYTES) throw new Error(`the listing id is longer than ${MAX_LISTING_BYTES} bytes`);
-    const sellerBytes = Buffer.from(AccountAddress.toBuffer(AccountAddress.fromBase58(seller)));
-    return Buffer.concat([sellerBytes, text(listing), u64(deadlineMs)]).toString('hex');
+    return Buffer.concat([accountBytes(seller), text(listing), u64(deadlineMs)]).toString('hex');
 }
 
-/** The parameter of `release`, `refund` and `view`: one deal id, as hex. */
+/** The parameter of `deliver`: the deal id, then the SHA-256 of the delivered file (64 hex digits). */
+export function deliverParameterHex(id, hashHex) {
+    if (!SHA256_HEX.test(hashHex)) throw new Error('the file hash must be a SHA-256 written as 64 hex digits');
+    return u64(id).toString('hex') + hashHex.toLowerCase();
+}
+
+/** The parameter of `reject`, `release`, `claim`, `refund` and `view`: one deal id, as hex. */
 export function idParameterHex(id) {
     return u64(id).toString('hex');
 }
@@ -71,6 +88,13 @@ function reader(hex) {
         u64: () => take(8).readBigUInt64LE(0),
         account: () => AccountAddress.toBase58(AccountAddress.fromBuffer(Uint8Array.from(take(32)).buffer)),
         text: () => new TextDecoder('utf-8', { fatal: true }).decode(take(take(4).readUInt32LE(0))),
+        hash: () => take(32).toString('hex'),
+        option(value) {
+            const tag = take(1).readUInt8(0);
+            if (tag === 0) return null;
+            if (tag === 1) return value();
+            throw new Error('the escrow value has an option that is neither none nor some');
+        },
         end: () => {
             if (at !== bytes.length) throw new Error('the escrow value has bytes left over');
         },
@@ -89,8 +113,10 @@ export function decodeDealView(hex) {
         deadline: Number(read.u64()),
         state: STATES[read.u8()],
     };
-    read.end();
     if (deal.state === undefined) throw new Error('unknown deal state');
+    deal.delivered_at = read.option(() => Number(read.u64()));
+    deal.delivery = read.option(() => read.hash());
+    read.end();
     return deal;
 }
 
@@ -98,12 +124,18 @@ export function decodeDealView(hex) {
 export function decodeEvent(hex) {
     const read = reader(hex);
     const tag = read.u8();
-    const head = { id: read.u64().toString(), buyer: read.account(), seller: read.account(), amount_micro_ccd: read.u64().toString() };
+    if (tag > 4) throw new Error('unknown escrow event');
+    const id = read.u64().toString();
     let event;
-    if (tag === 0) event = { type: 'opened', ...head, listing: read.text(), deadline: Number(read.u64()) };
-    else if (tag === 1) event = { type: 'released', ...head };
-    else if (tag === 2) event = { type: 'refunded', ...head, by: read.account() };
-    else throw new Error('unknown escrow event');
+    if (tag === 4) {
+        event = { type: 'disputed', id, by: read.account() };
+    } else if (tag === 3) {
+        event = { type: 'delivered', id, seller: read.account(), hash: read.hash(), at: Number(read.u64()) };
+    } else {
+        const head = { id, buyer: read.account(), seller: read.account(), amount_micro_ccd: read.u64().toString() };
+        if (tag === 0) event = { type: 'opened', ...head, listing: read.text(), deadline: Number(read.u64()) };
+        else event = { type: tag === 1 ? 'released' : 'refunded', ...head, by: read.account() };
+    }
     read.end();
     return event;
 }

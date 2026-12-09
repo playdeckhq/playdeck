@@ -14,7 +14,7 @@ import {
     type AccountSigner,
 } from '@concordium/web-sdk';
 
-import { NODE_PORT, NODE_URL } from './concordium';
+import { NODE_PORT, NODE_URL, canonicalAccount } from './concordium';
 import { ESCROW_CALLS, ESCROW_PAYABLE_CALL, escrowKey, type EscrowAddress } from './escrow';
 import { setting, walletExport } from './settings';
 import { logStore, type LogStore } from './store';
@@ -39,9 +39,10 @@ import { logStore, type LogStore } from './store';
 // What the call does is checked by the contract when it runs; the sponsor's checks only bound what it pays for.
 //
 // Playdeck Market's escrow (contracts/concordium/escrow) is sponsored the same way once its instance is set
-// (ESCROW_CONTRACT): `open`, `release` and `refund`, under the same dry run, energy cap and daily counts. A sponsored
-// `open` carries the buyer's own CCD as its amount; the sponsor pays the fee only, never any of the amount. Whether the
-// deal is the one the buyer agreed to is the API's check, not the sponsor's: the dry run only shows the contract takes it.
+// (ESCROW_CONTRACT): `open`, `deliver`, `release`, `claim` and `refund`, under the same dry run, energy cap and daily
+// counts. A sponsored `open` carries the buyer's own CCD as its amount; the sponsor pays the fee only, never any of the
+// amount. Whether the deal is the one the buyer agreed to is the API's check, not the sponsor's: the dry run only shows
+// the contract takes it.
 
 /** The registries whose owner calls are sponsored, and the entrypoints of each. Nothing else is co-signed. */
 export const SPONSORED_CALLS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
@@ -67,7 +68,8 @@ export const REVOKE_CALLS: ReadonlySet<string> = new Set(['CIS-8.revoke', 'CIS-8
 
 /**
  * The calls sponsored with the escrow at `escrow` added, or the registries' alone when the escrow is off. The escrow
- * is named by a setting, so a wrong setting can only ever add `open`, `release` and `refund` of one instance.
+ * is named by a setting, so a wrong setting can only ever add `open`, `deliver`, `release`, `claim` and `refund` of
+ * one instance.
  */
 export function sponsoredCalls(escrow: EscrowAddress | undefined): ReadonlyMap<string, ReadonlySet<string>> {
     if (escrow === undefined) return SPONSORED_CALLS;
@@ -81,6 +83,11 @@ export function sponsoredCalls(escrow: EscrowAddress | undefined): ReadonlyMap<s
  * of one call to well under one CCD at testnet's energy rate.
  */
 export const MAX_SPONSORED_ENERGY = 30_000n;
+/**
+ * The most CCD a sponsored escrow `open` may carry, in micro CCD (1,000 CCD). The amount is the buyer's own and only
+ * their signature can send it; the cap keeps a mistake or a forged call from ever moving more than this at once.
+ */
+export const MAX_SPONSORED_AMOUNT = 1_000_000_000n;
 /** Sponsored calls per signed-in caller per UTC day. Linking takes three, a card change or a switch-off one more. */
 export const DAILY_PER_CALLER = 10;
 /** Sponsored calls per UTC day for all callers together. */
@@ -201,6 +208,8 @@ export class Sponsor {
     // Counting and recording a slot run one at a time, so two calls cannot both take the last one. The hosted gate
     // runs as a single instance (max_instances 1), so one process holds every count there is.
     private queue: Promise<unknown> = Promise.resolve();
+    /** The sponsor's own account, as every alias of it names it. */
+    private readonly self: string;
 
     constructor(
         readonly account: string,
@@ -211,7 +220,9 @@ export class Sponsor {
         private readonly record: SponsorRecord = { store: logStore(), file: sponsoredFile() },
         /** Which contracts and entrypoints are co-signed (sponsoredCalls). */
         private readonly calls: ReadonlyMap<string, ReadonlySet<string>> = SPONSORED_CALLS
-    ) {}
+    ) {
+        this.self = canonicalAccount(AccountAddress.fromBase58(account));
+    }
 
     /**
      * A sponsor whose account is the one in a wallet export, named as a file or given as its text. Only a testnet
@@ -308,6 +319,7 @@ export class Sponsor {
         const amount = call.amount ?? 0n;
         // The allow-list tied the entrypoint to its contract, so this names the escrow's own `open`.
         if (amount !== 0n && call.receiveName !== ESCROW_PAYABLE_CALL) return refuse(403, `${call.receiveName} takes no CCD`);
+        if (amount > MAX_SPONSORED_AMOUNT) return refuse(403, `a sponsored escrow payment may carry at most ${MAX_SPONSORED_AMOUNT / 1_000_000n} CCD`);
         if (call.energy <= 0n || call.energy > MAX_SPONSORED_ENERGY) return refuse(403, `a sponsored call may use at most ${MAX_SPONSORED_ENERGY} energy`);
         let sender: AccountAddress.Type;
         try {
@@ -316,7 +328,9 @@ export class Sponsor {
             // The SDK throws on a malformed address; the reason given is the same for every malformed one.
             return refuse(400, 'the sender is not a Concordium account address');
         }
-        if (call.sender === this.account) return refuse(403, 'the sponsor does not sponsor its own calls');
+        // Compared as accounts, not as strings: an alias of the sponsor is the sponsor. A call it co-signed with itself
+        // as the sender would spend the sponsor's own CCD (an escrow `open`) under a signature only it would need.
+        if (canonicalAccount(sender) === this.self) return refuse(403, 'the sponsor does not sponsor its own calls');
         // The allow-list above already tied the entrypoint to its own registry, so this names a revoke there: the
         // off switch is outside the counts (REVOKE_CALLS).
         const counted = !REVOKE_CALLS.has(call.receiveName);

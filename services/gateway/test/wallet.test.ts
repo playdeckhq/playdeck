@@ -181,7 +181,9 @@ describe('reading a signature that came in as JSON', () => {
         const address = AccountAddress.toBase58(anAddress());
         const signature = { '0': { '0': hex } };
         expect(parseSigned({ account: address, message: MESSAGE, signature })).not.toBeNull();
-        expect(parseSigned({ account: `${address.slice(0, -1)}1`, message: MESSAGE, signature })).toBeNull();
+        // A different last character breaks the checksum. The address is random, so it may already end in "1".
+        const broken = `${address.slice(0, -1)}${address.endsWith('1') ? '2' : '1'}`;
+        expect(parseSigned({ account: broken, message: MESSAGE, signature })).toBeNull();
         expect(parseSigned({ account: address, message: '', signature })).toBeNull();
         expect(parseSigned({ account: address, message: 'a'.repeat(2001), signature })).toBeNull();
         expect(parseSigned({ account: address, message: MESSAGE })).toBeNull();

@@ -15,13 +15,19 @@ import {
 
 // The same bytes the contract's own test `wire_format_is_what_the_gateway_reads` pins
 // (contracts/concordium/escrow/tests/tests.rs): accounts of 32 ones and 32 twos, 40 CCD, listing
-// "lst_0123456789abcdef", deadline 1797984000000 ms, id 7.
+// "lst_0123456789abcdef", deadline 1797984000000 ms, id 7, a file hash of 32 0xab bytes delivered at 1797552000000 ms.
 const ONES = '01'.repeat(32);
 const TWOS = '02'.repeat(32);
 const AMOUNT = '005a620200000000';
 const LISTING = '140000006c73745f30313233343536373839616263646566';
 const DEADLINE = '009832a0a2010000';
 const ID = '0700000000000000';
+const HASH_HEX = 'ab'.repeat(32);
+const AT = '00cc7286a2010000';
+/** delivered_at and delivery both None. */
+const UNDELIVERED = '0000';
+/** Delivered at AT with HASH_HEX. */
+const DELIVERED = `01${AT}01${HASH_HEX}`;
 const BUYER = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(1).buffer));
 const SELLER = AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(32).fill(2).buffer));
 const CONTRACT = { index: 13001n, subindex: 0n };
@@ -48,7 +54,7 @@ describe('reading the escrow by hand', () => {
     });
 
     it('reads a deal view', () => {
-        expect(decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}01`)).toEqual({
+        expect(decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}01${UNDELIVERED}`)).toEqual({
             id: '7',
             buyer: BUYER,
             seller: SELLER,
@@ -56,9 +62,17 @@ describe('reading the escrow by hand', () => {
             listing: 'lst_0123456789abcdef',
             deadline: 1_797_984_000_000,
             state: 'released',
+            delivered_at: null,
+            delivery: null,
         });
-        expect(decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}00`).state).toBe('funded');
-        expect(decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}02`).state).toBe('refunded');
+        expect(decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}00${UNDELIVERED}`).state).toBe('funded');
+        expect(decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}02${UNDELIVERED}`).state).toBe('refunded');
+        expect(decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}03${DELIVERED}`)).toMatchObject({
+            state: 'delivered',
+            delivered_at: 1_797_552_000_000,
+            delivery: HASH_HEX,
+        });
+        expect(decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}04${DELIVERED}`)).toMatchObject({ state: 'disputed', delivery: HASH_HEX });
     });
 
     it('reads each event', () => {
@@ -71,19 +85,29 @@ describe('reading the escrow by hand', () => {
             listing: 'lst_0123456789abcdef',
             deadline: 1_797_984_000_000,
         });
-        expect(decodeEscrowEvent(`01${ID}${ONES}${TWOS}${AMOUNT}`)).toEqual({ type: 'released', id: '7', buyer: BUYER, seller: SELLER, amount_micro_ccd: '40000000' });
+        expect(decodeEscrowEvent(`01${ID}${ONES}${TWOS}${AMOUNT}${ONES}`)).toEqual({ type: 'released', id: '7', buyer: BUYER, seller: SELLER, amount_micro_ccd: '40000000', by: BUYER });
+        expect(decodeEscrowEvent(`01${ID}${ONES}${TWOS}${AMOUNT}${TWOS}`)).toMatchObject({ type: 'released', by: SELLER });
+        expect(decodeEscrowEvent(`03${ID}${TWOS}${HASH_HEX}${AT}`)).toEqual({ type: 'delivered', id: '7', seller: SELLER, hash: HASH_HEX, at: 1_797_552_000_000 });
+        expect(decodeEscrowEvent(`04${ID}${ONES}`)).toEqual({ type: 'disputed', id: '7', by: BUYER });
         expect(decodeEscrowEvent(`02${ID}${ONES}${TWOS}${AMOUNT}${TWOS}`)).toEqual({ type: 'refunded', id: '7', buyer: BUYER, seller: SELLER, amount_micro_ccd: '40000000', by: SELLER });
     });
 
     it('refuses bytes that are not exactly one value', () => {
-        const view = `${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}01`;
+        const view = `${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}03${DELIVERED}`;
         expect(() => decodeDealView(view.slice(0, -2))).toThrow('ended early');
         expect(() => decodeDealView(`${view}00`)).toThrow('left over');
-        expect(() => decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}03`)).toThrow('deal state');
-        expect(() => decodeEscrowEvent(`03${ID}${ONES}${TWOS}${AMOUNT}`)).toThrow('event');
+        expect(() => decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}05${UNDELIVERED}`)).toThrow('deal state');
+        expect(() => decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}00${'02'}00`)).toThrow('neither none nor some');
+        expect(() => decodeEscrowEvent(`05${ID}${ONES}${TWOS}${AMOUNT}`)).toThrow('event');
+        // A v1 deal view (no delivery fields) is not read as a v2 one.
+        expect(() => decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}00`)).toThrow('ended early');
+        // Nor is the withdrawn draft with an arbiter field: one byte too many.
+        expect(() => decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}00${UNDELIVERED}00`)).toThrow('left over');
+        // A v1 Released (no `by`) is not read as a v2 one.
+        expect(() => decodeEscrowEvent(`01${ID}${ONES}${TWOS}${AMOUNT}`)).toThrow('ended early');
         expect(() => decodeEscrowEvent('zz')).toThrow('not hex');
         // A listing that claims more bytes than there are.
-        expect(() => decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}ff000000${DEADLINE}01`)).toThrow('ended early');
+        expect(() => decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}ff000000${DEADLINE}01${UNDELIVERED}`)).toThrow('ended early');
     });
 });
 
@@ -140,8 +164,8 @@ describe('the escrow reader routes', () => {
     }
     const keyed = { headers: { 'X-Gate-Key': GATE_KEY } };
     const chain: EscrowNode = {
-        view: async (_contract, id) => (id === 7n ? { found: true, hex: `${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}00` } : { found: false }),
-        transaction: async (hash) => (hash === HASH ? { status: 'finalized', sender: BUYER, events: [{ contract: '13001,0', hex: `01${ID}${ONES}${TWOS}${AMOUNT}` }] } : null),
+        view: async (_contract, id) => (id === 7n ? { found: true, hex: `${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}03${DELIVERED}` } : { found: false }),
+        transaction: async (hash) => (hash === HASH ? { status: 'finalized', sender: BUYER, events: [{ contract: '13001,0', hex: `01${ID}${ONES}${TWOS}${AMOUNT}${ONES}` }] } : null),
     };
 
     it('reads a deal for the API only', async () => {
@@ -150,7 +174,7 @@ describe('the escrow reader routes', () => {
         expect(viewed).toHaveLength(0);
         const answer = await app.request('/internal/escrow/deals/7', keyed);
         expect(answer.status).toBe(200);
-        expect(await answer.json()).toMatchObject({ id: '7', buyer: BUYER, seller: SELLER, amount_micro_ccd: '40000000', state: 'funded' });
+        expect(await answer.json()).toMatchObject({ id: '7', buyer: BUYER, seller: SELLER, amount_micro_ccd: '40000000', state: 'delivered', delivered_at: 1_797_552_000_000, delivery: HASH_HEX });
         expect((await app.request('/internal/escrow/deals/8', keyed)).status).toBe(404);
     });
 
@@ -164,7 +188,7 @@ describe('the escrow reader routes', () => {
         const { app } = gateway(chain);
         const answer = await app.request(`/internal/escrow/tx/${HASH.toUpperCase()}`, keyed);
         expect(answer.status).toBe(200);
-        expect(await answer.json()).toEqual({ status: 'finalized', sender: BUYER, events: [{ type: 'released', id: '7', buyer: BUYER, seller: SELLER, amount_micro_ccd: '40000000' }] });
+        expect(await answer.json()).toEqual({ status: 'finalized', sender: BUYER, events: [{ type: 'released', id: '7', buyer: BUYER, seller: SELLER, amount_micro_ccd: '40000000', by: BUYER }] });
         expect((await app.request(`/internal/escrow/tx/${'cd'.repeat(32)}`, keyed)).status).toBe(404);
         expect((await app.request('/internal/escrow/tx/nothex', keyed)).status).toBe(404);
         expect((await app.request(`/internal/escrow/tx/${HASH}`)).status).toBe(401);

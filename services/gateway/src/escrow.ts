@@ -17,22 +17,26 @@ import {
 } from '@concordium/web-sdk';
 
 // Reads Playdeck Market's escrow contract (contracts/concordium/escrow, contract `playdeck_escrow`) for the API: one
-// deal by id, and what one transaction did to the escrow. The API uses these to confirm an open, a release or a
-// refund the buyer's wallet sent before it moves a deal on.
+// deal by id, and what one transaction did to the escrow. The API uses these to confirm an open, a delivery, a
+// rejection, a release, a claim or a refund a wallet sent before it moves a deal on.
 //
 // The contract's values are read by hand, not through its embedded schema: the layout is small and fixed, and the
 // contract's own test `wire_format_is_what_the_gateway_reads` pins the same bytes the tests here decode.
 // Layout (concordium-std serialization, integers little-endian):
 //   AccountAddress 32 bytes · Amount u64 micro CCD · Timestamp u64 ms · String u32 length + UTF-8 · enum u8 tag
-//   DealView = id u64, buyer, seller, amount, listing String, deadline, state u8 (Funded 0, Released 1, Refunded 2)
-//   Event    = tag u8 (Opened 0, Released 1, Refunded 2), then
-//              Opened:   id, buyer, seller, amount, listing, deadline
-//              Released: id, buyer, seller, amount
-//              Refunded: id, buyer, seller, amount, by
+//   HashSha2256 32 bytes · Option<T> u8 (0 None, 1 Some) then T when Some
+//   DealView = id u64, buyer, seller, amount, listing String, deadline, state u8 (Funded 0, Released 1, Refunded 2,
+//              Delivered 3, Disputed 4), delivered_at Option<Timestamp>, delivery Option<HashSha2256>
+//   Event    = tag u8 (Opened 0, Released 1, Refunded 2, Delivered 3, Disputed 4), then
+//              Opened:    id, buyer, seller, amount, listing, deadline
+//              Released:  id, buyer, seller, amount, by (the buyer releasing, or the seller claiming)
+//              Refunded:  id, buyer, seller, amount, by (the seller, or the buyer)
+//              Delivered: id, seller, hash, at
+//              Disputed:  id, by (the buyer)
 
 export const ESCROW_CONTRACT_NAME = 'playdeck_escrow';
 /** The escrow's entrypoints whose fee the sponsor may pay. Only `open` carries CCD: the buyer's own money. */
-export const ESCROW_CALLS = ['open', 'release', 'refund'].map((name) => `${ESCROW_CONTRACT_NAME}.${name}`);
+export const ESCROW_CALLS = ['open', 'deliver', 'reject', 'release', 'claim', 'refund'].map((name) => `${ESCROW_CONTRACT_NAME}.${name}`);
 export const ESCROW_PAYABLE_CALL = `${ESCROW_CONTRACT_NAME}.open`;
 
 /** The contract's reject code for an id with no deal (EscrowError::NotFound, tenth in the list). */
@@ -40,7 +44,9 @@ const NOT_FOUND_CODE = -10;
 /** A view reads one deal of a few hundred bytes; this is far above what it uses. */
 const VIEW_ENERGY = 30_000n;
 const ACCOUNT_BYTES = 32;
-const STATES = ['funded', 'released', 'refunded'] as const;
+const HASH_BYTES = 32;
+/** In the contract's tag order: the position is the tag. */
+const STATES = ['funded', 'released', 'refunded', 'delivered', 'disputed'] as const;
 
 export type DealState = (typeof STATES)[number];
 
@@ -58,12 +64,18 @@ export interface EscrowDeal {
     listing: string;
     deadline: number;
     state: DealState;
+    /** When the latest file was delivered, in milliseconds; null before any delivery. */
+    delivered_at: number | null;
+    /** The SHA-256 of the latest delivered file, as lower-case hex; null before any delivery. */
+    delivery: string | null;
 }
 
 export type EscrowEvent =
-    | ({ type: 'opened' } & Omit<EscrowDeal, 'state'>)
-    | { type: 'released'; id: string; buyer: string; seller: string; amount_micro_ccd: string }
-    | { type: 'refunded'; id: string; buyer: string; seller: string; amount_micro_ccd: string; by: string };
+    | ({ type: 'opened' } & Omit<EscrowDeal, 'state' | 'delivered_at' | 'delivery'>)
+    | { type: 'released'; id: string; buyer: string; seller: string; amount_micro_ccd: string; by: string }
+    | { type: 'refunded'; id: string; buyer: string; seller: string; amount_micro_ccd: string; by: string }
+    | { type: 'delivered'; id: string; seller: string; hash: string; at: number }
+    | { type: 'disputed'; id: string; by: string };
 
 // Matches an escrow instance as a setting names it: "<index>,<subindex>", for example "13001,0".
 const CONTRACT_SETTING = /^([0-9]{1,20}),([0-9]{1,20})$/;
@@ -103,6 +115,17 @@ class Reader {
         return AccountAddress.toBase58(AccountAddress.fromBuffer(new Uint8Array(this.take(ACCOUNT_BYTES)).buffer));
     }
 
+    hash(): string {
+        return Buffer.from(this.take(HASH_BYTES)).toString('hex');
+    }
+
+    option<T>(value: () => T): T | null {
+        const tag = this.u8();
+        if (tag === 0) return null;
+        if (tag === 1) return value();
+        throw new Error('the escrow value has an option that is neither none nor some');
+    }
+
     text(): string {
         const length = Buffer.from(this.take(4)).readUInt32LE(0);
         return new TextDecoder('utf-8', { fatal: true }).decode(this.take(length));
@@ -118,7 +141,7 @@ function fromHex(hex: string): Uint8Array {
     return Uint8Array.from(Buffer.from(hex, 'hex'));
 }
 
-/** The parameter of `view`, `release` and `refund`: one deal id. */
+/** The parameter of `view`, `reject`, `release`, `claim` and `refund`: one deal id. */
 export function idParameterHex(id: bigint): string {
     const bytes = Buffer.alloc(8);
     bytes.writeBigUInt64LE(id);
@@ -135,30 +158,45 @@ export function decodeDealView(hex: string): EscrowDeal {
     const listing = read.text();
     const deadline = read.u64();
     const state = STATES[read.u8()];
-    read.end();
     if (state === undefined) throw new Error('the escrow named a deal state this gateway does not know');
-    return { id: id.toString(), buyer, seller, amount_micro_ccd: amount.toString(), listing, deadline: Number(deadline), state };
+    const deliveredAt = read.option(() => Number(read.u64()));
+    const delivery = read.option(() => read.hash());
+    read.end();
+    return {
+        id: id.toString(),
+        buyer,
+        seller,
+        amount_micro_ccd: amount.toString(),
+        listing,
+        deadline: Number(deadline),
+        state,
+        delivered_at: deliveredAt,
+        delivery,
+    };
 }
 
 /** One event the escrow logged. Throws on bytes that are not one. */
 export function decodeEscrowEvent(hex: string): EscrowEvent {
     const read = new Reader(fromHex(hex));
     const tag = read.u8();
+    if (tag > 4) throw new Error('the escrow logged an event this gateway does not know');
     const id = read.u64().toString();
-    const buyer = read.account();
-    const seller = read.account();
-    const amount = read.u64().toString();
     let event: EscrowEvent;
-    if (tag === 0) {
-        const listing = read.text();
-        const deadline = Number(read.u64());
-        event = { type: 'opened', id, buyer, seller, amount_micro_ccd: amount, listing, deadline };
-    } else if (tag === 1) {
-        event = { type: 'released', id, buyer, seller, amount_micro_ccd: amount };
-    } else if (tag === 2) {
-        event = { type: 'refunded', id, buyer, seller, amount_micro_ccd: amount, by: read.account() };
+    if (tag === 4) {
+        event = { type: 'disputed', id, by: read.account() };
+    } else if (tag === 3) {
+        event = { type: 'delivered', id, seller: read.account(), hash: read.hash(), at: Number(read.u64()) };
     } else {
-        throw new Error('the escrow logged an event this gateway does not know');
+        const buyer = read.account();
+        const seller = read.account();
+        const amount = read.u64().toString();
+        if (tag === 0) {
+            const listing = read.text();
+            const deadline = Number(read.u64());
+            event = { type: 'opened', id, buyer, seller, amount_micro_ccd: amount, listing, deadline };
+        } else {
+            event = { type: tag === 1 ? 'released' : 'refunded', id, buyer, seller, amount_micro_ccd: amount, by: read.account() };
+        }
     }
     read.end();
     return event;
@@ -234,7 +272,8 @@ export function escrowNodeOf(client: ConcordiumGRPCWebClient): EscrowNode {
             const sender = AccountAddress.toBase58(summary.sender);
             if (!isUpdateContractSummary(summary)) return { status: 'finalized', sender, events: [] };
             // A contract that pays out is interrupted by the transfer: what it logged before it arrives in the
-            // Interrupted entry, the rest in Updated. `release` and `refund` log before they pay, so both are read.
+            // Interrupted entry, the rest in Updated. `release`, `claim` and `refund` log before they pay, so both are
+            // read.
             const events = summary.events.flatMap((event) =>
                 event !== null && (event.tag === TransactionEventTag.Updated || event.tag === TransactionEventTag.Interrupted)
                     ? event.events.map((logged) => ({ contract: `${event.address.index},${event.address.subindex}`, hex: ContractEvent.toHexString(logged) }))

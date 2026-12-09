@@ -1,14 +1,23 @@
 //! # Playdeck Market escrow
 //!
 //! A buyer pays for a commission (custom digital work made after the purchase: a logo, a translation, a report) into
-//! this contract from their own account. The money sits here until the buyer accepts the delivered work (`release`,
-//! paid to the seller), or it goes back to the buyer (`refund`: the seller may cancel at any time, the buyer may take
-//! it back once the deadline has passed without an accepted delivery).
+//! this contract from their own account. A deal then goes one of these ways:
 //!
-//! There is no admin, no fee and no upgrade. `open` is the only entrypoint that takes CCD, and `release` and `refund`
-//! are the only ones that pay any out, each exactly one deal's amount to that deal's seller or buyer.
+//! - The seller delivers before the deadline (`deliver`, recording the file's SHA-256 and the time). Within the 3-day
+//!   review the buyer accepts the work (`release`) or rejects it (`reject`, the deal is `Disputed`). A buyer who does
+//!   neither lets the seller take the money once the review is over (`claim`).
+//! - The seller cancels at any time before the money is paid out (`refund`), delivered, disputed or not.
+//! - Nothing was delivered by the deadline: the buyer takes the money back (`refund`). Once work is delivered the
+//!   buyer can no longer refund on their own, so a buyer cannot download the work, wait out the deadline and take the
+//!   money back; and since a buyer can reject a delivery, a seller cannot deliver junk and claim.
+//! - A disputed deal ends when one side gives in (the buyer releases, the seller refunds) or the seller delivers
+//!   again (a new review). There is no arbiter yet: neither side can take a disputed payment alone.
 //!
-//! Invariant: the contract's balance equals the sum of the amounts of all deals in state `Funded`.
+//! There is no admin, no fee and no upgrade. `open` is the only entrypoint that takes CCD, and `release`, `claim` and
+//! `refund` are the only ones that pay any out, each exactly one deal's amount to that deal's seller or buyer.
+//!
+//! Invariant: the contract's balance equals the sum of the amounts of all deals in state `Funded`, `Delivered` or
+//! `Disputed`.
 #![no_std]
 
 use concordium_std::*;
@@ -17,18 +26,32 @@ use concordium_std::*;
 /// digits), tying the on-chain deal to one commission; the room above that keeps the event under the chain's
 /// 512-byte limit whatever is sent.
 pub const MAX_LISTING_BYTES: usize = 64;
-/// Furthest a deadline may lie ahead of the block time. Playdeck asks for 7 days by default; a buyer's money must never be
-/// out of their reach for longer than this.
+/// Furthest a deadline may lie ahead of the block time. Playdeck asks for 7 days by default; a buyer's money must
+/// never be out of their reach for longer than this.
 pub const MAX_DEADLINE_DAYS: u64 = 60;
+/// How long a buyer has to look at delivered work, from the latest delivery: before it ends they may `reject`, from
+/// its end the seller may `claim`. Long enough to open a file and answer, short enough that a buyer who goes quiet
+/// cannot hold a seller's pay hostage.
+pub const REVIEW_DAYS: u64 = 3;
 /// Most ids `viewMany` reads in one call, so one read costs a bounded amount of energy.
 pub const MAX_VIEW_MANY: usize = 50;
 
-/// Where a deal stands. Only `Funded` holds money.
+/// Where a deal stands. `Funded`, `Delivered` and `Disputed` hold money; `Released` and `Refunded` are final. The
+/// tags are in the order written here: Funded 0, Released 1, Refunded 2, Delivered 3, Disputed 4.
 #[derive(Serialize, SchemaType, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DealState {
     Funded,
     Released,
     Refunded,
+    Delivered,
+    Disputed,
+}
+
+impl DealState {
+    /// The deal still holds its money.
+    pub fn is_open(self) -> bool {
+        matches!(self, DealState::Funded | DealState::Delivered | DealState::Disputed)
+    }
 }
 
 /// One buyer's payment for one commission.
@@ -40,6 +63,10 @@ pub struct Deal {
     pub listing: String,
     pub deadline: Timestamp,
     pub state: DealState,
+    /// When the latest file was delivered. Set together with `delivery`, never one without the other.
+    pub delivered_at: Option<Timestamp>,
+    /// The SHA-256 of the latest delivered file, so either side can show which file the deal was paid for.
+    pub delivery: Option<HashSha2256>,
 }
 
 #[derive(Serial, DeserialWithState)]
@@ -57,6 +84,13 @@ pub struct OpenParams {
     pub deadline: Timestamp,
 }
 
+/// The parameter of `deliver`: the deal, and the SHA-256 of the file the seller delivered for it.
+#[derive(Serialize, SchemaType, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct DeliverParams {
+    pub id: u64,
+    pub hash: HashSha2256,
+}
+
 /// A deal as `view` answers it, with its id.
 #[derive(Serialize, SchemaType, Clone, PartialEq, Eq, Debug)]
 pub struct DealView {
@@ -67,9 +101,12 @@ pub struct DealView {
     pub listing: String,
     pub deadline: Timestamp,
     pub state: DealState,
+    pub delivered_at: Option<Timestamp>,
+    pub delivery: Option<HashSha2256>,
 }
 
-/// What the contract logs. The first byte of each event is its tag: Opened 0, Released 1, Refunded 2.
+/// What the contract logs. The first byte of each event is its tag: Opened 0, Released 1, Refunded 2, Delivered 3,
+/// Disputed 4.
 #[derive(Serialize, SchemaType, Clone, PartialEq, Eq, Debug)]
 pub enum Event {
     Opened {
@@ -80,30 +117,47 @@ pub enum Event {
         listing: String,
         deadline: Timestamp,
     },
+    /// The seller was paid.
     Released {
         id: u64,
         buyer: AccountAddress,
         seller: AccountAddress,
         amount: Amount,
+        /// The buyer (`release`), or the seller (`claim`, after the review).
+        by: AccountAddress,
     },
+    /// The buyer was paid back.
     Refunded {
         id: u64,
         buyer: AccountAddress,
         seller: AccountAddress,
         amount: Amount,
-        /// The seller, or the buyer after the deadline.
+        /// The seller, or the buyer after the deadline with nothing delivered.
+        by: AccountAddress,
+    },
+    /// The seller delivered a file, or a revised one in its place.
+    Delivered {
+        id: u64,
+        seller: AccountAddress,
+        hash: HashSha2256,
+        at: Timestamp,
+    },
+    /// The buyer rejected the delivered work during the review.
+    Disputed {
+        id: u64,
         by: AccountAddress,
     },
 }
 
-/// Why a call was refused. The reject code is minus the position in this list, starting at -1 for `NotBuyer`.
+/// Why a call was refused. The reject code is minus the position in this list, starting at -1 for `NotBuyer`. New
+/// errors go at the end, so every code keeps its meaning.
 #[derive(Serialize, SchemaType, Reject, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EscrowError {
-    /// Only the deal's buyer may release it.
+    /// Only the deal's buyer may release or reject it.
     NotBuyer,
-    /// Neither the seller nor the buyer of the deal.
+    /// Not the deal's seller (`deliver`, `claim`), or neither its seller nor its buyer (`refund`).
     NotSeller,
-    /// The deal was already released or refunded.
+    /// The deal is over: already released or refunded.
     NotFunded,
     /// The buyer asked for a refund before the deadline.
     TooEarly,
@@ -130,6 +184,18 @@ pub enum EscrowError {
     TransferFailed,
     /// Ids are spent: no more deals can be opened.
     IdOverflow,
+    /// `claim` or `reject` on a deal that is not `Delivered`.
+    NotDelivered,
+    /// `claim` before the buyer's review (3 days from the latest delivery) is over.
+    ReviewNotOver,
+    /// The buyer asked for a refund after work was delivered. Only the seller can refund from then on.
+    AlreadyDelivered,
+    /// `deliver` at or after the deadline, on a deal that is not disputed.
+    TooLate,
+    /// `reject` once the buyer's review is over.
+    ReviewOver,
+    /// `claim` on a disputed deal: the buyer rejected the work.
+    InDispute,
 }
 
 impl From<LogError> for EscrowError {
@@ -155,6 +221,8 @@ fn view_of(id: u64, deal: &Deal) -> DealView {
         listing: deal.listing.clone(),
         deadline: deal.deadline,
         state: deal.state,
+        delivered_at: deal.delivered_at,
+        delivery: deal.delivery,
     }
 }
 
@@ -162,10 +230,46 @@ fn deal_of(host: &Host<State>, id: u64) -> EscrowResult<Deal> {
     host.state().deals.get(&id).map(|deal| deal.clone()).ok_or(EscrowError::NotFound)
 }
 
-/// Move a funded deal to its end state.
-fn settle(host: &mut Host<State>, id: u64, end: DealState) -> EscrowResult<()> {
+/// Move an open deal to another state.
+fn move_to(host: &mut Host<State>, id: u64, state: DealState) -> EscrowResult<()> {
     let mut deal = host.state_mut().deals.get_mut(&id).ok_or(EscrowError::NotFound)?;
-    deal.state = end;
+    deal.state = state;
+    Ok(())
+}
+
+/// The end of the buyer's review of the latest delivery. None when there is no delivery, or when the sum would pass
+/// the end of time (a review that never ends).
+fn review_end(deal: &Deal) -> Option<Timestamp> {
+    deal.delivered_at?.checked_add(Duration::from_days(REVIEW_DAYS))
+}
+
+/// Pay a deal's amount to its seller and log it. `by` is the buyer releasing or the seller claiming.
+fn pay_seller(host: &mut Host<State>, logger: &mut Logger, id: u64, deal: &Deal, by: AccountAddress) -> EscrowResult<()> {
+    // The state changes before the money moves. A transfer to an account runs no code, but the order keeps the
+    // deal from ever reading as open once its money is gone.
+    move_to(host, id, DealState::Released)?;
+    logger.log(&Event::Released {
+        id,
+        buyer: deal.buyer,
+        seller: deal.seller,
+        amount: deal.amount,
+        by,
+    })?;
+    host.invoke_transfer(&deal.seller, deal.amount)?;
+    Ok(())
+}
+
+/// Pay a deal's amount back to its buyer and log it. `by` is the seller, or the buyer after the deadline.
+fn pay_buyer(host: &mut Host<State>, logger: &mut Logger, id: u64, deal: &Deal, by: AccountAddress) -> EscrowResult<()> {
+    move_to(host, id, DealState::Refunded)?;
+    logger.log(&Event::Refunded {
+        id,
+        buyer: deal.buyer,
+        seller: deal.seller,
+        amount: deal.amount,
+        by,
+    })?;
+    host.invoke_transfer(&deal.buyer, deal.amount)?;
     Ok(())
 }
 
@@ -218,6 +322,8 @@ fn open(ctx: &ReceiveContext, host: &mut Host<State>, amount: Amount, logger: &m
             listing: params.listing.clone(),
             deadline: params.deadline,
             state: DealState::Funded,
+            delivered_at: None,
+            delivery: None,
         },
     );
     logger.log(&Event::Opened {
@@ -231,7 +337,71 @@ fn open(ctx: &ReceiveContext, host: &mut Host<State>, amount: Amount, logger: &m
     Ok(id)
 }
 
-/// The buyer has the delivered work and accepts it: pay the deal's amount to the seller. Only the buyer, only while the deal is funded.
+/// The seller delivered the work: record the file's SHA-256 and the block time, and the deal is `Delivered`, which
+/// starts the buyer's review. Only the seller. From `Funded` or `Delivered` (a revised file replaces the last) only
+/// before the deadline; from `Disputed` at any time, since the buyer can reject the new file too. Logs `Delivered`.
+#[receive(
+    contract = "playdeck_escrow",
+    name = "deliver",
+    parameter = "DeliverParams",
+    error = "EscrowError",
+    mutable,
+    enable_logger
+)]
+fn deliver(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Logger) -> EscrowResult<()> {
+    let params: DeliverParams = ctx.parameter_cursor().get()?;
+    let deal = deal_of(host, params.id)?;
+    ensure!(ctx.sender() == Address::Account(deal.seller), EscrowError::NotSeller);
+    ensure!(deal.state.is_open(), EscrowError::NotFunded);
+    let at = ctx.metadata().slot_time();
+    // Late work would take away the buyer's refund after the deadline; an answer to a dispute would not, since the
+    // buyer already could not refund.
+    if deal.state != DealState::Disputed {
+        ensure!(at < deal.deadline, EscrowError::TooLate);
+    }
+
+    {
+        let mut stored = host.state_mut().deals.get_mut(&params.id).ok_or(EscrowError::NotFound)?;
+        stored.state = DealState::Delivered;
+        stored.delivered_at = Some(at);
+        stored.delivery = Some(params.hash);
+    }
+    logger.log(&Event::Delivered {
+        id: params.id,
+        seller: deal.seller,
+        hash: params.hash,
+        at,
+    })?;
+    Ok(())
+}
+
+/// The buyer rejects the delivered work during the review: the deal is `Disputed`, and the seller can no longer
+/// claim. Only the buyer, only while `Delivered` and before the review is over. Logs `Disputed`.
+#[receive(
+    contract = "playdeck_escrow",
+    name = "reject",
+    parameter = "u64",
+    error = "EscrowError",
+    mutable,
+    enable_logger
+)]
+fn reject(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Logger) -> EscrowResult<()> {
+    let id: u64 = ctx.parameter_cursor().get()?;
+    let deal = deal_of(host, id)?;
+    ensure!(ctx.sender() == Address::Account(deal.buyer), EscrowError::NotBuyer);
+    ensure!(deal.state.is_open(), EscrowError::NotFunded);
+    ensure!(deal.state == DealState::Delivered, EscrowError::NotDelivered);
+    // A review end past the end of time never comes, so the buyer may still reject.
+    if let Some(end) = review_end(&deal) {
+        ensure!(ctx.metadata().slot_time() < end, EscrowError::ReviewOver);
+    }
+    move_to(host, id, DealState::Disputed)?;
+    logger.log(&Event::Disputed { id, by: deal.buyer })?;
+    Ok(())
+}
+
+/// The buyer accepts the work: pay the deal's amount to the seller. Only the buyer, while the deal is open (funded,
+/// delivered or disputed). Logs `Released` with the buyer as `by`.
 #[receive(
     contract = "playdeck_escrow",
     name = "release",
@@ -244,23 +414,35 @@ fn release(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Logger) ->
     let id: u64 = ctx.parameter_cursor().get()?;
     let deal = deal_of(host, id)?;
     ensure!(ctx.sender() == Address::Account(deal.buyer), EscrowError::NotBuyer);
-    ensure!(deal.state == DealState::Funded, EscrowError::NotFunded);
-
-    // The state changes before the money moves. A transfer to an account runs no code, but the order keeps the
-    // deal from ever reading as funded once its money is gone.
-    settle(host, id, DealState::Released)?;
-    logger.log(&Event::Released {
-        id,
-        buyer: deal.buyer,
-        seller: deal.seller,
-        amount: deal.amount,
-    })?;
-    host.invoke_transfer(&deal.seller, deal.amount)?;
-    Ok(())
+    ensure!(deal.state.is_open(), EscrowError::NotFunded);
+    pay_seller(host, logger, id, &deal, deal.buyer)
 }
 
-/// Give the deal's amount back to the buyer: the seller at any time while funded, or the buyer once the block time
-/// has reached the deadline.
+/// The buyer neither accepted nor rejected a delivery: the seller takes the money once the review (3 days from the
+/// latest delivery) is over. Only the seller, only while `Delivered`, never while `Disputed`. Logs `Released` with
+/// the seller as `by`.
+#[receive(
+    contract = "playdeck_escrow",
+    name = "claim",
+    parameter = "u64",
+    error = "EscrowError",
+    mutable,
+    enable_logger
+)]
+fn claim(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Logger) -> EscrowResult<()> {
+    let id: u64 = ctx.parameter_cursor().get()?;
+    let deal = deal_of(host, id)?;
+    ensure!(ctx.sender() == Address::Account(deal.seller), EscrowError::NotSeller);
+    ensure!(deal.state.is_open(), EscrowError::NotFunded);
+    ensure!(deal.state != DealState::Disputed, EscrowError::InDispute);
+    ensure!(deal.state == DealState::Delivered, EscrowError::NotDelivered);
+    let end = review_end(&deal).ok_or(EscrowError::ReviewNotOver)?;
+    ensure!(ctx.metadata().slot_time() >= end, EscrowError::ReviewNotOver);
+    pay_seller(host, logger, id, &deal, deal.seller)
+}
+
+/// Give the deal's amount back to the buyer. The seller may at any time while the deal is open. The buyer may only
+/// while nothing was delivered (`Funded`), and only once the block time has reached the deadline. Logs `Refunded`.
 #[receive(
     contract = "playdeck_escrow",
     name = "refund",
@@ -276,21 +458,12 @@ fn refund(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Logger) -> 
         Address::Account(account) if account == deal.seller || account == deal.buyer => account,
         _ => return Err(EscrowError::NotSeller),
     };
-    ensure!(deal.state == DealState::Funded, EscrowError::NotFunded);
+    ensure!(deal.state.is_open(), EscrowError::NotFunded);
     if by == deal.buyer {
+        ensure!(deal.state == DealState::Funded, EscrowError::AlreadyDelivered);
         ensure!(ctx.metadata().slot_time() >= deal.deadline, EscrowError::TooEarly);
     }
-
-    settle(host, id, DealState::Refunded)?;
-    logger.log(&Event::Refunded {
-        id,
-        buyer: deal.buyer,
-        seller: deal.seller,
-        amount: deal.amount,
-        by,
-    })?;
-    host.invoke_transfer(&deal.buyer, deal.amount)?;
-    Ok(())
+    pay_buyer(host, logger, id, &deal, by)
 }
 
 /// One deal.

@@ -1,10 +1,12 @@
-import { Transaction, buildBasicAccountSigner, type AccountSigner } from '@concordium/web-sdk';
+import { AccountAddress, Transaction, buildBasicAccountSigner, type AccountSigner } from '@concordium/web-sdk';
 import { FakeRegistry, NOW } from '@linkgate/gate/testing';
 import { describe, expect, it } from 'vitest';
 
 import { createGateway } from '../src/app';
+import { canonicalAccount } from '../src/concordium';
 import {
     DAILY_PER_CALLER,
+    MAX_SPONSORED_AMOUNT,
     MAX_SPONSORED_ENERGY,
     REVOKE_CALLS,
     SPONSORED_CALLS,
@@ -21,6 +23,14 @@ import type { LogStore } from '../src/store';
 // Well-formed testnet accounts with no funds. The sponsor key is a fixed test key, never a real one.
 const OWNER = '3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s';
 const SPONSOR = '2y57FyMyqAfY7X1SuSWJ5VMt1Z3ZgxbKt9w5mGoTwqA7YcpbXr';
+
+/** Another address of the same account: the first 29 bytes kept, the last 3 changed, written out again in base58check. */
+function aliasOf(address: string, last: [number, number, number]): string {
+    const bytes = new Uint8Array(AccountAddress.toBuffer(AccountAddress.fromBase58(address)));
+    bytes.set(last, 29);
+    return AccountAddress.toBase58(AccountAddress.fromBuffer(bytes.buffer));
+}
+const SPONSOR_ALIAS = aliasOf(SPONSOR, [0xff, 0xfe, 0xfd]);
 const OTHER = '4UC8o4m8AgTxt5VBFMdLwMCwwJQVJwjesNzW7RPXkACynrULmd';
 const TEST_KEY = '22'.repeat(32);
 // Callers as the API names them: its keyed hash of the signed-in user, never the user id.
@@ -106,6 +116,8 @@ describe('the sponsor of owner transactions', () => {
         ['too much energy', call({ energy: MAX_SPONSORED_ENERGY + 1n }), 'at most'],
         ['a malformed sender', call({ sender: 'not-an-account' }), 'not a Concordium account address'],
         ['the sponsor itself', call({ sender: SPONSOR }), 'does not sponsor its own calls'],
+        ['an alias of the sponsor', call({ sender: SPONSOR_ALIAS }), 'does not sponsor its own calls'],
+        ['another alias of the sponsor', call({ sender: aliasOf(SPONSOR, [0, 0, 1]) }), 'does not sponsor its own calls'],
     ])('refuses %s without asking the node', async (_name, refused, reason) => {
         const { sponsor: s, asked } = sponsor();
         const answer = await s.sponsor(refused);
@@ -533,10 +545,17 @@ describe('the escrow of Playdeck Market', () => {
         return { sponsor: s, asked, store };
     }
 
-    it('adds open, release and refund of the one instance named, and nothing when none is named', () => {
+    it('adds the six owner calls of the one instance named, and nothing when none is named', () => {
         expect(sponsoredCalls(undefined)).toBe(SPONSORED_CALLS);
         const calls = sponsoredCalls(ESCROW);
-        expect([...(calls.get('13001,0') ?? [])].sort()).toEqual(['playdeck_escrow.open', 'playdeck_escrow.refund', 'playdeck_escrow.release']);
+        expect([...(calls.get('13001,0') ?? [])].sort()).toEqual([
+            'playdeck_escrow.claim',
+            'playdeck_escrow.deliver',
+            'playdeck_escrow.open',
+            'playdeck_escrow.refund',
+            'playdeck_escrow.reject',
+            'playdeck_escrow.release',
+        ]);
         expect(calls.get('12801,0')).toEqual(SPONSORED_CALLS.get('12801,0'));
         expect(calls.get('12802,0')).toEqual(SPONSORED_CALLS.get('12802,0'));
     });
@@ -555,15 +574,23 @@ describe('the escrow of Playdeck Market', () => {
         expect(BigInt(json.payload.amount)).toBe(40_000_000n);
     });
 
-    it('co-signs a release and a refund, which move no CCD of the sender', async () => {
+    it('co-signs a delivery, a release, a claim, a refund and a rejection, which move no CCD of the sender', async () => {
         const { sponsor: s } = escrowSponsor();
+        // DeliverParams: id 7, then the file's SHA-256.
+        expect((await s.sponsor(escrowCall('playdeck_escrow.deliver', { parameterHex: `0700000000000000${'ab'.repeat(32)}` }))).ok).toBe(true);
         expect((await s.sponsor(escrowCall('playdeck_escrow.release'))).ok).toBe(true);
+        expect((await s.sponsor(escrowCall('playdeck_escrow.claim'))).ok).toBe(true);
         expect((await s.sponsor(escrowCall('playdeck_escrow.refund'))).ok).toBe(true);
+        expect((await s.sponsor(escrowCall('playdeck_escrow.reject'))).ok).toBe(true);
     });
 
     it.each([
         ['CCD on a release', escrowCall('playdeck_escrow.release', { amount: 1n }), 'playdeck_escrow.release takes no CCD'],
         ['CCD on a refund', escrowCall('playdeck_escrow.refund', { amount: 1n }), 'takes no CCD'],
+        ['CCD on a delivery', escrowCall('playdeck_escrow.deliver', { amount: 1n }), 'playdeck_escrow.deliver takes no CCD'],
+        ['CCD on a claim', escrowCall('playdeck_escrow.claim', { amount: 1n }), 'playdeck_escrow.claim takes no CCD'],
+        ['CCD on a rejection', escrowCall('playdeck_escrow.reject', { amount: 1n }), 'playdeck_escrow.reject takes no CCD'],
+        ['a settlement, which the escrow has no entrypoint for', escrowCall('playdeck_escrow.settle'), 'playdeck_escrow.settle is not an owner call'],
         ['CCD on a registry call', call({ amount: 5n }), 'CIS-8004.register takes no CCD'],
         ['a read of the escrow', escrowCall('playdeck_escrow.view'), 'playdeck_escrow.view is not an owner call'],
         ['another escrow instance', escrowCall('playdeck_escrow.open', { contract: { index: 13002n, subindex: 0n }, amount: 1n }), 'only calls to the Concordium Key Registry'],
@@ -603,5 +630,52 @@ describe('the escrow of Playdeck Market', () => {
         for (const amount of ['-1', '1.5', 40, '', '0x10']) {
             expect(parseSponsorCall({ ...body, call: { ...body.call, amount_micro_ccd: amount } })).toBe('the call names an amount that is not a whole number of micro CCD');
         }
+    });
+});
+
+describe("the sponsor's own account", () => {
+    it('is the same account under every alias, and another account is not', () => {
+        expect(SPONSOR_ALIAS).not.toBe(SPONSOR);
+        expect(canonicalAccount(AccountAddress.fromBase58(SPONSOR_ALIAS))).toBe(canonicalAccount(AccountAddress.fromBase58(SPONSOR)));
+        expect(canonicalAccount(AccountAddress.fromBase58(OWNER))).not.toBe(canonicalAccount(AccountAddress.fromBase58(SPONSOR)));
+        // The alias is still a well-formed address of its own: only the account comparison catches it.
+        expect(AccountAddress.toBase58(AccountAddress.fromBase58(SPONSOR_ALIAS))).toBe(SPONSOR_ALIAS);
+    });
+
+    it('is refused as the sender of every escrow call, the paying open above all', async () => {
+        const store = new MemoryLogStore();
+        const { stub, asked } = node();
+        const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 11, 9, 9), LIMITS, record(store), sponsoredCalls({ index: 13001n, subindex: 0n }));
+        for (const receiveName of ['open', 'deliver', 'reject', 'release', 'claim', 'refund'].map((name) => `playdeck_escrow.${name}`)) {
+            for (const sender of [SPONSOR, SPONSOR_ALIAS]) {
+                const answer = await s.sponsor(
+                    call({ contract: { index: 13001n, subindex: 0n }, receiveName, sender, ...(receiveName === 'playdeck_escrow.open' ? { amount: 40_000_000n } : {}) })
+                );
+                expect(answer, `${receiveName} from ${sender}`).toMatchObject({ ok: false, status: 403, reason: 'the sponsor does not sponsor its own calls' });
+            }
+        }
+        expect(asked).toHaveLength(0);
+    });
+
+    it('still co-signs for a sponsor that was set up by one of its aliases', async () => {
+        const { stub } = node();
+        const s = new Sponsor(SPONSOR_ALIAS, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 11, 9, 9), LIMITS, record());
+        expect(await s.sponsor(call({ sender: SPONSOR }))).toMatchObject({ ok: false, reason: 'the sponsor does not sponsor its own calls' });
+        expect((await s.sponsor(call())).ok).toBe(true);
+    });
+});
+
+describe('the escrow amount cap', () => {
+    const ESCROW = { index: 13001n, subindex: 0n };
+    const open = (amount: bigint): SponsorCall => call({ contract: ESCROW, receiveName: 'playdeck_escrow.open', amount, energy: 5_000n });
+
+    it('co-signs an open of up to 1,000 CCD and refuses one above, without asking the node', async () => {
+        const { stub, asked } = node();
+        const s = new Sponsor(SPONSOR, buildBasicAccountSigner(TEST_KEY), stub, () => Date.UTC(2026, 11, 9, 9), LIMITS, record(), sponsoredCalls(ESCROW));
+        expect(MAX_SPONSORED_AMOUNT).toBe(1_000_000_000n);
+        expect((await s.sponsor(open(MAX_SPONSORED_AMOUNT))).ok).toBe(true);
+        const before = asked.length;
+        expect(await s.sponsor(open(MAX_SPONSORED_AMOUNT + 1n))).toMatchObject({ ok: false, status: 403, reason: 'a sponsored escrow payment may carry at most 1000 CCD' });
+        expect(asked).toHaveLength(before);
     });
 });

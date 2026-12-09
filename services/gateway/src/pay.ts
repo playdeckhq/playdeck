@@ -1,5 +1,5 @@
 
-import { buildAccountSigner, parseWallet } from '@concordium/web-sdk';
+import { AccountAddress, buildAccountSigner, parseWallet } from '@concordium/web-sdk';
 import { Cbor, CborAccountAddress, CborMemo, TokenAmount } from '@concordium/web-sdk/plt';
 import { CONCORDIUM_TESTNET_CAIP2, getConcordiumGrpcUrl, parseGrpcUrl, toConcordiumFacilitatorSigner } from '@x402/concordium';
 import { ExactConcordiumScheme as FacilitatorScheme } from '@x402/concordium/exact/facilitator';
@@ -9,6 +9,7 @@ import type { PaymentPayload } from '@x402/core/types';
 import { x402ResourceServer, type FacilitatorClient } from '@x402/core/server';
 import { paymentMiddleware } from '@x402/hono';
 import type { MiddlewareHandler } from 'hono';
+import { canonicalAccount } from './concordium';
 import { walletExport } from './settings';
 import { ConcordiumTokens, DECIMALS, notListed, unitOf, type TokenReader, type Unit } from './tokens';
 
@@ -51,7 +52,7 @@ export async function sponsoredFacilitator(
         settle: (payload, requirements) => facilitator.settle(payload, requirements),
         getSupported: async () => facilitator.getSupported() as Awaited<ReturnType<FacilitatorClient['getSupported']>>,
     };
-    const listed = withAllowList(client, tokens);
+    const listed = withAllowList(withoutOwnPayments(client, sponsor), tokens);
     return { sponsor, client: policy === undefined ? listed : withSpendPolicy(listed, policy) };
 }
 
@@ -354,6 +355,37 @@ export function withSpendPolicy(client: FacilitatorClient, policy: SpendPolicy):
                 return { success: false, errorReason: 'spend_not_approved', errorMessage: verdict.reason, transaction: '', network: requirements.network, payer: verdict.payer };
             }
             return client.settle(payload, requirements);
+        },
+        getSupported: () => client.getSupported(),
+    };
+}
+
+/**
+ * A facilitator that never co-signs a payment from its own account, under any alias of it. The sponsor's signature
+ * on a transaction whose sender is the sponsor would be all the chain needs to move the sponsor's own funds.
+ */
+export function withoutOwnPayments(client: FacilitatorClient, sponsor: string): FacilitatorClient {
+    const self = canonicalAccount(AccountAddress.fromBase58(sponsor));
+    const ownPayment = (payload: PaymentPayload): { own: boolean; payer: string } => {
+        const terms = spendTermsOf(payload);
+        // A payer that cannot be read cannot be told apart from the sponsor: not co-signed.
+        if (terms === null) return { own: true, payer: '' };
+        try {
+            return { own: canonicalAccount(AccountAddress.fromBase58(terms.payer)) === self, payer: terms.payer };
+        } catch {
+            // Not an account address at all; the chain would refuse it, and so does this.
+            return { own: true, payer: terms.payer };
+        }
+    };
+    return {
+        verify: async (payload, requirements) => {
+            const { own, payer } = ownPayment(payload);
+            return own ? { isValid: false, invalidReason: 'sponsor_cannot_pay', payer } : client.verify(payload, requirements);
+        },
+        settle: async (payload, requirements) => {
+            const { own, payer } = ownPayment(payload);
+            if (!own) return client.settle(payload, requirements);
+            return { success: false, errorReason: 'sponsor_cannot_pay', errorMessage: 'the fee sponsor does not pay from its own account', transaction: '', network: requirements.network, payer };
         },
         getSupported: () => client.getSupported(),
     };

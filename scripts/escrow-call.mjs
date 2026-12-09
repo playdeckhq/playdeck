@@ -1,7 +1,10 @@
 // One call to Playdeck Market's escrow on Concordium TESTNET, signed with a test account, for a live check by hand.
 //
 //   node scripts/escrow-call.mjs open    --export <buyer export>  --contract 13339,0 --seller <account> --listing dl_… --amount <micro CCD> [--days 7]
+//   node scripts/escrow-call.mjs deliver --export <seller export> --contract 13339,0 --id <deal id> --file <delivered file>   (or --hash <sha-256 hex>)
+//   node scripts/escrow-call.mjs reject  --export <buyer export>  --contract 13339,0 --id <deal id>
 //   node scripts/escrow-call.mjs release --export <buyer export>  --contract 13339,0 --id <deal id>
+//   node scripts/escrow-call.mjs claim   --export <seller export> --contract 13339,0 --id <deal id>
 //   node scripts/escrow-call.mjs refund  --export <buyer or seller export> --contract 13339,0 --id <deal id>
 //   node scripts/escrow-call.mjs view    --contract 13339,0 --id <deal id>
 //
@@ -22,7 +25,21 @@ import {
     parseWallet,
 } from '@concordium/web-sdk';
 
-import { argumentsOf, CONTRACT_NAME, decodeDealView, decodeEvent, errorName, idParameterHex, instanceOf, openParameterHex, testnetExport } from './escrow-codec.mjs';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+
+import {
+    argumentsOf,
+    CONTRACT_NAME,
+    decodeDealView,
+    decodeEvent,
+    deliverParameterHex,
+    errorName,
+    idParameterHex,
+    instanceOf,
+    openParameterHex,
+    testnetExport,
+} from './escrow-codec.mjs';
 import { client } from './lib/concordium.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -72,7 +89,8 @@ function command() {
 }
 
 const { named, action, contract } = command();
-if (!['open', 'release', 'refund', 'view'].includes(action)) fail('the first word must be open, release, refund or view (see the top of this file)');
+const ACTIONS = ['open', 'deliver', 'reject', 'release', 'claim', 'refund', 'view'];
+if (!ACTIONS.includes(action)) fail(`the first word must be one of ${ACTIONS.join(', ')} (see the top of this file)`);
 
 try {
     if (action === 'view') {
@@ -91,6 +109,11 @@ try {
         amount = whole(named.amount, 'amount');
         const days = named.days === undefined ? BigInt(DEFAULT_DAYS) : whole(named.days, 'days');
         parameterHex = openParameterHex({ seller: named.seller, listing: named.listing, deadlineMs: Date.now() + Number(days) * DAY_MS });
+    } else if (action === 'deliver') {
+        if ((named.file === undefined) === (named.hash === undefined)) fail('deliver needs one of --file or --hash');
+        const hashHex = named.hash ?? createHash('sha256').update(await readFile(named.file)).digest('hex');
+        console.log(`delivering the file with SHA-256 ${hashHex}`);
+        parameterHex = deliverParameterHex(whole(named.id, 'id'), hashHex);
     } else {
         parameterHex = idParameterHex(whole(named.id, 'id'));
     }

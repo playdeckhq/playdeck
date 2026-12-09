@@ -19,6 +19,17 @@ import { walletExport } from './settings';
 
 export const NODE_URL = 'https://grpc.testnet.concordium.com';
 export const NODE_PORT = 20000;
+/**
+ * The bytes of an account address that name the account. Concordium accounts have aliases: addresses that share the
+ * first 29 bytes and differ in the last 3 are the same account, with the same keys and balance.
+ */
+const ACCOUNT_IDENTITY_BYTES = 29;
+
+/** The account an address names, the same for every alias of it. Compare accounts with this, never as strings. */
+export function canonicalAccount(address: AccountAddress.Type): string {
+    return Buffer.from(AccountAddress.toBuffer(address)).subarray(0, ACCOUNT_IDENTITY_BYTES).toString('hex');
+}
+
 /** A transaction is final in a few seconds. This leaves room for a slow node. */
 const TRANSACTION_LIFETIME_MS = 6 * 60 * 1000;
 

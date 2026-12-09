@@ -1,6 +1,6 @@
 //! Tests of `playdeck_escrow` against the module as built: run `cargo concordium test --out concordium_out/module.wasm.v1`.
 use concordium_smart_contract_testing::*;
-use concordium_std::{to_bytes, Deserial};
+use concordium_std::{to_bytes, Deserial, HashSha2256};
 use playdeck_escrow::*;
 
 const BUYER: AccountAddress = AccountAddress([1; 32]);
@@ -15,6 +15,8 @@ const NOW_MS: u64 = 1_796_774_400_000;
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 const LISTING: &str = "lst_0123456789abcdef";
 const PRICE: Amount = Amount::from_ccd(40);
+const FILE: HashSha2256 = HashSha2256([0xab; 32]);
+const REVISED: HashSha2256 = HashSha2256([0xcd; 32]);
 
 struct Market {
     chain: Chain,
@@ -88,6 +90,34 @@ impl Market {
         self.call(Address::Account(by), by, "refund", Amount::zero(), OwnedParameter::from_serial(&id).expect("parameter"))
     }
 
+    fn deliver(&mut self, by: AccountAddress, id: u64, hash: HashSha2256) -> Result<ContractInvokeSuccess, ContractInvokeError> {
+        self.call(Address::Account(by), by, "deliver", Amount::zero(), OwnedParameter::from_serial(&DeliverParams { id, hash }).expect("parameter"))
+    }
+
+    fn claim(&mut self, by: AccountAddress, id: u64) -> Result<ContractInvokeSuccess, ContractInvokeError> {
+        self.call(Address::Account(by), by, "claim", Amount::zero(), OwnedParameter::from_serial(&id).expect("parameter"))
+    }
+
+    fn reject(&mut self, by: AccountAddress, id: u64) -> Result<ContractInvokeSuccess, ContractInvokeError> {
+        self.call(Address::Account(by), by, "reject", Amount::zero(), OwnedParameter::from_serial(&id).expect("parameter"))
+    }
+
+    /// A deal delivered and then rejected by the buyer.
+    fn disputed(&mut self) -> u64 {
+        let id = self.open(PRICE);
+        self.deliver(SELLER, id, FILE).expect("deliver");
+        self.reject(BUYER, id).expect("reject");
+        id
+    }
+
+    fn state_of(&self, id: u64) -> Result<DealState, EscrowError> {
+        self.view(id).map(|deal| deal.state)
+    }
+
+    fn wait(&mut self, millis: u64) {
+        self.chain.tick_block_time(Duration::from_millis(millis)).expect("time moves");
+    }
+
     fn read<T: Deserial>(&self, entrypoint: &str, message: OwnedParameter) -> Result<T, EscrowError> {
         let answer = self.chain.contract_invoke(
             STRANGER,
@@ -122,13 +152,13 @@ impl Market {
         self.chain.account_balance_available(account).expect("the account exists")
     }
 
-    /// The invariant: the escrow holds exactly the sum of its funded deals.
+    /// The invariant: the escrow holds exactly the sum of its open (funded, delivered or disputed) deals.
     fn assert_holds_funded(&self) {
-        let funded = (0..self.count())
+        let open = (0..self.count())
             .map(|id| self.view(id).expect("every id below count is a deal"))
-            .filter(|deal| deal.state == DealState::Funded)
+            .filter(|deal| deal.state.is_open())
             .fold(Amount::zero(), |sum, deal| sum + deal.amount);
-        assert_eq!(self.balance(), funded, "the escrow's balance must equal the sum of funded deals");
+        assert_eq!(self.balance(), open, "the escrow's balance must equal the sum of funded, delivered and disputed deals");
     }
 }
 
@@ -157,11 +187,21 @@ fn happy_path_open_then_release_pays_the_seller() {
     assert_eq!(market.balance(), PRICE);
     assert_eq!(
         market.view(id),
-        Ok(DealView { id, buyer: BUYER, seller: SELLER, amount: PRICE, listing: LISTING.to_string(), deadline: days_from_now(14), state: DealState::Funded })
+        Ok(DealView {
+            id,
+            buyer: BUYER,
+            seller: SELLER,
+            amount: PRICE,
+            listing: LISTING.to_string(),
+            deadline: days_from_now(14),
+            state: DealState::Funded,
+            delivered_at: None,
+            delivery: None,
+        })
     );
 
     let released = market.release(BUYER, id).expect("release");
-    assert_eq!(events(&released), vec![Event::Released { id, buyer: BUYER, seller: SELLER, amount: PRICE }]);
+    assert_eq!(events(&released), vec![Event::Released { id, buyer: BUYER, seller: SELLER, amount: PRICE, by: BUYER }]);
     assert_eq!(market.balance(), Amount::zero());
     assert_eq!(market.account(SELLER), seller_before + PRICE);
     assert_eq!(market.view(id).map(|deal| deal.state), Ok(DealState::Released));
@@ -323,15 +363,18 @@ fn a_contract_cannot_be_the_buyer() {
 fn only_open_takes_ccd() {
     let mut market = market();
     let id = market.open(PRICE);
-    for entrypoint in ["release", "refund", "view", "viewMany", "count"] {
-        let message = if entrypoint == "viewMany" {
-            OwnedParameter::from_serial(&vec![id]).expect("parameter")
-        } else {
-            OwnedParameter::from_serial(&id).expect("parameter")
+    for entrypoint in ["deliver", "reject", "release", "claim", "refund", "view", "viewMany", "count"] {
+        let message = match entrypoint {
+            "viewMany" => OwnedParameter::from_serial(&vec![id]).expect("parameter"),
+            "deliver" => OwnedParameter::from_serial(&DeliverParams { id, hash: FILE }).expect("parameter"),
+            _ => OwnedParameter::from_serial(&id).expect("parameter"),
         };
         let refused = market.call(Address::Account(BUYER), BUYER, entrypoint, Amount::from_ccd(1), message);
         assert!(refused.is_err(), "{entrypoint} must not take CCD");
     }
+    // The seller cannot send CCD with a delivery either.
+    let message = OwnedParameter::from_serial(&DeliverParams { id, hash: FILE }).expect("parameter");
+    assert!(market.call(Address::Account(SELLER), SELLER, "deliver", Amount::from_ccd(1), message).is_err());
     assert_eq!(market.balance(), PRICE);
 }
 
@@ -398,18 +441,29 @@ impl Steps {
 }
 
 #[test]
-fn balance_equals_funded_deals_after_every_step_of_a_random_sequence() {
+fn balance_equals_open_deals_after_every_step_of_a_random_sequence() {
     let parties = [BUYER, SELLER, STRANGER, OTHER_BUYER];
     for seed in [0x9E37_79B9_7F4A_7C15_u64, 42, 7_777_777, 0xDEAD_BEEF] {
         let mut market = market();
         let mut steps = Steps(seed);
         let mut succeeded = 0;
-        for _ in 0..200 {
-            let actor = parties[steps.below(parties.len() as u64) as usize];
+        let mut seen: Vec<DealState> = Vec::new();
+        for _ in 0..500 {
             let count = market.count();
             // Some ids past the end, so refusals for unknown deals are part of the sequence too.
             let id = steps.below(count + 2);
-            let worked = match steps.below(5) {
+            // Half the time someone the deal names, so calls that need the right party get made often enough; the
+            // other half anyone, so refusals are part of the sequence too.
+            let named: Vec<AccountAddress> = market
+                .view(id)
+                .map(|deal| vec![deal.buyer, deal.seller])
+                .unwrap_or_default();
+            let actor = if !named.is_empty() && steps.below(2) == 0 {
+                named[steps.below(named.len() as u64) as usize]
+            } else {
+                parties[steps.below(parties.len() as u64) as usize]
+            };
+            let worked = match steps.below(10) {
                 0 | 1 => {
                     let seller = parties[steps.below(parties.len() as u64) as usize];
                     // Zero now and then, which must be refused.
@@ -421,8 +475,11 @@ fn balance_equals_funded_deals_after_every_step_of_a_random_sequence() {
                 }
                 2 => market.release(actor, id).is_ok(),
                 3 => market.refund(actor, id).is_ok(),
+                4 | 5 => market.deliver(actor, id, HashSha2256([steps.below(256) as u8; 32])).is_ok(),
+                6 => market.claim(actor, id).is_ok(),
+                7 | 8 => market.reject(actor, id).is_ok(),
                 _ => {
-                    market.chain.tick_block_time(Duration::from_millis(steps.below(3 * DAY_MS))).expect("time moves");
+                    market.wait(steps.below(2 * DAY_MS));
                     false
                 }
             };
@@ -430,8 +487,16 @@ fn balance_equals_funded_deals_after_every_step_of_a_random_sequence() {
                 succeeded += 1;
             }
             market.assert_holds_funded();
+            for state in (0..market.count()).filter_map(|id| market.state_of(id).ok()) {
+                if !seen.contains(&state) {
+                    seen.push(state);
+                }
+            }
         }
         assert!(succeeded > 50, "seed {seed}: the sequence should exercise successful calls, got {succeeded}");
+        for kind in [DealState::Funded, DealState::Delivered, DealState::Disputed, DealState::Released, DealState::Refunded] {
+            assert!(seen.contains(&kind), "seed {seed}: the sequence should reach a deal {kind:?}");
+        }
     }
 }
 
@@ -443,10 +508,25 @@ fn every_paying_call_fits_the_sponsors_energy_cap() {
     let longest = "a".repeat(MAX_LISTING_BYTES);
     let opened = market.open_with(BUYER, PRICE, &params(SELLER, &longest, days_from_now(14))).expect("open");
     let id = opened.parse_return_value::<u64>().expect("an id");
+    let delivered = market.deliver(SELLER, id, FILE).expect("deliver");
     let released = market.release(BUYER, id).expect("release");
     let other = market.open(PRICE);
     let refunded = market.refund(SELLER, other).expect("refund");
-    for (name, used) in [("open", opened.energy_used), ("release", released.energy_used), ("refund", refunded.energy_used)] {
+    let third = market.open(PRICE);
+    market.deliver(SELLER, third, FILE).expect("deliver");
+    market.wait(REVIEW_DAYS * DAY_MS);
+    let claimed = market.claim(SELLER, third).expect("claim");
+    let fourth = market.open(PRICE);
+    market.deliver(SELLER, fourth, FILE).expect("deliver");
+    let rejected = market.reject(BUYER, fourth).expect("reject");
+    for (name, used) in [
+        ("open", opened.energy_used),
+        ("deliver", delivered.energy_used),
+        ("release", released.energy_used),
+        ("claim", claimed.energy_used),
+        ("refund", refunded.energy_used),
+        ("reject", rejected.energy_used),
+    ] {
         println!("{name} used {} energy", used.energy);
         assert!(used < cap, "{name} used {} energy", used.energy);
     }
@@ -474,13 +554,261 @@ fn wire_format_is_what_the_gateway_reads() {
 
     let opened = Event::Opened { id: 7, buyer, seller, amount, listing: listing.clone(), deadline };
     assert_eq!(hex(&to_bytes(&opened)), format!("00{id_hex}{ones}{twos}{amount_hex}{listing_hex}{deadline_hex}"));
-    let released = Event::Released { id: 7, buyer, seller, amount };
-    assert_eq!(hex(&to_bytes(&released)), format!("01{id_hex}{ones}{twos}{amount_hex}"));
+    let released = Event::Released { id: 7, buyer, seller, amount, by: buyer };
+    assert_eq!(hex(&to_bytes(&released)), format!("01{id_hex}{ones}{twos}{amount_hex}{ones}"));
     let refunded = Event::Refunded { id: 7, buyer, seller, amount, by: seller };
     assert_eq!(hex(&to_bytes(&refunded)), format!("02{id_hex}{ones}{twos}{amount_hex}{twos}"));
-    let view = DealView { id: 7, buyer, seller, amount, listing: listing.clone(), deadline, state: DealState::Released };
-    assert_eq!(hex(&to_bytes(&view)), format!("{id_hex}{ones}{twos}{amount_hex}{listing_hex}{deadline_hex}01"));
+    let hash = HashSha2256([0xab; 32]);
+    let hash_hex = "ab".repeat(32);
+    let at = Timestamp::from_timestamp_millis(1_797_552_000_000);
+    let at_hex = "00cc7286a2010000";
+    let delivered = Event::Delivered { id: 7, seller, hash, at };
+    assert_eq!(hex(&to_bytes(&delivered)), format!("03{id_hex}{twos}{hash_hex}{at_hex}"));
+    let view = DealView { id: 7, buyer, seller, amount, listing: listing.clone(), deadline, state: DealState::Released, delivered_at: None, delivery: None };
+    assert_eq!(hex(&to_bytes(&view)), format!("{id_hex}{ones}{twos}{amount_hex}{listing_hex}{deadline_hex}010000"));
+    let view = DealView {
+        id: 7,
+        buyer,
+        seller,
+        amount,
+        listing: listing.clone(),
+        deadline,
+        state: DealState::Disputed,
+        delivered_at: Some(at),
+        delivery: Some(hash),
+    };
+    assert_eq!(hex(&to_bytes(&view)), format!("{id_hex}{ones}{twos}{amount_hex}{listing_hex}{deadline_hex}0401{at_hex}01{hash_hex}"));
+    assert_eq!(hex(&to_bytes(&DeliverParams { id: 7, hash })), format!("{id_hex}{hash_hex}"));
+    assert_eq!(hex(&to_bytes(&Event::Disputed { id: 7, by: buyer })), format!("04{id_hex}{ones}"));
     let open = OpenParams { seller, listing, deadline };
     assert_eq!(hex(&to_bytes(&open)), format!("{twos}{listing_hex}{deadline_hex}"));
     assert_eq!(hex(&to_bytes(&7u64)), id_hex);
+}
+
+#[test]
+fn the_seller_delivers_and_the_deal_records_the_file_and_the_time() {
+    let mut market = market();
+    let id = market.open(PRICE);
+    market.wait(DAY_MS);
+    let at = market.chain.block_time();
+    let delivered = market.deliver(SELLER, id, FILE).expect("deliver");
+    assert_eq!(events(&delivered), vec![Event::Delivered { id, seller: SELLER, hash: FILE, at }]);
+    let deal = market.view(id).expect("the deal");
+    assert_eq!((deal.state, deal.delivered_at, deal.delivery), (DealState::Delivered, Some(at), Some(FILE)));
+    // Delivering moves no money.
+    assert_eq!(market.balance(), PRICE);
+    assert!(delivered.account_transfers().next().is_none());
+}
+
+#[test]
+fn only_the_seller_delivers_and_only_while_the_deal_is_open() {
+    let mut market = market();
+    let id = market.open(PRICE);
+    for who in [BUYER, STRANGER] {
+        assert_eq!(refusal(&market.deliver(who, id, FILE).expect_err("not the seller")), EscrowError::NotSeller);
+    }
+    assert_eq!(market.state_of(id), Ok(DealState::Funded));
+    assert_eq!(refusal(&market.deliver(SELLER, 99, FILE).expect_err("no deal")), EscrowError::NotFound);
+
+    market.release(BUYER, id).expect("release");
+    assert_eq!(refusal(&market.deliver(SELLER, id, FILE).expect_err("after release")), EscrowError::NotFunded);
+    let cancelled = market.open(PRICE);
+    market.refund(SELLER, cancelled).expect("cancel");
+    assert_eq!(refusal(&market.deliver(SELLER, cancelled, FILE).expect_err("after refund")), EscrowError::NotFunded);
+}
+
+#[test]
+fn a_revised_file_replaces_the_first_and_restarts_the_review() {
+    let mut market = market();
+    let id = market.open(PRICE);
+    market.deliver(SELLER, id, FILE).expect("deliver");
+    market.wait(2 * DAY_MS);
+    let revised_at = market.chain.block_time();
+    let revised = market.deliver(SELLER, id, REVISED).expect("deliver again");
+    assert_eq!(events(&revised), vec![Event::Delivered { id, seller: SELLER, hash: REVISED, at: revised_at }]);
+    let deal = market.view(id).expect("the deal");
+    assert_eq!((deal.state, deal.delivered_at, deal.delivery), (DealState::Delivered, Some(revised_at), Some(REVISED)));
+    // Three days after the first file but not after the revised one: the review is not over.
+    market.wait(DAY_MS + 1);
+    assert_eq!(refusal(&market.claim(SELLER, id).expect_err("review restarted")), EscrowError::ReviewNotOver);
+    market.wait(2 * DAY_MS);
+    market.claim(SELLER, id).expect("three days after the revised file");
+}
+
+/// The hole escrow v2 closes: with v1 a buyer could download the work, wait out the deadline and take the money back.
+#[test]
+fn a_buyer_cannot_refund_delivered_work_even_after_the_deadline() {
+    let mut market = market();
+    let id = market.open(PRICE);
+    market.deliver(SELLER, id, FILE).expect("deliver");
+    assert_eq!(refusal(&market.refund(BUYER, id).expect_err("before the deadline")), EscrowError::AlreadyDelivered);
+    market.wait(30 * DAY_MS);
+    assert_eq!(refusal(&market.refund(BUYER, id).expect_err("after the deadline")), EscrowError::AlreadyDelivered);
+    assert_eq!(market.balance(), PRICE);
+    assert_eq!(market.state_of(id), Ok(DealState::Delivered));
+}
+
+#[test]
+fn work_cannot_be_delivered_from_the_deadline_on() {
+    let mut market = market();
+    let id = market.open(PRICE);
+    market.wait(14 * DAY_MS - 1);
+    market.deliver(SELLER, id, FILE).expect("a millisecond before the deadline");
+    market.wait(1);
+    // At the deadline a revised file is too late as well: it would restart the review on the seller's say.
+    assert_eq!(refusal(&market.deliver(SELLER, id, REVISED).expect_err("at the deadline")), EscrowError::TooLate);
+    let late = market.open_with(BUYER, PRICE, &params(SELLER, LISTING, days_from_now(15))).expect("open").parse_return_value::<u64>().expect("an id");
+    market.wait(DAY_MS);
+    assert_eq!(refusal(&market.deliver(SELLER, late, FILE).expect_err("after the deadline")), EscrowError::TooLate);
+    // Late work cannot take away the buyer's refund.
+    market.refund(BUYER, late).expect("refund after the deadline");
+    assert_eq!(market.balance(), PRICE);
+}
+
+#[test]
+fn the_buyer_releases_delivered_work_at_once() {
+    let mut market = market();
+    let id = market.open(PRICE);
+    market.deliver(SELLER, id, FILE).expect("deliver");
+    let seller_before = market.account(SELLER);
+    let released = market.release(BUYER, id).expect("release");
+    assert_eq!(events(&released), vec![Event::Released { id, buyer: BUYER, seller: SELLER, amount: PRICE, by: BUYER }]);
+    assert_eq!(market.account(SELLER), seller_before + PRICE);
+    let deal = market.view(id).expect("the deal");
+    // The delivered file stays on record after the deal ends.
+    assert_eq!((deal.state, deal.delivery), (DealState::Released, Some(FILE)));
+    assert_eq!(refusal(&market.claim(SELLER, id).expect_err("already paid")), EscrowError::NotFunded);
+}
+
+#[test]
+fn the_seller_may_still_refund_delivered_work() {
+    let mut market = market();
+    let id = market.open(PRICE);
+    market.deliver(SELLER, id, FILE).expect("deliver");
+    let buyer_before = market.account(BUYER);
+    let refunded = market.refund(SELLER, id).expect("the seller gives it back");
+    assert_eq!(events(&refunded), vec![Event::Refunded { id, buyer: BUYER, seller: SELLER, amount: PRICE, by: SELLER }]);
+    assert_eq!(market.account(BUYER), buyer_before + PRICE);
+    assert_eq!(refusal(&market.claim(SELLER, id).expect_err("refunded")), EscrowError::NotFunded);
+}
+
+#[test]
+fn the_seller_claims_once_the_review_is_over() {
+    let mut market = market();
+    let id = market.open(PRICE);
+    assert_eq!(refusal(&market.claim(SELLER, id).expect_err("nothing delivered")), EscrowError::NotDelivered);
+    market.deliver(SELLER, id, FILE).expect("deliver");
+    for who in [BUYER, STRANGER] {
+        assert_eq!(refusal(&market.claim(who, id).expect_err("not the seller")), EscrowError::NotSeller);
+    }
+    assert_eq!(refusal(&market.claim(SELLER, id).expect_err("at once")), EscrowError::ReviewNotOver);
+    market.wait(REVIEW_DAYS * DAY_MS - 1);
+    assert_eq!(refusal(&market.claim(SELLER, id).expect_err("a millisecond early")), EscrowError::ReviewNotOver);
+    market.wait(1);
+    let seller_before = market.account(SELLER);
+    let claimed = market.claim(SELLER, id).expect("claim when the review is over");
+    assert_eq!(events(&claimed), vec![Event::Released { id, buyer: BUYER, seller: SELLER, amount: PRICE, by: SELLER }]);
+    assert_eq!(market.account(SELLER), seller_before + PRICE - claimed.transaction_fee);
+    assert_eq!(claimed.account_transfers().collect::<Vec<_>>(), vec![(market.escrow, PRICE, SELLER)]);
+    assert_eq!(market.balance(), Amount::zero());
+    assert_eq!(market.state_of(id), Ok(DealState::Released));
+    assert_eq!(refusal(&market.claim(SELLER, id).expect_err("again")), EscrowError::NotFunded);
+    assert_eq!(refusal(&market.release(BUYER, id).expect_err("after the claim")), EscrowError::NotFunded);
+}
+
+#[test]
+fn unknown_ids_are_not_found_by_the_new_entrypoints() {
+    let mut market = market();
+    assert_eq!(refusal(&market.claim(SELLER, 7).expect_err("no deal")), EscrowError::NotFound);
+    let refused = market.call(Address::Account(SELLER), SELLER, "deliver", Amount::zero(), OwnedParameter::from_serial(&7u64).expect("parameter")).expect_err("short");
+    assert_eq!(refusal(&refused), EscrowError::ParseParams);
+}
+
+#[test]
+fn the_buyer_rejects_during_the_review_only() {
+    let mut market = market();
+    let id = market.open(PRICE);
+    assert_eq!(refusal(&market.reject(BUYER, id).expect_err("nothing delivered")), EscrowError::NotDelivered);
+    market.deliver(SELLER, id, FILE).expect("deliver");
+    for who in [SELLER, STRANGER] {
+        assert_eq!(refusal(&market.reject(who, id).expect_err("not the buyer")), EscrowError::NotBuyer);
+    }
+    market.wait(REVIEW_DAYS * DAY_MS - 1);
+    let rejected = market.reject(BUYER, id).expect("the last millisecond of the review");
+    assert_eq!(events(&rejected), vec![Event::Disputed { id, by: BUYER }]);
+    assert_eq!(market.state_of(id), Ok(DealState::Disputed));
+    assert_eq!(refusal(&market.reject(BUYER, id).expect_err("already disputed")), EscrowError::NotDelivered);
+    assert_eq!(market.balance(), PRICE);
+    assert!(rejected.account_transfers().next().is_none());
+
+    let late = market.open(PRICE);
+    market.deliver(SELLER, late, FILE).expect("deliver");
+    market.wait(REVIEW_DAYS * DAY_MS);
+    assert_eq!(refusal(&market.reject(BUYER, late).expect_err("review over")), EscrowError::ReviewOver);
+    market.claim(SELLER, late).expect("the seller claims");
+    assert_eq!(refusal(&market.reject(BUYER, late).expect_err("paid out")), EscrowError::NotFunded);
+}
+
+/// The second hole: with only `claim`, a seller could deliver junk and take the money after three days.
+#[test]
+fn a_disputed_deal_cannot_be_claimed_or_refunded_by_the_buyer() {
+    let mut market = market();
+    let id = market.open(PRICE);
+    market.deliver(SELLER, id, FILE).expect("junk");
+    market.reject(BUYER, id).expect("reject");
+    market.wait(30 * DAY_MS);
+    assert_eq!(refusal(&market.claim(SELLER, id).expect_err("disputed")), EscrowError::InDispute);
+    assert_eq!(refusal(&market.refund(BUYER, id).expect_err("disputed")), EscrowError::AlreadyDelivered);
+    // There is no arbiter: the money stays locked until one side gives in.
+    assert_eq!(market.balance(), PRICE);
+    assert_eq!(market.state_of(id), Ok(DealState::Disputed));
+}
+
+#[test]
+fn either_side_can_give_in_on_a_disputed_deal() {
+    let mut market = market();
+    let released = market.disputed();
+    let seller_before = market.account(SELLER);
+    market.release(BUYER, released).expect("the buyer gives in");
+    assert_eq!(market.account(SELLER), seller_before + PRICE);
+
+    let refunded = market.disputed();
+    let buyer_before = market.account(BUYER);
+    let back = market.refund(SELLER, refunded).expect("the seller gives in");
+    assert_eq!(events(&back), vec![Event::Refunded { id: refunded, buyer: BUYER, seller: SELLER, amount: PRICE, by: SELLER }]);
+    assert_eq!(market.account(BUYER), buyer_before + PRICE);
+    assert_eq!(market.balance(), Amount::zero());
+}
+
+#[test]
+fn the_seller_answers_a_dispute_with_new_work_even_after_the_deadline() {
+    let mut market = market();
+    let id = market.disputed();
+    market.wait(20 * DAY_MS);
+    let at = market.chain.block_time();
+    let answered = market.deliver(SELLER, id, REVISED).expect("a new file for the dispute");
+    assert_eq!(events(&answered), vec![Event::Delivered { id, seller: SELLER, hash: REVISED, at }]);
+    let deal = market.view(id).expect("the deal");
+    assert_eq!((deal.state, deal.delivered_at, deal.delivery), (DealState::Delivered, Some(at), Some(REVISED)));
+    // A new review: the buyer may reject again within it, and only after it may the seller claim.
+    assert_eq!(refusal(&market.claim(SELLER, id).expect_err("new review")), EscrowError::ReviewNotOver);
+    market.reject(BUYER, id).expect("reject again");
+    market.deliver(SELLER, id, FILE).expect("and again");
+    market.wait(REVIEW_DAYS * DAY_MS);
+    market.claim(SELLER, id).expect("the buyer let the third review pass");
+    assert_eq!(market.balance(), Amount::zero());
+}
+
+/// No entrypoint lets anyone but the two sides decide a deal: a third account cannot move a disputed payment.
+#[test]
+fn nobody_else_can_end_a_dispute() {
+    let mut market = market();
+    let id = market.disputed();
+    market.wait(30 * DAY_MS);
+    assert_eq!(refusal(&market.release(STRANGER, id).expect_err("a stranger")), EscrowError::NotBuyer);
+    assert_eq!(refusal(&market.refund(STRANGER, id).expect_err("a stranger")), EscrowError::NotSeller);
+    assert_eq!(refusal(&market.claim(STRANGER, id).expect_err("a stranger")), EscrowError::NotSeller);
+    let settle = market.call(Address::Account(STRANGER), STRANGER, "settle", Amount::zero(), OwnedParameter::from_serial(&id).expect("parameter"));
+    assert!(settle.is_err(), "there is no settle entrypoint");
+    assert_eq!(market.balance(), PRICE);
 }
