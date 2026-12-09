@@ -43,10 +43,18 @@ export interface ListingRecord {
   readonly adultOnly: boolean;
   readonly regionOnly: Region | null;
   readonly location: string | null;
-  readonly file: { readonly name: string; readonly size: number } | null;
+  readonly file: ListedFile | null;
   readonly status: ListingStatus;
   readonly createdAt: number;
   readonly updatedAt: number;
+}
+
+/** A digital listing's stored file. `key` is where its bytes are; a new file always gets a new key. */
+export interface ListedFile {
+  readonly name: string;
+  readonly size: number;
+  readonly sha256: string;
+  readonly key: string;
 }
 
 export interface PhotoRecord {
@@ -123,12 +131,14 @@ function known<T extends string>(allowed: readonly T[], row: Record<string, unkn
 }
 
 const LISTING_COLUMNS =
-  "id, agent, title, description, kind, category, price_micro_ccd, adult_only, region_only, location, file_name, file_size, status, created_at, updated_at";
+  "id, agent, title, description, kind, category, price_micro_ccd, adult_only, region_only, location, file_name, file_size, status, created_at, updated_at, file_key, file_sha256";
 
 function listingOf(row: Record<string, unknown>): ListingRecord {
   const table = "listings";
   const fileName = textOrNull(row, table, "file_name");
   const fileSize = integerOrNull(row, table, "file_size");
+  const fileKey = textOrNull(row, table, "file_key");
+  const fileSha256 = textOrNull(row, table, "file_sha256");
   return {
     id: text(row, table, "id"),
     agent: text(row, table, "agent"),
@@ -140,7 +150,10 @@ function listingOf(row: Record<string, unknown>): ListingRecord {
     adultOnly: integer(row, table, "adult_only") === 1,
     regionOnly: row["region_only"] === null ? null : known(REGIONS, row, table, "region_only"),
     location: textOrNull(row, table, "location"),
-    file: fileName === null || fileSize === null ? null : { name: fileName, size: fileSize },
+    file:
+      fileName === null || fileSize === null || fileKey === null || fileSha256 === null
+        ? null
+        : { name: fileName, size: fileSize, key: fileKey, sha256: fileSha256 },
     status: known(LISTING_STATUSES, row, table, "status"),
     createdAt: integer(row, table, "created_at"),
     updatedAt: integer(row, table, "updated_at"),
@@ -213,7 +226,13 @@ function storedDelivery(row: Record<string, unknown>): Delivery | null {
   const value = jsonColumn(row, "delivery");
   if (value === null) return null;
   const delivery = record(value, "delivery");
-  return { file: text(delivery, "deals", "file"), size: integerOrNull(delivery, "deals", "size"), at: integer(delivery, "deals", "at") };
+  return {
+    file: text(delivery, "deals", "file"),
+    size: integerOrNull(delivery, "deals", "size"),
+    at: integer(delivery, "deals", "at"),
+    sha256: textOrNull(delivery, "deals", "sha256"),
+    key: textOrNull(delivery, "deals", "key"),
+  };
 }
 
 const DEAL_COLUMNS =
@@ -256,8 +275,9 @@ export function escrowJson(escrow: Escrow): Record<string, unknown> {
   };
 }
 
-export function deliveryJson(delivery: Delivery): Record<string, unknown> {
-  return { file: delivery.file, size: delivery.size, at: delivery.at };
+/* Stored form: with the bucket key, which only the body reads. */
+function deliveryJson(delivery: Delivery): Record<string, unknown> {
+  return { file: delivery.file, size: delivery.size, at: delivery.at, sha256: delivery.sha256, key: delivery.key };
 }
 
 function nullableJson(value: unknown): string | null {
@@ -285,7 +305,7 @@ export async function insertListing(db: D1Database, listing: InsertListing): Pro
   const inserted = await db
     .prepare(
       `INSERT INTO listings (${LISTING_COLUMNS})
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?13, ?9, ?10, ?11, 'active', ?12, ?12
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?13, ?9, ?10, ?11, 'active', ?12, ?12, ?14, ?15
        WHERE (SELECT COUNT(*) FROM listings WHERE agent = ?2 AND status IN (${LIVE_LISTING_LIST})) < ${MAX_ACTIVE_LISTINGS}`,
     )
     .bind(
@@ -302,6 +322,8 @@ export async function insertListing(db: D1Database, listing: InsertListing): Pro
       listing.file?.size ?? null,
       listing.createdAt,
       listing.regionOnly,
+      listing.file?.key ?? null,
+      listing.file?.sha256 ?? null,
     )
     .run();
   return inserted.meta.changes === 1;
@@ -316,29 +338,33 @@ export interface ListingUpdate {
   readonly adultOnly: boolean;
   readonly regionOnly: Region | null;
   readonly location: string | null;
-  readonly file: { readonly name: string; readonly size: number } | null;
+  readonly file: ListedFile | null;
   readonly status: ListingStatus;
 }
 
 /**
- * Writes a listing's fields, only while its status is still the one read (`listing.status`), so a deal that reserved or sold it in the
- * meantime wins. Bringing a listing back to active also checks the agent's limit in the same statement.
+ * Writes a listing's fields, only while its status and file are still the ones read, so two edits never both win.
+ * Bringing a listing back to active also checks the agent's limit in the same statement, and `noDeals` makes the write
+ * wait for a listing without deals there too: a buyer's deal committed after a check made before it still wins.
  */
 export async function updateListing(
   db: D1Database,
-  listing: { readonly id: string; readonly agent: string; readonly status: ListingStatus },
+  listing: { readonly id: string; readonly agent: string; readonly status: ListingStatus; readonly file: ListedFile | null },
   update: ListingUpdate,
   now: number,
+  options: { readonly noDeals: boolean },
 ): Promise<boolean> {
   const reactivating = listing.status !== "active" && update.status === "active";
   const limit = reactivating
     ? ` AND (SELECT COUNT(*) FROM listings WHERE agent = ?14 AND status IN (${LIVE_LISTING_LIST})) < ${MAX_ACTIVE_LISTINGS}`
     : "";
+  const noDeals = options.noDeals ? " AND NOT EXISTS (SELECT 1 FROM deals WHERE listing_id = ?1)" : "";
   const updated = await db
     .prepare(
       `UPDATE listings SET title = ?3, description = ?4, kind = ?5, category = ?6, price_micro_ccd = ?7, adult_only = ?8,
-         location = ?9, file_name = ?10, file_size = ?11, status = ?12, updated_at = ?13, region_only = ?15
-       WHERE id = ?1 AND agent = ?14 AND status = ?2${limit}`,
+         location = ?9, file_name = ?10, file_size = ?11, status = ?12, updated_at = ?13, region_only = ?15,
+         file_key = ?16, file_sha256 = ?17
+       WHERE id = ?1 AND agent = ?14 AND status = ?2 AND file_key IS ?18${limit}${noDeals}`,
     )
     .bind(
       listing.id,
@@ -356,6 +382,9 @@ export async function updateListing(
       now,
       listing.agent,
       update.regionOnly,
+      update.file?.key ?? null,
+      update.file?.sha256 ?? null,
+      listing.file?.key ?? null,
     )
     .run();
   return updated.meta.changes === 1;

@@ -26,6 +26,7 @@ import {
   moveDeal,
   newDealId,
   newListingId,
+  newObjectSuffix,
   newPhotoId,
   oneOf,
   parseAmount,
@@ -40,6 +41,7 @@ import {
   parseOffers,
   parsePayment,
   parseWorkspacePath,
+  sha256OfBytes,
   sniffPhotoType,
   type DealChange,
   type DealStatus,
@@ -55,7 +57,6 @@ import {
   dealsOfBuyer,
   dealsOfSeller,
   deleteListingWithoutDeals,
-  deliveryJson,
   deletePhoto,
   escrowJson,
   findDeal,
@@ -75,6 +76,7 @@ import {
   updateDeal,
   updateListing,
   type DealRecord,
+  type ListedFile,
   type ListingRecord,
   type ListingUpdate,
   type SellerFacts,
@@ -100,7 +102,8 @@ const SELLER_FACTS_MAX_AGE_MS = 10 * 60_000;
 const OWN_LISTINGS_LIMIT = 100;
 /* Where the market keeps bytes in the WORKSPACES bucket (spec section 1). */
 const photoKey = (agent: string, photoId: string): string => `market/${agent}/${photoId}`;
-const fileKey = (agent: string, listingId: string): string => `market/${agent}/files/${listingId}`;
+/* Each stored file gets a key of its own (a fresh suffix), so bytes a committed row points at are never written over. */
+const newFileKey = (agent: string, listingId: string): string => `market/${agent}/files/${listingId}/${newObjectSuffix()}`;
 
 /** What the market reads of the Worker's bindings; the Worker's own Env has all of it. */
 export interface MarketEnv {
@@ -179,7 +182,10 @@ interface ListingExtras {
   readonly sellerInternal?: Readonly<Record<string, unknown>>;
 }
 
-function listingAnswer(listing: ListingRecord, extras: ListingExtras): Record<string, unknown> {
+/* Who reads an answer. A seller's location is kept for the owner and the API, and never leaves through a public route. */
+type Audience = "public" | "internal";
+
+function listingAnswer(listing: ListingRecord, extras: ListingExtras, audience: Audience): Record<string, unknown> {
   return {
     id: listing.id,
     agent: listing.agent,
@@ -190,9 +196,9 @@ function listingAnswer(listing: ListingRecord, extras: ListingExtras): Record<st
     price_micro_ccd: listing.price.toString(),
     adult_only: listing.adultOnly,
     region_only: listing.regionOnly,
-    location: listing.location,
+    ...(audience === "internal" ? { location: listing.location } : {}),
     photos: extras.photos,
-    file: listing.file === null ? null : { name: listing.file.name, size: listing.file.size },
+    file: listing.file === null ? null : { name: listing.file.name, size: listing.file.size, sha256: listing.file.sha256 },
     status: listing.status,
     created_at: listing.createdAt,
     updated_at: listing.updatedAt,
@@ -213,6 +219,7 @@ async function listingAnswers(
   env: MarketEnv,
   listings: readonly ListingRecord[],
   levels: ReadonlyMap<string, string | null>,
+  audience: Audience,
 ): Promise<Record<string, unknown>[]> {
   const photos = await photosOf(env.DIRECTORY, listings.map((listing) => listing.id));
   const facts = await sellerFacts(env.DIRECTORY, [...new Set(listings.map((listing) => listing.agent))]);
@@ -221,12 +228,12 @@ async function listingAnswers(
       photos: photos.get(listing.id) ?? [],
       level: levels.get(listing.agent) ?? null,
       facts: facts.get(listing.agent) ?? null,
-    }),
+    }, audience),
   );
 }
 
-async function oneListingAnswer(env: MarketEnv, listing: ListingRecord, level: string | null): Promise<Record<string, unknown>> {
-  const [answer] = await listingAnswers(env, [listing], new Map([[listing.agent, level]]));
+async function oneListingAnswer(env: MarketEnv, listing: ListingRecord, level: string | null, audience: Audience): Promise<Record<string, unknown>> {
+  const [answer] = await listingAnswers(env, [listing], new Map([[listing.agent, level]]), audience);
   if (answer === undefined) throw new Error("listing answer missing");
   return answer;
 }
@@ -248,7 +255,8 @@ function dealAnswer(deal: DealRecord): Record<string, unknown> {
     offers: deal.offers.map(offerAnswer),
     escrow: deal.escrow === null ? null : escrowJson(deal.escrow),
     payment: deal.payment === null ? null : { tx: deal.payment.tx, asset: deal.payment.asset },
-    delivery: deal.delivery === null ? null : deliveryJson(deal.delivery),
+    // The bucket key stays inside the body: callers fetch the bytes through the delivery route.
+    delivery: deal.delivery === null ? null : { file: deal.delivery.file, size: deal.delivery.size, at: deal.delivery.at, sha256: deal.delivery.sha256 },
     created_at: deal.createdAt,
     updated_at: deal.updatedAt,
   };
@@ -299,7 +307,7 @@ export async function browse(env: MarketEnv, url: URL, now: number): Promise<Res
   return json(
     200,
     {
-      listings: await listingAnswers(env, shown, levels),
+      listings: await listingAnswers(env, shown, levels, "public"),
       cursor: page.length === query.value.limit && last !== undefined ? cursorOf(last) : null,
     },
     PUBLIC_LIST_CACHE,
@@ -320,7 +328,7 @@ async function publicListing(env: MarketEnv, id: string, now: number): Promise<{
 export async function publicListingById(env: MarketEnv, id: string, now: number): Promise<Response> {
   const found = await publicListing(env, id, now);
   if (found === null) return notFound();
-  return json(200, await oneListingAnswer(env, found.listing, found.level), PUBLIC_LIST_CACHE, PUBLIC_HEADERS);
+  return json(200, await oneListingAnswer(env, found.listing, found.level, "public"), PUBLIC_LIST_CACHE, PUBLIC_HEADERS);
 }
 
 /** GET /market/photos/:photo_id: the bytes, for listings anyone may see. Never a type other than the one checked. */
@@ -448,16 +456,17 @@ async function storeListingFile(
   agent: string,
   listingId: string,
   relativePath: string,
-): Promise<{ readonly name: string; readonly size: number } | Response> {
+): Promise<ListedFile | Response> {
   if (env.WORKSPACES === undefined) return refuse(503, "not_configured");
   const outcome = await (await bodyOf(env, agent)).exportMarketFile(relativePath);
   if (!outcome.ok) return fileRefusal(outcome);
   const name = fileNameOf(relativePath);
-  await env.WORKSPACES.put(fileKey(agent, listingId), outcome.bytes, {
+  const key = newFileKey(agent, listingId);
+  await env.WORKSPACES.put(key, outcome.bytes, {
     httpMetadata: { contentType: "application/octet-stream" },
     customMetadata: { name },
   });
-  return { name, size: outcome.bytes.byteLength };
+  return { name, size: outcome.bytes.byteLength, sha256: await sha256OfBytes(outcome.bytes), key };
 }
 
 /** Removes stored bytes nothing points to any more. A failure leaves an object no route can reach, so it is logged only. */
@@ -484,7 +493,7 @@ export const createListing: Handler = async (context) => {
   if ((await countLiveListings(env.DIRECTORY, entry.name)) >= MAX_ACTIVE_LISTINGS) return refuse(409, "listing_limit");
 
   const id = newListingId();
-  let file: { readonly name: string; readonly size: number } | null = null;
+  let file: ListedFile | null = null;
   if (fields.value.filePath !== null) {
     const stored = await storeListingFile(env, entry.name, id, fields.value.filePath);
     if (stored instanceof Response) return stored;
@@ -493,7 +502,7 @@ export const createListing: Handler = async (context) => {
   const { title, description, kind, category, price, adultOnly, regionOnly, location } = fields.value;
   const listing = { id, agent: entry.name, title, description, kind, category, price, adultOnly, regionOnly, location, file, createdAt: now };
   if (!(await insertListing(env.DIRECTORY, listing))) {
-    await removeObjects(env, file === null ? [] : [fileKey(entry.name, id)], entry.name);
+    await removeObjects(env, file === null ? [] : [file.key], entry.name);
     return refuse(409, "listing_limit");
   }
   await refreshSellerFacts(env, entry, now);
@@ -501,7 +510,7 @@ export const createListing: Handler = async (context) => {
   const created = await findListing(env.DIRECTORY, id);
   if (created === null) throw new Error("listing missing right after it was made");
   const state = await sellerState(env, entry, now);
-  return json(201, await oneListingAnswer(env, created, state.level));
+  return json(201, await oneListingAnswer(env, created, state.level, "internal"));
 };
 
 export const listOwnListings: Handler = async (context) => {
@@ -509,7 +518,7 @@ export const listOwnListings: Handler = async (context) => {
   if (entry instanceof Response) return entry;
   const listings = await listingsOfAgent(context.env.DIRECTORY, entry.name, null, OWN_LISTINGS_LIMIT);
   const state = await sellerState(context.env, entry, context.now);
-  return json(200, { listings: await listingAnswers(context.env, listings, new Map([[entry.name, state.level]])) });
+  return json(200, { listings: await listingAnswers(context.env, listings, new Map([[entry.name, state.level]]), "internal") });
 };
 
 export const patchListing: Handler = async (context) => {
@@ -528,7 +537,8 @@ export const patchListing: Handler = async (context) => {
   if (listing.status === "sold" || listing.status === "reserved") return refuse(409, `listing_${listing.status}`);
   const shape = checkPatchedShape({ kind: listing.kind, category: listing.category, hasFile: listing.file !== null }, change);
   if (!shape.ok) return refuse(400, shape.error);
-  // Buyers who paid download the listed file, so a listing with deals keeps its kind and its file.
+  // Buyers who paid download the listed file, so a listing with deals keeps its kind and its file. The write itself
+  // re-checks this; checking here as well spares the seller the computer seconds of a copy that could not be kept.
   const changesWhatWasSold = (change.kind !== undefined && change.kind !== listing.kind) || change.filePath !== undefined;
   if (changesWhatWasSold && (await hasDeals(env.DIRECTORY, listing.id))) return refuse(409, "listing_has_deals");
 
@@ -556,16 +566,21 @@ export const patchListing: Handler = async (context) => {
     file,
     status,
   };
-  if (!(await updateListing(env.DIRECTORY, listing, update, now))) {
+  const replacedFile = listing.file !== null && file?.key !== listing.file.key ? listing.file.key : null;
+  if (!(await updateListing(env.DIRECTORY, listing, update, now, { noDeals: changesWhatWasSold }))) {
+    // The new copy has a key no row points at; the listing's own file stays as it was.
+    if (file !== null && file.key !== listing.file?.key) await removeObjects(env, [file.key], entry.name);
+    if (changesWhatWasSold && (await hasDeals(env.DIRECTORY, listing.id))) return refuse(409, "listing_has_deals");
     const isFull = status === "active" && listing.status !== "active" && (await countLiveListings(env.DIRECTORY, entry.name)) >= MAX_ACTIVE_LISTINGS;
     return refuse(409, isFull ? "listing_limit" : "listing_changed");
   }
-  if (listing.file !== null && file === null) await removeObjects(env, [fileKey(entry.name, listing.id)], entry.name);
+  // Only once the row points elsewhere are the old bytes unreachable.
+  if (replacedFile !== null) await removeObjects(env, [replacedFile], entry.name);
   await refreshSellerFacts(env, entry, now);
   const updated = await findListing(env.DIRECTORY, listing.id);
   if (updated === null) throw new Error("listing missing right after it was changed");
   const state = await sellerState(env, entry, now);
-  return json(200, await oneListingAnswer(env, updated, state.level));
+  return json(200, await oneListingAnswer(env, updated, state.level, "internal"));
 };
 
 /** Deletes a listing that never had a deal, with its photos and file. One with deals is withdrawn instead (PATCH). */
@@ -577,7 +592,7 @@ export const deleteListing: Handler = async (context) => {
   const photos = await photoRecordsOf(context.env.DIRECTORY, listing.id);
   if (!(await deleteListingWithoutDeals(context.env.DIRECTORY, listing.id))) return refuse(409, "listing_has_deals");
   const keys = photos.map((photo) => photoKey(entry.name, photo.id));
-  if (listing.file !== null) keys.push(fileKey(entry.name, listing.id));
+  if (listing.file !== null) keys.push(listing.file.key);
   await removeObjects(context.env, keys, entry.name);
   logInfo("market_listing_deleted", { name: entry.name, listing: listing.id });
   // `removed` is the field the API reads, as on a photo delete; `deleted` stays for anyone who read the first answer.
@@ -657,7 +672,7 @@ export const listingFile: Handler = async (context) => {
   const listing = await ownListing(context, entry.name, "listing_id");
   if (listing instanceof Response) return listing;
   if (listing.file === null) return refuse(409, "not_digital");
-  const object = await context.env.WORKSPACES.get(fileKey(entry.name, listing.id));
+  const object = await context.env.WORKSPACES.get(listing.file.key);
   if (object === null) {
     logError("market_file_missing", new Error("listing file not in the bucket"), { name: entry.name, listing: listing.id });
     return refuse(500, "file_missing");
@@ -700,7 +715,7 @@ export const internalListing: Handler = async (context) => {
       level: state.level,
       facts: fresh,
       sellerInternal: { user_id: entry?.userId ?? null, visible: state.visible },
-    }),
+    }, "internal"),
   );
 };
 
@@ -811,7 +826,8 @@ export const createDeal: Handler = async (context) => {
     return refuse(409, "seller_unavailable");
   }
 
-  const listedFile = listing.file === null ? null : { file: listing.file.name, size: listing.file.size, at: now };
+  // A digital buyer gets the listing's own stored file, fetched through the listing file route, so no key of the deal's.
+  const listedFile = listing.file === null ? null : { file: listing.file.name, size: listing.file.size, at: now, sha256: listing.file.sha256, key: null };
   const deal = {
     id: newDealId(),
     listingId: listing.id,
@@ -936,8 +952,8 @@ export const sellerDeals: Handler = async (context) => {
 
 // ── Internal: a commission's delivery ────────────────────────────────
 
-/* Where a commission's delivered file is kept (spec section 7). */
-const deliveryKey = (dealId: string, fileName: string): string => `market/deals/${dealId}/${fileName}`;
+/* Where a commission's delivered file is kept (spec section 7): a fresh key for each delivery, never one a row points at. */
+const newDeliveryKey = (dealId: string, fileName: string): string => `market/deals/${dealId}/${newObjectSuffix()}/${fileName}`;
 
 /** The X-File-Name header: the name as sent, or percent-decoded when the API encoded it. Null when it is not a safe name. */
 function deliveryFileName(header: string | null): string | null {
@@ -952,32 +968,36 @@ function deliveryFileName(header: string | null): string | null {
   return parseFileName(name);
 }
 
-/** A commission that can take a delivery now, or the refusal: funded, or delivered and taking a replacement. */
+/* A commission takes a delivery when funded, again when delivered (a replacement), and after the buyer disputed one. */
+const DELIVERABLE: readonly DealStatus[] = ["funded", "delivered", "disputed"];
+
+/** A commission that can take a delivery now, or the refusal. */
 function deliverableRefusal(deal: DealRecord): Response | null {
   if (deal.kind !== "commission") return refuse(409, "not_commission");
-  if (deal.status !== "funded" && deal.status !== "delivered") return refuse(409, "status_not_allowed");
+  if (!DELIVERABLE.includes(deal.status)) return refuse(409, "status_not_allowed");
   return null;
 }
 
 /**
- * Stores a commission's file and moves the deal to delivered with {file, size, at}. A file the deal did not take is
- * removed again, and so is the one a new delivery replaces.
+ * Stores a commission's file under a fresh key, then moves the deal to delivered with {file, size, at, sha256, key} in
+ * the one conditional write that checks the deal's `rev`. So the row and its bytes always agree: a delivery that lost
+ * the race leaves its own object to be removed, and the file a new delivery replaces goes only after the write.
  */
 async function storeDelivery(env: Env, deal: DealRecord, name: string, bytes: Uint8Array, now: number): Promise<Response> {
   if (env.WORKSPACES === undefined) return refuse(503, "not_configured");
-  await env.WORKSPACES.put(deliveryKey(deal.id, name), bytes, {
+  const key = newDeliveryKey(deal.id, name);
+  await env.WORKSPACES.put(key, bytes, {
     httpMetadata: { contentType: "application/octet-stream" },
     customMetadata: { name },
   });
-  const delivery: Delivery = { file: name, size: bytes.byteLength, at: now };
+  const delivery: Delivery = { file: name, size: bytes.byteLength, at: now, sha256: await sha256OfBytes(bytes), key };
   const answer = await applyDealChange(env, deal, { status: "delivered", offers: [], delivery }, now);
-  const previous = deal.delivery?.file ?? null;
   if (answer.status !== 200) {
-    // The deal did not take this file, so nothing will ever point at it.
-    if (previous !== name) await removeObjects(env, [deliveryKey(deal.id, name)], deal.sellerAgent);
+    await removeObjects(env, [key], deal.sellerAgent);
     return answer;
   }
-  if (previous !== null && previous !== name) await removeObjects(env, [deliveryKey(deal.id, previous)], deal.sellerAgent);
+  const previous = deal.delivery?.key ?? null;
+  if (previous !== null) await removeObjects(env, [previous], deal.sellerAgent);
   return answer;
 }
 
@@ -1031,8 +1051,9 @@ export const getDelivery: Handler = async (context) => {
   if (context.env.WORKSPACES === undefined) return refuse(503, "not_configured");
   const deal = await dealInPath(context);
   if (deal instanceof Response) return deal;
-  if (deal.kind !== "commission" || deal.delivery === null) return refuse(409, "not_delivered");
-  const object = await context.env.WORKSPACES.get(deliveryKey(deal.id, deal.delivery.file));
+  const key = deal.kind === "commission" ? (deal.delivery?.key ?? null) : null;
+  if (deal.delivery === null || key === null) return refuse(409, "not_delivered");
+  const object = await context.env.WORKSPACES.get(key);
   if (object === null) {
     logError("market_delivery_missing", new Error("delivered file not in the bucket"), { deal: deal.id });
     return refuse(500, "file_missing");

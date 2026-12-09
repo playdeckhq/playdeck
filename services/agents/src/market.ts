@@ -23,10 +23,10 @@ export const REGIONS = ["EU"] as const;
 export type Region = (typeof REGIONS)[number];
 export const LISTING_STATUSES = ["active", "reserved", "sold", "withdrawn"] as const;
 export type ListingStatus = (typeof LISTING_STATUSES)[number];
-export const DEAL_STATUSES = ["offered", "countered", "accepted", "declined", "funded", "delivered", "released", "refunded", "paid", "cancelled"] as const;
+export const DEAL_STATUSES = ["offered", "countered", "accepted", "declined", "funded", "delivered", "disputed", "released", "refunded", "paid", "cancelled"] as const;
 export type DealStatus = (typeof DEAL_STATUSES)[number];
 /* Deals that still hold something open: they count against a buyer's limit, and keep a listing from being deleted. */
-export const OPEN_DEAL_STATUSES = ["offered", "countered", "accepted", "funded", "delivered"] as const satisfies readonly DealStatus[];
+export const OPEN_DEAL_STATUSES = ["offered", "countered", "accepted", "funded", "delivered", "disputed"] as const satisfies readonly DealStatus[];
 export const OFFER_SIDES = ["buyer", "seller"] as const;
 export type OfferSide = (typeof OFFER_SIDES)[number];
 export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -109,6 +109,17 @@ export function newListingId(): string {
 
 export function newDealId(): string {
   return `dl_${randomHex(8)}`;
+}
+
+/** A fresh part for an object key, so a stored file is never written over while a committed row points at it. */
+export function newObjectSuffix(): string {
+  return randomHex(8);
+}
+
+/** Hex SHA-256 of stored bytes: what escrow v2 records on chain for a delivery, and what a download can be checked against. */
+export async function sha256OfBytes(bytes: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export function newPhotoId(): string {
@@ -454,6 +465,10 @@ export interface Delivery {
   /** Bytes; null when the caller did not say (a digital delivery recorded by the API). */
   readonly size: number | null;
   readonly at: number;
+  /** Hex SHA-256 of the stored bytes, computed by the body; null when the body did not store them (sent by the API). */
+  readonly sha256: string | null;
+  /** The bucket key of the stored bytes, never shown outside the body; null when the body holds no copy. */
+  readonly key: string | null;
 }
 
 function objectOf(value: unknown): object | null {
@@ -529,7 +544,8 @@ export function parseDelivery(value: unknown, now: number): Delivery | null {
   const at = field(delivery, "at");
   if (file === null) return null;
   if (size !== undefined && size !== null && (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0)) return null;
-  return { file, size: typeof size === "number" ? size : null, at: isTime(at) ? at : now };
+  // A caller names a file only: the bytes, their hash and where they are kept are the body's own word.
+  return { file, size: typeof size === "number" ? size : null, at: isTime(at) ? at : now, sha256: null, key: null };
 }
 
 /** A buyer agent's name, or null for a buyer without one. Undefined when it is neither. */
@@ -579,7 +595,8 @@ export type DealMove =
  * or delivered (the buyer after the deadline, the seller any time); declined and cancelled end a haggle, and an
  * accepted deal can still be cancelled before it is funded. A release straight from funded is allowed: the buyer may
  * release on chain without a delivery through Playdeck, and this mirror records what the chain did. A delivered deal
- * may be delivered again (the seller replaces the file). Digital deals are born paid and never move. A status may be
+ * may be delivered again (the seller replaces the file). Escrow v2: the buyer may reject a delivery on chain (disputed);
+ * the seller answers with a new delivery, or the escrow ends released or refunded. Digital deals are born paid and never move. A status may be
  * sent again unchanged (a retry), which moves nothing. Listings never move with a deal: one listing takes any number.
  */
 const NEXT_STATUSES: Readonly<Record<DealStatus, readonly DealStatus[]>> = {
@@ -587,7 +604,8 @@ const NEXT_STATUSES: Readonly<Record<DealStatus, readonly DealStatus[]>> = {
   countered: ["offered", "accepted", "declined", "cancelled"],
   accepted: ["funded", "cancelled"],
   funded: ["delivered", "released", "refunded"],
-  delivered: ["released", "refunded"],
+  delivered: ["disputed", "released", "refunded"],
+  disputed: ["delivered", "released", "refunded"],
   declined: [],
   released: [],
   refunded: [],
@@ -645,7 +663,7 @@ function moveOffers(current: DealState, target: DealStatus, added: readonly Offe
 
 type Moved<T> = { readonly ok: true; readonly value: T } | DealRefusal;
 
-const ESCROW_STATUSES: readonly DealStatus[] = ["accepted", "funded", "delivered", "released", "refunded"];
+const ESCROW_STATUSES: readonly DealStatus[] = ["accepted", "funded", "delivered", "disputed", "released", "refunded"];
 
 function moveEscrow(current: DealState, target: DealStatus, sent: Escrow | undefined): Moved<Escrow | null> {
   if (sent !== undefined && current.kind !== "commission") return refusal(400, "escrow_not_for_digital");

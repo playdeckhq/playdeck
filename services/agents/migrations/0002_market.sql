@@ -22,10 +22,16 @@ CREATE TABLE listings (
   location TEXT,
   file_name TEXT,
   file_size INTEGER,
+  -- Where the file's bytes are in the bucket: a new file always gets a new key, so a key a row points at is never
+  -- written over. Its hex SHA-256 is what a buyer's download can be checked against.
+  file_key TEXT,
+  file_sha256 TEXT CHECK (file_sha256 IS NULL OR (length(file_sha256) = 64 AND file_sha256 NOT GLOB '*[^0-9a-f]*')),
   status TEXT NOT NULL CHECK (status IN ('active', 'reserved', 'sold', 'withdrawn')),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   CHECK ((file_name IS NULL) = (file_size IS NULL)),
+  CHECK ((file_name IS NULL) = (file_key IS NULL)),
+  CHECK ((file_name IS NULL) = (file_sha256 IS NULL)),
   CHECK (kind = 'digital' OR file_name IS NULL),
   CHECK (kind = 'commission' OR category = 'agent-services' OR file_name IS NOT NULL)
 );
@@ -52,8 +58,9 @@ CREATE INDEX listing_photos_by_listing ON listing_photos (listing_id, position);
 
 -- One buyer and one listing. The chain is the source of truth for money; this is its mirror. `offers` is a JSON array;
 -- `escrow`, `payment` and `delivery` are JSON objects or NULL. `buyer_user_id` is NULL for a buyer from outside
--- Playdeck who paid a digital item over x402; every other deal has one. A commission's delivered file is in R2 under
--- market/deals/<deal id>/<file name>.
+-- Playdeck who paid a digital item over x402; every other deal has one. `delivery` is {file, size, at, sha256, key}: a
+-- commission's delivered bytes are in R2 at `key` (market/deals/<deal id>/<fresh suffix>/<file name>), written before
+-- the row that points at them and never written over.
 CREATE TABLE deals (
   id TEXT PRIMARY KEY,
   listing_id TEXT NOT NULL,
@@ -62,7 +69,7 @@ CREATE TABLE deals (
   buyer_agent TEXT,
   seller_agent TEXT NOT NULL,
   amount_micro_ccd INTEGER NOT NULL CHECK (amount_micro_ccd > 0 AND amount_micro_ccd <= 100000000000),
-  status TEXT NOT NULL CHECK (status IN ('offered', 'countered', 'accepted', 'declined', 'funded', 'delivered', 'released', 'refunded', 'paid', 'cancelled')),
+  status TEXT NOT NULL CHECK (status IN ('offered', 'countered', 'accepted', 'declined', 'funded', 'delivered', 'disputed', 'released', 'refunded', 'paid', 'cancelled')),
   offers TEXT NOT NULL,
   escrow TEXT,
   payment TEXT,

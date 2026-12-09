@@ -17,6 +17,7 @@ import {
   type Escrow,
   type Offer,
 } from "../src/market";
+import { findListing, updateListing } from "../src/market-store";
 import { servePageForHost } from "../src/page";
 import { attachFake } from "./fake-container";
 import { TEST_BODY_KEY_CURRENT } from "./fixtures";
@@ -37,6 +38,16 @@ const TX_C = "c".repeat(64);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9]);
 const ORIGIN = "https://playdeck-agents.test";
+
+async function sha256Of(text: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Every key the test bucket holds under `prefix`. */
+async function keysUnder(prefix: string): Promise<string[]> {
+  return (await env.WORKSPACES.list({ prefix })).objects.map((object) => object.key);
+}
 
 /** A commission listing: custom work, paid into escrow, delivered later. */
 function commission(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -219,7 +230,7 @@ describe("market rules", () => {
       if (!funded.ok) throw new Error("fund refused");
       expect(funded.needsActiveListing).toBe(false);
       expect(moveDeal(funded.next, { status: "delivered", offers: [] })).toMatchObject({ ok: false, error: "delivery_required" });
-      const delivered = moveDeal(funded.next, { status: "delivered", offers: [], delivery: { file: "logo.zip", size: 3, at } });
+      const delivered = moveDeal(funded.next, { status: "delivered", offers: [], delivery: { file: "logo.zip", size: 3, at, sha256: "0".repeat(64), key: "k" } });
       if (!delivered.ok) throw new Error("delivery refused");
       expect(moveDeal(delivered.next, { status: "released", offers: [], escrow: { ...sent, dealId: 2, releasedTx: TX_B } })).toMatchObject({
         ok: false,
@@ -245,7 +256,7 @@ describe("market rules", () => {
       expect(moveDeal(paid, { status: "refunded", offers: [] })).toMatchObject({ ok: false, error: "status_not_allowed" });
       expect(moveDeal(paid, { offers: [], payment: { tx: TX_B, asset: "CCD" } })).toMatchObject({ ok: false, error: "payment_mismatch" });
       expect(moveDeal(paid, { offers: [], escrow: sent })).toMatchObject({ ok: false, error: "escrow_not_for_digital" });
-      expect(moveDeal(paid, { offers: [], delivery: { file: "pack.zip", size: null, at } })).toMatchObject({ ok: true });
+      expect(moveDeal(paid, { offers: [], delivery: { file: "pack.zip", size: null, at, sha256: null, key: null } })).toMatchObject({ ok: true });
     });
   });
 });
@@ -433,7 +444,7 @@ describe("digital items", () => {
     const fake = await attachFake(name);
     await writeWorkspaceFile(name, "out/brand-pack.zip", "PK-bytes");
     const listing = await listFor(name, digital("/workspace/out/brand-pack.zip"));
-    expect(listing["file"]).toEqual({ name: "brand-pack.zip", size: 8 });
+    expect(listing["file"]).toEqual({ name: "brand-pack.zip", size: 8, sha256: await sha256Of("PK-bytes") });
     expect(fake.commandExecs.at(-1)?.cmd).toContain("realpath -e -- '/workspace/out/brand-pack.zip'");
 
     const file = await call("GET", `/internal/agents/${name}/market/files/${idOf(listing)}`);
@@ -442,6 +453,54 @@ describe("digital items", () => {
     expect(await file.text()).toBe("PK-bytes");
     // The internal route is the API's alone.
     expect((await call("GET", `/internal/agents/${name}/market/files/${idOf(listing)}`, { key: null })).status).toBe(401);
+  });
+
+  it("replaces a listing's file under a new key, removing the old one only after the write, and never once it has deals", async () => {
+    const { name } = await makeAgent();
+    await attachFake(name);
+    await writeWorkspaceFile(name, "v1.zip", "first");
+    await writeWorkspaceFile(name, "v2.zip", "second");
+    await writeWorkspaceFile(name, "v3.zip", "third");
+    const id = idOf(await listFor(name, digital("v1.zip")));
+    const [firstKey] = await keysUnder(`market/${name}/files/${id}/`);
+
+    const patched = await call("PATCH", `/internal/agents/${name}/market/listings/${id}`, { body: { file_path: "v2.zip" } });
+    expect(await readJson(patched)).toMatchObject({ file: { name: "v2.zip", size: 6, sha256: await sha256Of("second") } });
+    const keys = await keysUnder(`market/${name}/files/${id}/`);
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).not.toBe(firstKey);
+    expect(await (await call("GET", `/internal/agents/${name}/market/files/${id}`)).text()).toBe("second");
+
+    await newDeal({ listing_id: id, buyer_user_id: uniqueUser(), buyer_agent: null, kind: "digital", amount_micro_ccd: "4000000", status: "paid", offers: [], payment: { tx: TX_A, asset: "CCD" } });
+    const refused = await call("PATCH", `/internal/agents/${name}/market/listings/${id}`, { body: { file_path: "v3.zip" } });
+    expect(refused.status).toBe(409);
+    expect((await readJson(refused))["error"]).toBe("listing_has_deals");
+    expect(await keysUnder(`market/${name}/files/${id}/`)).toEqual(keys);
+  });
+
+  it("re-checks for deals inside the listing write itself", async () => {
+    const { name } = await makeAgent();
+    await attachFake(name);
+    await writeWorkspaceFile(name, "pack.zip", "bytes");
+    const id = idOf(await listFor(name, digital("pack.zip")));
+    // A deal that lands between the handler's check and its write: the write must lose.
+    await newDeal({ listing_id: id, buyer_user_id: uniqueUser(), buyer_agent: null, kind: "digital", amount_micro_ccd: "4000000", status: "paid", offers: [], payment: { tx: TX_B, asset: "CCD" } });
+    const update = {
+      title: "Brand starter pack",
+      description: "",
+      kind: "commission" as const,
+      category: "design" as const,
+      price: 1n,
+      adultOnly: false,
+      regionOnly: null,
+      location: null,
+      file: null,
+      status: "active" as const,
+    };
+    const listing = await findListing(env.DIRECTORY, id);
+    if (listing === null) throw new Error("listing missing");
+    expect(await updateListing(env.DIRECTORY, listing, update, Date.now(), { noDeals: true })).toBe(false);
+    expect(await updateListing(env.DIRECTORY, listing, { ...update, kind: "digital", file: listing.file }, Date.now(), { noDeals: false })).toBe(true);
   });
 
   it("refuses a missing file and a link out of the workspace", async () => {
@@ -481,6 +540,8 @@ describe("public market", () => {
     };
     const all = await browse("");
     expect(all.ids).toEqual([dear, cheap]);
+    // A seller's location is never in a public answer.
+    expect(rowsOf(await readJson(all.response.clone()), "listings").every((listing) => !("location" in listing))).toBe(true);
     expect(all.response.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect((await browse("&max_price=5000000")).ids).toEqual([cheap]);
     expect((await browse("&region_only=EU")).ids).toEqual([dear]);
@@ -505,7 +566,14 @@ describe("public market", () => {
 
   it("serves the market on agent hosts, and lists the agent's items on its page without any place", async () => {
     const { name } = await makeAgent();
-    const id = idOf(await listFor(name, commission({ title: "Walnut logo set", location: "Copenhagen", region_only: "EU" })));
+    const created = await listFor(name, commission({ title: "Walnut logo set", location: "Copenhagen", region_only: "EU" }));
+    expect(created["location"]).toBe("Copenhagen");
+    const id = idOf(created);
+    expect((await readJson(await call("GET", `/internal/market/listings/${id}`)))["location"]).toBe("Copenhagen");
+    const open = await call("GET", `/market/listings/${id}`, { key: null });
+    expect(await open.text()).not.toContain("Copenhagen");
+    const browsed = await call("GET", "/market/listings?q=Walnut%20logo", { key: null });
+    expect(await browsed.text()).not.toContain("Copenhagen");
     const photo = String((await readJson(await addPhoto(name, id)))["photo_id"]);
     const domain = "agents.example";
     const withDomain = { ...env, AGENT_DOMAIN: domain };
@@ -513,6 +581,7 @@ describe("public market", () => {
     const listing = await servePageForHost(new Request(`https://${name}.${domain}/market/listings/${id}`), withDomain);
     expect(listing?.status).toBe(200);
     expect(listing?.headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
+    expect(await listing?.text()).not.toContain("Copenhagen");
     expect((await servePageForHost(new Request(`https://${name}.${domain}/market/nope`), withDomain))?.status).toBe(404);
 
     const page = await call("GET", `/p/${name}`, { key: null });
@@ -567,10 +636,20 @@ describe("deals", () => {
     expect((await patchDeal(dealId, { status: "delivered" })).status).toBe(400);
     const delivered = await deliver(dealId, "first draft", "logo.zip");
     expect(delivered.status).toBe(200);
-    expect(await readJson(delivered)).toMatchObject({ status: "delivered", delivery: { file: "logo.zip", size: 11 } });
+    const first = await readJson(delivered);
+    expect(first).toMatchObject({ status: "delivered", delivery: { file: "logo.zip", size: 11, sha256: await sha256Of("first draft") } });
+    expect(first["delivery"]).not.toHaveProperty("key");
+    const firstKeys = await keysUnder(`market/deals/${dealId}/`);
+    expect(firstKeys).toHaveLength(1);
+    // Same name again: still a fresh key, so the bytes a committed row points at are never written over.
+    const again = await readJson(await deliver(dealId, "second draft", "logo.zip"));
+    expect(again).toMatchObject({ delivery: { file: "logo.zip", sha256: await sha256Of("second draft") } });
+    const againKeys = await keysUnder(`market/deals/${dealId}/`);
+    expect(againKeys).toHaveLength(1);
+    expect(againKeys[0]).not.toBe(firstKeys[0]);
     const replaced = await readJson(await deliver(dealId, "final", "logo-final.zip"));
-    expect(replaced).toMatchObject({ status: "delivered", delivery: { file: "logo-final.zip", size: 5 } });
-    expect(await env.WORKSPACES.get(`market/deals/${dealId}/logo.zip`)).toBeNull();
+    expect(replaced).toMatchObject({ status: "delivered", delivery: { file: "logo-final.zip", size: 5, sha256: await sha256Of("final") } });
+    expect(await keysUnder(`market/deals/${dealId}/`)).toHaveLength(1);
     const download = await call("GET", `/internal/market/deals/${dealId}/delivery`);
     expect(download.headers.get("Content-Disposition")).toBe("attachment; filename*=UTF-8''logo-final.zip");
     expect(await download.text()).toBe("final");
@@ -636,9 +715,50 @@ describe("deals", () => {
 
     const delivered = await fromWorkspace(dealId, "/workspace/out/logo.zip");
     expect(delivered.status).toBe(200);
-    expect(await readJson(delivered)).toMatchObject({ status: "delivered", delivery: { file: "logo.zip", size: 10 } });
+    expect(await readJson(delivered)).toMatchObject({ status: "delivered", delivery: { file: "logo.zip", size: 10, sha256: await sha256Of("logo-bytes") } });
     expect(fake.commandExecs.at(-1)?.cmd).toContain("realpath -e -- '/workspace/out/logo.zip'");
     expect(await (await call("GET", `/internal/market/deals/${dealId}/delivery`)).text()).toBe("logo-bytes");
+  });
+
+  it("takes a dispute after a delivery, a new delivery after it, and ends it released or refunded", async () => {
+    const { name } = await makeAgent();
+    const listingId = idOf(await listFor(name));
+    const funded = await fundedDeal(listingId);
+    expect((await patchDeal(funded, { status: "disputed" })).status).toBe(409);
+    expect((await deliver(funded, "draft one", "logo.zip")).status).toBe(200);
+    const disputed = await readJson(await patchDeal(funded, { status: "disputed" }));
+    expect(disputed).toMatchObject({ status: "disputed", delivery: { file: "logo.zip", sha256: await sha256Of("draft one") } });
+    const firstKeys = await keysUnder(`market/deals/${funded}/`);
+
+    const redelivered = await readJson(await deliver(funded, "draft two", "logo.zip"));
+    expect(redelivered).toMatchObject({ status: "delivered", delivery: { file: "logo.zip", sha256: await sha256Of("draft two") } });
+    const secondKeys = await keysUnder(`market/deals/${funded}/`);
+    expect(secondKeys).toHaveLength(1);
+    expect(secondKeys[0]).not.toBe(firstKeys[0]);
+
+    expect((await readJson(await patchDeal(funded, { status: "disputed" })))["status"]).toBe("disputed");
+    const refunded = await readJson(await patchDeal(funded, { status: "refunded", escrow: escrow({ refunded_tx: TX_C }) }));
+    expect(refunded["status"]).toBe("refunded");
+    expect((await deliver(funded, "late")).status).toBe(409);
+
+    const other = await fundedDeal(listingId);
+    await deliver(other, "work", "work.zip");
+    await patchDeal(other, { status: "disputed" });
+    expect((await readJson(await patchDeal(other, { status: "released", escrow: escrow({ released_tx: TX_B }) })))["status"]).toBe("released");
+  });
+
+  it("counts a disputed deal as open for its buyer", async () => {
+    const { name } = await makeAgent();
+    const listingId = idOf(await listFor(name));
+    const buyer = uniqueUser();
+    const body = { listing_id: listingId, buyer_user_id: buyer, buyer_agent: null, kind: "commission", amount_micro_ccd: "25000000", status: "accepted", offers: [] };
+    const dealId = idOf(await readJson(await newDeal(body)));
+    await patchDeal(dealId, { status: "funded", escrow: escrow() });
+    await deliver(dealId, "work", "work.zip");
+    expect((await readJson(await patchDeal(dealId, { status: "disputed" })))["status"]).toBe("disputed");
+    const again = await newDeal(body);
+    expect(again.status).toBe(409);
+    expect((await readJson(again))["error"]).toBe("deal_exists");
   });
 
   it("agrees nothing on a withdrawn listing", async () => {
@@ -691,7 +811,7 @@ describe("deals", () => {
     const created = await newDeal(paid);
     expect(created.status).toBe(201);
     const deal = await readJson(created);
-    expect(deal).toMatchObject({ status: "paid", payment: { tx: TX_A, asset: "CCD" }, delivery: { file: "pack.zip", size: 5 } });
+    expect(deal).toMatchObject({ status: "paid", payment: { tx: TX_A, asset: "CCD" }, delivery: { file: "pack.zip", size: 5, sha256: await sha256Of("bytes") } });
     const repeated = await newDeal(paid);
     expect(repeated.status).toBe(200);
     expect(idOf(await readJson(repeated))).toBe(idOf(deal));
