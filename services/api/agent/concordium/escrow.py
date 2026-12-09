@@ -245,6 +245,11 @@ def event_ids(events: list[dict], name: str) -> list[int]:
     return [found for found, _event in _events_named(events, name)]
 
 
+def events_for(events: list[dict], name: str, escrow_id: int) -> list[dict]:
+    """This contract's events called `name` for one escrow deal, as the gate wrote them."""
+    return [event for found, event in _events_named(events, name) if found == escrow_id]
+
+
 def delivered_hashes(events: list[dict], escrow_id: int) -> list[str]:
     """The file hashes the `Delivered` events of this deal logged, in the gate's lower-case hex; malformed ones left out."""
     hashes = []

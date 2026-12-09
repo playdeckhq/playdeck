@@ -1369,12 +1369,18 @@ def _settle(deal_id: str, payload: Any, user_id: str, response: Response | None,
     if found is None:
         return _pending(response, deal)
     escrow_id = held["deal_id"]
-    chain = _chain_deal(escrow_id) if escrow_id in escrow.event_ids(found.events, "Released" if released else "Refunded") else None
+    events = escrow.events_for(found.events, "Released" if released else "Refunded", escrow_id)
+    chain = _chain_deal(escrow_id) if events else None
     expected = (deal["id"], int(deal["amount_micro_ccd"]), target)
     # The contract never changes a deal's parties, and this escrow id was matched to this deal's listing, seller and
     # amount when it was funded, so the listing, amount and new state are what remains to check.
     if chain is None or (chain.listing, chain.amount_micro_ccd, chain.state) != expected:
         raise HTTPException(status_code=409, detail=f"That transaction did not {'release' if released else 'refund'} this deal's escrow. Nothing changed.")
+    by = next((event["by"] for event in events if isinstance(event.get("by"), str) and event["by"]), None)
+    # Who moved the money is the chain's word (the event's `by`), not the route it was reported through: a release by
+    # the seller is a claim.
+    if released and by is not None:
+        claimed = _same_account(by, chain.seller)
     record = {**held, f"{target}_tx": transaction, **({"claimed_tx": transaction} if claimed else {})}
     updated = _update_deal(user_id, deal["id"], {"status": target, "escrow": record})
     listing = _listing_for(deal)
@@ -1382,6 +1388,14 @@ def _settle(deal_id: str, payload: Any, user_id: str, response: Response | None,
     amount = market.ccd(chain.amount_micro_ccd)
     buyer = deal.get("buyer_user_id")
     seller_user = _other_side(deal, "buyer", listing)
+    irregular = _against_the_rules(held, chain, by, released=released)
+    if irregular is not None:
+        # The money moved as the chain says, and the deal is recorded so; but Playdeck would not have offered this step,
+        # so both sides are told rather than it passing unremarked (the contract should make it impossible).
+        logger.error("[market] deal %s settled on chain against the API's rules (%s); transaction %s", deal["id"], irregular, transaction)
+        for side in (buyer, seller_user):
+            if isinstance(side, str):
+                market.note(side, f"Concordium shows {title} {target} in a way Playdeck would not allow ({irregular}). Look at the deal in Market")
     if claimed:
         market.receipt(user_id, f"Claimed {amount} from escrow for {title}", detail=f"the buyer's review time was over; paid to {chain.seller}; transaction {transaction}", source=f"escrow-in:{transaction}")
         if isinstance(buyer, str):
@@ -1400,6 +1414,29 @@ def _settle(deal_id: str, payload: Any, user_id: str, response: Response | None,
             if role == "buyer":
                 market.note(seller_user, f"The buyer took their money back from escrow for {title}")
     return {"status": target, "deal": _deal_view(updated), "explorer": escrow.explorer_link(transaction)}
+
+
+def _against_the_rules(held: dict, chain: escrow.ChainDeal, by: str | None, *, released: bool) -> str | None:
+    """
+    Why a release or refund the chain shows is one the API's own rules would have refused, or None. The same rules the
+    prepare routes apply: the buyer releases at any time; the seller claims only after the review time following a
+    delivery; the seller refunds at any time; the buyer refunds only after the deadline and never after a delivery.
+    """
+    if by is None:
+        return "the chain did not say who moved the money"
+    by_buyer, by_seller = _same_account(by, chain.buyer), _same_account(by, chain.seller)
+    if not (by_buyer or by_seller):
+        return "the money was moved by an account that is neither the buyer's nor the seller's"
+    now = market.now_ms()
+    if released:
+        if by_seller and (chain.delivered_at_ms is None or now < chain.delivered_at_ms + escrow.REVIEW_DAYS * escrow.DAY_MS):
+            return "the seller claimed the money before the buyer's review time was over"
+        return None
+    if by_buyer and (held.get("delivered_tx") or chain.delivered_at_ms is not None):
+        return "the buyer took the money back after the work was delivered"
+    if by_buyer and now < chain.deadline_ms:
+        return "the buyer took the money back before the deadline"
+    return None
 
 
 # ── Helpers: digital delivery ────────────────────────────────────────

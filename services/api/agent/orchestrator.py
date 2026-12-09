@@ -24,6 +24,7 @@ from agent import workflow_runs
 from agent import receipts as owner_receipts
 from agent import own_sends
 from agent import door
+from agent import market as market_core
 from agent import rules as owner_rules
 from agent import sealed_memory
 from agent.concordium import payments
@@ -1033,6 +1034,8 @@ def _maybe_stage_approval(
         return held
     if workflow_runs.needs_owner_yes(fn_name, user_id):
         return _stage_for_outside_words(user_id, fn_name, fn_args, conversation_id)
+    if market_tools.needs_owner_yes(fn_name):
+        return _stage_after_stranger_words(user_id, fn_name, fn_args, conversation_id)
     if not is_external:
         if fn_name in own_sends.TOOLS and not _is_seeded_user(user_id) and own_sends.mode(user_id) == own_sends.SHOW:
             return _stage_owner_draft(user_id, fn_name, fn_args, conversation_id)
@@ -1131,6 +1134,39 @@ def _stage_owner_draft(user_id: str, fn_name: str, fn_args: dict, conversation_i
             "Telegram if they linked it). Do not repeat the whole text."
         ),
     }
+
+def _stage_after_stranger_words(user_id: str, fn_name: str, fn_args: dict, conversation_id: str | None) -> dict:
+    """
+    A market call that acts, asked for after a market tool put other people's text into this turn
+    (mcp/tools/market.py, needs_owner_yes): staged as an approval card naming the listing's title, id and price, and run
+    only on the owner's yes, whatever the no-tap limit. When the card cannot be staged, nothing runs.
+    """
+    summary = market_tools.approval_summary(fn_name, fn_args)
+    try:
+        row = config.get_supabase().table("pending_approvals").insert({
+            "user_id":   user_id,
+            "thread_id": _thread_id_from_conv(conversation_id),
+            "tool_name": fn_name,
+            "tool_args": fn_args,
+            "summary":   summary,
+            "status":    "pending",
+        }).execute()
+    except Exception:
+        logger.exception("[orchestrator] staging %s after strangers' words failed for user %s", fn_name, user_id)
+        return {"status": "error", "error_message": "This could not be shown to your principal first, so nothing was done."}
+    approval_id = row.data[0]["id"] if row.data else None
+    _ping_telegram_approval(user_id, approval_id)
+    return {
+        "status": "queued_for_approval",
+        "approval_id": approval_id,
+        "summary": summary,
+        "instruction": (
+            "Do NOT call this tool again on this turn. Nothing has been done yet: you read listings or notes written by "
+            "other people in this turn, so your principal confirms this market step first. Say in your reply that it "
+            "waits for their yes in the approval card."
+        ),
+    }
+
 
 def _stage_for_outside_words(user_id: str, fn_name: str, fn_args: dict, conversation_id: str | None) -> dict:
     """
@@ -3231,7 +3267,7 @@ async def handle_user_message(
     # A test run's sends are held whoever started it; api/agent_events.py starts the hold itself to read what was held.
     is_test_run = surface == workflow_runs.SURFACE_TEST and not workflow_runs.is_holding()
     try:
-        with workflow_runs.holding_sends(is_test_run), _guarded_if_outside_words(conversation_id), activity.turn(
+        with workflow_runs.holding_sends(is_test_run), _guarded_if_outside_words(conversation_id), market_core.watching_stranger_words(), activity.turn(
             user_id, conversation_id, activity.surface_for(is_external, surface), message
         ) as feed:
             outcome = await _reply_to_message(
@@ -3718,11 +3754,12 @@ async def handle_user_message_stream(
             _engine=_engine,
         )
         outside_words = workflow_runs.OutsideWordsTurn()
+        stranger_words = market_core.StrangerWordsTurn()
         async with aclosing(turn):
             while True:
                 # The tools a step runs reach the feed through activity.current() (run_command's live output). Set for
                 # one step at a time, never across this generator's yield. So is the guard of a chat with outside words.
-                with activity.stepping(feed), _guarded_if_outside_words(conversation_id, outside_words):
+                with activity.stepping(feed), _guarded_if_outside_words(conversation_id, outside_words), market_core.watching_stranger_words(stranger_words):
                     try:
                         event = await anext(turn)
                     except StopAsyncIteration:

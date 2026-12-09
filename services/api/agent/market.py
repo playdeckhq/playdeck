@@ -16,7 +16,9 @@ import hmac
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
@@ -236,3 +238,55 @@ def use_download_token(token: str, *, now: int | None = None) -> str | None:
             return None
         _used_links[token] = expires
     return deal_id
+
+
+# ── Strangers' words in a turn ───────────────────────────────────────
+#
+# Security (indirect prompt injection): search_market and my_listings put text other people wrote (titles,
+# descriptions, offer notes) into the model's context. From then on in that turn, a market tool that acts could be
+# acting on those words rather than the owner's, so the orchestrator stages it for the owner's yes instead
+# (orchestrator._maybe_stage_approval), whatever the no-tap limit would allow.
+
+
+class StrangerWordsTurn:
+    """One owner turn, and whether a market tool has put text written by other people into it yet."""
+
+    def __init__(self) -> None:
+        self._read = False
+        self._lock = threading.Lock()
+
+    def mark(self) -> None:
+        with self._lock:
+            self._read = True
+
+    @property
+    def read(self) -> bool:
+        with self._lock:
+            return self._read
+
+
+# The turn in progress, set by the orchestrator around each turn (or each step of a streamed one, with the same object).
+# A tool runs in a copy of the context, so it marks this shared object rather than setting a variable of its own.
+_stranger_words: ContextVar[StrangerWordsTurn | None] = ContextVar("market_stranger_words", default=None)
+
+
+@contextmanager
+def watching_stranger_words(turn: StrangerWordsTurn | None = None) -> Iterator[StrangerWordsTurn]:
+    held = turn or StrangerWordsTurn()
+    token = _stranger_words.set(held)
+    try:
+        yield held
+    finally:
+        _stranger_words.reset(token)
+
+
+def stranger_words_read() -> None:
+    """A tool just put other people's text into this turn."""
+    turn = _stranger_words.get()
+    if turn is not None:
+        turn.mark()
+
+
+def stranger_words_in_this_turn() -> bool:
+    turn = _stranger_words.get()
+    return turn is not None and turn.read
