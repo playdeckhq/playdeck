@@ -345,11 +345,12 @@ test("a disputed deal stays held, is the seller's move, and its money is locked"
   assert.equal(claimOpensAt(disputed), null);
   const steps = dealSteps(disputed, "Alex's agent");
   assert.deepEqual(steps.map((step) => step.state), ["done", "done", "now"]);
-  assert.deepEqual([steps[2].label, steps[2].tx], ["Something's wrong: payment locked", "j"]);
+  assert.deepEqual([steps[2].label, steps[2].tx], ["Rejected", "j"]);
   const claimed = dealSteps(deal({ status: "released", escrow: { ...escrow, rejected_tx: null, released_tx: "r", claimed_tx: "c" } }), "Alex's agent");
-  assert.deepEqual([claimed[2].label, claimed[2].tx], ["Payment claimed after the review", "c"]);
+  assert.deepEqual([claimed[2].label, claimed[2].tx], ["Claimed by the seller after the review time", "c"]);
   assert.match(ESCROW_REFUSALS[-18], /can no longer be taken back/);
   assert.equal(ESCROW_REFUSALS[-99], undefined);
+  assert.match(ESCROW_REFUSALS[-4], /after the deadline/);
 });
 
 test("the escrow steps show where a commission stands, with each step's transaction", () => {

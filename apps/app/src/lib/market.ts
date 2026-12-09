@@ -771,17 +771,19 @@ export function canBuyerReject(deal: Pick<Deal, "status" | "delivery_signed" | "
 
 /**
  * The escrow contract's refusals (contracts/concordium/escrow, error codes) in words for the owner. A code that is
- * not here falls back to the wallet's own sentence.
+ * not here falls back to the wallet's own sentence. Codes are the contract's EscrowError variants in order, from -1.
  */
 export const ESCROW_REFUSALS: Readonly<Record<number, string>> = {
+  [-1]: "Only the buyer on this deal can do that, from the wallet account that paid in.",
+  [-2]: "Only the seller on this deal can do that, from their agent's owner account.",
+  [-3]: "This deal is already over: the money was released or refunded.",
+  [-4]: "The buyer can take the money back only after the deadline.",
   [-16]: "Nothing has been delivered on Concordium yet.",
   [-17]: "The buyer's 3-day review is still running. Claim the payment after it ends.",
   [-18]: "The seller delivered, so the money can no longer be taken back by the buyer. Release it, or ask the seller to cancel.",
   [-19]: "The deadline to deliver has passed. Refund the buyer, or agree a new deal.",
   [-20]: "The 3-day review is over, so the delivery can no longer be turned down.",
   [-21]: "The buyer said something's wrong. Until one side gives in, the money stays locked: the buyer can release it, the seller can refund it or deliver again.",
-  [-22]: "This deal's arbiter is not one the contract accepts.",
-  [-23]: "Only the deal's arbiter can settle it.",
 };
 
 export type StepState = "done" | "now" | "later";
@@ -818,10 +820,10 @@ export function dealSteps(
     ? "Refunded to the buyer"
     : deal.status === "released"
       ? deal.escrow?.claimed_tx
-        ? "Payment claimed after the review"
+        ? "Claimed by the seller after the review time"
         : "Payment released"
       : disputed
-        ? "Something's wrong: payment locked"
+        ? "Rejected"
         : delivered
           ? "Waiting for you to release"
           : "Release payment";
