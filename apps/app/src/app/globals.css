@@ -7453,6 +7453,37 @@ a.inbox-card:hover,
 .today-calls .rail-card-title { color: var(--v2-ink); font-size: 13px; font-weight: 600; }
 .today-calls .rail-card-sub { color: var(--v2-ink-secondary); font-size: 12px; }
 
+/* The right column fits the page without a scrollbar (9 Dec): tighter rows and cards, and the three shortcuts as one
+   row of small pills under no heading (each is also a row of the sidebar), so all four panels fit at the design
+   height (lib/design-scale.ts). The column still scrolls in a window too short for even that. */
+.today-side { gap: 8px; scrollbar-width: none; }
+.today-side::-webkit-scrollbar { display: none; }
+.today-side .today-card,
+.today-side .today-activity { padding: 10px; }
+.today-side .today-card > header,
+.today-side .today-activity header { margin-bottom: 7px; }
+.today-side .today-status li a,
+.today-side .today-activity li a { min-height: 30px; height: 30px; }
+.today-side .today-quiet { padding: 8px 12px; }
+.today-side .today-more { margin-top: 7px; }
+.today-side .today-quick-card { padding: 0; background: none; }
+.today-side .today-quick-card > header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.today-side .today-quick { gap: 6px; }
+.today-side .today-quick a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--v2-group);
+  white-space: nowrap;
+}
+.today-side .today-quick a:hover { background: var(--v2-surface-raised); }
+.today-side .today-quick a svg { width: 16px; height: 16px; }
+
 /* A fourth record only where the right column has the height for it. A media query counts the window's pixels, and
    at the largest page scale (1.08, lib/design-scale.ts) 900 of the window's are 833 of the page's. */
 @media (min-width: 901px) and (max-height: 900px) {
