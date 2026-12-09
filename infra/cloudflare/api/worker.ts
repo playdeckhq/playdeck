@@ -130,8 +130,18 @@ export class PersonaApi extends Container<Env> {
 export default {
     fetch(request, env) {
         if (new URL(request.url).pathname.startsWith(MODEL_RELAY_PREFIX)) {
-            const [key] = Object.values(settings(env, ['CUSTOM_LLM_API_KEY']));
-            return relayModel(request, { AI: env.AI, CUSTOM_LLM_API_KEY: key });
+            const { CUSTOM_LLM_API_KEY, CHAT_UPSTREAM_URL, CHAT_UPSTREAM_KEY, CHAT_UPSTREAM_MODEL } = settings(env, [
+                'CUSTOM_LLM_API_KEY',
+                // Worker secrets only, never passed to the container: where chat goes before the AI binding.
+                'CHAT_UPSTREAM_URL',
+                'CHAT_UPSTREAM_KEY',
+                'CHAT_UPSTREAM_MODEL',
+            ]);
+            const upstream =
+                CHAT_UPSTREAM_URL && CHAT_UPSTREAM_KEY && CHAT_UPSTREAM_MODEL
+                    ? { url: CHAT_UPSTREAM_URL, key: CHAT_UPSTREAM_KEY, model: CHAT_UPSTREAM_MODEL }
+                    : undefined;
+            return relayModel(request, { AI: env.AI, CUSTOM_LLM_API_KEY, upstream });
         }
         const { FRONTEND_URL, FRONTEND_EXTRA_ORIGINS } = settings(env, ['FRONTEND_URL', 'FRONTEND_EXTRA_ORIGINS']);
         const origins = allowedOrigins(FRONTEND_URL, FRONTEND_EXTRA_ORIGINS);

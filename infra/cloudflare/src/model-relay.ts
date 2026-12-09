@@ -4,7 +4,8 @@
  * longer take the agent's chat down.
  *
  * Paths, under MODEL_RELAY_PREFIX:
- *   v1/chat/completions   OpenAI-compatible chat, streamed or not (the model's own answer is passed through)
+ *   v1/chat/completions   OpenAI-compatible chat, streamed or not (the model's own answer is passed through). With a chat
+ *                         upstream set, chat goes there first and falls back to the binding (see chatUpstream).
  *   v1/embeddings         OpenAI-compatible embeddings (turned into the OpenAI list shape)
  *   run/<model>           a model's own input and output, wrapped as { success, result } (voice notes)
  */
@@ -17,10 +18,25 @@ export const MODEL_RELAY_PREFIX = '/model-relay/ai/';
  */
 const SHORTEST_KEY = 32;
 
+/** An OpenAI-compatible endpoint chat is sent to before the binding. Kept in Worker secrets, never in the repo. */
+export interface ChatUpstream {
+    url: string;
+    key: string;
+    model: string;
+}
+
 interface RelayEnv {
     AI: Ai;
     CUSTOM_LLM_API_KEY: string | undefined;
+    upstream?: ChatUpstream | undefined;
+    fetcher?: typeof fetch;
 }
+
+// How long the upstream may take to start answering before the binding answers instead. A streamed answer starts with
+// its first tokens; a whole answer arrives at once, so it gets longer. Both stay well under the API's 60 s per call,
+// which leaves the binding time to answer.
+export const UPSTREAM_STREAM_START_MS = 20_000;
+export const UPSTREAM_WHOLE_ANSWER_MS = 30_000;
 
 const errorReply = (status: number, message: string) => Response.json({ error: { message } }, { status });
 
@@ -38,9 +54,45 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/**
+ * The chat upstream's answer, or null when it failed, refused or was too slow to start, so the binding answers instead.
+ * Its model replaces the one asked for: the API names the binding's model, which the upstream does not have.
+ */
+async function chatUpstream(env: RelayEnv, body: Record<string, unknown>): Promise<Response | null> {
+    const upstream = env.upstream;
+    if (!upstream) return null;
+    const streamed = body.stream === true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), streamed ? UPSTREAM_STREAM_START_MS : UPSTREAM_WHOLE_ANSWER_MS);
+    try {
+        const answer = await (env.fetcher ?? fetch)(`${upstream.url.replace(/\/+$/, '')}/chat/completions`, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${upstream.key}`, 'content-type': 'application/json' },
+            body: JSON.stringify({ ...body, model: upstream.model }),
+            signal: controller.signal,
+        });
+        if (!answer.ok) {
+            console.warn('model relay: the chat upstream answered', answer.status, '- the binding answers instead');
+            return null;
+        }
+        if (streamed) {
+            return new Response(answer.body, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' } });
+        }
+        // Read here, inside the time limit, so a whole answer that stalls falls back too.
+        return Response.json(await answer.json());
+    } catch (error) {
+        console.warn('model relay: the chat upstream failed or was too slow - the binding answers instead', error);
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function chat(env: RelayEnv, body: Record<string, unknown>): Promise<Response> {
     const { model, ...inputs } = body;
     if (typeof model !== 'string' || !model) return errorReply(400, 'model is required');
+    const fromUpstream = await chatUpstream(env, body);
+    if (fromUpstream) return fromUpstream;
     const answer: unknown = await env.AI.run(model, inputs);
     if (answer instanceof ReadableStream) {
         return new Response(answer, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' } });
