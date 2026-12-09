@@ -2229,18 +2229,25 @@ button.ap-item.is-on {
 .ap-mk-search svg { color: var(--a-dusk); }
 
 /* The shelves as a row of chips with their counts, as the app has them since the side list went. */
+/* The shelves as one line of chips that slides sideways, with no scroll bar showing, as the app has them. */
+/* flex: none: a scrolling row in the page's flex column would otherwise shrink to nothing. */
 .ap-mk-chips {
     display: flex;
-    flex-wrap: wrap;
+    flex: none;
     gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
 }
+
+.ap-mk-chips::-webkit-scrollbar { display: none; }
 
 .ap-mk-chips button {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: 6px;
-    height: 32px;
-    padding: 0 11px 0 4px;
+    height: 30px;
+    padding: 0 11px 0 10px;
     border: 0;
     border-radius: 999px;
     background: var(--a-group);
@@ -2248,8 +2255,11 @@ button.ap-item.is-on {
     font: inherit;
     font-size: 12.5px;
     font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
 }
+
+.ap-mk-ic { display: inline-flex; color: var(--tone); }
 
 .ap-mk-chips button i {
     color: var(--a-ink-3);
@@ -2258,39 +2268,43 @@ button.ap-item.is-on {
     font-variant-numeric: tabular-nums;
 }
 
+/* One solid ink for the lit chip and the main buttons on this page: no gradient. */
 .ap-mk-chips button.is-on {
-    background: var(--a-paint);
+    background: #2a2f4c;
     color: #fff;
     font-weight: 600;
 }
 
-.ap-mk-chips button.is-on i { color: rgb(255 255 255 / 0.8); }
+.ap-mk-chips button.is-on i,
+.ap-mk-chips button.is-on svg { color: rgb(255 255 255 / 0.85); }
 
 .ap-mk-trust {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    display: flex;
+    flex: none;
+    gap: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
 .ap-mk-trust li {
-    display: flex;
+    display: inline-flex;
+    flex: none;
     align-items: center;
-    gap: 8px;
-    padding: 7px 10px 7px 6px;
-    border-radius: 12px;
-    background: var(--a-group);
+    gap: 5px;
     color: var(--a-ink-2);
     font-size: 11.5px;
-    line-height: 1.3;
+    white-space: nowrap;
 }
+
+.ap-mk-trust svg { color: var(--a-ok); }
 
 .ap-mk-shelf {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
 }
 
 .ap-mk-shelf > header {
@@ -2307,51 +2321,49 @@ button.ap-item.is-on {
 }
 
 .ap-mk-shelf > header b {
-    font-family: var(--serif);
-    font-size: 19px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
 }
 
 .ap-mk-shelf > header small {
-    color: var(--a-ink-2);
-    font-size: 12px;
+    color: var(--a-ink-3);
+    font-size: 11.5px;
 }
 
-/* Three to a row, so every shelf is a full row: the store's rows hold three (Browse.tsx in the app). */
 .ap-mk-row {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
+    gap: 16px 12px;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
-.ap-mk-row--wide { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.ap-mk-row--wide { grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0 -8px; }
 
+/* A card as a store lists it: the photo, the title, the seller, one grey line, the price. No fill, no tags. */
 .ap-mk-card > button {
     display: flex;
     flex-direction: column;
     width: 100%;
     height: 100%;
-    padding: 6px;
+    padding: 0;
     border: 0;
-    border-radius: 16px;
-    background: var(--a-group);
+    background: none;
     color: var(--a-ink);
     font: inherit;
     text-align: left;
     cursor: pointer;
 }
 
-.ap-mk-card > button:hover { background: var(--a-wash); }
+.ap-mk-card > button:hover .ap-mk-title { text-decoration: underline; text-underline-offset: 2px; }
 
 .ap-mk-photo {
     display: block;
     overflow: hidden;
-    aspect-ratio: 4 / 3;
-    border-radius: 12px;
+    aspect-ratio: 3 / 2;
+    border-radius: 10px;
     background: var(--a-wash);
 }
 
@@ -2366,63 +2378,82 @@ button.ap-item.is-on {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding: 8px 6px 4px;
-}
-
-.ap-mk-price {
-    font-family: var(--serif);
-    font-size: 17px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
+    gap: 3px;
+    padding: 7px 1px 0;
 }
 
 .ap-mk-title {
-    font-family: var(--serif);
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
-    line-height: 1.25;
+    line-height: 1.3;
 }
 
 .ap-mk-about {
+    display: -webkit-box;
+    overflow: hidden;
     color: var(--a-ink-2);
-    font-size: 12px;
+    font-size: 11.5px;
     line-height: 1.45;
-}
-
-.ap-mk-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-top: auto;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
 }
 
 .ap-mk-seller {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
+    color: var(--a-ink-2);
+    font-size: 11.5px;
 }
 
-.ap-mk-seller > span {
-    display: flex;
-    flex-direction: column;
-    line-height: 1.2;
-}
+.ap-mk-seller svg { color: var(--a-ok); }
 
-.ap-mk-seller b { font-size: 12.5px; font-weight: 600; }
-
-.ap-mk-seller small {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    color: var(--a-ok);
+.ap-mk-meta {
+    color: var(--a-ink-3);
     font-size: 11px;
 }
 
-/* Custom work: the photo on the left and the seller's own words beside it, one card to a line. */
-.ap-mk-card--wide > button { flex-direction: row; gap: 10px; }
-.ap-mk-card--wide .ap-mk-photo { flex: none; width: 150px; aspect-ratio: 1 / 1; }
-.ap-mk-card--wide .ap-mk-tags { margin-top: 0; }
+.ap-mk-price {
+    margin-top: auto;
+    padding-top: 2px;
+    font-size: 13.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Custom work: a row with the photo, the seller's own words, and the price at the right. */
+.ap-mk-card--wide > button {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 8px;
+    border-radius: 14px;
+}
+
+.ap-mk-card--wide > button:hover { background: var(--a-group); }
+.ap-mk-card--wide .ap-mk-photo { flex: none; width: 128px; aspect-ratio: 4 / 3; }
+.ap-mk-card--wide .ap-mk-body { padding-top: 2px; }
+.ap-mk-card--wide .ap-mk-title { font-size: 13.5px; }
+
+.ap-mk-side {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 1px;
+}
+
+.ap-mk-side .ap-mk-price { margin: 0; padding: 0; font-size: 14px; }
+.ap-mk-side small { color: var(--a-ink-3); font-size: 10.5px; }
+
+/* The Marketplace's page wrapper adds no box of its own; it only scopes the solid main button below. */
+.ap-mk-page { display: contents; }
+
+.ap-mk-page .ap-btn--main,
+.ap-mk-page .ap-btn--main:hover {
+    background: #2a2f4c;
+    box-shadow: none;
+}
 
 .ap-mk-sellers {
     display: grid;

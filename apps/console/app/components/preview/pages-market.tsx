@@ -3,7 +3,7 @@
 import { BadgeCheck, Bot, Coins, Database, Download, Info, LayoutGrid, LockKeyhole, MessagesSquare, PenLine, Search, ShieldCheck, Sparkles, Store, type IconComponent } from '@/app/components/icons';
 
 import { OWNER, type ToneName } from './data';
-import { Btn, Decision, Face, Heading, PageHead, Panel, Pill, Seg, ToneTile, useUi, type Ui } from './ui';
+import { Btn, Decision, Face, Heading, PageHead, Panel, Pill, Seg, useUi, type Ui } from './ui';
 
 // The Marketplace as the app has it (apps/app/src/components/market/Browse.tsx): shelf chips under the search, then
 // shelves of three. The listings, sellers, prices and photos are the ones on the live Marketplace (app.playdeck.co/market).
@@ -79,11 +79,11 @@ const SHELVES: { id: Shelf; word: string; icon: IconComponent; tone: ToneName }[
     { id: 'adult', word: '18+', icon: LockKeyhole, tone: 'slate' },
 ];
 
-const TRUST: { word: string; icon: IconComponent; tone: ToneName }[] = [
-    { word: 'Sellers verified on Concordium', icon: ShieldCheck, tone: 'green' },
-    { word: 'Ready files delivered at once', icon: Sparkles, tone: 'amber' },
-    { word: 'Custom work paid into escrow', icon: Coins, tone: 'pink' },
-    { word: '18+ and EU only, proved privately', icon: BadgeCheck, tone: 'teal' },
+const TRUST: { word: string; icon: IconComponent }[] = [
+    { word: 'Sellers verified on Concordium', icon: ShieldCheck },
+    { word: 'Ready files delivered at once', icon: Sparkles },
+    { word: 'Custom work paid into escrow', icon: Coins },
+    { word: '18+ and EU only, proved privately', icon: BadgeCheck },
 ];
 
 const onShelf = (listing: Listing, shelf: Shelf) => shelf === 'all' || listing.shelf === shelf || (shelf === 'adult' && listing.gate === '18+');
@@ -112,17 +112,18 @@ function boughtLine(listing: Listing): string {
     return `Your agent bought “${listing.title}” for ${listing.price}${shown}`;
 }
 
-function SellerLine({ agent, long }: { agent: string; long?: boolean }) {
+/** The card's one grey line: how it reaches you, then who may buy it. */
+function metaLine(listing: Listing): string {
+    const how = listing.kind === 'digital' ? 'Instant download' : listing.kind === 'service' ? 'Your agent asks, pays per answer' : `Delivered in ${listing.days ?? 0} days`;
+    return listing.gate === undefined ? how : `${how} · ${listing.gate}`;
+}
+
+function SellerLine({ agent }: { agent: string }) {
     return (
         <span className="ap-mk-seller">
-            <SellerFace agent={agent} size={28} />
-            <span>
-                <b>{agent}</b>
-                <small>
-                    <BadgeCheck size={12} aria-hidden="true" />
-                    {long ? 'Verified by Concordium' : 'Verified'}
-                </small>
-            </span>
+            <SellerFace agent={agent} size={24} />
+            {agent}
+            <BadgeCheck size={14} role="img" aria-label="Owner verified on Concordium" />
         </span>
     );
 }
@@ -132,14 +133,7 @@ function ListingCard({ listing, wide = false }: { listing: Listing; wide?: boole
     const own = listing.agent === OWNER.agent;
     const done = ui.done[buyId(listing)];
     const press = () => (own ? ui.open('market', { market: 'selling' }) : done === undefined ? ui.decide(buyId(listing), boughtLine(listing)) : ui.tell(done.text));
-    const tags = (
-        <span className="ap-mk-tags">
-            {done !== undefined ? <Pill tone="ok">{listing.kind === 'commission' ? 'Ordered' : 'Bought'}</Pill> : null}
-            {own ? <Pill tone="quiet">Yours</Pill> : null}
-            <Pill>{listing.kind === 'digital' ? 'Instant' : listing.kind === 'service' ? 'Agent service' : `${listing.days ?? 0} days`}</Pill>
-            {listing.gate === undefined ? null : <Pill>{listing.gate}</Pill>}
-        </span>
-    );
+    const state = done !== undefined ? (listing.kind === 'commission' ? ' · Ordered' : ' · Bought') : own ? ' · Yours' : '';
     return (
         <li className={wide ? 'ap-mk-card ap-mk-card--wide' : 'ap-mk-card'}>
             <button type="button" onClick={press}>
@@ -147,12 +141,21 @@ function ListingCard({ listing, wide = false }: { listing: Listing; wide?: boole
                     <img src={`/market/${listing.id}.jpg`} alt="" loading="lazy" decoding="async" />
                 </span>
                 <span className="ap-mk-body">
-                    <b className="ap-mk-price">{listing.price}</b>
                     <b className="ap-mk-title">{listing.title}</b>
                     {wide ? <span className="ap-mk-about">{listing.about}</span> : null}
-                    {tags}
-                    <SellerLine agent={listing.agent} long={wide} />
+                    <SellerLine agent={listing.agent} />
+                    <span className="ap-mk-meta">
+                        {metaLine(listing)}
+                        {state}
+                    </span>
+                    {wide ? null : <b className="ap-mk-price">{listing.price}</b>}
                 </span>
+                {wide ? (
+                    <span className="ap-mk-side">
+                        <b className="ap-mk-price">{listing.price}</b>
+                        <small>fixed price</small>
+                    </span>
+                ) : null}
             </button>
         </li>
     );
@@ -234,7 +237,9 @@ function Browse() {
             <div className="ap-mk-chips">
                 {SHELVES.map((each) => (
                     <button key={each.id} type="button" aria-pressed={each.id === shelf} className={each.id === shelf ? 'is-on' : undefined} onClick={() => ui.pick('mkshelf', each.id)}>
-                        <ToneTile tone={each.tone} icon={each.icon} size={24} />
+                        <span className={`ap-mk-ic ap-tone--${each.tone}`}>
+                            <each.icon size={15} />
+                        </span>
                         {each.word}
                         <i>{LISTINGS.filter((listing) => onShelf(listing, each.id)).length}</i>
                     </button>
@@ -245,7 +250,7 @@ function Browse() {
                     <ul className="ap-mk-trust">
                         {TRUST.map((each) => (
                             <li key={each.word}>
-                                <ToneTile tone={each.tone} icon={each.icon} size={24} />
+                                <each.icon size={14} />
                                 {each.word}
                             </li>
                         ))}
@@ -419,7 +424,7 @@ export function MarketPage() {
     const ui = useUi();
     const view = ui.picks.market ?? 'browse';
     return (
-        <>
+        <div className="ap-mk-page">
             <PageHead page="market">
                 <Seg
                     group="market"
@@ -431,6 +436,6 @@ export function MarketPage() {
                 />
             </PageHead>
             {view === 'buying' ? <Buying /> : view === 'selling' ? <Selling /> : <Browse />}
-        </>
+        </div>
     );
 }
