@@ -212,6 +212,10 @@ function storedEscrow(row: Record<string, unknown>): Escrow | null {
     fundedTx: textOrNull(escrow, "deals", "funded_tx"),
     releasedTx: textOrNull(escrow, "deals", "released_tx"),
     refundedTx: textOrNull(escrow, "deals", "refunded_tx"),
+    deliveredTx: textOrNull(escrow, "deals", "delivered_tx"),
+    deliveryHash: textOrNull(escrow, "deals", "delivery_hash"),
+    rejectedTx: textOrNull(escrow, "deals", "rejected_tx"),
+    claimedTx: textOrNull(escrow, "deals", "claimed_tx"),
   };
 }
 
@@ -272,6 +276,10 @@ export function escrowJson(escrow: Escrow): Record<string, unknown> {
     funded_tx: escrow.fundedTx,
     released_tx: escrow.releasedTx,
     refunded_tx: escrow.refundedTx,
+    delivered_tx: escrow.deliveredTx,
+    delivery_hash: escrow.deliveryHash,
+    rejected_tx: escrow.rejectedTx,
+    claimed_tx: escrow.claimedTx,
   };
 }
 

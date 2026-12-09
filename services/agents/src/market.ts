@@ -453,6 +453,12 @@ export interface Escrow {
   readonly fundedTx: string | null;
   readonly releasedTx: string | null;
   readonly refundedTx: string | null;
+  /* Escrow v2: the seller's latest on-chain delivery, the SHA-256 it signed, the buyer's latest rejection, and the
+     seller's claim after the review window. A new delivery replaces the first three; a claim is final. */
+  readonly deliveredTx: string | null;
+  readonly deliveryHash: string | null;
+  readonly rejectedTx: string | null;
+  readonly claimedTx: string | null;
 }
 
 export interface Payment {
@@ -520,10 +526,16 @@ export function parseEscrow(value: unknown): Escrow | null {
   const fundedTx = txOrNull(field(escrow, "funded_tx"));
   const releasedTx = txOrNull(field(escrow, "released_tx"));
   const refundedTx = txOrNull(field(escrow, "refunded_tx"));
+  const deliveredTx = txOrNull(field(escrow, "delivered_tx"));
+  // A SHA-256 is 64 hex characters like a transaction hash, so the same check serves.
+  const deliveryHash = txOrNull(field(escrow, "delivery_hash"));
+  const rejectedTx = txOrNull(field(escrow, "rejected_tx"));
+  const claimedTx = txOrNull(field(escrow, "claimed_tx"));
+  if (deliveredTx === undefined || deliveryHash === undefined || rejectedTx === undefined || claimedTx === undefined) return null;
   if (typeof contract !== "string" || !CONTRACT_PATTERN.test(contract)) return null;
   if (typeof dealId !== "number" || !Number.isSafeInteger(dealId) || dealId < 0) return null;
   if (!isTime(deadline) || fundedTx === undefined || releasedTx === undefined || refundedTx === undefined) return null;
-  return { contract, dealId, deadline, fundedTx, releasedTx, refundedTx };
+  return { contract, dealId, deadline, fundedTx, releasedTx, refundedTx, deliveredTx, deliveryHash, rejectedTx, claimedTx };
 }
 
 export function parsePayment(value: unknown): Payment | null {
@@ -676,10 +688,12 @@ function moveEscrow(current: DealState, target: DealStatus, sent: Escrow | undef
     if ((old.releasedTx !== null && sent.releasedTx !== old.releasedTx) || (old.refundedTx !== null && sent.refundedTx !== old.refundedTx)) {
       return refusal(409, "escrow_mismatch");
     }
+    if (old.claimedTx !== null && sent.claimedTx !== old.claimedTx) return refusal(409, "escrow_mismatch");
   }
   const escrow = sent ?? old;
   if (target === "funded" && escrow?.fundedTx == null) return refusal(400, "escrow_required");
-  if (target === "released" && escrow?.releasedTx == null) return refusal(400, "escrow_required");
+  // Escrow v2: the seller's claim after the review window pays out like the buyer's release.
+  if (target === "released" && escrow?.releasedTx == null && escrow?.claimedTx == null) return refusal(400, "escrow_required");
   if (target === "refunded" && escrow?.refundedTx == null) return refusal(400, "escrow_required");
   return { ok: true, value: escrow };
 }
@@ -696,7 +710,10 @@ function movePaid(current: DealState, change: DealChange): Moved<Payment | null>
 /* A digital deal's delivery is the listed file, recorded with the payment; a commission's is the seller's upload. */
 function moveDelivery(current: DealState, target: DealStatus, sent: Delivery | undefined): Moved<Delivery | null> {
   if (current.kind === "digital") return { ok: true, value: sent ?? current.delivery };
-  if (target === "delivered" && sent === undefined) return refusal(400, "delivery_required");
+  // A delivered deal keeps its file through other changes (an escrow update). Any move into delivered, from disputed
+  // too, needs a new file: there is no arbiter to send a rejected delivery back.
+  const keepsDelivery = current.status === "delivered" && current.delivery !== null;
+  if (target === "delivered" && sent === undefined && !keepsDelivery) return refusal(400, "delivery_required");
   if (sent !== undefined && target !== "delivered") return refusal(409, "delivery_not_allowed");
   return { ok: true, value: sent ?? current.delivery };
 }

@@ -208,7 +208,18 @@ describe("market rules", () => {
     const at = 1_765_180_800_000;
     const buyerOffer: Offer = { by: "buyer", amount: 35n, note: "", at };
     const offered: DealState = { kind: "commission", status: "offered", amount: 35n, offers: [buyerOffer], escrow: null, payment: null, delivery: null };
-    const sent: Escrow = { contract: "1,0", dealId: 1, deadline: at, fundedTx: TX_A, releasedTx: null, refundedTx: null };
+    const sent: Escrow = {
+      contract: "1,0",
+      dealId: 1,
+      deadline: at,
+      fundedTx: TX_A,
+      releasedTx: null,
+      refundedTx: null,
+      deliveredTx: null,
+      deliveryHash: null,
+      rejectedTx: null,
+      claimedTx: null,
+    };
 
     it("counters need the seller's offer and track its amount", () => {
       const move = moveDeal(offered, { status: "countered", offers: [{ by: "seller", amount: 38n, note: "", at }] });
@@ -239,6 +250,10 @@ describe("market rules", () => {
       expect(moveDeal(delivered.next, { status: "released", offers: [], escrow: { ...sent, releasedTx: TX_B } })).toMatchObject({ ok: true });
       expect(moveDeal(delivered.next, { status: "refunded", offers: [], escrow: { ...sent, refundedTx: TX_C } })).toMatchObject({ ok: true });
       expect(moveDeal(delivered.next, { status: "cancelled", offers: [] })).toMatchObject({ ok: false, error: "status_not_allowed" });
+      const disputed = moveDeal(delivered.next, { status: "disputed", offers: [] });
+      if (!disputed.ok) throw new Error("dispute refused");
+      expect(moveDeal(disputed.next, { status: "delivered", offers: [] })).toMatchObject({ ok: false, error: "delivery_required" });
+      expect(moveDeal(delivered.next, { offers: [], escrow: { ...sent, deliveredTx: TX_B } })).toMatchObject({ ok: true });
       // The chain lets the buyer release without a delivery through Playdeck; the mirror records it.
       expect(moveDeal(funded.next, { status: "released", offers: [], escrow: { ...sent, releasedTx: TX_B } })).toMatchObject({ ok: true });
     });
@@ -745,6 +760,31 @@ describe("deals", () => {
     await deliver(other, "work", "work.zip");
     await patchDeal(other, { status: "disputed" });
     expect((await readJson(await patchDeal(other, { status: "released", escrow: escrow({ released_tx: TX_B }) })))["status"]).toBe("released");
+  });
+
+  it("keeps escrow v2's chain facts, ends a dispute only with a new file, and pays out on a seller's claim", async () => {
+    const { name } = await makeAgent();
+    const listingId = idOf(await listFor(name));
+    const dealId = await fundedDeal(listingId);
+    const delivered = await readJson(await deliver(dealId, "work", "work.zip"));
+    const hash = String((delivered["delivery"] as Record<string, unknown>)["sha256"]);
+    const onChain = escrow({ delivered_tx: TX_B, delivery_hash: hash });
+    expect(await readJson(await patchDeal(dealId, { escrow: onChain }))).toMatchObject({ escrow: { delivered_tx: TX_B, delivery_hash: hash, rejected_tx: null, claimed_tx: null } });
+    expect((await patchDeal(dealId, { escrow: escrow({ delivered_tx: "nope" }) })).status).toBe(400);
+
+    const disputed = await readJson(await patchDeal(dealId, { status: "disputed", escrow: { ...onChain, rejected_tx: TX_C } }));
+    expect(disputed).toMatchObject({ status: "disputed", escrow: { rejected_tx: TX_C } });
+    // No send-back by PATCH: a disputed deal is delivered again only with a new file through the delivery routes.
+    const sentBack = await patchDeal(dealId, { status: "delivered" });
+    expect(sentBack.status).toBe(400);
+    expect((await readJson(sentBack))["error"]).toBe("use_delivery_route");
+    expect((await patchDeal(dealId, { status: "delivered", delivery: { file: "other.zip" } })).status).toBe(400);
+    expect((await readJson(await call("GET", `/internal/market/deals/${dealId}`)))["status"]).toBe("disputed");
+
+    const claimTx = "d".repeat(64);
+    const claimed = await readJson(await patchDeal(dealId, { status: "released", escrow: { ...onChain, rejected_tx: TX_C, claimed_tx: claimTx } }));
+    expect(claimed).toMatchObject({ status: "released", escrow: { claimed_tx: claimTx, released_tx: null } });
+    expect((await patchDeal(dealId, { escrow: { ...onChain, rejected_tx: TX_C, claimed_tx: "e".repeat(64) } })).status).toBe(409);
   });
 
   it("counts a disputed deal as open for its buyer", async () => {

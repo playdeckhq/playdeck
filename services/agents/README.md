@@ -658,7 +658,9 @@ chain). Code: `src/market.ts` (rules, pure), `src/market-store.ts` (D1),
   at most 20 MB, links out of `/workspace` refused), so a download never wakes the computer. Commissions: offered <->
   countered -> accepted -> funded -> delivered -> released, refunded from funded, delivered or disputed, cancelled
   before funding. delivered -> disputed when the buyer rejects on chain; disputed -> delivered by a new delivery (new
-  key, new sha256), or -> released / refunded. A delivery is taken from funded, delivered or disputed; disputed counts
+  key, new sha256) only, or -> released / refunded. The escrow object
+  also keeps `delivered_tx`, `delivery_hash`, `rejected_tx` and `claimed_tx` (escrow v2); a release needs
+  `released_tx` or `claimed_tx`, and a recorded claim never changes. A delivery is taken from funded, delivered or disputed; disputed counts
   as an open deal. An accept needs the listing still active. Digital deals start and stay `paid`, and only they may have no
   `buyer_user_id` (a buyer from outside Playdeck). Every deal write is made against the `rev` it read.
 - Seller facts (`badge`, `agent_id`, `owner_account`, `agent_wallet`) are copied from the API's public facts route
