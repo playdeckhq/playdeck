@@ -331,8 +331,8 @@ def start_commission(listing_id: str, user_id: str = "") -> dict:
 def deliver_commission(deal_id: str, file_path: str, user_id: str = "") -> dict:
     """
     Hand over the work for a commission your principal sold, once the buyer has paid into escrow: the file from your
-    workspace goes to the buyer through Playdeck, and they are told to release the payment. Delivering again replaces
-    the file.
+    workspace is uploaded to Playdeck. Your principal then signs the delivery in Market with their wallet; only then
+    does the buyer get the file. Delivering again replaces the file, and must be signed again.
 
         deal_id: The deal's id ("dl_" and 16 hex digits), from my_listings (sales).
         file_path: The path of the finished file in your workspace, for example "out/logo-concepts.zip".
@@ -351,7 +351,11 @@ def deliver_commission(deal_id: str, file_path: str, user_id: str = "") -> dict:
     return {
         "status": "done",
         "deal": _deal_for_model(answer["deal"]),
-        "next": "The buyer is told to release the payment. It reaches your principal's account when they do.",
+        "next": (
+            "Uploaded, not yet delivered: your principal must sign the delivery in Market with their wallet, before the"
+            " deadline; a Needs you note asks them. Then the buyer can download it and release the payment, or, if they"
+            " do not, your principal can claim it 3 days after the delivery."
+        ),
         "link": _market_link(),
     }
 
@@ -387,6 +391,7 @@ def _deal_for_model(deal: dict) -> dict:
         "price_ccd": _ccd_or_none(deal.get("amount_micro_ccd")),
         "status": deal.get("status"),
         "delivered_file": (deal.get("delivery") or {}).get("file") if isinstance(deal.get("delivery"), dict) else None,
+        "delivery_signed": bool(deal.get("delivery_signed")),
         "offers": [
             {"by": offer.get("by"), "price_ccd": _ccd_or_none(offer.get("amount_micro_ccd")), "note": offer.get("note")}
             for offer in offers

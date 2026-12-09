@@ -102,6 +102,11 @@ def test_a_chain_deal_is_read_with_amounts_and_moments_in_either_form(gate):
         {"id": 7, "buyer": "b", "seller": "s", "amount_micro_ccd": "1", "listing": "l", "deadline": "2025-12-20T00:00:00", "state": "Funded"},
         {"id": 7, "buyer": "b", "seller": "s", "amount_micro_ccd": "1", "listing": "l", "deadline": 1, "state": "Gone"},
         {"id": 6, "buyer": "b", "seller": "s", "amount_micro_ccd": "1", "listing": "l", "deadline": 1, "state": "Funded"},
+        # Delivered without its time or hash, or with one and not the other, or with a hash that is not a SHA-256.
+        {"id": 7, "buyer": "b", "seller": "s", "amount_micro_ccd": "1", "listing": "l", "deadline": 1, "state": "delivered", "delivered_at": None, "delivery": None},
+        {"id": 7, "buyer": "b", "seller": "s", "amount_micro_ccd": "1", "listing": "l", "deadline": 1, "state": "funded", "delivered_at": 5, "delivery": None},
+        {"id": 7, "buyer": "b", "seller": "s", "amount_micro_ccd": "1", "listing": "l", "deadline": 1, "state": "delivered", "delivered_at": 5, "delivery": "ab"},
+        {"id": 7, "buyer": "b", "seller": "s", "amount_micro_ccd": "1", "listing": "l", "deadline": 1, "state": "delivered", "delivered_at": "soon", "delivery": "ab" * 32},
     ],
 )
 def test_a_chain_deal_not_in_the_agreed_form_is_an_error_not_a_deal(gate, answer):
@@ -484,3 +489,35 @@ def test_a_badge_names_its_owner_only_when_exactly_one_live_record_has_it(monkey
     assert market.user_for_badge(None) is None
     monkeypatch.setattr(config, "get_supabase", lambda: _Rows([_record(status="revoked")]))
     assert market.user_for_badge("BadgeAlex123") is None
+
+
+def test_the_deliver_parameter_is_the_id_then_the_raw_hash():
+    # chain-builder's golden bytes: id 7 with a hash of 32 bytes of 0xab.
+    assert escrow.deliver_parameter(7, "ab" * 32).hex() == "0700000000000000" + "ab" * 32
+    assert escrow.deliver_parameter(7, "AB" * 32) == escrow.deliver_parameter(7, "ab" * 32)
+    for bad in ("ab" * 31, "zz" * 32, None, 5):
+        with pytest.raises(ValueError):
+            escrow.deliver_parameter(7, bad)
+
+
+def test_a_delivered_chain_deal_carries_its_time_and_hash(gate):
+    gate["/internal/escrow/deals/7"] = httpx.Response(
+        200,
+        json={"id": "7", "buyer": "b", "seller": "s", "amount_micro_ccd": "40000000", "listing": "dl_0000000000000001", "deadline": 1797984000000, "state": "delivered", "delivered_at": 1797552000000, "delivery": "AB" * 32},
+    )
+    found = escrow.read_deal(7)
+    assert (found.state, found.delivered_at_ms, found.delivery) == (escrow.DELIVERED, 1797552000000, "ab" * 32)
+    gate["/internal/escrow/deals/7"] = httpx.Response(200, json={"id": "7", "buyer": "b", "seller": "s", "amount_micro_ccd": "1", "listing": "l", "deadline": 1, "state": "funded"})
+    assert (escrow.read_deal(7).delivered_at_ms, escrow.read_deal(7).delivery) == (None, None)
+
+
+def test_delivered_hashes_reads_only_this_deals_deliveries(monkeypatch):
+    monkeypatch.setattr(config, "ESCROW_CONTRACT", "13001,0")
+    events = [
+        {"type": "delivered", "id": "7", "hash": "ab" * 32},
+        {"type": "delivered", "id": "8", "hash": "cd" * 32},
+        {"type": "delivered", "id": "7", "hash": "not a hash"},
+        {"type": "delivered", "id": "7", "hash": "ef" * 32, "contract": "<999,0>"},
+        {"type": "released", "id": "7", "hash": "01" * 32},
+    ]
+    assert escrow.delivered_hashes(events, 7) == ["ab" * 32]

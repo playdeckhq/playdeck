@@ -36,6 +36,7 @@ ADULT_LISTING = "lst_00000000000000c3"
 EU_LISTING = "lst_00000000000000e5"
 TX = "ab" * 32
 OTHER_TX = "cd" * 32
+DELIVER_TX = "ef" * 32
 NOW_MS = 1_765_000_000_000
 _ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
@@ -239,7 +240,7 @@ class _Body:
         else:
             name = urllib.parse.unquote(headers["X-File-Name"])
         self.delivered[deal["id"]] = (name, content)
-        deal.update(status="delivered", delivery={"file": name, "size": len(content), "at": NOW_MS})
+        deal.update(status="delivered", delivery={"file": name, "size": len(content), "at": NOW_MS, "sha256": hashlib.sha256(content).hexdigest()})
         return httpx.Response(200, json=deal)
 
 
@@ -273,7 +274,14 @@ class _Gate:
             "listing": deal_id,
             "deadline": deadline if deadline is not None else NOW_MS + 7 * escrow.DAY_MS,
             "state": "Funded",
+            "delivered_at": None,
+            "delivery": None,
         }
+
+    def delivered(self, tx: str, escrow_id: int, sha256: str, *, at: int = NOW_MS):
+        """The seller's deliver call, final: the event it logs, and the contract's deal as it holds it after."""
+        self.transactions[tx] = {"status": "finalized", "events": [{"type": "delivered", "id": str(escrow_id), "seller": SELLER_ACCOUNT, "hash": sha256, "at": at}]}
+        self.chain[escrow_id].update(state="delivered", delivered_at=at, delivery=sha256)
 
 
 @pytest.fixture
@@ -665,7 +673,7 @@ def test_a_transaction_that_is_not_a_hash_is_refused_before_the_chain_is_asked(w
 
 def test_release_pays_the_seller_once_the_contract_shows_it(world):
     deal_id = _funded_deal(world)
-    _deliver_upload(deal_id)
+    _signed_delivery(world, deal_id)
     call = _as(BUYER).post(f"/api/market/deals/{deal_id}/release/prepare").json()
     assert call["entrypoint"] == "playdeck_escrow.release" and call["parameter_hex"] == struct.pack("<Q", 7).hex()
     assert _as(SELLER).post(f"/api/market/deals/{deal_id}/release/prepare").status_code == 403
@@ -715,20 +723,141 @@ def _deliver_upload(deal_id: str, name: str = "logo-concepts.zip", content: byte
     return answer
 
 
-def test_the_seller_delivers_a_file_and_the_buyer_is_told_to_release(world):
+def _signed_delivery(world, deal_id: str, content: bytes = b"three concepts", tx: str = DELIVER_TX) -> dict:
+    """The seller uploads the file, then signs its hash into the escrow, and the API reads it back from the chain."""
+    _deliver_upload(deal_id, content=content)
+    world["gate"].delivered(tx, 7, hashlib.sha256(content).hexdigest())
+    answer = _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": tx})
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def test_the_seller_delivers_a_file_and_the_buyer_is_told_to_release_once_it_is_signed(world):
     deal_id = _funded_deal(world)
     answer = _deliver_upload(deal_id, name="logo concepts (v2).zip")
-    assert answer.json()["deal"]["status"] == "delivered"
+    assert answer.json()["deal"]["status"] == "delivered" and answer.json()["deal"]["delivery_signed"] is False
     sent = [entry for entry in world["body"].sent if entry[0] == "PUT"]
     assert sent == [("PUT", f"/internal/market/deals/{deal_id}/delivery", ("bytes", 14, "application/octet-stream"))]
     assert world["body"].delivered[deal_id] == ("logo concepts _v2_.zip", b"three concepts")
+    # Uploaded, not delivered: the buyer gets nothing until the seller signs the file's hash into the escrow.
     line = "Alex's agent delivered logo concepts _v2_.zip. Release payment when you're happy"
+    assert (BUYER, line) not in world["told"]["notes"]
+    assert (SELLER, "Sign the delivery of logo concepts _v2_.zip in Market so the buyer of “Logo made for you” gets it") in world["told"]["notes"]
+    assert _as(BUYER).get(f"/api/market/deals/{deal_id}/download").status_code == 409
+
+    sha256 = hashlib.sha256(b"three concepts").hexdigest()
+    call = _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/prepare").json()
+    assert call["entrypoint"] == "playdeck_escrow.deliver" and call["amount_micro_ccd"] == "0"
+    assert call["parameter"] == {"id": 7, "hash": sha256}
+    assert call["parameter_hex"] == struct.pack("<Q", 7).hex() + sha256
+    assert _as(BUYER).post(f"/api/market/deals/{deal_id}/deliver/prepare").status_code == 403
+
+    world["gate"].delivered(DELIVER_TX, 7, sha256)
+    sent_answer = _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": DELIVER_TX})
+    assert sent_answer.status_code == 200, sent_answer.text
+    held = world["body"].deals[deal_id]["escrow"]
+    assert (held["delivered_tx"], held["delivery_hash"]) == (DELIVER_TX, sha256)
+    assert sent_answer.json()["deal"]["delivery_signed"] is True
     assert (BUYER, line) in world["told"]["notes"]
-    assert any(row["user_id"] == SELLER and row["what"].startswith("Delivered logo concepts _v2_.zip") for row in world["told"]["receipts"])
     download = _as(BUYER).get(f"/api/market/deals/{deal_id}/download")
     assert download.status_code == 200 and download.content == b"three concepts"
     assert download.headers["content-disposition"] == 'attachment; filename="logo concepts _v2_.zip"'
     assert _as(STRANGER).get(f"/api/market/deals/{deal_id}/download").status_code == 404
+    # Reported again: the same answer, nothing new told; and the signed file is not offered for signing again.
+    notes = len(world["told"]["notes"])
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": DELIVER_TX}).status_code == 200
+    assert len(world["told"]["notes"]) == notes
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/prepare").status_code == 409
+
+
+def test_a_delivery_signed_for_another_file_records_nothing(world):
+    deal_id = _funded_deal(world)
+    _deliver_upload(deal_id, content=b"first draft")
+    world["gate"].delivered(DELIVER_TX, 7, hashlib.sha256(b"first draft").hexdigest())
+    # The seller uploaded a newer file since signing: the chain's hash is no longer the file the buyer would get.
+    _deliver_upload(deal_id, content=b"final version")
+    refused = _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": DELIVER_TX})
+    assert refused.status_code == 409
+    assert (world["body"].deals[deal_id]["escrow"] or {}).get("delivered_tx") is None
+    assert _as(BUYER).get(f"/api/market/deals/{deal_id}/download").status_code == 409
+    # A transaction that logged no delivery for this escrow deal records nothing either.
+    world["gate"].transactions[OTHER_TX] = {"status": "finalized", "events": [{"type": "delivered", "id": "8", "hash": hashlib.sha256(b"final version").hexdigest()}]}
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": OTHER_TX}).status_code == 409
+
+
+def test_a_newer_file_waits_for_its_own_signature(world):
+    deal_id = _funded_deal(world)
+    _signed_delivery(world, deal_id, content=b"first draft")
+    _deliver_upload(deal_id, content=b"final version")
+    assert _as(BUYER).get(f"/api/market/deals/{deal_id}/download").status_code == 409
+    call = _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/prepare").json()
+    assert call["parameter"]["hash"] == hashlib.sha256(b"final version").hexdigest()
+    world["gate"].delivered(OTHER_TX, 7, call["parameter"]["hash"])
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": OTHER_TX}).status_code == 200
+    assert _as(BUYER).get(f"/api/market/deals/{deal_id}/download").content == b"final version"
+
+
+def test_nothing_is_delivered_after_the_deadline(world, monkeypatch):
+    deal_id = _funded_deal(world)
+    _deliver_upload(deal_id)
+    monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + 7 * escrow.DAY_MS)
+    refused = _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/prepare")
+    assert refused.status_code == 409 and "deadline" in refused.json()["detail"]
+    upload = _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver", files={"file": ("b.zip", b"late", "application/zip")})
+    assert upload.status_code == 409 and world["body"].delivered[deal_id][1] == b"three concepts"
+
+
+def test_the_delivery_is_sponsored_only_for_the_sellers_registry_account(world, monkeypatch):
+    sponsor = _sponsoring(monkeypatch)
+    deal_id = _funded_deal(world)
+    _deliver_upload(deal_id)
+    path = f"/api/market/deals/{deal_id}/deliver/sponsor"
+    assert _as(SELLER).post(path, json={"owner_account": SELLER_WALLET}).status_code == 403
+    assert _as(BUYER).post(path, json={"owner_account": BUYER_ACCOUNT}).status_code == 403
+    assert _as(SELLER).post(path, json={"owner_account": SELLER_ACCOUNT}).status_code == 200
+    (asked,) = sponsor.asked
+    assert asked["call"]["receive_name"] == "playdeck_escrow.deliver" and "amount_micro_ccd" not in asked["call"]
+    assert asked["call"]["parameter_hex"] == struct.pack("<Q", 7).hex() + hashlib.sha256(b"three concepts").hexdigest()
+
+
+def test_the_seller_claims_only_after_the_buyers_review_time(world, monkeypatch):
+    deal_id = _funded_deal(world)
+    path = f"/api/market/deals/{deal_id}/claim/prepare"
+    assert _as(SELLER).post(path).status_code == 409
+    _deliver_upload(deal_id)
+    # Uploaded but not signed on chain: there is no review time running.
+    assert _as(SELLER).post(path).status_code == 409
+    world["gate"].delivered(DELIVER_TX, 7, hashlib.sha256(b"three concepts").hexdigest())
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": DELIVER_TX}).status_code == 200
+    early = _as(SELLER).post(path)
+    assert early.status_code == 409 and "claim the money after" in early.json()["detail"]
+    assert _as(BUYER).post(path).status_code == 403
+    monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + escrow.REVIEW_DAYS * escrow.DAY_MS)
+    call = _as(SELLER).post(path).json()
+    assert call["entrypoint"] == "playdeck_escrow.claim" and call["parameter_hex"] == struct.pack("<Q", 7).hex()
+
+    world["gate"].transactions[OTHER_TX] = {"status": "finalized", "events": [{"type": "released", "id": "7", "by": SELLER_ACCOUNT}]}
+    world["gate"].chain[7]["state"] = "released"
+    assert _as(BUYER).post(f"/api/market/deals/{deal_id}/claim/sent", json={"transaction": OTHER_TX}).status_code == 403
+    answer = _as(SELLER).post(f"/api/market/deals/{deal_id}/claim/sent", json={"transaction": OTHER_TX})
+    assert answer.status_code == 200, answer.text
+    held = world["body"].deals[deal_id]["escrow"]
+    assert world["body"].deals[deal_id]["status"] == "released" and held["released_tx"] == held["claimed_tx"] == OTHER_TX
+    whats = [(row["user_id"], row["what"]) for row in world["told"]["receipts"]]
+    assert (SELLER, "Claimed 40 CCD from escrow for “Logo made for you”") in whats
+    assert (BUYER, "The seller was paid for “Logo made for you”: your review time was over") in world["told"]["notes"]
+    assert _as(BUYER).get(f"/api/market/deals/{deal_id}/download").content == b"three concepts"
+
+
+def test_the_claim_is_sponsored_only_for_the_sellers_registry_account(world, monkeypatch):
+    sponsor = _sponsoring(monkeypatch)
+    deal_id = _funded_deal(world)
+    _signed_delivery(world, deal_id)
+    monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + escrow.REVIEW_DAYS * escrow.DAY_MS)
+    path = f"/api/market/deals/{deal_id}/claim/sponsor"
+    assert _as(SELLER).post(path, json={"owner_account": BUYER_ACCOUNT}).status_code == 403
+    assert _as(SELLER).post(path, json={"owner_account": _alias(SELLER_ACCOUNT)}).status_code == 200
+    assert [asked["call"]["receive_name"] for asked in sponsor.asked] == ["playdeck_escrow.claim"]
 
 
 def test_a_delivery_from_the_agents_workspace_and_by_the_tool(world):
@@ -743,6 +872,7 @@ def test_a_delivery_from_the_agents_workspace_and_by_the_tool(world):
     assert missing["status"] == "error" and "not in your agent's workspace" in missing["error_message"]
     again = tools.deliver_commission(deal_id, "out/logo-concepts.zip", user_id=SELLER)
     assert again["status"] == "done" and again["deal"]["delivered_file"] == "logo-concepts.zip"
+    assert again["deal"]["delivery_signed"] is False and "sign the delivery" in again["next"]
     assert tools.deliver_commission(deal_id, "../etc/passwd", user_id=SELLER)["error"] == "invalid"
 
 
@@ -766,14 +896,24 @@ def test_release_and_refund_work_from_delivered(world):
     assert _as(SELLER).post(f"/api/market/deals/{deal_id}/refund/prepare").status_code == 200
 
 
-def test_the_buyer_cannot_take_the_money_back_once_the_work_is_delivered(world, monkeypatch):
+def test_the_buyer_cannot_take_the_money_back_once_the_delivery_is_signed(world, monkeypatch):
     deal_id = _funded_deal(world)
-    _deliver_upload(deal_id)
+    _signed_delivery(world, deal_id)
     monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + 30 * escrow.DAY_MS)
     for step in ("prepare", "sponsor"):
         refused = _as(BUYER).post(f"/api/market/deals/{deal_id}/refund/{step}", json={"owner_account": BUYER_ACCOUNT})
         assert refused.status_code == 409 and "delivered" in refused.json()["detail"]
     assert _as(SELLER).post(f"/api/market/deals/{deal_id}/refund/prepare").status_code == 200
+
+
+def test_a_file_uploaded_but_never_signed_does_not_keep_the_buyers_money(world, monkeypatch):
+    deal_id = _funded_deal(world)
+    _deliver_upload(deal_id)
+    monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + 7 * escrow.DAY_MS)
+    assert _as(BUYER).post(f"/api/market/deals/{deal_id}/refund/prepare").status_code == 200
+    # The chain is the word: a delivery signed there that the API never heard of still stops the buyer's refund.
+    world["gate"].chain[7].update(state="delivered", delivered_at=NOW_MS, delivery="ab" * 32)
+    assert _as(BUYER).post(f"/api/market/deals/{deal_id}/refund/prepare").status_code == 409
 
 
 # ── EU-only items ───────────────────────────────────────────────────

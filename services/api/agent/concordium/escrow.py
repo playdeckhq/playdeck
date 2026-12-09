@@ -21,8 +21,17 @@ same order and form:
         seller     32 bytes, the account address without its version byte and checksum
         listing    u32 little-endian byte length, then the UTF-8 bytes (at most 64 bytes, the contract's limit)
         deadline   u64 little-endian, milliseconds since the Unix epoch
-    release(id: u64), refund(id: u64)
+    DeliverParams { id: u64, hash: HashSha2256 }
         id         u64 little-endian
+        hash       32 bytes, the SHA-256 of the delivered file's bytes
+    release(id: u64), claim(id: u64), refund(id: u64)
+        id         u64 little-endian
+
+The rules the contract keeps (and the API checks before it builds a call, so a wallet is not asked to sign a call the
+contract will refuse): only the seller delivers, while the deal is funded or delivered, and delivering again replaces
+the hash and restarts the review; only the buyer releases, while funded or delivered; only the seller claims, once
+REVIEW_DAYS have passed since the latest delivery; the seller refunds at any time while the money is held, the buyer
+only while nothing was delivered and only from the deadline.
 
 `listing` on chain is the API's deal id ("dl_" and 16 hex digits). That ties one escrow to one deal: two deals of the
 same buyer on the same listing can never both claim the same money.
@@ -47,24 +56,33 @@ logger = logging.getLogger(__name__)
 
 CONTRACT_NAME = "playdeck_escrow"
 OPEN = f"{CONTRACT_NAME}.open"
-# The energy a wallet (or the sponsor) is asked to allow for one call. Measured on testnet: open ~1,200, release ~1,310,
-# refund ~1,300; the sponsor co-signs at most 30,000.
+# The energy a wallet (or the sponsor) is asked to allow for one call. Measured on testnet: every call ~1,100 to 1,410;
+# the sponsor co-signs at most 30,000.
 SUGGESTED_ENERGY = 5000
+DELIVER = f"{CONTRACT_NAME}.deliver"
 RELEASE = f"{CONTRACT_NAME}.release"
+CLAIM = f"{CONTRACT_NAME}.claim"
 REFUND = f"{CONTRACT_NAME}.refund"
 # How long the seller has to deliver before the buyer may take their money back unasked (MARKET-SPEC.md section 7:
 # "Deadline default 7 days"). The contract allows up to 60.
 DEADLINE_DAYS = 7
 DAY_MS = 24 * 60 * 60 * 1000
+# How long the buyer has to look at a delivery before the seller may claim the money unasked (the contract's
+# REVIEW_DAYS). Counted from the latest delivery's block time.
+REVIEW_DAYS = 3
 # The contract's limit on `listing`, in bytes.
 MAX_LISTING_BYTES = 64
-FUNDED, RELEASED, REFUNDED = "funded", "released", "refunded"
-CHAIN_STATES = (FUNDED, RELEASED, REFUNDED)
+FUNDED, DELIVERED, RELEASED, REFUNDED = "funded", "delivered", "released", "refunded"
+CHAIN_STATES = (FUNDED, DELIVERED, RELEASED, REFUNDED)
+# The states in which the contract holds the money.
+HOLDING = (FUNDED, DELIVERED)
 PENDING, FINALIZED, FAILED = "pending", "finalized", "failed"
 # The gate reads one value from a node. Longer than this and it is not going to.
 _TIMEOUT_SECONDS = 15.0
 # A Concordium transaction hash: SHA-256 in lower-case hex (used with fullmatch).
 _TRANSACTION = re.compile(r"[0-9a-f]{64}")
+# A SHA-256 in lower-case hex, as the gate writes a delivery's hash (used with fullmatch).
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 # A contract address as ESCROW_CONTRACT holds it: "<index>,<subindex>", both whole numbers (used with fullmatch).
 _CONTRACT = re.compile(r"(\d{1,19}),(\d{1,19})")
 _U64_MAX = 2**64 - 1
@@ -89,6 +107,9 @@ class ChainDeal:
     listing: str
     deadline_ms: int
     state: str
+    # The block time of the latest delivery and its file's SHA-256 (hex), or None while nothing is delivered.
+    delivered_at_ms: int | None = None
+    delivery: str | None = None
 
 
 @dataclass(frozen=True)
@@ -133,6 +154,18 @@ def id_parameter(escrow_id: int) -> bytes:
     if isinstance(escrow_id, bool) or not isinstance(escrow_id, int) or not 0 <= escrow_id <= _U64_MAX:
         raise ValueError("an escrow id is a whole number")
     return struct.pack("<Q", escrow_id)
+
+
+def deliver_parameter(escrow_id: int, sha256_hex: str) -> bytes:
+    """The bytes of DeliverParams: the deal's id, then the file's SHA-256 as 32 raw bytes."""
+    return id_parameter(escrow_id) + bytes.fromhex(sha256_ref(sha256_hex))
+
+
+def sha256_ref(value: object) -> str:
+    """A SHA-256 in the one form the gate writes it (64 lower-case hex). Raises ValueError for anything else."""
+    if not isinstance(value, str) or not _SHA256.fullmatch(value.strip().lower()):
+        raise ValueError("not a SHA-256")
+    return value.strip().lower()
 
 
 def deadline_from(now_ms: int) -> int:
@@ -205,12 +238,28 @@ def wait_for(
 
 def event_ids(events: list[dict], name: str) -> list[int]:
     """
-    The deal ids of the escrow events called `name` ("Opened", "Released" or "Refunded") among a transaction's events.
-    An event that names another contract is left out. Only the id is taken from an event: everything else about the deal
-    is read from the contract itself (read_deal).
+    The deal ids of the escrow events called `name` ("Opened", "Delivered", "Released" or "Refunded") among a
+    transaction's events. An event that names another contract is left out. Only the id is taken from an event:
+    everything else about the deal is read from the contract itself (read_deal).
     """
+    return [found for found, _event in _events_named(events, name)]
+
+
+def delivered_hashes(events: list[dict], escrow_id: int) -> list[str]:
+    """The file hashes the `Delivered` events of this deal logged, in the gate's lower-case hex; malformed ones left out."""
+    hashes = []
+    for found, event in _events_named(events, "Delivered"):
+        try:
+            if found == escrow_id:
+                hashes.append(sha256_ref(event.get("hash")))
+        except ValueError:
+            continue
+    return hashes
+
+
+def _events_named(events: list[dict], name: str) -> list[tuple[int, dict]]:
     ours = contract_text()
-    ids = []
+    named = []
     for event in events:
         if str(event.get("type") or event.get("tag") or event.get("event") or "").lower() != name.lower():
             continue
@@ -219,8 +268,8 @@ def event_ids(events: list[dict], name: str) -> list[int]:
             continue
         found = _whole(event.get("id"))
         if found is not None:
-            ids.append(found)
-    return ids
+            named.append((found, event))
+    return named
 
 
 def explorer_link(transaction: str) -> str:
@@ -241,7 +290,17 @@ def _chain_deal(body: dict) -> ChainDeal | None:
         return None
     if not all(isinstance(value, str) and value for value in (buyer, seller, listing)):
         return None
-    return ChainDeal(escrow_id, buyer, seller, amount, listing, deadline, state)
+    delivered_at = None if body.get("delivered_at") is None else _moment(body.get("delivered_at"))
+    try:
+        delivery = None if body.get("delivery") is None else sha256_ref(body.get("delivery"))
+    except ValueError:
+        return None
+    # A delivered deal has both its time and its hash; a deal never delivered has neither.
+    if state == DELIVERED and (delivered_at is None or delivery is None):
+        return None
+    if (body.get("delivered_at") is None) != (body.get("delivery") is None) or (body.get("delivered_at") is not None and delivered_at is None):
+        return None
+    return ChainDeal(escrow_id, buyer, seller, amount, listing, deadline, state, delivered_at, delivery)
 
 
 def _whole(value: object) -> int | None:

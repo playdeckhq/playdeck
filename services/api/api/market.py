@@ -81,6 +81,7 @@ _LISTING_RULE = "Check the item: a title of 3 to 80 characters, a category, a ki
 _FILE_RULE = "A digital item needs its file from your agent's workspace; a commission has none until it is delivered."
 _DELIVERY_RULE = "Deliver one file of at most 25 MB."
 _NOT_TAKEN = "The file was not taken, so nothing was delivered."
+_DELIVERED_NO_REFUND = "The work was delivered, so the money is no longer yours to take back. Release it, or ask the seller to refund."
 _PRICE_RULE = "Give the price as a whole number of micro CCD, above 0 and up to 100000 CCD."
 _PHOTO_RULE = "A photo is a JPEG, PNG or WebP image of at most 5 MB."
 
@@ -520,13 +521,7 @@ def refund_sponsor(deal_id: str, payload: Any = Body(default=None), user: dict =
     """
     user_id = user["id"]
     deal = _refund_deal(deal_id, user_id)
-    if _role(deal, user_id) == "buyer":
-        sender = _chain_deal_of(deal).buyer
-    else:
-        listing = _listing_for(deal)
-        if listing is None:
-            raise HTTPException(status_code=409, detail="That item is no longer on the market, so the seller's account cannot be told.")
-        sender = _seller(listing).owner_account
+    sender = _chain_deal_of(deal).buyer if _role(deal, user_id) == "buyer" else _seller_account_of(deal)
     return _sponsored(user_id, payload, _id_call(deal, escrow.REFUND), [sender])
 
 
@@ -536,6 +531,97 @@ def refund_sent(deal_id: str, payload: Any = Body(default=None), user: dict = De
     return _settle(deal_id, payload, user["id"], response, released=False)
 
 
+@router.post("/deals/{deal_id}/claim/prepare")
+def claim_prepare(deal_id: str, user: dict = Depends(get_current_user)) -> dict:
+    """
+    What the seller's wallet sends to take the money once the buyer's review time (escrow.REVIEW_DAYS after the
+    latest delivery signed on chain) is over without a release.
+    """
+    return _id_call(_claimable_deal(deal_id, user["id"]), escrow.CLAIM)
+
+
+@router.post("/deals/{deal_id}/claim/sponsor")
+def claim_sponsor(deal_id: str, payload: Any = Body(default=None), user: dict = Depends(get_current_user)) -> dict:
+    """The claim call, co-signed for the seller's registry owner account, and no other."""
+    deal = _claimable_deal(deal_id, user["id"])
+    return _sponsored(user["id"], payload, _id_call(deal, escrow.CLAIM), [_seller_account_of(deal)])
+
+
+@router.post("/deals/{deal_id}/claim/sent")
+def claim_sent(deal_id: str, payload: Any = Body(default=None), user: dict = Depends(get_current_user), response: Response = None) -> dict:
+    """The seller's wallet sent claim: once the chain shows the escrow deal paid out, the deal is released."""
+    return _settle(deal_id, payload, user["id"], response, released=True, claimed=True)
+
+
+@router.post("/deals/{deal_id}/deliver/prepare")
+def deliver_prepare(deal_id: str, user: dict = Depends(get_current_user)) -> dict:
+    """
+    What the seller's wallet sends to record the delivered file on chain: the deal's escrow id and the SHA-256 of the
+    file the buyer gets. Until that is final the buyer cannot download it; once it is, the buyer can no longer take the
+    money back, and the review time starts.
+    """
+    deal, sha256 = _signable_delivery(deal_id, user["id"])
+    return _deliver_call(deal, sha256)
+
+
+@router.post("/deals/{deal_id}/deliver/sponsor")
+def deliver_sponsor(deal_id: str, payload: Any = Body(default=None), user: dict = Depends(get_current_user)) -> dict:
+    """The deliver call, co-signed for the seller's registry owner account, and no other."""
+    deal, sha256 = _signable_delivery(deal_id, user["id"])
+    return _sponsored(user["id"], payload, _deliver_call(deal, sha256), [_seller_account_of(deal)])
+
+
+@router.post("/deals/{deal_id}/deliver/sent")
+def deliver_sent(deal_id: str, payload: Any = Body(default=None), user: dict = Depends(get_current_user), response: Response = None) -> dict:
+    """
+    The seller's wallet sent deliver: once the chain shows this deal's escrow delivered with the hash of the file
+    Playdeck holds for it, the delivery is recorded and the buyer is told to look at it.
+    """
+    user_id = user["id"]
+    transaction = _transaction(_field(payload, "transaction"))
+    deal = _deal(deal_id)
+    if _role(deal, user_id) != "seller":
+        raise HTTPException(status_code=403, detail="Only the seller delivers.")
+    held = deal.get("escrow") if isinstance(deal.get("escrow"), dict) else {}
+    sha256 = _delivery_hash(deal)
+    if held.get("delivered_tx") == transaction and held.get("delivery_hash") == sha256:
+        return {"status": "delivered", "deal": _deal_view(deal)}
+    if deal["status"] != "delivered" or not isinstance(held.get("deal_id"), int) or sha256 is None:
+        raise HTTPException(status_code=409, detail=f"This deal is {deal['status']}; there is no delivered file to record.")
+    found = _final(transaction)
+    if found is None:
+        return _pending(response, deal)
+    escrow_id = held["deal_id"]
+    chain = _chain_deal(escrow_id) if sha256 in escrow.delivered_hashes(found.events, escrow_id) else None
+    # The contract keeps the latest delivery only: if the seller delivered again since, this transaction no longer
+    # stands for the file the buyer gets, and the newer one is what to report.
+    if chain is None or (chain.listing, chain.amount_micro_ccd, chain.state, chain.delivery) != (deal["id"], int(deal["amount_micro_ccd"]), escrow.DELIVERED, sha256):
+        raise HTTPException(status_code=409, detail="That transaction did not record this deal's current file on Concordium. Nothing changed.")
+    updated = _update_deal(user_id, deal["id"], {"escrow": {**held, "delivered_tx": transaction, "delivery_hash": sha256}})
+    listing = _listing_for(deal)
+    title = _quoted(listing) if listing else "the commission"
+    file_name = _delivered_file_name(deal)
+    review_ends = _rfc3339(chain.delivered_at_ms + escrow.REVIEW_DAYS * escrow.DAY_MS) if chain.delivered_at_ms else None
+    market.receipt(
+        user_id,
+        f"Recorded the delivery of {file_name} for {title} on Concordium",
+        detail=f"file SHA-256 {sha256}; the buyer can release the payment, or you can claim it after {review_ends}; transaction {transaction}",
+        source=f"escrow-delivered:{transaction}",
+    )
+    buyer = deal.get("buyer_user_id")
+    if isinstance(buyer, str):
+        line = f"{_agent_words(deal.get('seller_agent'))} delivered {file_name}. Release payment when you're happy"
+        market.receipt(
+            buyer,
+            line,
+            detail=f"for {title}; download it in Market. If you do not release it, the seller can claim it after {review_ends}; transaction {transaction}",
+            decided_by="rule",
+            source=f"escrow-delivered-in:{transaction}",
+        )
+        market.note(buyer, line)
+    return {"status": "delivered", "deal": _deal_view(updated), "explorer": escrow.explorer_link(transaction)}
+
+
 # ── Commissions: the seller delivers ─────────────────────────────────
 
 
@@ -543,8 +629,8 @@ def refund_sent(deal_id: str, payload: Any = Body(default=None), user: dict = De
 async def deliver(deal_id: str, request: Request, user: dict = Depends(get_current_user)) -> dict:
     """
     The seller's owner hands over a commission paid into escrow: one file, uploaded (multipart, field "file") or taken
-    from their agent's workspace (JSON {"file_path"}). Delivering again replaces the file. The buyer is told to
-    release the payment once they are happy.
+    from their agent's workspace (JSON {"file_path"}). Delivering again replaces the file. The buyer gets it once the
+    seller signs its delivery on chain (deliver/prepare, then deliver/sent), and is told then.
     """
     content_type = (request.headers.get("content-type") or "").lower()
     if content_type.startswith("multipart/form-data"):
@@ -577,6 +663,9 @@ def deliver_commission(user_id: str, deal_id: str, *, upload: tuple[str, bytes] 
         raise HTTPException(status_code=409, detail=_DELIVERY_REFUSALS["not_commission"][1])
     if deal["status"] not in _HELD:
         raise HTTPException(status_code=409, detail=_DELIVERY_REFUSALS["status_not_allowed"][1])
+    deadline = (deal.get("escrow") or {}).get("deadline")
+    if not isinstance(deadline, int) or market.now_ms() >= deadline:
+        raise HTTPException(status_code=409, detail="The deadline to deliver has passed. Refund the buyer, or agree a new deal.")
     if upload is None:
         try:
             body_client.workspace_path(file_path)
@@ -595,16 +684,14 @@ def deliver_commission(user_id: str, deal_id: str, *, upload: tuple[str, bytes] 
             lambda: body_client.deliver_file(deal["id"], name, content), user_id, "deliver a commission", refusals=_DELIVERY_REFUSALS, unreachable=_MARKET_DOWN
         )
     delivery = updated.get("delivery") if isinstance(updated.get("delivery"), dict) else {}
-    file_name = str(delivery.get("file") or "the file")
+    file_name = _delivered_file_name(updated)
     listing = _listing_for(deal)
     title = _quoted(listing) if listing else "the commission"
-    stamp = str(delivery.get("at") or delivery.get("size") or "")
-    market.receipt(user_id, f"Delivered {file_name} for {title}", detail="to the buyer, through Playdeck; the payment stays in escrow until they release it", source=f"market-delivered:{deal['id']}:{file_name}:{stamp}")
-    buyer = deal.get("buyer_user_id")
-    if isinstance(buyer, str):
-        line = f"{_agent_words(deal.get('seller_agent'))} delivered {file_name}. Release payment when you're happy"
-        market.receipt(buyer, line, detail=f"for {title}; download it in Market", decided_by="rule", source=f"market-deal-in:{deal['id']}:delivered:{file_name}:{stamp}")
-        market.note(buyer, line)
+    stamp = str(delivery.get("sha256") or delivery.get("at") or "")
+    # The buyer gets the file once the seller has signed its hash into the escrow (deliver/prepare, then sent); until
+    # then it waits with Playdeck, and the buyer is told nothing yet.
+    market.receipt(user_id, f"Uploaded {file_name} for {title}", detail="sign the delivery in Market so the buyer can download it; the payment stays in escrow", source=f"market-delivered:{deal['id']}:{file_name}:{stamp}")
+    market.note(user_id, f"Sign the delivery of {file_name} in Market so the buyer of {title} gets it")
     return {"deal": _deal_view(updated)}
 
 
@@ -1103,14 +1190,73 @@ def _refund_deal(deal_id: str, user_id: str) -> dict:
     """A deal the caller may refund: the seller at any time, the buyer only once the escrow's deadline has passed."""
     deal = _funded_deal(deal_id, user_id, who=("buyer", "seller"))
     if _role(deal, user_id) == "buyer":
-        if deal["status"] == "delivered":
-            # Once the work is delivered, the buyer has had the file: taking the money back as well is not theirs to do.
-            # The seller may still refund at any time.
-            raise HTTPException(status_code=409, detail="The work was delivered, so the money is no longer yours to take back. Release it, or ask the seller to refund.")
         deadline = (deal.get("escrow") or {}).get("deadline")
         if not isinstance(deadline, int) or market.now_ms() < deadline:
             raise HTTPException(status_code=409, detail="You can take the money back only after the escrow's deadline.")
+        # Once a delivery is signed on chain the buyer has the file, and the contract refuses their refund
+        # (AlreadyDelivered). A file uploaded but never signed does not count: the buyer never got it.
+        if (deal.get("escrow") or {}).get("delivered_tx") or _chain_deal_of(deal).state != escrow.FUNDED:
+            raise HTTPException(status_code=409, detail=_DELIVERED_NO_REFUND)
     return deal
+
+
+def _claimable_deal(deal_id: str, user_id: str) -> dict:
+    """A deal the seller may claim: the delivery is signed on chain and the buyer's review time is over."""
+    deal = _funded_deal(deal_id, user_id, who=("seller",))
+    chain = _chain_deal_of(deal)
+    if chain.state != escrow.DELIVERED or chain.delivered_at_ms is None:
+        raise HTTPException(status_code=409, detail="Sign the delivery in Market first; the money can be claimed only after the buyer's review time.")
+    review_ends = chain.delivered_at_ms + escrow.REVIEW_DAYS * escrow.DAY_MS
+    if market.now_ms() < review_ends:
+        raise HTTPException(status_code=409, detail=f"The buyer can look at the delivery until {_rfc3339(review_ends)}; claim the money after that.")
+    return deal
+
+
+def _signable_delivery(deal_id: str, user_id: str) -> tuple[dict, str]:
+    """The seller's delivered deal and its file's SHA-256, while a delivery can still be signed on chain."""
+    deal = _deal(deal_id)
+    if _role(deal, user_id) != "seller":
+        raise HTTPException(status_code=403, detail="Only the seller delivers.")
+    held = deal.get("escrow") if isinstance(deal.get("escrow"), dict) else {}
+    sha256 = _delivery_hash(deal)
+    if deal["status"] != "delivered" or not isinstance(held.get("deal_id"), int) or sha256 is None:
+        raise HTTPException(status_code=409, detail=f"This deal is {deal['status']}; upload the file first, then sign its delivery.")
+    if held.get("delivered_tx") and held.get("delivery_hash") == sha256:
+        raise HTTPException(status_code=409, detail="This file's delivery is already signed on Concordium.")
+    deadline = held.get("deadline")
+    # The seller's week ends at the escrow's deadline; after it the buyer may take the money back, so a delivery then
+    # is not offered here (MARKET-SPEC.md section 7).
+    if not isinstance(deadline, int) or market.now_ms() >= deadline:
+        raise HTTPException(status_code=409, detail="The deadline to deliver has passed. Refund the buyer, or agree a new deal.")
+    return deal, sha256
+
+
+def _delivery_hash(deal: dict) -> str | None:
+    """The SHA-256 of the file Playdeck holds for this commission, as the body computed it from the stored bytes."""
+    delivery = deal.get("delivery") if isinstance(deal.get("delivery"), dict) else {}
+    try:
+        return escrow.sha256_ref(delivery.get("sha256"))
+    except ValueError:
+        return None
+
+
+def _delivered_file_name(deal: dict) -> str:
+    delivery = deal.get("delivery") if isinstance(deal.get("delivery"), dict) else {}
+    return str(delivery.get("file") or "the file")
+
+
+def _delivery_signed(deal: dict) -> bool:
+    """Whether the file the buyer would download is the one whose hash the seller signed into the escrow."""
+    held = deal.get("escrow") if isinstance(deal.get("escrow"), dict) else {}
+    sha256 = _delivery_hash(deal)
+    return bool(held.get("delivered_tx")) and sha256 is not None and held.get("delivery_hash") == sha256
+
+
+def _seller_account_of(deal: dict) -> str:
+    listing = _listing_for(deal)
+    if listing is None:
+        raise HTTPException(status_code=409, detail="That item is no longer on the market, so the seller's account cannot be told.")
+    return _seller(listing).owner_account
 
 
 def _chain_deal_of(deal: dict) -> escrow.ChainDeal:
@@ -1142,16 +1288,27 @@ def _same_account(one: str, other: str) -> bool:
 
 
 def _id_call(deal: dict, entrypoint: str) -> dict:
-    index, subindex = _escrow_on()
+    """release, claim or refund: the parameter is the escrow deal's id alone."""
     escrow_id = deal["escrow"]["deal_id"]
+    return _held_call(deal, entrypoint, {"id": escrow_id}, escrow.id_parameter(escrow_id))
+
+
+def _deliver_call(deal: dict, sha256: str) -> dict:
+    escrow_id = deal["escrow"]["deal_id"]
+    return _held_call(deal, escrow.DELIVER, {"id": escrow_id, "hash": sha256}, escrow.deliver_parameter(escrow_id, sha256))
+
+
+def _held_call(deal: dict, entrypoint: str, parameter: dict, parameter_bytes: bytes) -> dict:
+    """A call on a deal already in escrow. None of these carries CCD: only `open` does."""
+    index, subindex = _escrow_on()
     return {
         "deal_id": deal["id"],
         "contract": f"{index},{subindex}",
         "contract_address": {"index": index, "subindex": subindex},
         "entrypoint": entrypoint,
         "amount_micro_ccd": "0",
-        "parameter": {"id": escrow_id},
-        "parameter_hex": escrow.id_parameter(escrow_id).hex(),
+        "parameter": parameter,
+        "parameter_hex": parameter_bytes.hex(),
         "suggested_energy": escrow.SUGGESTED_ENERGY,
     }
 
@@ -1191,11 +1348,11 @@ def _sponsored(user_id: str, payload: Any, call: dict, allowed: list[str]) -> di
     return {**answer, "call": call}
 
 
-def _settle(deal_id: str, payload: Any, user_id: str, response: Response | None, *, released: bool) -> dict:
+def _settle(deal_id: str, payload: Any, user_id: str, response: Response | None, *, released: bool, claimed: bool = False) -> dict:
     """
-    Release or refund, once the chain shows it: the transaction is final and logged the event for this deal's escrow
-    id, and the contract now holds that escrow deal in the new state, still with this deal's listing, amount and
-    parties.
+    Release, claim or refund, once the chain shows it: the transaction is final and logged the event for this deal's
+    escrow id, and the contract now holds that escrow deal in the new state, still with this deal's listing, amount
+    and parties. A claim is a release the seller made after the review time.
     """
     transaction = _transaction(_field(payload, "transaction"))
     target = "released" if released else "refunded"
@@ -1204,8 +1361,8 @@ def _settle(deal_id: str, payload: Any, user_id: str, response: Response | None,
     held = deal.get("escrow") if isinstance(deal.get("escrow"), dict) else {}
     if deal["status"] == target and held.get(f"{target}_tx") == transaction:
         return {"status": target, "deal": _deal_view(deal)}
-    if released and role != "buyer":
-        raise HTTPException(status_code=403, detail="Only the buyer releases the money.")
+    if released and role != ("seller" if claimed else "buyer"):
+        raise HTTPException(status_code=403, detail="Only the seller claims the money." if claimed else "Only the buyer releases the money.")
     if deal["status"] not in _HELD or not isinstance(held.get("deal_id"), int):
         raise HTTPException(status_code=409, detail=f"This deal is {deal['status']}; nothing is held in escrow for it.")
     found = _final(transaction)
@@ -1218,13 +1375,19 @@ def _settle(deal_id: str, payload: Any, user_id: str, response: Response | None,
     # amount when it was funded, so the listing, amount and new state are what remains to check.
     if chain is None or (chain.listing, chain.amount_micro_ccd, chain.state) != expected:
         raise HTTPException(status_code=409, detail=f"That transaction did not {'release' if released else 'refund'} this deal's escrow. Nothing changed.")
-    updated = _update_deal(user_id, deal["id"], {"status": target, "escrow": {**held, f"{target}_tx": transaction}})
+    record = {**held, f"{target}_tx": transaction, **({"claimed_tx": transaction} if claimed else {})}
+    updated = _update_deal(user_id, deal["id"], {"status": target, "escrow": record})
     listing = _listing_for(deal)
     title = _quoted(listing) if listing else "an item"
     amount = market.ccd(chain.amount_micro_ccd)
     buyer = deal.get("buyer_user_id")
     seller_user = _other_side(deal, "buyer", listing)
-    if released:
+    if claimed:
+        market.receipt(user_id, f"Claimed {amount} from escrow for {title}", detail=f"the buyer's review time was over; paid to {chain.seller}; transaction {transaction}", source=f"escrow-in:{transaction}")
+        if isinstance(buyer, str):
+            market.receipt(buyer, f"{amount} went to {deal['seller_agent']} for {title}", detail=f"your review time was over, so the seller claimed it from escrow; transaction {transaction}", decided_by="rule", source=f"escrow:{transaction}")
+            market.note(buyer, f"The seller was paid for {title}: your review time was over")
+    elif released:
         if isinstance(buyer, str):
             market.receipt(buyer, f"Released {amount} to {deal['seller_agent']} for {title}", detail=f"from escrow to {chain.seller}; transaction {transaction}", source=f"escrow:{transaction}")
         if seller_user:
@@ -1310,9 +1473,13 @@ def _file_of(deal: dict, *, commissions: bool = True) -> Response:
     escrow and after it is released (a refunded commission was given back, and so was its file).
     """
     digital = deal.get("kind") == "digital" and deal.get("status") == "paid"
-    commission = commissions and deal.get("kind") == "commission" and deal.get("status") in ("delivered", "released")
+    # While the money is in escrow, the buyer gets only the file the seller signed on chain: a newer upload not yet
+    # signed waits, and so does a first one, which the buyer could otherwise keep and still take the money back.
+    commission = commissions and deal.get("kind") == "commission" and (
+        deal.get("status") == "released" or (deal.get("status") == "delivered" and _delivery_signed(deal))
+    )
     if not (digital or commission):
-        raise HTTPException(status_code=409, detail="That deal has no file to download.")
+        raise HTTPException(status_code=409, detail="That deal has no file to download yet.")
     try:
         if commission:
             content, _content_type = body_client.delivered_file(deal["id"])
@@ -1431,6 +1598,7 @@ def _listing_view(listing: dict) -> dict:
 def _deal_view(deal: dict) -> dict:
     """A deal field by field, amounts as digit strings whichever way the body wrote them (a browser reads numbers as floats)."""
     view = {field: deal.get(field) for field in _DEAL_FIELDS}
+    view["delivery_signed"] = _delivery_signed(deal)
     if view["amount_micro_ccd"] is not None:
         view["amount_micro_ccd"] = str(view["amount_micro_ccd"])
     if isinstance(view["offers"], list):
