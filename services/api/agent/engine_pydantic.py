@@ -128,6 +128,7 @@ class _Turn:
     tool_specs: list[dict]
     external_allowlist: set[str] | None
     surface: str = "web"
+    time_zone: str | None = None
     actions_taken: list[dict] = field(default_factory=list)
     # Signatures of the calls made this turn, and the names of the tools that ran, as the classic loop keeps them.
     executed_tools: set[str] = field(default_factory=set)
@@ -301,6 +302,7 @@ async def _prepare_turn(request: TurnRequest) -> _Turn:
         tool_specs=tool_specs,
         external_allowlist=external_allowlist,
         surface=surface,
+        time_zone=request.get("time_zone"),
     )
 
 
@@ -615,6 +617,10 @@ def _inject_context_arguments(turn: _Turn, fn_name: str, fn_args: dict) -> None:
         fn_args["user_id"] = turn.user_id
     if "conversation_id" in param_names and "conversation_id" not in fn_args:
         fn_args["conversation_id"] = turn.conversation_id
+    # The prompt asks the model to pass the owner's zone, but when it leaves it out a wall-clock time such as
+    # "15:00" falls back to UTC and the event is booked hours off.
+    if "time_zone" in param_names and not fn_args.get("time_zone") and turn.time_zone:
+        fn_args["time_zone"] = turn.time_zone
     # In a group conversation the group comes from the conversation, never from the model, which has been seen
     # to invent placeholder ids that break the uuid columns when an approval is replayed.
     if "group_id" in param_names:

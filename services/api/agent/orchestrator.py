@@ -3575,6 +3575,10 @@ async def _reply_to_message(
                     fn_args["user_id"] = user_id
                 if "conversation_id" in param_names and "conversation_id" not in fn_args:
                     fn_args["conversation_id"] = conversation_id
+                # The prompt asks the model to pass the owner's zone, but when it leaves it out a wall-clock time
+                # such as "15:00" falls back to UTC and the event is booked hours off.
+                if "time_zone" in param_names and not fn_args.get("time_zone") and time_zone:
+                    fn_args["time_zone"] = time_zone
                 # Auto-inject group_id when in group-dispatch context. The
                 # dispatcher's conversation_id is authoritative — ALWAYS
                 # override whatever the LLM passed (it sometimes hallucinates
@@ -4045,6 +4049,10 @@ async def _stream_reply(
                     fn_args["user_id"] = user_id
                 if "conversation_id" in param_names and "conversation_id" not in fn_args:
                     fn_args["conversation_id"] = conversation_id
+                # The prompt asks the model to pass the owner's zone, but when it leaves it out a wall-clock time
+                # such as "15:00" falls back to UTC and the event is booked hours off.
+                if "time_zone" in param_names and not fn_args.get("time_zone") and time_zone:
+                    fn_args["time_zone"] = time_zone
                 # Auto-inject group_id when in group-dispatch context. The
                 # dispatcher's conversation_id is authoritative — ALWAYS
                 # override whatever the LLM passed (it sometimes hallucinates

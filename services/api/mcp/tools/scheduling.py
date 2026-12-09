@@ -46,7 +46,12 @@ def _format_group_meeting_line(
         tz = timezone.utc
 
     def _to_dt(s: str) -> datetime:
-        return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(tz)
+        moment = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        # A time without an offset is wall-clock time in `tz`, the same reading the calendar event got.
+        # astimezone() alone would take it as the server's local time and quote a different hour.
+        if moment.tzinfo is None:
+            return moment.replace(tzinfo=tz)
+        return moment.astimezone(tz)
 
     try:
         sdt = _to_dt(start_time)

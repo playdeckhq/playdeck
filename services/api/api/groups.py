@@ -2109,8 +2109,8 @@ def _create_event_with_attendees(
         )
         from datetime import timedelta as _td
         service = _get_service(user_id)
-        start_dt = _parse_iso(start_time)
-        end_dt = _parse_iso(end_time) if end_time else (start_dt + _td(hours=1))
+        start_dt = _parse_iso(start_time, time_zone)
+        end_dt = _parse_iso(end_time, time_zone) if end_time else (start_dt + _td(hours=1))
 
         if not force:
             conflicts = _find_conflicts(service, start_dt, end_dt)

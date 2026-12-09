@@ -13,27 +13,33 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from mcp.tools.google.common import get_google_creds
 from googleapiclient.discovery import build
 import config
 from mcp.tools.error_utils import friendly_error
 
-def _parse_iso(value: str) -> datetime:
+def _parse_iso(value: str, time_zone: str | None = None) -> datetime:
     """Parse an ISO-8601 timestamp the LLM (or scheduler) gave us.
 
     Python 3.10's ``datetime.fromisoformat`` doesn't accept the trailing
     ``Z`` (UTC) suffix that's the standard wire format we get from the
     orchestrator and Google APIs — 3.11+ does. We normalize ``Z`` → ``+00:00``
-    so 3.10 parses cleanly. Naive timestamps are assumed UTC since every
-    caller in this codebase serializes UTC.
+    so 3.10 parses cleanly.
+
+    A timestamp without an offset is the owner's wall-clock time in
+    ``time_zone`` (UTC when none is given). It must not be pinned to UTC
+    first: Google lets an explicit offset in ``dateTime`` win over
+    ``timeZone``, so "15:00" for an Asia/Calcutta owner would land at 20:30.
+    An unknown zone name raises rather than silently falling back to UTC.
     """
     s = value.strip()
     if s.endswith("Z"):
         s = s[:-1] + "+00:00"
     dt = datetime.fromisoformat(s)
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=ZoneInfo(time_zone) if time_zone else timezone.utc)
     return dt
 
 def _get_service(user_id: str):
@@ -199,9 +205,9 @@ def create_event(
         # Parse start time and default end to +1 hour. _parse_iso accepts
         # the `Z` suffix that 3.10's stdlib rejects — the LLM tends to
         # emit `2026-05-20T14:00:00Z`.
-        start_dt = _parse_iso(start_time)
+        start_dt = _parse_iso(start_time, time_zone)
         if end_time:
-            end_dt = _parse_iso(end_time)
+            end_dt = _parse_iso(end_time, time_zone)
         else:
             end_dt = start_dt + timedelta(hours=1)
 
