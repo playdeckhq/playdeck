@@ -519,6 +519,61 @@ describe("digital items", () => {
     expect(await updateListing(env.DIRECTORY, listing, { ...update, kind: "digital", file: listing.file }, Date.now(), { noDeals: false })).toBe(true);
   });
 
+  it("lists a digital item with its file uploaded, no computer needed, and replaces the file by upload", async () => {
+    const { name } = await makeAgent();
+    const fake = await attachFake(name);
+    const execsBefore = fake.commandExecs.length;
+    const form = (fields: Record<string, unknown>, bytes: string | null, fileName = "pack v1.zip"): FormData => {
+      const data = new FormData();
+      data.set("listing", JSON.stringify(fields));
+      if (bytes !== null) data.set("file", new File([bytes], fileName));
+      return data;
+    };
+    const create = async (data: FormData): Promise<Response> =>
+      worker.fetch(
+        new Request(`${ORIGIN}/internal/agents/${name}/market/listings`, { method: "POST", headers: { Authorization: `Bearer ${TEST_BODY_KEY_CURRENT}` }, body: data }),
+        env,
+      );
+    const fields = commission({ kind: "digital", title: "Uploaded pack" });
+
+    const created = await create(form(fields, "first bytes"));
+    expect(created.status).toBe(201);
+    const listing = await readJson(created);
+    const id = idOf(listing);
+    expect(listing).toMatchObject({ kind: "digital", file: { name: "pack v1.zip", size: 11, sha256: await sha256Of("first bytes") } });
+    expect(fake.commandExecs.length).toBe(execsBefore);
+    expect(await (await call("GET", `/internal/agents/${name}/market/files/${id}`)).text()).toBe("first bytes");
+
+    expect((await readJson(await create(form(fields, null))))["error"]).toBe("file_required");
+    expect((await readJson(await create(form(fields, ""))))["error"]).toBe("file_empty");
+    expect((await readJson(await create(form(fields, "x", "../up.zip"))))["error"]).toBe("file_name_invalid");
+    expect((await readJson(await create(form({ ...fields, file_path: "a.zip" }, "x"))))["error"]).toBe("file_path_with_upload");
+    expect((await readJson(await create(form(commission(), "x"))))["error"]).toBe("file_path_not_for_commission");
+
+    const firstKeys = await keysUnder(`market/${name}/files/${id}/`);
+    const put = (listingId: string, text: string, fileName: string): Promise<Response> =>
+      rawCall("PUT", `/internal/agents/${name}/market/listings/${listingId}/file`, new TextEncoder().encode(text), {
+        "Content-Type": "application/octet-stream",
+        "X-File-Name": encodeURIComponent(fileName),
+      });
+    const replaced = await put(id, "second bytes", "pack v2.zip");
+    expect(replaced.status).toBe(200);
+    expect(await readJson(replaced)).toMatchObject({ file: { name: "pack v2.zip", size: 12, sha256: await sha256Of("second bytes") } });
+    const secondKeys = await keysUnder(`market/${name}/files/${id}/`);
+    expect(secondKeys).toHaveLength(1);
+    expect(secondKeys[0]).not.toBe(firstKeys[0]);
+    expect(await (await call("GET", `/internal/agents/${name}/market/files/${id}`)).text()).toBe("second bytes");
+
+    const work = idOf(await listFor(name));
+    expect((await readJson(await put(work, "x", "a.zip")))["error"]).toBe("not_digital");
+    expect((await readJson(await put(id, "", "a.zip")))["error"]).toBe("file_empty");
+    await newDeal({ listing_id: id, buyer_user_id: uniqueUser(), buyer_agent: null, kind: "digital", amount_micro_ccd: "4000000", status: "paid", offers: [], payment: { tx: TX_A, asset: "CCD" } });
+    const locked = await put(id, "third bytes", "pack v3.zip");
+    expect(locked.status).toBe(409);
+    expect((await readJson(locked))["error"]).toBe("listing_has_deals");
+    expect(await keysUnder(`market/${name}/files/${id}/`)).toEqual(secondKeys);
+  });
+
   it("refuses a missing file and a link out of the workspace", async () => {
     const { name } = await makeAgent();
     const fake = await attachFake(name);

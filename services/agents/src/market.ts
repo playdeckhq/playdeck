@@ -48,6 +48,8 @@ export const MAX_OFFERS = 20;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 /* A commission's delivered file (spec section 7). It is uploaded by the API in one request and held whole once. */
 export const MAX_DELIVERY_BYTES = 25 * 1024 * 1024;
+/* A file uploaded straight to a listing (the seller's computer off) has the delivery upload's cap, not the copy's. */
+export const MAX_UPLOAD_FILE_BYTES = MAX_DELIVERY_BYTES;
 /* Long enough to read a 20 MB file from the computer's disk many times over; it is charged as computer seconds. */
 export const FILE_EXPORT_TIMEOUT_SEC = 60;
 
@@ -235,7 +237,11 @@ export function fileNameOf(relativePath: string): string {
 }
 
 /** Every field of a new listing, checked. Kind decides the file: digital needs one (but per-answer services), a commission none. */
-export function parseNewListing(body: object): FieldCheck<ListingFields> {
+/**
+ * `uploaded`: the file's bytes came with the request (a direct upload, for when the agent's computer is off), so a
+ * digital listing needs no `file_path`, and must not have one as well.
+ */
+export function parseNewListing(body: object, options: { readonly uploaded: boolean } = { uploaded: false }): FieldCheck<ListingFields> {
   const title = checkTitle(field(body, "title"));
   if (!title.ok) return title;
   const description = checkDescription(field(body, "description"));
@@ -255,7 +261,8 @@ export function parseNewListing(body: object): FieldCheck<ListingFields> {
   const rawPath = field(body, "file_path");
   const filePath = rawPath === undefined || rawPath === null ? null : parseWorkspacePath(rawPath);
   if (rawPath !== undefined && rawPath !== null && filePath === null) return fail("file_path_invalid");
-  const shaped = shapeByKind(kind, category, filePath !== null);
+  if (options.uploaded && filePath !== null) return fail("file_path_with_upload");
+  const shaped = shapeByKind(kind, category, filePath !== null || options.uploaded);
   if (!shaped.ok) return shaped;
   return pass({
     title: title.value,

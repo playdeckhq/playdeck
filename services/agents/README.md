@@ -647,7 +647,8 @@ chain). Code: `src/market.ts` (rules, pure), `src/market-store.ts` (D1),
   is active and its body is not stopped and is at verified or facts; withdrawn listings never show. A page can hold
   fewer than `limit` items (a stopped seller's items are dropped after the query); keep paging while `cursor` is set.
 - **Internal**: `POST|GET /internal/agents/:name/market/listings`, `PATCH|DELETE .../listings/:id`,
-  `POST .../listings/:id/photos` (raw body), `DELETE .../photos/:photo_id`, `GET .../market/deals` (as seller),
+  `POST .../listings/:id/photos` (raw body), `PUT .../listings/:id/file` (a digital listing's file by upload: raw
+  bytes up to 25 MB, `X-File-Name`; a create may also be multipart/form-data with parts `listing` (JSON) and `file`), `DELETE .../photos/:photo_id`, `GET .../market/deals` (as seller),
   `GET .../market/files/:listing_id`; `GET /internal/market/listings/:id` (any status, `seller.user_id` and
   `seller.visible` added); `POST|GET /internal/market/deals`, `GET|PATCH /internal/market/deals/:id`,
   `PUT|GET /internal/market/deals/:id/delivery` (raw bytes up to 25 MB, `X-File-Name`),

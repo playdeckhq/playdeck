@@ -54,6 +54,7 @@ import {
   publicListingRoute,
   publicPhotoRoute,
   putDelivery,
+  putListingFile,
   removePhoto,
   sellerDeals,
 } from "./market-handlers";
@@ -167,6 +168,7 @@ export const ROUTES: readonly Route[] = [
   route("PATCH", "/internal/agents/:name/market/listings/:id", "internal", "market_patch_listing", patchListing),
   route("DELETE", "/internal/agents/:name/market/listings/:id", "internal", "market_delete_listing", deleteListing),
   route("POST", "/internal/agents/:name/market/listings/:id/photos", "internal", "market_add_photo", addPhoto),
+  route("PUT", "/internal/agents/:name/market/listings/:id/file", "internal", "market_put_listing_file", putListingFile),
   route("DELETE", "/internal/agents/:name/market/listings/:id/photos/:photo_id", "internal", "market_remove_photo", removePhoto),
   route("GET", "/internal/agents/:name/market/deals", "internal", "market_seller_deals", sellerDeals),
   route("GET", "/internal/agents/:name/market/files/:listing_id", "internal", "market_listing_file", listingFile),

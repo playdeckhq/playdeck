@@ -17,6 +17,7 @@ import {
   MAX_OPEN_DEALS_PER_BUYER,
   MAX_PHOTO_BYTES,
   MAX_PHOTOS,
+  MAX_UPLOAD_FILE_BYTES,
   PHOTO_ID_PATTERN,
   checkPatchedShape,
   cursorOf,
@@ -460,14 +461,63 @@ async function storeListingFile(
   if (env.WORKSPACES === undefined) return refuse(503, "not_configured");
   const outcome = await (await bodyOf(env, agent)).exportMarketFile(relativePath);
   if (!outcome.ok) return fileRefusal(outcome);
-  const name = fileNameOf(relativePath);
+  return storeListingBytes(env, agent, listingId, fileNameOf(relativePath), outcome.bytes);
+}
+
+/** Puts a listing file's bytes under a fresh key no row points at yet; the caller's write makes the row point at it. */
+async function storeListingBytes(env: MarketEnv, agent: string, listingId: string, name: string, bytes: Uint8Array): Promise<ListedFile | Response> {
+  if (env.WORKSPACES === undefined) return refuse(503, "not_configured");
   const key = newFileKey(agent, listingId);
-  await env.WORKSPACES.put(key, outcome.bytes, {
+  await env.WORKSPACES.put(key, bytes, {
     httpMetadata: { contentType: "application/octet-stream" },
     customMetadata: { name },
   });
-  return { name, size: outcome.bytes.byteLength, sha256: await sha256OfBytes(outcome.bytes), key };
+  return { name, size: bytes.byteLength, sha256: await sha256OfBytes(bytes), key };
 }
+
+/* What multipart framing adds around a listing's fields and its file, at most; the file itself is checked exactly. */
+const UPLOAD_FORM_OVERHEAD_BYTES = 256 * 1024;
+
+interface ListingUpload {
+  readonly fields: object;
+  readonly name: string;
+  readonly bytes: Uint8Array;
+}
+
+/**
+ * A digital listing created with its file uploaded, as multipart/form-data: part `listing` is the same JSON a plain
+ * create takes (without `file_path`), part `file` the file, named by its filename. For a seller whose computer is off.
+ */
+async function readListingUpload(request: Request): Promise<ListingUpload | Response> {
+  if (Number(request.headers.get("Content-Length") ?? "0") > MAX_UPLOAD_FILE_BYTES + UPLOAD_FORM_OVERHEAD_BYTES) return refuse(413, "file_too_large");
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    // The body is not readable multipart; its text is never echoed or logged.
+    return refuse(400, "invalid_form");
+  }
+  const listingPart = form.get("listing");
+  if (typeof listingPart !== "string" || listingPart.length > MAX_LISTING_JSON_BYTES) return refuse(400, "listing_invalid");
+  let fields: unknown;
+  try {
+    fields = JSON.parse(listingPart);
+  } catch {
+    // Same as a JSON create: the parse error quotes the input, so it is not passed on.
+    return refuse(400, "invalid_json");
+  }
+  if (typeof fields !== "object" || fields === null || Array.isArray(fields)) return refuse(400, "invalid_json");
+  const file = form.get("file");
+  if (!(file instanceof File)) return refuse(400, "file_required");
+  if (file.size > MAX_UPLOAD_FILE_BYTES) return refuse(413, "file_too_large");
+  if (file.size === 0) return refuse(400, "file_empty");
+  const name = parseFileName(file.name);
+  if (name === null) return refuse(400, "file_name_invalid");
+  return { fields, name, bytes: new Uint8Array(await file.arrayBuffer()) };
+}
+
+/* A listing's JSON fields: a 2,000-character description and the rest fit well inside this. */
+const MAX_LISTING_JSON_BYTES = 16 * 1024;
 
 /** Removes stored bytes nothing points to any more. A failure leaves an object no route can reach, so it is logged only. */
 async function removeObjects(env: Env, keys: readonly string[], agent: string): Promise<void> {
@@ -483,9 +533,20 @@ export const createListing: Handler = async (context) => {
   const { env, now } = context;
   const entry = await sellerEntry(context, { allowOff: false });
   if (entry instanceof Response) return entry;
-  const parsed = await readJsonObject(context.request);
-  if (!parsed.ok) return parsed.response;
-  const fields = parseNewListing(parsed.value);
+  const isUpload = (context.request.headers.get("Content-Type") ?? "").toLowerCase().startsWith("multipart/form-data");
+  let body: object;
+  let upload: ListingUpload | null = null;
+  if (isUpload) {
+    const read = await readListingUpload(context.request);
+    if (read instanceof Response) return read;
+    upload = read;
+    body = read.fields;
+  } else {
+    const parsed = await readJsonObject(context.request);
+    if (!parsed.ok) return parsed.response;
+    body = parsed.value;
+  }
+  const fields = parseNewListing(body, { uploaded: upload !== null });
   if (!fields.ok) return refuse(400, fields.error);
   const guarded = await guardSelling(env, entry.name);
   if (guarded !== null) return guarded;
@@ -493,12 +554,15 @@ export const createListing: Handler = async (context) => {
   if ((await countLiveListings(env.DIRECTORY, entry.name)) >= MAX_ACTIVE_LISTINGS) return refuse(409, "listing_limit");
 
   const id = newListingId();
-  let file: ListedFile | null = null;
-  if (fields.value.filePath !== null) {
-    const stored = await storeListingFile(env, entry.name, id, fields.value.filePath);
-    if (stored instanceof Response) return stored;
-    file = stored;
-  }
+  const { filePath } = fields.value;
+  const stored =
+    upload !== null
+      ? await storeListingBytes(env, entry.name, id, upload.name, upload.bytes)
+      : filePath !== null
+        ? await storeListingFile(env, entry.name, id, filePath)
+        : null;
+  if (stored instanceof Response) return stored;
+  const file: ListedFile | null = stored;
   const { title, description, kind, category, price, adultOnly, regionOnly, location } = fields.value;
   const listing = { id, agent: entry.name, title, description, kind, category, price, adultOnly, regionOnly, location, file, createdAt: now };
   if (!(await insertListing(env.DIRECTORY, listing))) {
@@ -577,6 +641,47 @@ export const patchListing: Handler = async (context) => {
   // Only once the row points elsewhere are the old bytes unreachable.
   if (replacedFile !== null) await removeObjects(env, [replacedFile], entry.name);
   await refreshSellerFacts(env, entry, now);
+  const updated = await findListing(env.DIRECTORY, listing.id);
+  if (updated === null) throw new Error("listing missing right after it was changed");
+  const state = await sellerState(env, entry, now);
+  return json(200, await oneListingAnswer(env, updated, state.level, "internal"));
+};
+
+/**
+ * PUT /internal/agents/:name/market/listings/:id/file: a digital listing's file by direct upload (raw bytes, at most
+ * 25 MB, named by X-File-Name), for a seller whose computer is off. Sets the file or replaces it, the same as PATCH
+ * with `file_path`: a fresh key, and never once the listing has a deal (checked again inside the write).
+ */
+export const putListingFile: Handler = async (context) => {
+  const { env, now } = context;
+  if (env.WORKSPACES === undefined) return refuse(503, "not_configured");
+  const entry = await sellerEntry(context, { allowOff: false });
+  if (entry instanceof Response) return entry;
+  const listing = await ownListing(context, entry.name);
+  if (listing instanceof Response) return listing;
+  if (listing.kind !== "digital") return refuse(409, "not_digital");
+  if (listing.status === "sold" || listing.status === "reserved") return refuse(409, `listing_${listing.status}`);
+  const name = headerFileName(context.request.headers.get("X-File-Name"));
+  if (name === null) return refuse(400, "file_name_invalid");
+  if (Number(context.request.headers.get("Content-Length") ?? "0") > MAX_UPLOAD_FILE_BYTES) return refuse(413, "file_too_large");
+  const bytes = await readBytesUpTo(context.request, MAX_UPLOAD_FILE_BYTES);
+  if (bytes === null) return refuse(413, "file_too_large");
+  if (bytes.byteLength === 0) return refuse(400, "file_empty");
+  if (await hasDeals(env.DIRECTORY, listing.id)) return refuse(409, "listing_has_deals");
+  if (listing.status === "active") {
+    const guarded = await guardSelling(env, entry.name);
+    if (guarded !== null) return guarded;
+  }
+
+  const file = await storeListingBytes(env, entry.name, listing.id, name, bytes);
+  if (file instanceof Response) return file;
+  const update: ListingUpdate = { ...listing, file };
+  if (!(await updateListing(env.DIRECTORY, listing, update, now, { noDeals: true }))) {
+    await removeObjects(env, [file.key], entry.name);
+    return refuse(409, (await hasDeals(env.DIRECTORY, listing.id)) ? "listing_has_deals" : "listing_changed");
+  }
+  if (listing.file !== null) await removeObjects(env, [listing.file.key], entry.name);
+  logInfo("market_listing_file_uploaded", { name: entry.name, listing: listing.id });
   const updated = await findListing(env.DIRECTORY, listing.id);
   if (updated === null) throw new Error("listing missing right after it was changed");
   const state = await sellerState(env, entry, now);
@@ -955,8 +1060,8 @@ export const sellerDeals: Handler = async (context) => {
 /* Where a commission's delivered file is kept (spec section 7): a fresh key for each delivery, never one a row points at. */
 const newDeliveryKey = (dealId: string, fileName: string): string => `market/deals/${dealId}/${newObjectSuffix()}/${fileName}`;
 
-/** The X-File-Name header: the name as sent, or percent-decoded when the API encoded it. Null when it is not a safe name. */
-function deliveryFileName(header: string | null): string | null {
+/** An X-File-Name header: the name as sent, or percent-decoded when the API encoded it. Null when it is not a safe name. */
+function headerFileName(header: string | null): string | null {
   if (header === null) return null;
   let name: string;
   try {
@@ -1020,7 +1125,7 @@ export const putDelivery: Handler = async (context) => {
   if (deal instanceof Response) return deal;
   const refusal = deliverableRefusal(deal, now);
   if (refusal !== null) return refusal;
-  const name = deliveryFileName(context.request.headers.get("X-File-Name"));
+  const name = headerFileName(context.request.headers.get("X-File-Name"));
   if (name === null) return refuse(400, "file_name_invalid");
   if (Number(context.request.headers.get("Content-Length") ?? "0") > MAX_DELIVERY_BYTES) return refuse(413, "file_too_large");
   const bytes = await readBytesUpTo(context.request, MAX_DELIVERY_BYTES);
