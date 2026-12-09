@@ -112,6 +112,70 @@ def _load_history_from_db(user_id: str, conversation_id: str, limit: int = 200) 
         return []
 
 
+# ── Strangers' words in a conversation ───────────────────────────────
+#
+# Security (indirect prompt injection): a market tool's answer carries text other people wrote, and the agent's reply
+# about it goes into the history every later turn of the chat replays. So the mark is kept per conversation, not per
+# turn: once a market tool has shown the model a listing or a deal in a chat, every acting market tool in that chat
+# waits for the owner's yes (mcp/tools/market.py, needs_owner_yes). A chat this process saw marked stays marked here; any
+# other chat's stored history is read at the start of every turn, within the same window _load_history_from_db replays
+# to the model, so the mark ends only when those messages are no longer part of what the model reads. Never cached as
+# clean: another container, a restart or a write this process did not see can add other people's text to any chat.
+_stranger_words_conversations: set[str] = set()
+_HISTORY_WINDOW = 200
+
+
+def _stranger_words_turn(user_id: str, conversation_id: str) -> market_core.StrangerWordsTurn:
+    """The turn's mark, set at its start when the chat's history already holds other people's text."""
+    turn = market_core.StrangerWordsTurn()
+    if _conversation_holds_stranger_words(user_id, conversation_id):
+        turn.mark()
+    return turn
+
+
+def _remember_stranger_words(conversation_id: str, turn: market_core.StrangerWordsTurn) -> None:
+    if turn.read:
+        _stranger_words_conversations.add(conversation_id)
+
+
+def _conversation_holds_stranger_words(user_id: str, conversation_id: str) -> bool:
+    if conversation_id in _stranger_words_conversations:
+        return True
+    held = _stored_history_holds_stranger_words(user_id, conversation_id)
+    if held:
+        _stranger_words_conversations.add(conversation_id)
+    return held
+
+
+def _stored_history_holds_stranger_words(user_id: str, conversation_id: str) -> bool:
+    """
+    Whether the stored part of this chat the model is shown (its latest _HISTORY_WINDOW messages) ran a market tool. A
+    chat that is not stored (agent-to-agent threads, chats that hold outside words) has none to read. Fails closed: when
+    the history cannot be read, the chat counts as holding other people's text.
+    """
+    if not conversation_id or conversation_id.startswith("thread:") or workflow_runs.carries_outside_words(conversation_id):
+        return False
+    try:
+        rows = (
+            config.get_supabase()
+            .table("chat_messages")
+            .select("actions")
+            .eq("user_id", user_id)
+            .eq("conversation_id", conversation_id)
+            .order("created_at", desc=True)
+            .limit(_HISTORY_WINDOW)
+            .execute()
+        )
+    except Exception as error:  # noqa: BLE001
+        logger.warning("[orchestrator] the history of %s could not be read for strangers' words: %s", conversation_id, type(error).__name__)
+        return True
+    for row in rows.data or []:
+        actions = row.get("actions") if isinstance(row, dict) else None
+        if isinstance(actions, list) and any(isinstance(action, dict) and action.get("tool") in market_tools.TOOLS for action in actions):
+            return True
+    return False
+
+
 def _enrich_tool_error(tool_name: str, result: dict) -> dict:
     """Add `error_message`/`hint` to a tool result that only has a raw `error`."""
     if not isinstance(result, dict) or not result.get("error") or result.get("error_message"):
@@ -3266,8 +3330,9 @@ async def handle_user_message(
     held = None if owner_turn_tools_allowed(is_external, surface) else _held_from_owner_turn_tools.set(True)
     # A test run's sends are held whoever started it; api/agent_events.py starts the hold itself to read what was held.
     is_test_run = surface == workflow_runs.SURFACE_TEST and not workflow_runs.is_holding()
+    stranger_words = _stranger_words_turn(user_id, conversation_id)
     try:
-        with workflow_runs.holding_sends(is_test_run), _guarded_if_outside_words(conversation_id), market_core.watching_stranger_words(), activity.turn(
+        with workflow_runs.holding_sends(is_test_run), _guarded_if_outside_words(conversation_id), market_core.watching_stranger_words(stranger_words), activity.turn(
             user_id, conversation_id, activity.surface_for(is_external, surface), message
         ) as feed:
             outcome = await _reply_to_message(
@@ -3285,6 +3350,7 @@ async def handle_user_message(
             feed.end(outcome.get("reply"))
             return outcome
     finally:
+        _remember_stranger_words(conversation_id, stranger_words)
         if held is not None:
             _held_from_owner_turn_tools.reset(held)
 
@@ -3741,6 +3807,7 @@ async def handle_user_message_stream(
     # iterates it, so a value set across its yields is not reliably its own.
     feed = activity.TurnFeed(user_id, conversation_id, activity.surface_for(is_external, surface))
     feed.start(message)
+    stranger_words = _stranger_words_turn(user_id, conversation_id)
     try:
         turn = _stream_reply(
             user_id,
@@ -3754,7 +3821,6 @@ async def handle_user_message_stream(
             _engine=_engine,
         )
         outside_words = workflow_runs.OutsideWordsTurn()
-        stranger_words = market_core.StrangerWordsTurn()
         async with aclosing(turn):
             while True:
                 # The tools a step runs reach the feed through activity.current() (run_command's live output). Set for
@@ -3767,6 +3833,7 @@ async def handle_user_message_stream(
                 feed.observe(event)
                 yield event
     finally:
+        _remember_stranger_words(conversation_id, stranger_words)
         feed.end(None)
 
 

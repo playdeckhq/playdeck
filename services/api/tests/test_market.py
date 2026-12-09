@@ -1400,20 +1400,43 @@ def test_the_market_tools_are_owner_turn_tools_held_in_test_runs_and_never_on_ou
 
 
 class _Approvals:
-    """pending_approvals, as the orchestrator stages a card into it."""
+    """pending_approvals, as the orchestrator stages a card into it, and chat_messages, as it reads a chat's actions."""
 
     def __init__(self):
         self.rows: list[dict] = []
+        self.chat: list[dict] = []
+        self.down = False
+        self._table = ""
+        self._filters: dict = {}
 
     def table(self, name):
-        assert name == "pending_approvals"
+        assert name in ("pending_approvals", "chat_messages")
+        if self.down:
+            raise httpx.ConnectError("database down")
+        self._table, self._filters = name, {}
         return self
 
     def insert(self, row):
         self.rows.append(row)
         return self
 
+    def select(self, _columns):
+        return self
+
+    def eq(self, column, value):
+        self._filters[column] = value
+        return self
+
+    def order(self, *_args, **_kwargs):
+        return self
+
+    def limit(self, _count):
+        return self
+
     def execute(self):
+        if self._table == "chat_messages":
+            found = [row for row in self.chat if all(row.get(key) == value for key, value in self._filters.items())]
+            return type("Answer", (), {"data": found})()
         return type("Answer", (), {"data": [{"id": f"apv-{len(self.rows)}"}]})()
 
 
@@ -1424,6 +1447,8 @@ def approvals(monkeypatch) -> _Approvals:
     fake = _Approvals()
     monkeypatch.setattr(config, "get_supabase", lambda: fake)
     monkeypatch.setattr(orchestrator, "_ping_telegram_approval", lambda *_args: None)
+    # Each test starts in a fresh process, as far as the conversations' marks go.
+    monkeypatch.setattr(orchestrator, "_stranger_words_conversations", set())
     return fake
 
 
@@ -1608,3 +1633,98 @@ def test_a_delivery_after_the_deadline_stays_refused_without_a_dispute(world, mo
     monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + 8 * escrow.DAY_MS)
     upload = _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver", files={"file": ("c.zip", b"late", "application/zip")})
     assert upload.status_code == 409 and "deadline" in upload.json()["detail"]
+
+
+# ── Strangers' words stay with the conversation ─────────────────────
+
+
+def _turn(user_id: str, conversation_id: str, step):
+    """One orchestrator turn in a chat, as both engines wrap it: its mark set from the chat at the start, kept at the end."""
+    from agent import orchestrator
+
+    turn = orchestrator._stranger_words_turn(user_id, conversation_id)
+    try:
+        with market.watching_stranger_words(turn):
+            return step()
+    finally:
+        orchestrator._remember_stranger_words(conversation_id, turn)
+
+
+def _buy_asked(conversation_id: str):
+    from agent import orchestrator
+
+    return orchestrator._maybe_stage_approval(BUYER, "buy_digital", {"listing_id": FILE_LISTING, "user_id": BUYER}, False, conversation_id, None)
+
+
+def test_a_search_in_one_turn_stages_a_buy_in_the_next(world, approvals, monkeypatch):
+    from mcp.tools import market as tools
+
+    monkeypatch.setattr(payments, "buy", lambda *args, **kwargs: pytest.fail("nothing may be bought before the owner's yes"))
+    _turn(BUYER, "chat-1", lambda: tools.search_market("brand", user_id=BUYER))
+    staged = _turn(BUYER, "chat-1", lambda: _buy_asked("chat-1"))
+    assert staged["status"] == "queued_for_approval" and approvals.rows[0]["tool_name"] == "buy_digital"
+    # A fresh conversation is clean.
+    assert _turn(BUYER, "chat-2", lambda: _buy_asked("chat-2")) is None
+
+
+def test_after_a_restart_the_stored_history_decides(world, approvals):
+    approvals.chat = [
+        {"user_id": BUYER, "conversation_id": "chat-old", "actions": [{"tool": "search_market", "args": {}, "result": {}}]},
+        {"user_id": BUYER, "conversation_id": "chat-plain", "actions": [{"tool": "get_current_time", "args": {}, "result": {}}]},
+        {"user_id": BUYER, "conversation_id": "chat-plain", "actions": None},
+    ]
+    assert _turn(BUYER, "chat-old", lambda: _buy_asked("chat-old"))["status"] == "queued_for_approval"
+    assert _turn(BUYER, "chat-plain", lambda: _buy_asked("chat-plain")) is None
+    # A chat once marked stays marked in this process, whatever is read later.
+    approvals.chat.clear()
+    assert _turn(BUYER, "chat-old", lambda: _buy_asked("chat-old"))["status"] == "queued_for_approval"
+
+
+def test_a_chat_seen_clean_is_read_again_every_turn(world, approvals):
+    # Clean when first seen here...
+    assert _turn(BUYER, "chat-shared", lambda: _buy_asked("chat-shared")) is None
+    # ...then another container (or this one before a restart) stores a turn that ran a market tool in it.
+    approvals.chat.append({"user_id": BUYER, "conversation_id": "chat-shared", "actions": [{"tool": "my_listings", "args": {}, "result": {}}]})
+    assert _turn(BUYER, "chat-shared", lambda: _buy_asked("chat-shared"))["status"] == "queued_for_approval"
+
+
+def test_a_history_that_cannot_be_read_counts_as_holding_strangers_words(world, approvals, monkeypatch):
+    from agent import orchestrator
+
+    approvals.down = True
+    turn = orchestrator._stranger_words_turn(BUYER, "chat-unread")
+    assert turn.read is True
+
+
+def test_every_market_tool_that_shows_a_listing_or_a_deal_marks_the_conversation(world, approvals, monkeypatch):
+    from mcp.tools import market as tools
+
+    funded = _funded_deal(world)
+    for ref, title in (("lst_00000000000000c7", "Mascot drawn for you"), ("lst_00000000000000c8", "Banner drawn for you")):
+        world["body"].listings[ref] = _listing(ref, title=title)
+    paid_deal = {"id": "dl_00000000000000ff", "listing_id": FILE_LISTING, "kind": "digital", "status": "paid", "offers": [], "amount_micro_ccd": "2000000"}
+    monkeypatch.setattr(market_routes, "buy_now", lambda listing_id, user: {"status": "paid", "deal": paid_deal, "paid": None})
+    made: dict = {}
+
+    def offer():
+        made.update(tools.make_offer("lst_00000000000000c8", "35", note="two concepts?", user_id=BUYER))
+        return made
+
+    # Walked in this order: respond_to_offer answers the offer make_offer made.
+    walks = {
+        "sell_item": (SELLER, lambda: tools.sell_item("Logo pack", "Logos", "commission", "design", "12", user_id=SELLER)),
+        "my_listings": (SELLER, lambda: tools.my_listings(user_id=SELLER)),
+        "withdraw_listing": (SELLER, lambda: tools.withdraw_listing(ADULT_LISTING, user_id=SELLER)),
+        "search_market": (BUYER, lambda: tools.search_market("brand", user_id=BUYER)),
+        "make_offer": (BUYER, offer),
+        "respond_to_offer": (SELLER, lambda: tools.respond_to_offer(made["deal"]["id"], "counter", price_ccd="38", user_id=SELLER)),
+        "buy_digital": (BUYER, lambda: tools.buy_digital(FILE_LISTING, user_id=BUYER)),
+        "start_commission": (BUYER, lambda: tools.start_commission("lst_00000000000000c7", user_id=BUYER)),
+        "deliver_commission": (SELLER, lambda: tools.deliver_commission(funded, "out/logo-concepts.zip", user_id=SELLER)),
+    }
+    assert set(walks) == set(tools.TOOLS)
+    for name, (user_id, step) in walks.items():
+        answer = _turn(user_id, f"walk-{name}", step)
+        assert answer["status"] == "done", (name, answer)
+        # The next turn in that chat starts marked.
+        assert _turn(user_id, f"walk-{name}", market.stranger_words_in_this_turn) is True, name

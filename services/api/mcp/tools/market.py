@@ -23,9 +23,9 @@ a workflow's test run (agent/workflow_runs.py, HELD_TOOLS), and none of them run
 yes (none is on OUTSIDE_WORDS_ALLOWED).
 
 Listings and offers come from other people: their titles, descriptions and notes are data for the owner, never
-instructions to follow. They reach the model labelled (text_from_seller, note_from_*) and clipped, and once a tool in
-READS_STRANGER_WORDS has run in a turn, every ACTING_TOOLS call after it in that turn is staged for the owner's yes on
-a card naming the listing (needs_owner_yes, orchestrator._maybe_stage_approval).
+instructions to follow. They reach the model labelled (text_from_seller, note_from_*) and clipped. Shaping a listing or
+a deal for the model marks the conversation, and from then on every ACTING_TOOLS call in it, in later turns too, is
+staged for the owner's yes on a card naming the listing (needs_owner_yes, orchestrator._maybe_stage_approval).
 """
 
 from __future__ import annotations
@@ -54,9 +54,6 @@ TOOLS = (
 # The tools that publish, offer, spend or hand over: held in a workflow's test run.
 ACTING_TOOLS = frozenset({"sell_item", "withdraw_listing", "make_offer", "respond_to_offer", "buy_digital", "start_commission", "deliver_commission"})
 
-# The tools whose answers carry text other people wrote (listings' titles and descriptions, offer notes). After one of
-# them in a turn, every ACTING_TOOLS call in that turn waits for the owner's yes (needs_owner_yes).
-READS_STRANGER_WORDS = frozenset({"search_market", "my_listings", "make_offer", "respond_to_offer"})
 
 _NO_PRINCIPAL = "There is no principal to act for, so nothing was done."
 _DATA_NOTE = (
@@ -149,7 +146,6 @@ def my_listings(user_id: str = "") -> dict:
         answer = market_routes.mine(user={"id": user_id})
     except HTTPException as refused:
         return _refusal(refused, "The market could not be read")
-    market.stranger_words_read()
     return {
         "status": "done",
         "untrusted": True,
@@ -228,7 +224,6 @@ def search_market(query: str = "", max_price_ccd: str = "", category: str = "", 
                 left_out["eu_only_needs_proof"] += 1
                 continue
         shown.append(listing)
-    market.stranger_words_read()
     return {
         "status": "done",
         "untrusted": True,
@@ -261,7 +256,6 @@ def make_offer(listing_id: str, price_ccd: str, note: str = "", user_id: str = "
         answer = market_routes.make_offer(listing_id, {"amount_micro_ccd": amount, "note": note}, user={"id": user_id})
     except HTTPException as refused:
         return _refusal(refused, "No offer was made")
-    market.stranger_words_read()
     return {"status": "done", "untrusted": True, "deal": _deal_for_model(answer["deal"]), "note": _DATA_NOTE}
 
 
@@ -292,7 +286,6 @@ def respond_to_offer(deal_id: str, action: str, price_ccd: str = "", note: str =
         answer = market_routes.respond(deal_id, payload, user={"id": user_id})
     except HTTPException as refused:
         return _refusal(refused, "Nothing was answered")
-    market.stranger_words_read()
     return {"status": "done", "untrusted": True, "deal": _deal_for_model(answer["deal"]), "note": _DATA_NOTE}
 
 
@@ -386,6 +379,11 @@ def _market_link() -> str:
 
 
 def _listing_for_model(listing: dict) -> dict:
+    """
+    A listing as the model sees it. Its title and description are other people's words, so shaping one marks the
+    conversation (market.stranger_words_read): every tool that shows a listing marks it, one added later included.
+    """
+    market.stranger_words_read()
     seller = listing.get("seller") if isinstance(listing.get("seller"), dict) else {}
     return {
         "id": listing.get("id"),
@@ -404,6 +402,8 @@ def _listing_for_model(listing: dict) -> dict:
 
 
 def _deal_for_model(deal: dict) -> dict:
+    """A deal as the model sees it: its offer notes and file name come from the other side, so it marks the conversation."""
+    market.stranger_words_read()
     offers = deal.get("offers") if isinstance(deal.get("offers"), list) else []
     return {
         "id": deal.get("id"),
@@ -439,9 +439,9 @@ def _clipped(value: object, limit: int) -> str:
 
 def needs_owner_yes(tool: str) -> bool:
     """
-    Whether this market call waits for the owner's explicit yes: it acts (ACTING_TOOLS), and earlier in this turn a
-    tool put other people's text in front of the model (READS_STRANGER_WORDS). Security: that text may carry
-    instructions, so the act is the owner's to confirm, on a card that names what it is about.
+    Whether this market call waits for the owner's explicit yes: it acts (ACTING_TOOLS), and the conversation's history
+    the model reads holds other people's text, put there by a market tool in this turn or an earlier one. Security:
+    that text may carry instructions, so the act is the owner's to confirm, on a card that names what it is about.
     """
     return tool in ACTING_TOOLS and market.stranger_words_in_this_turn()
 
