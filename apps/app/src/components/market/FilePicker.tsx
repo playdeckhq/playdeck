@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronLeft, File, Folder } from "@/components/ui/icons";
+import { ChevronLeft, File, Folder, Upload } from "@/components/ui/icons";
 
 import { WaitLine } from "@/components/ui/DotGrid";
 import { WORKSPACE, type FileRow } from "@/lib/agent-desktop";
@@ -15,26 +15,58 @@ export interface PickedFile {
   bytes: number;
 }
 
+// Listing a folder wakes the agent's computer when it sleeps, and a computer that is off never answers in time for
+// a form. Past this the picker stops waiting and offers the upload instead.
+const LIST_TIMEOUT_MS = 12_000;
+
+interface Listed {
+  path: string;
+  turn: number;
+  rows: FileRow[];
+  problem: string | null;
+  /** The computer did not answer in time. */
+  off: boolean;
+}
+
 /**
  * Pick one file from the agent's workspace, folder by folder. Nothing is copied here: the API takes the file from
- * the agent's computer when the listing is saved or the work is delivered.
+ * the agent's computer when the listing is saved or the work is delivered. When the computer does not answer, or
+ * refuses, `onUpload` (when given) offers a file from this computer instead.
  */
-export function FilePicker({ value, onPick }: { value: string | null; onPick: (file: PickedFile | null) => void }) {
+export function FilePicker({
+  value,
+  onPick,
+  onUpload,
+}: {
+  value: string | null;
+  onPick: (file: PickedFile | null) => void;
+  onUpload?: () => void;
+}) {
   const [path, setPath] = useState(WORKSPACE);
-  const [listing, setListing] = useState<{ path: string; turn: number; rows: FileRow[]; problem: string | null } | null>(null);
+  const [listing, setListing] = useState<Listed | null>(null);
   const [turn, setTurn] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    listFolder(path)
+    let timedOut = false;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, LIST_TIMEOUT_MS);
+    listFolder(path, controller.signal)
       .then((answer) => {
-        if (!cancelled) setListing({ path, turn, ...workspaceRows(answer) });
+        if (!cancelled) setListing({ path, turn, off: false, ...workspaceRows(answer) });
       })
       .catch((cause: unknown) => {
-        if (!cancelled) setListing({ path, turn, rows: [], problem: messageOf(cause) });
-      });
+        if (cancelled) return;
+        setListing({ path, turn, rows: [], off: timedOut, problem: timedOut ? null : messageOf(cause) });
+      })
+      .finally(() => window.clearTimeout(timer));
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
     };
   }, [path, turn]);
 
@@ -50,15 +82,41 @@ export function FilePicker({ value, onPick }: { value: string | null; onPick: (f
         <span className="mk-files-path">{path}</span>
       </div>
       {loading && <WaitLine label="Opening your agent's files…" />}
-      {!loading && listing.problem && (
-        <p className="mk-error" role="alert">
-          {listing.problem}{" "}
-          <button type="button" className="mk-link-btn" onClick={() => setTurn((count) => count + 1)}>
-            Try again
-          </button>
-        </p>
+      {!loading && listing.off && (
+        <div className="mk-files-off" role="status">
+          <p>
+            <b>Your agent&apos;s computer is off.</b> {onUpload ? "Upload the file here instead." : "Try again in a minute."}
+          </p>
+          <div className="mk-move-row">
+            {onUpload && (
+              <button type="button" className="pd-btn pd-btn--primary" onClick={onUpload}>
+                <Upload size={16} aria-hidden="true" />
+                Upload from this computer
+              </button>
+            )}
+            <button type="button" className="pd-btn mk-btn-soft" onClick={() => setTurn((count) => count + 1)}>
+              Try again
+            </button>
+          </div>
+        </div>
       )}
-      {!loading && !listing.problem && listing.rows.length === 0 && (
+      {!loading && listing.problem && (
+        <div className="mk-files-off" role="alert">
+          <p className="mk-files-problem">{listing.problem}</p>
+          <div className="mk-move-row">
+            {onUpload && (
+              <button type="button" className="pd-btn pd-btn--primary" onClick={onUpload}>
+                <Upload size={16} aria-hidden="true" />
+                Upload from this computer
+              </button>
+            )}
+            <button type="button" className="pd-btn mk-btn-soft" onClick={() => setTurn((count) => count + 1)}>
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
+      {!loading && !listing.problem && !listing.off && listing.rows.length === 0 && (
         <p className="mk-field-note">This folder is empty. Ask your agent to make or save the file first.</p>
       )}
       {!loading && listing.rows.length > 0 && (

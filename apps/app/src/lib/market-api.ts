@@ -129,6 +129,24 @@ export async function deleteListing(id: string): Promise<void> {
   changed(null);
 }
 
+/**
+ * Puts a ready file up for sale with its file uploaded from this computer, for an owner whose agent's computer is off:
+ * the listing's JSON in the field `listing`, the file in `file` (25 MB at most).
+ */
+export async function createListingWithFile(body: Record<string, unknown>, file: File): Promise<Listing> {
+  const form = new FormData();
+  form.append("listing", JSON.stringify(body));
+  form.append("file", file, file.name);
+  return changed(listingOf(await postForm("/api/market/listings", form)));
+}
+
+/** Replaces a ready file's file with one uploaded from this computer (multipart, field `file`). */
+export async function replaceListingFile(listingId: string, file: File): Promise<Listing> {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  return changed(listingOf(await postForm(`/api/market/listings/${encodeURIComponent(listingId)}/file`, form)));
+}
+
 /** Sends a form with a file, as multipart. No Content-Type of our own: the browser writes the boundary into it. */
 async function postForm(path: string, form: FormData): Promise<unknown> {
   const res = await authFetch(`${API_BASE}${path}`, { method: "POST", body: form });

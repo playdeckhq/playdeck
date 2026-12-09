@@ -162,8 +162,8 @@ export function runOnComputer(cmd: string): Promise<ComputerToolAnswer> {
   return apiPost<ComputerToolAnswer>("/api/agent/computer/run", { cmd, timeout_sec: OWNER_COMMAND_SECONDS });
 }
 
-export function listFolder(path: string): Promise<ComputerToolAnswer> {
-  return apiGet<ComputerToolAnswer>(`/api/agent/computer/files?path=${encodeURIComponent(path)}`, { noCache: true });
+export function listFolder(path: string, signal?: AbortSignal): Promise<ComputerToolAnswer> {
+  return apiGet<ComputerToolAnswer>(`/api/agent/computer/files?path=${encodeURIComponent(path)}`, { noCache: true, signal });
 }
 
 export function readFileAt(path: string): Promise<ComputerToolAnswer> {

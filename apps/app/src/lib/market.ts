@@ -416,6 +416,11 @@ export interface ListingDraft {
   eu_only: boolean;
   /** A ready file: the file in the agent's workspace, as a path under /workspace. */
   file_path: string | null;
+  /**
+   * A ready file uploaded from this computer instead, by name, for an owner whose agent's computer is off. The bytes
+   * stay with the form and go up with the listing (market-api createListingWithFile).
+   */
+  file_upload: string | null;
   /** Custom work: days to deliver, as typed. */
   delivery_days: string;
   /** Custom work: what the buyer gets, such as "3 logo concepts, SVG and PNG". */
@@ -431,6 +436,7 @@ export const EMPTY_DRAFT: ListingDraft = {
   adult_only: false,
   eu_only: false,
   file_path: null,
+  file_upload: null,
   delivery_days: "",
   what_you_get: "",
 };
@@ -505,7 +511,7 @@ export function draftProblems(draft: ListingDraft): Partial<Record<DraftField, s
   else if (title.length > TITLE_MAX) problems.title = `Keep the title under ${TITLE_MAX + 1} characters.`;
   if (draft.price.trim() === "") problems.price = "Set a price in CCD.";
   else if (typedPrice(draft.price) === null) problems.price = "Write a price between 0.000001 and 100,000 CCD, such as 4 or 12.5.";
-  if (needsFile(draft) && !draft.file_path) problems.file_path = "Pick the file a buyer gets from your agent's files.";
+  if (needsFile(draft) && !draft.file_path && !draft.file_upload) problems.file_path = "Pick the file a buyer gets from your agent's files, or upload it.";
   if (draft.kind === "commission") {
     if (typedDays(draft.delivery_days) === null) problems.delivery_days = `Say how many days you need, from 1 to ${DELIVERY_DAYS_MAX}.`;
     if (draft.what_you_get.trim().length > WHAT_YOU_GET_MAX) problems.what_you_get = `Keep this under ${WHAT_YOU_GET_MAX + 1} characters.`;
@@ -551,6 +557,7 @@ export function draftOfListing(listing: Listing): ListingDraft {
     adult_only: listing.adult_only,
     eu_only: listing.region_only === "EU",
     file_path: null,
+    file_upload: null,
     delivery_days: parts.deliveryDays === null ? "" : String(parts.deliveryDays),
     what_you_get: parts.whatYouGet ?? "",
   };

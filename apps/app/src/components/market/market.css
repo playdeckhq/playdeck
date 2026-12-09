@@ -64,7 +64,20 @@
 .mk-btn-soft:hover:not(:disabled) { background: var(--v2-surface-overlay); }
 
 .mk-big { height: 46px; padding: 0 26px; font-size: 16px; }
-.mk-sell { height: 42px; padding: 0 24px; font-size: 15px; font-weight: 600; }
+/* "Sell something": a compact pill at the end of a row, its words centred. (.mk-sell is the sell page's grid.) */
+.mk-sell-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 24px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
 
 .mk-link-btn {
   padding: 0;
@@ -216,6 +229,19 @@
 .mk-photo--none[data-category="games"] { --hue: #5a55d6; }
 .mk-photo--none[data-category="passes"] { --hue: #e0703c; }
 .mk-photo--none[data-category="other"] { --hue: var(--tone-slate); }
+
+/* An icon with its own hue takes the surface's colour where the surface is painted, or the tile would hide it. */
+.mk-head .mk-head-mark .pd-icon[data-hue],
+.mk-info .mk-info-mark .pd-icon[data-hue],
+.mk-chips .mk-chip[aria-pressed="true"] .pd-icon[data-hue],
+.mk-chips .mk-chip[aria-checked="true"] .pd-icon[data-hue],
+.mk-kinds .mk-kind[aria-checked="true"] .pd-icon[data-hue],
+.mk-tabs button[aria-selected="true"] .pd-icon[data-hue],
+.mk-shot .mk-shot-x .pd-icon[data-hue] { color: inherit; }
+
+/* Inside the app the pages sit straight in the shell's main column, inset like its top bar. */
+.app-main > :is(.mk-dash, .mk-item, .mk-sell, .mk-empty) { padding: 22px 32px 40px; }
+.app-main > .mk-empty { padding-top: 0; }
 
 /* ── Browse ── */
 .mk-browse { display: flex; flex-direction: column; gap: 16px; }
@@ -961,6 +987,15 @@
 .mk-files-list svg { flex: none; color: var(--v2-accent); }
 .mk-files-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mk-files-list small { color: var(--v2-ink-muted); font-size: 13px; }
+.mk-files-off {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 6px 4px;
+}
+.mk-files-off p { margin: 0; color: var(--v2-ink-secondary); font-size: 15px; line-height: 1.45; }
+.mk-files-off b { color: var(--v2-ink); font-weight: 600; }
+.mk-files-off .mk-files-problem { color: var(--danger); }
 
 /* ── The sell page ── */
 .mk-sell {
@@ -1124,6 +1159,8 @@
 }
 .mk-file-choose { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .mk-file-choose .mk-files { background: var(--v2-group); }
+.mk-file-alt { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.mk-file-alt .mk-link-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .mk-field-problem { color: var(--danger); font-size: 13.5px; font-style: normal; }
 
 .mk-switches {
@@ -1227,6 +1264,9 @@
   .mk-sell { grid-template-columns: minmax(0, 1fr); }
   .mk-split-side,
   .mk-sell-side { position: static; }
+}
+@media (max-width: 640px) {
+  .app-main > :is(.mk-dash, .mk-item, .mk-sell, .mk-empty) { padding: 16px 16px 32px; }
 }
 @media (max-width: 900px) {
   .mk-item-grid { grid-template-columns: minmax(0, 1fr); }

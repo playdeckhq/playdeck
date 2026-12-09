@@ -209,7 +209,7 @@ export function SellButton() {
   const userId = useSignedIn();
   if (typeof userId === "string") {
     return (
-      <Link href={SELL_PATH} className="pd-btn pd-btn--primary mk-sell">
+      <Link href={SELL_PATH} className="pd-btn pd-btn--primary mk-sell-btn">
         Sell something
       </Link>
     );
@@ -217,7 +217,7 @@ export function SellButton() {
   return (
     <button
       type="button"
-      className="pd-btn pd-btn--primary mk-sell"
+      className="pd-btn pd-btn--primary mk-sell-btn"
       disabled={userId === undefined}
       onClick={() => {
         rememberReturn(SELL_PATH);

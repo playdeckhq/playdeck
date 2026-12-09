@@ -179,6 +179,9 @@ test("the sell form names each problem: a ready file needs a file, custom work n
   const problems = draftProblems({ ...EMPTY_DRAFT, title: "ab", price: "abc" });
   assert.deepEqual(Object.keys(problems).sort(), ["file_path", "price", "title"]);
   assert.deepEqual(draftProblems({ ...EMPTY_DRAFT, title: "Brand pack", price: "4", file_path: "/workspace/pack.zip" }), {});
+  // A file uploaded from this computer stands in for one from the agent's files.
+  assert.deepEqual(draftProblems({ ...EMPTY_DRAFT, title: "Brand pack", price: "4", file_upload: "pack.zip" }), {});
+  assert.equal("file_path" in draftBody({ ...EMPTY_DRAFT, title: "Brand pack", price: "4", file_upload: "pack.zip" }), false);
   // A paid answer from the seller's agent has no file to hand over.
   assert.deepEqual(draftProblems({ ...EMPTY_DRAFT, category: "agent-services", title: "Ask my agent", price: "1" }), {});
   const commission = { ...EMPTY_DRAFT, kind: "commission" as const, title: "Logo", price: "25" };

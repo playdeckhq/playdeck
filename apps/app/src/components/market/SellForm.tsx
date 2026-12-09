@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
-import { FileText, ImagePlus, Layers, Trash2 } from "@/components/ui/icons";
+import { FileText, ImagePlus, Layers, Trash2, Upload } from "@/components/ui/icons";
 
 import { WaitLine } from "@/components/ui/DotGrid";
 import { messageOf } from "@/lib/concordium";
-import { createListing, photoUrl, updateListing, uploadPhoto } from "@/lib/market-api";
+import { createListing, createListingWithFile, photoUrl, replaceListingFile, updateListing, uploadPhoto } from "@/lib/market-api";
 import {
   ANSWER_CATEGORY,
   CATEGORIES,
@@ -19,6 +19,7 @@ import {
   draftChanges,
   draftOfListing,
   draftProblems,
+  deliveryProblem,
   kindWords,
   needsFile,
   photoProblem,
@@ -60,7 +61,11 @@ interface SellFormProps {
 export function SellForm({ editing, agent, onDone }: SellFormProps) {
   const [draft, setDraft] = useState<ListingDraft>(() => (editing ? draftOfListing(editing) : EMPTY_DRAFT));
   const [file, setFile] = useState<PickedFile | null>(null);
+  // A ready file from this computer, for when the agent's computer is off; it goes up with the listing.
+  const [upload, setUpload] = useState<File | null>(null);
+  const [uploadNote, setUploadNote] = useState<string | null>(null);
   const [choosingFile, setChoosingFile] = useState(false);
+  const uploadInput = useRef<HTMLInputElement>(null);
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
@@ -93,7 +98,24 @@ export function SellForm({ editing, agent, onDone }: SellFormProps) {
   const pickFile = (picked: PickedFile | null) => {
     setFile(picked);
     set("file_path", picked?.path ?? null);
-    if (picked) setChoosingFile(false);
+    if (picked) {
+      setUpload(null);
+      set("file_upload", null);
+      setChoosingFile(false);
+    }
+  };
+
+  const chooseUpload = () => uploadInput.current?.click();
+
+  const takeUpload = (chosen: File | null) => {
+    if (chosen === null) return;
+    const problem = deliveryProblem(chosen);
+    setUploadNote(problem);
+    if (problem) return;
+    setUpload(chosen);
+    setFile(null);
+    setDraft((held) => ({ ...held, file_path: null, file_upload: chosen.name }));
+    setChoosingFile(false);
   };
 
   const addPhotos = (files: FileList | File[]) => {
@@ -159,7 +181,7 @@ export function SellForm({ editing, agent, onDone }: SellFormProps) {
     setSaving(true);
     setError(null);
     try {
-      const listing = saved ? await updateListing(saved.id, draftChanges(draft)) : await createListing(draftBody(draft));
+      const listing = await saveListing();
       setSaved(listing);
       const queue = photos.filter((photo) => photo.state !== "sent");
       const withPhotos = await sendPhotos(listing, queue);
@@ -170,6 +192,18 @@ export function SellForm({ editing, agent, onDone }: SellFormProps) {
     } finally {
       setSaving(false);
     }
+  };
+
+  /**
+   * Makes the listing, or changes it. A ready file from this computer goes up with a new listing; on a listing
+   * already made (a change, or a save whose pictures failed) it replaces the file after the change.
+   */
+  const saveListing = async (): Promise<Listing> => {
+    const toSend = needsFile(draft) ? upload : null;
+    if (saved === null) return toSend ? createListingWithFile(draftBody(draft), toSend) : createListing(draftBody(draft));
+    const changed = await updateListing(saved.id, draftChanges(draft));
+    if (toSend === null || (saved.file?.name === toSend.name && saved.file.size === toSend.size)) return changed;
+    return replaceListingFile(saved.id, toSend);
   };
 
   const retryPhotos = async () => {
@@ -306,11 +340,24 @@ export function SellForm({ editing, agent, onDone }: SellFormProps) {
 
           {needsFile(draft) && (
             <Row label="File" problem={shown.file_path}>
-              {kept && !file ? (
+              {upload && !choosingFile ? (
+                <span className="mk-pill-field mk-pill-field--file">
+                  <span>
+                    {upload.name} · {sizeWords(upload.size)} · from this computer
+                  </span>
+                  {/* A listing on sale changes its file by upload only: a change sends no file_path (draftChanges). */}
+                  <button type="button" className="mk-pill-action" onClick={editing ? chooseUpload : () => setChoosingFile(true)}>
+                    Change
+                  </button>
+                </span>
+              ) : kept && !file && !choosingFile ? (
                 <span className="mk-pill-field mk-pill-field--file">
                   <span>
                     {kept.name} · {sizeWords(kept.size)} · on sale now
                   </span>
+                  <button type="button" className="mk-pill-action" onClick={chooseUpload}>
+                    Replace
+                  </button>
                 </span>
               ) : file && !choosingFile ? (
                 <span className="mk-pill-field mk-pill-field--file">
@@ -323,14 +370,30 @@ export function SellForm({ editing, agent, onDone }: SellFormProps) {
                 </span>
               ) : choosingFile || file === null ? (
                 <div className="mk-file-choose">
-                  <FilePicker value={draft.file_path} onPick={pickFile} />
-                  {file && (
-                    <button type="button" className="mk-link-btn" onClick={() => setChoosingFile(false)}>
-                      Keep {file.name}
+                  <FilePicker value={draft.file_path} onPick={pickFile} onUpload={chooseUpload} />
+                  <div className="mk-file-alt">
+                    <button type="button" className="mk-link-btn" onClick={chooseUpload}>
+                      <Upload size={14} aria-hidden="true" />
+                      Or upload it from this computer
                     </button>
-                  )}
+                    {(file || upload || kept) && (
+                      <button type="button" className="mk-link-btn" onClick={() => setChoosingFile(false)}>
+                        Keep {(upload ?? file ?? kept)?.name}
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : null}
+              <input
+                ref={uploadInput}
+                type="file"
+                hidden
+                onChange={(event) => {
+                  takeUpload(event.target.files?.[0] ?? null);
+                  event.target.value = "";
+                }}
+              />
+              {uploadNote && <i className="mk-field-problem">{uploadNote}</i>}
             </Row>
           )}
 
