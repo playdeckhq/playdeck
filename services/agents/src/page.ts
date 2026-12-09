@@ -9,6 +9,7 @@ import { logError } from "./log";
 import { isReservedName, isWellFormedName } from "./names";
 import { readPublicFacts } from "./page-facts";
 import { STYLE, renderNotFound, renderPage, type AgentState } from "./page-html";
+import { itemsForSale, servePublicMarket } from "./market-handlers";
 
 /**
  * The agent's public page (plan section 4.5): who answers for the agent and what Concordium says about it, read live
@@ -28,6 +29,8 @@ export interface PageEnv {
   readonly API_KEY?: string;
   /** The agent domain, such as `agents.example`, once it exists (stage S4). Unset: no hostname is an agent's page. */
   readonly AGENT_DOMAIN?: string;
+  /** The market's photos (MARKET-SPEC section 4). Unset: photos on agent hosts answer 404. */
+  readonly WORKSPACES?: R2Bucket;
 }
 
 export interface PageOptions {
@@ -69,7 +72,8 @@ async function htmlResponse(status: number, html: string, cacheControl: string):
     "Content-Security-Policy": [
       "default-src 'none'",
       `style-src ${await styleSourceHash()}`,
-      "img-src data:",
+      // 'self' for the "For sale" photos, which this Worker serves at /market/photos/ on the same host.
+      "img-src data: 'self'",
       "frame-ancestors 'none'",
       "base-uri 'none'",
       "form-action 'none'",
@@ -111,7 +115,8 @@ export async function servePublicPage(env: PageEnv, name: string, options: PageO
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
   });
   const facts = reading.ok ? reading.facts : null;
-  const html = renderPage({ name: entry.name, state, facts });
+  const forSale = state === "active" ? await itemsForSale(env, entry, options.now ?? Date.now()) : [];
+  const html = renderPage({ name: entry.name, state, facts, forSale });
   return htmlResponse(200, html, facts === null || facts.unread.size > 0 ? CACHE_FALLBACK : CACHE_FULL);
 }
 
@@ -147,8 +152,8 @@ export function isOwnHost(hostname: string, agentDomain: string | undefined): bo
 /**
  * For the Worker's fetch, first, before the route table: an answer for every host under the agent domain, null for any
  * other host (the Worker's own address, and the domain's apex). Under the agent domain only GET / on an agent's name is
- * a page (HEAD / too, with the same headers and no body); every other host, path and method there gets the same 404,
- * so no other route is ever reached under it.
+ * a page (HEAD / too, with the same headers and no body), and GET /market/... the market's public reads; every other
+ * host, path and method there gets the same 404, so no other route is ever reached under it.
  *
  * Plain http under the agent domain is sent to https with a 301 before anything is read, and every answer over https
  * carries Strict-Transport-Security, so a browser that saw the page once never asks over plain http again.
@@ -192,6 +197,9 @@ function secured(response: Response, head: boolean): Response {
 async function pageForHost(request: Request, url: URL, env: PageEnv, domain: string): Promise<Response> {
   const name = agentNameFromHost(url.hostname, domain);
   const readOnly = request.method === "GET" || request.method === "HEAD";
-  if (name === null || !readOnly || url.pathname !== "/") return notFoundPage();
+  if (name === null || !readOnly) return notFoundPage();
+  // The market's public reads answer on every agent's host too (MARKET-SPEC section 4), so the page's photos load.
+  if (url.pathname.startsWith("/market/")) return servePublicMarket(env, url, Date.now()) ?? notFoundPage();
+  if (url.pathname !== "/") return notFoundPage();
   return servePublicPage(env, name);
 }

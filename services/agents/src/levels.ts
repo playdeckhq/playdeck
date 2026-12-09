@@ -39,6 +39,8 @@ export const POWERS = {
   schedule_wake: "verified",
   mail_in: "verified",
   channel_in: "verified",
+  // Putting an item up for sale, or back on sale (MARKET-SPEC section 4): only an owner Concordium verified sells.
+  market_sell: "verified",
   open_web: "facts",
   mail_out: "facts",
   browser: "facts",

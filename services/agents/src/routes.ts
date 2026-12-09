@@ -36,16 +36,37 @@ import {
 } from "./handlers";
 import { browserAct, browserClose, browserHandoff, browserOpen, browserScreenshot } from "./browser-handlers";
 import { publicPage } from "./page";
+import {
+  addPhoto,
+  browseListingsRoute,
+  buyerDeals,
+  createDeal,
+  createListing,
+  deleteListing,
+  deliverFromWorkspace,
+  getDeal,
+  getDelivery,
+  internalListing,
+  listOwnListings,
+  listingFile,
+  patchDeal,
+  patchListing,
+  publicListingRoute,
+  publicPhotoRoute,
+  putDelivery,
+  removePhoto,
+  sellerDeals,
+} from "./market-handlers";
 import { getKnownSenders, getMail, listMail, putKnownSenders, sendMail, setMailState } from "./mail-handlers";
 import { createSchedule, deleteSchedule, listSchedules } from "./schedules-handlers";
 import { discordHandlers } from "./discord";
 import { slackHandlers } from "./slack";
 import { telegramHandlers } from "./telegram";
 
-type Method = "GET" | "POST" | "PUT" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 /**
- * public: anyone; read-only, except the channel webhooks (two for Telegram, Discord's interactions, Slack's events),
+ * public: anyone; read-only (the market's listings and photos among them), except the channel webhooks (two for Telegram, Discord's interactions, Slack's events),
  * which check their own secret or signature before reading anything, Slack's OAuth callback, which does nothing
  * without the single-use state its owner was given, and the workflow door, which does nothing without a live hook id.
  * internal: the API only, with a BODY_KEYS key.
@@ -139,6 +160,28 @@ export const ROUTES: readonly Route[] = [
   route("GET", "/internal/agents/:name/browser/handoff", "internal", "browser_handoff", browserHandoff),
   route("POST", "/internal/agents/:name/browser/close", "internal", "browser_close", browserClose),
   route("GET", "/internal/agents/:name/browser/screenshot", "internal", "browser_screenshot", browserScreenshot),
+  // Playdeck Market (MARKET-SPEC.md section 4). Listings, photos and deals live in D1 and R2; selling passes the body's
+  // guard("market_sell"), and a digital item's file is copied out of the agent's workspace by its own computer.
+  route("POST", "/internal/agents/:name/market/listings", "internal", "market_create_listing", createListing),
+  route("GET", "/internal/agents/:name/market/listings", "internal", "market_own_listings", listOwnListings),
+  route("PATCH", "/internal/agents/:name/market/listings/:id", "internal", "market_patch_listing", patchListing),
+  route("DELETE", "/internal/agents/:name/market/listings/:id", "internal", "market_delete_listing", deleteListing),
+  route("POST", "/internal/agents/:name/market/listings/:id/photos", "internal", "market_add_photo", addPhoto),
+  route("DELETE", "/internal/agents/:name/market/listings/:id/photos/:photo_id", "internal", "market_remove_photo", removePhoto),
+  route("GET", "/internal/agents/:name/market/deals", "internal", "market_seller_deals", sellerDeals),
+  route("GET", "/internal/agents/:name/market/files/:listing_id", "internal", "market_listing_file", listingFile),
+  route("GET", "/internal/market/listings/:id", "internal", "market_internal_listing", internalListing),
+  route("POST", "/internal/market/deals", "internal", "market_create_deal", createDeal),
+  route("GET", "/internal/market/deals", "internal", "market_buyer_deals", buyerDeals),
+  route("GET", "/internal/market/deals/:id", "internal", "market_get_deal", getDeal),
+  route("PATCH", "/internal/market/deals/:id", "internal", "market_patch_deal", patchDeal),
+  route("PUT", "/internal/market/deals/:id/delivery", "internal", "market_put_delivery", putDelivery),
+  route("GET", "/internal/market/deals/:id/delivery", "internal", "market_get_delivery", getDelivery),
+  route("POST", "/internal/market/deals/:id/delivery/from-workspace", "internal", "market_deliver_from_workspace", deliverFromWorkspace),
+  // Public reads: no key, no cookie. Also answered on <name>.<agent domain> (src/page.ts).
+  route("GET", "/market/listings", "public", "market_browse", browseListingsRoute),
+  route("GET", "/market/listings/:id", "public", "market_listing", publicListingRoute),
+  route("GET", "/market/photos/:photo_id", "public", "market_photo", publicPhotoRoute),
   route("POST", "/internal/invites", "internal", "add_invite", addInviteRoute),
   route("DELETE", "/internal/invites/:user_id", "internal", "remove_invite", removeInviteRoute),
   route("GET", "/a/:name", "public", "public_agent", publicAgent),

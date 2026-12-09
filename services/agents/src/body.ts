@@ -39,6 +39,7 @@ import {
   type MailState,
   type SendRequest,
 } from "./mail";
+import { FILE_EXPORT_TIMEOUT_SEC, MAX_FILE_BYTES, fileExportScript, readFileExport, type FileExport } from "./market";
 import { DEFAULT_NETWORK_MODE, decideOutbound, isNetworkMode, normalizeHost, type NetworkMode } from "./network";
 import type { InjectedHeader, OutboundAdmission, OutboundSummary } from "./outbound";
 import {
@@ -356,11 +357,16 @@ export type ComputerRefusalReason =
   | "unavailable";
 export type ComputerRefused = { readonly ok: false; readonly reason: ComputerRefusalReason };
 
+/** A market file copied out of /workspace, or why not: the computer's refusals, the day's cap, or the file itself. */
+export type MarketFileOutcome = FileExport | ComputerRefused | CapRefusal;
+
 export interface ExecInput {
   readonly cmd: string;
   readonly timeoutSec: number;
   /** Where the computer keeps the output as it comes, for the output route; left out, nothing is kept. */
   readonly streamId?: string;
+  /** Keep stdout as bytes up to this many (src/computer.ts ExecRequest). Set by the body itself only, never a route. */
+  readonly rawStdoutCapBytes?: number;
 }
 
 export type OutputOutcome = ({ readonly ok: true } & OutputRead) | { readonly ok: false; readonly reason: "missing" };
@@ -907,6 +913,22 @@ export class AgentBody extends Agent<Env> {
   }
 
   /** The last commands, newest first: when, how long, how they ended, the command's SHA-256. Never its text or output. */
+  /**
+   * Copies one file out of /workspace for a digital market listing (MARKET-SPEC section 4). It is a command like any
+   * other: guarded as computer_run, counted against today's computer seconds and kept with the agent's commands. The
+   * path must have passed parseWorkspacePath (src/market.ts); the script refuses links that lead out of /workspace.
+   */
+  async exportMarketFile(relativePath: string): Promise<MarketFileOutcome> {
+    const outcome = await this.computerExec({
+      cmd: fileExportScript(relativePath),
+      timeoutSec: FILE_EXPORT_TIMEOUT_SEC,
+      // One byte over the limit tells a file that grew past it after the size check.
+      rawStdoutCapBytes: MAX_FILE_BYTES + 1,
+    });
+    if (!outcome.ok) return outcome;
+    return readFileExport(outcome.result);
+  }
+
   computerSessions(limit: number): SessionsOutcome {
     if (this.#readState() === null) return { ok: false, reason: "missing" };
     const bounded = Math.min(Math.max(1, Math.trunc(limit)), SESSIONS_MAX_LIMIT);
@@ -1952,6 +1974,7 @@ export class AgentBody extends Agent<Env> {
         cmd: input.cmd,
         timeoutSec: reservation.seconds,
         ...(input.streamId === undefined ? {} : { streamId: input.streamId }),
+        ...(input.rawStdoutCapBytes === undefined ? {} : { rawStdoutCapBytes: input.rawStdoutCapBytes }),
       });
     } catch (error) {
       // The command may have run for its whole time limit, so the reservation stays charged (fail closed).

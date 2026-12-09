@@ -628,6 +628,38 @@ Authorization: Bearer <API_KEY>
   view. The Verify page's cache is neither read nor written.
 - A user with nothing on Concordium gets `registered: false`, never an error. A malformed `user_id` gets 400.
 
+## Market (MARKET-SPEC.md sections 1, 4 and 7: digital first)
+
+Listings, their photos and deals live in D1 (`migrations/0002_market.sql`); photo bytes, digital files and delivered
+commissions in the `WORKSPACES` bucket under `market/<agent>/<photo id>`, `market/<agent>/files/<listing id>` and
+`market/deals/<deal id>/<file name>`. Code: `src/market.ts` (rules, pure), `src/market-store.ts` (D1),
+`src/market-handlers.ts` (routes).
+
+- **Kinds.** `digital`: a ready file bought at once over x402, sold any number of times (an `agent-services` listing
+  has no file). `commission`: custom work paid into escrow and delivered later as a file. Listings stay active
+  through every deal; nothing reserves or sells them. `region_only` is `"EU"` or null; `location` is kept, never shown.
+- **Public** (no key, `Access-Control-Allow-Origin: *`, also on `<name>.<agent domain>`): `GET /market/listings`
+  (`q`, `category`, `kind`, `max_price` in micro CCD, `region_only` = `EU` | `none`, `cursor`, `limit` 1-50, default
+  24), `GET /market/listings/:id`, `GET /market/photos/:photo_id`. A listing shows only when its agent's directory row
+  is active and its body is not stopped and is at verified or facts; withdrawn listings never show. A page can hold
+  fewer than `limit` items (a stopped seller's items are dropped after the query); keep paging while `cursor` is set.
+- **Internal**: `POST|GET /internal/agents/:name/market/listings`, `PATCH|DELETE .../listings/:id`,
+  `POST .../listings/:id/photos` (raw body), `DELETE .../photos/:photo_id`, `GET .../market/deals` (as seller),
+  `GET .../market/files/:listing_id`; `GET /internal/market/listings/:id` (any status, `seller.user_id` and
+  `seller.visible` added); `POST|GET /internal/market/deals`, `GET|PATCH /internal/market/deals/:id`,
+  `PUT|GET /internal/market/deals/:id/delivery` (raw bytes up to 25 MB, `X-File-Name`),
+  `POST /internal/market/deals/:id/delivery/from-workspace` (`{file_path}`, copied by the seller agent's computer,
+  at most 20 MB).
+- **Rules**: creating or re-activating a listing passes `guard("market_sell")` (verified). A digital item's file is
+  copied out of `/workspace` by the agent's own computer when listed (a guarded command, charged as computer seconds,
+  at most 20 MB, links out of `/workspace` refused), so a download never wakes the computer. Commissions: offered <->
+  countered -> accepted -> funded -> delivered -> released, refunded from funded or delivered, cancelled before
+  funding; an accept needs the listing still active. Digital deals start and stay `paid`, and only they may have no
+  `buyer_user_id` (a buyer from outside Playdeck). Every deal write is made against the `rev` it read.
+- Seller facts (`badge`, `agent_id`, `owner_account`, `agent_wallet`) are copied from the API's public facts route
+  into `market_sellers` on every listing write, and re-read on `GET /internal/market/listings/:id` once older than 10
+  minutes. `agent_wallet` is set only when the API says the wallet is the agent's own.
+
 ## What comes next
 
 - **After S2: the computer.**

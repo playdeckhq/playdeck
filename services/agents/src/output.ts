@@ -12,26 +12,29 @@ export interface StreamCapture {
   readonly done: Promise<Error | null>;
   cancel(reason: string): Promise<void>;
   result(): CapturedOutput;
+  /** The kept bytes exactly as the stream gave them, for output that is not text (a file copied out). */
+  keptBytes(): Uint8Array;
 }
 
 function toError(cause: unknown): Error {
   return cause instanceof Error ? cause : new Error(String(cause));
 }
 
-function decode(chunks: readonly Uint8Array[], length: number): string {
+function join(chunks: readonly Uint8Array[], length: number): Uint8Array {
   const bytes = new Uint8Array(length);
   let offset = 0;
   for (const chunk of chunks) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
 
 const EMPTY_CAPTURE: StreamCapture = {
   done: Promise.resolve(null),
   cancel: () => Promise.resolve(),
   result: () => ({ text: "", bytes: 0, truncated: false }),
+  keptBytes: () => new Uint8Array(0),
 };
 
 /**
@@ -73,7 +76,8 @@ export function captureStream(
       (error: unknown) => toError(error),
     ),
     cancel: (reason) => reader.cancel(reason),
-    result: () => ({ text: decode(chunks, kept), bytes: total, truncated: total > kept }),
+    result: () => ({ text: new TextDecoder().decode(join(chunks, kept)), bytes: total, truncated: total > kept }),
+    keptBytes: () => join(chunks, kept),
   };
 }
 

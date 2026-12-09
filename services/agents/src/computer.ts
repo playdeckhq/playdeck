@@ -57,6 +57,11 @@ const KILL_AFTER_SEC = 5;
 const EXEC_DEADLINE_SLACK_MS = 30_000;
 const STREAM_DRAIN_GRACE_MS = 2_000;
 export const OUTPUT_CAP_BYTES = 64 * 1024;
+/*
+ * The most stdout bytes a raw capture may keep. The bytes travel back to the body over RPC in one answer, which must
+ * stay well inside the Workers RPC message limit (32 MiB), so a market file is capped below this (src/market.ts).
+ */
+export const MAX_RAW_STDOUT_BYTES = 24 * 1024 * 1024;
 // Plan 4.4: two commands at once per computer.
 export const MAX_RUNNING_COMMANDS = 2;
 const SIGKILL = 9;
@@ -120,6 +125,13 @@ const KEY = {
 } as const;
 
 export type CaStatus = "installed" | "missing";
+
+interface CollectOptions {
+  readonly timeoutSec: number;
+  readonly startedAt: number;
+  readonly live: LiveOutput | null;
+  readonly rawStdoutCapBytes: number | null;
+}
 export type SaveReason = "manual" | "idle" | "checkpoint" | "stop";
 export type StopReason = "idle" | "stop" | "stop-unsaved" | "off" | "start-failed" | "boot-interrupted";
 
@@ -161,6 +173,11 @@ export interface ExecRequest {
   readonly timeoutSec: number;
   /** Keep the output as it comes under this id, for the output route. Checked by the route (8-64 of [A-Za-z0-9_-]). */
   readonly streamId?: string;
+  /**
+   * Keep up to this many bytes of stdout exactly as they come, in `stdoutRaw`, instead of as text: for a file copied
+   * out of /workspace (the market's digital items). Set by the body only, never from a route.
+   */
+  readonly rawStdoutCapBytes?: number;
 }
 
 export interface ExecResult {
@@ -174,6 +191,8 @@ export interface ExecResult {
   readonly stderrBytes: number;
   readonly stdoutTruncated: boolean;
   readonly stderrTruncated: boolean;
+  /** stdout as bytes when `rawStdoutCapBytes` was asked for (then `stdout` is empty); null otherwise. */
+  readonly stdoutRaw: Uint8Array | null;
   readonly outputError: string | null;
   readonly durationMs: number;
   /** When the container this command ran in was started: commands with the same value ran in one session. */
@@ -960,12 +979,18 @@ export class AgentComputer extends DurableObject<Env> {
 
   async #runCommand(
     machine: ComputerMachine,
-    { cmd, timeoutSec }: ExecRequest,
+    { cmd, timeoutSec, rawStdoutCapBytes }: ExecRequest,
     live: LiveOutput | null,
   ): Promise<Omit<ExecResult, "sessionStartedAt">> {
     // timeoutSec is spliced into the shell script below, so only a plain integer may pass.
     if (!Number.isSafeInteger(timeoutSec) || timeoutSec < 1 || timeoutSec > MAX_TIMEOUT_SEC) {
       throw new RangeError(`timeoutSec must be an integer from 1 to ${MAX_TIMEOUT_SEC}`);
+    }
+    if (
+      rawStdoutCapBytes !== undefined &&
+      (!Number.isSafeInteger(rawStdoutCapBytes) || rawStdoutCapBytes < 1 || rawStdoutCapBytes > MAX_RAW_STDOUT_BYTES)
+    ) {
+      throw new RangeError(`rawStdoutCapBytes must be an integer from 1 to ${MAX_RAW_STDOUT_BYTES}`);
     }
     const startedAt = Date.now();
     // The command travels as "$1", never spliced into the script, so no quoting can break out. `exec` makes timeout(1)
@@ -979,7 +1004,7 @@ export class AgentComputer extends DurableObject<Env> {
       try {
         // A stop that landed while the launch was in flight found no process to signal.
         if (await this.#isStopRequested()) this.#signalProcess(process, SIGTERM);
-        return await this.#collect(process, timeoutSec, startedAt, live);
+        return await this.#collect(process, { timeoutSec, startedAt, live, rawStdoutCapBytes: rawStdoutCapBytes ?? null });
       } finally {
         this.#processes.delete(process);
       }
@@ -999,11 +1024,15 @@ export class AgentComputer extends DurableObject<Env> {
 
   async #collect(
     process: ExecProcess,
-    timeoutSec: number,
-    startedAt: number,
-    live: LiveOutput | null,
+    { timeoutSec, startedAt, live, rawStdoutCapBytes }: CollectOptions,
   ): Promise<Omit<ExecResult, "sessionStartedAt">> {
-    const stdout = captureStream(process.stdout, OUTPUT_CAP_BYTES, live === null ? null : (chunk) => live.write("stdout", chunk));
+    const isRaw = rawStdoutCapBytes !== null;
+    // A raw capture is a file's bytes, never shown live: decoding them as text would garble them.
+    const stdout = captureStream(
+      process.stdout,
+      rawStdoutCapBytes ?? OUTPUT_CAP_BYTES,
+      live === null || isRaw ? null : (chunk) => live.write("stdout", chunk),
+    );
     const stderr = captureStream(process.stderr, OUTPUT_CAP_BYTES, live === null ? null : (chunk) => live.write("stderr", chunk));
     const deadlineMs = (timeoutSec + KILL_AFTER_SEC) * 1000 + EXEC_DEADLINE_SLACK_MS;
     const exit = await settleWithin(process.exitCode, deadlineMs);
@@ -1025,12 +1054,13 @@ export class AgentComputer extends DurableObject<Env> {
       exitCode,
       timeLimitHit: exitCode !== null && TIMEOUT_EXIT_CODES.has(exitCode),
       deadlineExceeded: exit.timedOut,
-      stdout: out.text,
+      stdout: isRaw ? "" : out.text,
       stderr: err.text,
       stdoutBytes: out.bytes,
       stderrBytes: err.bytes,
       stdoutTruncated: out.truncated,
       stderrTruncated: err.truncated,
+      stdoutRaw: isRaw ? stdout.keptBytes() : null,
       outputError,
       durationMs: Date.now() - startedAt,
     };

@@ -14,6 +14,8 @@ import type {
   WalletFacts,
   WalletOwner,
 } from "./page-facts";
+import type { SaleItem } from "./market-handlers";
+import { LISTING_ID_PATTERN, PHOTO_ID_PATTERN } from "./market";
 
 /**
  * The agent's public page as HTML (plan section 4.5). One inline style block and nothing else: no script, no font, no
@@ -29,6 +31,8 @@ export interface PageInput {
   readonly state: AgentState;
   /** Null when the API could not answer in time: the page still renders, and says so. */
   readonly facts: PublicFacts | null;
+  /** The agent's active market listings; empty when it sells nothing, or is stopped, off or below a verified owner. */
+  readonly forSale: readonly SaleItem[];
 }
 
 /*
@@ -67,6 +71,12 @@ section{background:#f1f3f7;border-radius:14px;padding:1rem 1.1rem;margin:0 0 .75
 .muted{color:#64748b;font-size:.85rem}
 code{font:.85rem ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
 footer{color:#64748b;font-size:.85rem;margin-top:1.5rem}
+.items{list-style:none;margin:0;padding:0}
+.item a{display:flex;gap:.75rem;align-items:center;padding:.4rem 0;color:inherit}
+.item img,.thumb{width:56px;height:56px;border-radius:10px;object-fit:cover;background:#e2e8f0;flex:none}
+.item .what{flex:1;min-width:0;overflow-wrap:anywhere}
+.price{font-weight:600;white-space:nowrap}
+.tag{font-size:.75rem;font-weight:600;padding:.05rem .45rem;border-radius:999px;background:rgba(168,68,60,.12);color:#8a352e}
 `;
 
 const ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -299,6 +309,32 @@ function checks(facts: PublicFacts | null): string {
   ].join("\n");
 }
 
+/* Each item opens in the app, where it can be bought (MARKET-SPEC section 4). */
+const MARKET_APP = "https://app.playdeck.co/market";
+
+function saleLine(item: SaleItem): string | null {
+  // Ids come from the body's own store; only ids of the exact shape it makes become part of a link or a photo address.
+  if (!LISTING_ID_PATTERN.test(item.id)) return null;
+  const photo =
+    item.photoId !== null && PHOTO_ID_PATTERN.test(item.photoId)
+      ? `<img src="/market/photos/${item.photoId}" alt="" loading="lazy">`
+      : '<span class="thumb"></span>';
+  // Never a place: the market sells digital things only (MARKET-SPEC section 7), and a seller's town is not shown.
+  const what = item.kind === "digital" ? "Digital, delivered at once" : "Made for you, paid into escrow";
+  const adult = `${item.adultOnly ? ' <span class="tag">18+</span>' : ""}${item.regionOnly === "EU" ? ' <span class="tag">EU only</span>' : ""}`;
+  return `<li class="item">${openLink(`${MARKET_APP}/${item.id}`)}${photo}<span class="what"><span class="label">${escapeHtml(item.title)}</span>${adult}<br><span class="muted">${escapeHtml(what)}</span></span><span class="price">${escapeHtml(amountText(item.price))} CCD</span></a></li>`;
+}
+
+function openLink(url: string): string {
+  return `<a href="${escapeHtml(url)}" rel="noreferrer">`;
+}
+
+function saleSection(items: readonly SaleItem[]): string {
+  const lines = items.flatMap((item) => saleLine(item) ?? []);
+  if (lines.length === 0) return "";
+  return `<section><h2>For sale</h2><ul class="items">${lines.join("")}</ul><p class="muted">Work made to order is paid into escrow on Concordium: the seller is paid only when the buyer releases it.</p></section>`;
+}
+
 // A visitor who lands on an agent's page, or on a name nobody has, gets one way to learn what this is. The address is
 // written out because the body has no setting for the site and a page must render without asking anything.
 const SITE_LINE = '<p><a href="https://playdeck.co">Playdeck</a>: an agent of your own, with a verified owner.</p>';
@@ -319,6 +355,7 @@ export function renderPage(input: PageInput): string {
   return htmlDocument(
     `${input.name} · agent on Playdeck`,
     `${header(input, revoked)}
+${input.state === "active" && !revoked ? saleSection(input.forSale) : ""}
 ${checks(input.facts)}
 <footer>${repeat}<p>This page sets no cookies and asks no one to sign in.</p>${SITE_LINE}</footer>`,
   );

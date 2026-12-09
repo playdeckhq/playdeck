@@ -19,6 +19,9 @@ import type { OutboundProps } from "../src/outbound";
  *   detach                exits 0 at once and leaves a process running until the container is destroyed, as
  *                         `nohup ... &` does
  *
+ * and the market's file copy script (src/market.ts, fileExportScript): it prints the file's bytes, exit 4 when it is
+ * missing, 3 for a path in `linksOut`, and 5 for a file longer than the script's size limit.
+ *
  * What it cannot show is measured on Cloudflare instead: services/agents-s0/RESULTS.md.
  */
 
@@ -31,6 +34,9 @@ const TIMEOUT_PATTERN = /timeout --kill-after=\d+ (\d+) /;
 
 /* Matches "<verb> <rest>" of a test command, capturing both. */
 const COMMAND_PATTERN = /^(\S+)(?: (.*))?$/s;
+
+/* Matches the copy script's first line and its size limit, capturing the path inside /workspace and the limit. */
+const EXPORT_PATTERN = /^f=\$\(realpath -e -- '\/workspace\/([^']+)'\)[\s\S]*-le ([0-9]+) \]/;
 
 /* Matches "<path> <text>" for `write`, capturing both. */
 const WRITE_PATTERN = /^(\S+) (.*)$/s;
@@ -181,6 +187,8 @@ export class FakeComputer {
   failBackups = 0;
   /** Commands then trap SIGTERM and keep running, as a program with its own handler may. SIGKILL still ends them. */
   ignoreSignals = false;
+  /** Paths whose link leads out of /workspace, for the copy script. */
+  readonly linksOut = new Set<string>();
   /** Processes `detach` left running. A destroy ends them. */
   detached = 0;
   readonly backupGate = new Gate();
@@ -294,6 +302,8 @@ export class FakeComputer {
   }
 
   #run(cmd: string): Run {
+    const exported = EXPORT_PATTERN.exec(cmd);
+    if (exported !== null) return this.#export(exported[1] ?? "", Number(exported[2]));
     const [, verb, rest = ""] = COMMAND_PATTERN.exec(cmd) ?? [];
     switch (verb) {
       case "write": {
@@ -324,6 +334,14 @@ export class FakeComputer {
       default:
         return { code: 127, stderr: `${verb ?? ""}: command not found` };
     }
+  }
+
+  #export(path: string, limit: number): Run {
+    if (this.linksOut.has(path)) return { code: 3 };
+    const text = this.files.get(path);
+    if (text === undefined) return { code: 4 };
+    if (ENCODER.encode(text).byteLength > limit) return { code: 5 };
+    return { code: 0, stdout: text };
   }
 
   #backup(dir: string, name: string | undefined): DirectoryBackupRecord {
