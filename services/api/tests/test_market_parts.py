@@ -44,6 +44,16 @@ def test_open_parameter_refuses_what_the_contract_would():
         escrow.open_parameter(SELLER_ACCOUNT[:-1] + ("2" if SELLER_ACCOUNT[-1] != "2" else "3"), "dl_1", 1)
 
 
+def test_the_deadline_is_the_same_for_calls_built_moments_apart():
+    week = escrow.DEADLINE_DAYS * escrow.DAY_MS
+    start = 1_766_000_000_000 - (1_766_000_000_000 % escrow.DEADLINE_STEP_MS) + 1
+    prepared = escrow.deadline_from(start)
+    assert escrow.deadline_from(start + 2_000) == prepared
+    assert prepared % escrow.DEADLINE_STEP_MS == 0
+    assert start + week <= prepared < start + week + escrow.DEADLINE_STEP_MS
+    assert escrow.deadline_from(start - 1) == start - 1 + week
+
+
 def test_id_parameter_is_a_little_endian_u64():
     assert escrow.id_parameter(7) == struct.pack("<Q", 7)
     for bad in (-1, 2**64, True, "7"):

@@ -609,7 +609,8 @@ def test_prepare_builds_the_open_parameter_for_the_sellers_registered_account(wo
     answer = _as(BUYER).post(f"/api/market/deals/{deal_id}/escrow/prepare")
     assert answer.status_code == 200
     call = answer.json()
-    deadline = NOW_MS + 7 * escrow.DAY_MS
+    deadline = escrow.deadline_from(NOW_MS)
+    assert NOW_MS + 7 * escrow.DAY_MS <= deadline < NOW_MS + 7 * escrow.DAY_MS + escrow.DEADLINE_STEP_MS
     assert call["contract"] == "13001,0" and call["entrypoint"] == "playdeck_escrow.open" and call["amount_micro_ccd"] == "40000000"
     assert call["suggested_energy"] == 5000
     assert call["parameter"]["seller"] == SELLER_ACCOUNT and call["parameter"]["listing"] == deal_id

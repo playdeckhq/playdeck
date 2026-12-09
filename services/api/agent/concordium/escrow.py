@@ -70,6 +70,8 @@ REFUND = f"{CONTRACT_NAME}.refund"
 # "Deadline default 7 days"). The contract allows up to 60.
 DEADLINE_DAYS = 7
 DAY_MS = 24 * 60 * 60 * 1000
+# Ten minutes: wide enough that prepare and sponsor, sent a second or two apart, almost always land in the same step.
+DEADLINE_STEP_MS = 10 * 60 * 1000
 # How long the buyer has to look at a delivery before the seller may claim the money unasked (the contract's
 # REVIEW_DAYS). Counted from the latest delivery's block time.
 REVIEW_DAYS = 3
@@ -175,7 +177,13 @@ def sha256_ref(value: object) -> str:
 
 
 def deadline_from(now_ms: int) -> int:
-    return now_ms + DEADLINE_DAYS * DAY_MS
+    """
+    DEADLINE_DAYS from now, rounded up to the next DEADLINE_STEP_MS. prepare and sponsor each build the open call in
+    their own request, a moment apart, and the wallet takes the co-signed call only if its parameter is byte for byte
+    the prepared one, so both must arrive at the same deadline. Rounding up never gives the seller less than their week.
+    """
+    exact = now_ms + DEADLINE_DAYS * DAY_MS
+    return -(-exact // DEADLINE_STEP_MS) * DEADLINE_STEP_MS
 
 
 def _gate() -> str:
