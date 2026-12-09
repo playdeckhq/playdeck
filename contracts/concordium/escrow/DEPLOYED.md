@@ -1,13 +1,13 @@
 # playdeck_escrow on Concordium testnet
 
-Written by scripts/escrow-deploy.mjs on 2026-12-09T02:05:42.296Z.
+Written by scripts/escrow-deploy.mjs on 2026-12-09T02:40:36.763Z.
 
 | | |
 |---|---|
 | Network | testnet |
 | Contract | `playdeck_escrow` |
-| Instance | `<13339,0>` (gate setting `ESCROW_CONTRACT="13339,0"`) |
-| Module reference | `023d464ebddfbea4b7f0144491d2e909302259c256fb4e0fd01e1b48b8c02bc3` |
-| Deploy transaction | [`47b7a28b54e1dc009e849723ee393dfc6bb7dbce740f39bd2d096744a846f92f`](https://ccdexplorer.io/testnet/transaction/47b7a28b54e1dc009e849723ee393dfc6bb7dbce740f39bd2d096744a846f92f) |
-| Init transaction | [`f96913f1fcc7219155da4c4b2056e5d4a5f24b6c1c0bd5ee2595a12cd5afa88e`](https://ccdexplorer.io/testnet/transaction/f96913f1fcc7219155da4c4b2056e5d4a5f24b6c1c0bd5ee2595a12cd5afa88e) |
+| Instance | `<13341,0>` (gate setting `ESCROW_CONTRACT="13341,0"`) |
+| Module reference | `5a5e8e27631d7ba573071ae5496ea0c8264cd95d5a0604f3961d7efce5162887` |
+| Deploy transaction | [`677d39281426747929bf39aa1b5315769dc93f832eb5bf667697cf416222aa89`](https://ccdexplorer.io/testnet/transaction/677d39281426747929bf39aa1b5315769dc93f832eb5bf667697cf416222aa89) |
+| Init transaction | [`647278f795a33dbeae50b6b4298d80bfc762064199baf7f59e7744de164b4e2e`](https://ccdexplorer.io/testnet/transaction/647278f795a33dbeae50b6b4298d80bfc762064199baf7f59e7744de164b4e2e) |
 | Deployed by | `3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s` |
