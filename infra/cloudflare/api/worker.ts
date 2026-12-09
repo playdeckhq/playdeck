@@ -1,5 +1,6 @@
 import { Container, getContainer } from '@cloudflare/containers';
 
+import { allowedOrigins, unavailable, withCors } from '../src/cors';
 import { settings, settingsFingerprint } from '../src/environment';
 import { MODEL_RELAY_PREFIX, relayModel } from '../src/model-relay';
 
@@ -132,6 +133,14 @@ export default {
             const [key] = Object.values(settings(env, ['CUSTOM_LLM_API_KEY']));
             return relayModel(request, { AI: env.AI, CUSTOM_LLM_API_KEY: key });
         }
-        return getContainer(env.PERSONA_API).fetch(request);
+        const { FRONTEND_URL, FRONTEND_EXTRA_ORIGINS } = settings(env, ['FRONTEND_URL', 'FRONTEND_EXTRA_ORIGINS']);
+        const origins = allowedOrigins(FRONTEND_URL, FRONTEND_EXTRA_ORIGINS);
+        return getContainer(env.PERSONA_API)
+            .fetch(request)
+            .catch((error: unknown) => {
+                console.error('persona-api: the container could not be reached', error);
+                return unavailable();
+            })
+            .then((response) => withCors(request, response, origins));
     },
 } satisfies ExportedHandler<Env>;
