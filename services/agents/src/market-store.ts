@@ -124,6 +124,15 @@ function integerOrNull(row: Record<string, unknown>, table: string, column: stri
   return row[column] === null ? null : integer(row, table, column);
 }
 
+/* Keys added to a JSON column after rows were written: a missing key is null, a present one must still be well formed. */
+function textAddedLater(row: Record<string, unknown>, table: string, column: string): string | null {
+  return row[column] === undefined ? null : textOrNull(row, table, column);
+}
+
+function integerAddedLater(row: Record<string, unknown>, table: string, column: string): number | null {
+  return row[column] === undefined ? null : integerOrNull(row, table, column);
+}
+
 function known<T extends string>(allowed: readonly T[], row: Record<string, unknown>, table: string, column: string): T {
   const value = oneOf(allowed, row[column]);
   if (value === null) throw new RowShapeError(table, column);
@@ -212,11 +221,12 @@ function storedEscrow(row: Record<string, unknown>): Escrow | null {
     fundedTx: textOrNull(escrow, "deals", "funded_tx"),
     releasedTx: textOrNull(escrow, "deals", "released_tx"),
     refundedTx: textOrNull(escrow, "deals", "refunded_tx"),
-    deliveredTx: textOrNull(escrow, "deals", "delivered_tx"),
-    deliveryHash: textOrNull(escrow, "deals", "delivery_hash"),
-    rejectedTx: textOrNull(escrow, "deals", "rejected_tx"),
-    claimedTx: textOrNull(escrow, "deals", "claimed_tx"),
-    deliveredAt: integerOrNull(escrow, "deals", "delivered_at"),
+    // Escrow v2 keys: absent from escrow JSON written before them.
+    deliveredTx: textAddedLater(escrow, "deals", "delivered_tx"),
+    deliveryHash: textAddedLater(escrow, "deals", "delivery_hash"),
+    rejectedTx: textAddedLater(escrow, "deals", "rejected_tx"),
+    claimedTx: textAddedLater(escrow, "deals", "claimed_tx"),
+    deliveredAt: integerAddedLater(escrow, "deals", "delivered_at"),
   };
 }
 
@@ -235,8 +245,9 @@ function storedDelivery(row: Record<string, unknown>): Delivery | null {
     file: text(delivery, "deals", "file"),
     size: integerOrNull(delivery, "deals", "size"),
     at: integer(delivery, "deals", "at"),
-    sha256: textOrNull(delivery, "deals", "sha256"),
-    key: textOrNull(delivery, "deals", "key"),
+    // Absent from delivery JSON written before the body hashed and keyed its files.
+    sha256: textAddedLater(delivery, "deals", "sha256"),
+    key: textAddedLater(delivery, "deals", "key"),
   };
 }
 

@@ -828,6 +828,29 @@ describe("deals", () => {
     expect((await readJson(await deliver(onTime, "one more", "work.zip")))["error"]).toBe("past_deadline");
   });
 
+  it("reads escrow and delivery JSON stored before the escrow v2 keys existed", async () => {
+    const { name } = await makeAgent();
+    const listingId = idOf(await listFor(name));
+    const dealId = await fundedDeal(listingId);
+    expect((await deliver(dealId, "work", "work.zip")).status).toBe(200);
+    await env.DIRECTORY.prepare(
+      `UPDATE deals SET escrow = json_remove(escrow, '$.delivered_tx', '$.delivery_hash', '$.rejected_tx', '$.claimed_tx', '$.delivered_at'),
+         delivery = json_remove(delivery, '$.sha256') WHERE id = ?1`,
+    )
+      .bind(dealId)
+      .run();
+    const read = await call("GET", `/internal/market/deals/${dealId}`);
+    expect(read.status).toBe(200);
+    expect(await readJson(read)).toMatchObject({
+      status: "delivered",
+      escrow: { funded_tx: TX_A, delivered_tx: null, delivery_hash: null, rejected_tx: null, claimed_tx: null, delivered_at: null },
+      delivery: { file: "work.zip", sha256: null },
+    });
+    // A present key of the wrong shape is still a broken row.
+    await env.DIRECTORY.prepare(`UPDATE deals SET escrow = json_set(escrow, '$.delivered_at', 'soon') WHERE id = ?1`).bind(dealId).run();
+    expect((await call("GET", `/internal/market/deals/${dealId}`)).status).toBe(500);
+  });
+
   it("counts a disputed deal as open for its buyer", async () => {
     const { name } = await makeAgent();
     const listingId = idOf(await listFor(name));
