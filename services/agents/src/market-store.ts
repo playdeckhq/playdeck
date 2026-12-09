@@ -437,6 +437,15 @@ export async function countLiveListings(db: D1Database, agent: string): Promise<
  * same query; stopped agents and levels live in the bodies and are checked by the caller.
  */
 export async function browseListings(db: D1Database, query: BrowseQuery): Promise<ListingRecord[]> {
+  const page = await browseListingsMatching(db, query, "every");
+  // Listings that hold every word come first. When none does, the first page shows the ones holding any of them, so a
+  // search such as "logo design" still finds "Logo made for you" rather than an empty market. Later pages keep to
+  // every word: a cursor carries no record of which rule the first page used.
+  if (page.length > 0 || query.patterns.length < 2 || query.after !== null) return page;
+  return browseListingsMatching(db, query, "any");
+}
+
+async function browseListingsMatching(db: D1Database, query: BrowseQuery, words: "every" | "any"): Promise<ListingRecord[]> {
   const conditions = ["l.status = 'active'", "a.state = 'active'"];
   const values: (string | number)[] = [];
   const add = (sql: string, value: string | number): void => {
@@ -448,7 +457,12 @@ export async function browseListings(db: D1Database, query: BrowseQuery): Promis
   if (query.maxPrice !== null) add("l.price_micro_ccd <= ?", Number(query.maxPrice));
   if (query.region === "none") conditions.push("l.region_only IS NULL");
   else if (query.region !== null) add("l.region_only = ?", query.region);
-  for (const pattern of query.patterns) add("(l.title LIKE ? ESCAPE '\\' OR l.description LIKE ? ESCAPE '\\')", pattern);
+  const wordClauses: string[] = [];
+  for (const pattern of query.patterns) {
+    values.push(pattern);
+    wordClauses.push(`(l.title LIKE ?${values.length} ESCAPE '\\' OR l.description LIKE ?${values.length} ESCAPE '\\')`);
+  }
+  if (wordClauses.length > 0) conditions.push(`(${wordClauses.join(words === "every" ? " AND " : " OR ")})`);
   if (query.after !== null) {
     values.push(query.after.createdAt, query.after.id);
     conditions.push(`(l.created_at, l.id) < (?${values.length - 1}, ?${values.length})`);
