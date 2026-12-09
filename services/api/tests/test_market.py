@@ -1566,6 +1566,7 @@ def test_the_buyer_rejects_a_delivery_during_the_review_and_the_payment_is_locke
     _signed_delivery(world, deal_id)
     deal_view = _as(BUYER).get("/api/market/mine").json()["purchases"][0]
     assert deal_view["escrow"]["delivered_at"] == NOW_MS and deal_view["review_ends_at"] == NOW_MS + 3 * escrow.DAY_MS
+    assert deal_view["disputed_once"] is False
 
     call = _as(BUYER).post(f"{path}/prepare").json()
     assert call["entrypoint"] == "playdeck_escrow.reject" and call["parameter_hex"] == struct.pack("<Q", 7).hex()
@@ -1586,6 +1587,7 @@ def test_the_buyer_rejects_a_delivery_during_the_review_and_the_payment_is_locke
     count = len(notes)
     assert _as(BUYER).post(f"{path}/sent", json={"transaction": REJECT_TX}).status_code == 200 and len(world["told"]["notes"]) == count
     assert _as(BUYER).post(f"{path}/prepare").status_code == 409
+    assert answer.json()["deal"]["disputed_once"] is True
 
 
 def test_a_delivery_cannot_be_rejected_once_the_review_is_over(world, monkeypatch):
@@ -1787,8 +1789,11 @@ def test_work_the_buyer_rejected_once_is_never_claimed_even_after_a_new_delivery
     deal_id = _disputed_deal(world)
     _deliver_upload(deal_id, content=b"revised concepts")
     world["gate"].delivered(OTHER_TX, 7, hashlib.sha256(b"revised concepts").hexdigest())
-    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": OTHER_TX}).status_code == 200
-    assert world["gate"].chain[7]["disputed_once"] is True
+    redelivered = _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": OTHER_TX})
+    assert redelivered.status_code == 200 and world["gate"].chain[7]["disputed_once"] is True
+    # Delivered again, and still shown as rejected once: the app hides the claim from it.
+    assert redelivered.json()["deal"]["status"] == "delivered" and redelivered.json()["deal"]["disputed_once"] is True
+    assert _as(SELLER).get("/api/market/mine").json()["sales"][0]["disputed_once"] is True
     monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + 30 * escrow.DAY_MS)
     refused = _as(SELLER).post(f"/api/market/deals/{deal_id}/claim/prepare")
     assert refused.status_code == 409 and "paid when the buyer releases it" in refused.json()["detail"]

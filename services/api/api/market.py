@@ -1732,6 +1732,9 @@ def _deal_view(deal: dict) -> dict:
     view = {field: deal.get(field) for field in _DEAL_FIELDS}
     view["delivery_signed"] = _delivery_signed(deal)
     held = deal.get("escrow") if isinstance(deal.get("escrow"), dict) else {}
+    # The contract's disputed_once as this record knows it, so a list shows it without a chain read per deal; claim
+    # reads the chain itself (_claimable_deal) and refuses from it.
+    view["disputed_once"] = deal.get("status") == "disputed" or bool(held.get("rejected_tx"))
     delivered_at = held.get("delivered_at")
     # When the buyer's review of the signed delivery ends: rejecting is possible before it, claiming from it.
     view["review_ends_at"] = (
