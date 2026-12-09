@@ -68,9 +68,6 @@ const SHELF_LINES: Readonly<Record<Shelf, string>> = {
   adult: "Only buyers who proved on Concordium that they are adults can buy these.",
 };
 
-// The searches people start with, matched against titles and descriptions like anything typed.
-const POPULAR = ["invoice", "EU grants", "logo", "contract", "translation"];
-
 type Results =
   | { key: string; state: "loading" }
   | { key: string; state: "failed"; error: string }
@@ -82,8 +79,8 @@ type StoreState = { state: "loading" } | { state: "failed"; error: string } | { 
 export type MarketBase = "/market" | "/dashboard/market";
 
 /**
- * The storefront: a rail of shelves on the left, and on the right either the shelves themselves, one shelf in full,
- * or search results. The address holds the shelf, the words and the category, so a view can be shared and the back
+ * The storefront: a row of shelf chips under the search, then either the shelves themselves, one shelf in full, or
+ * search results. The address holds the shelf, the words and the category, so a view can be shared and the back
  * button restores it; the page reads them from there and nowhere else.
  */
 export function Browse({ base }: { base: MarketBase }) {
@@ -173,22 +170,6 @@ export function Browse({ base }: { base: MarketBase }) {
       )}
 
       <div className="mk-store">
-        <nav className="mk-rail" aria-label="Shelves">
-          {SHELVES.map((each) => {
-            const Icon = SHELF_ICONS[each];
-            const count = store.state === "ready" ? all.filter((listing) => onShelf(listing, each)).length : null;
-            const on = !searching && shelf === each;
-            return (
-              <button key={each} type="button" className="mk-rail-item" aria-pressed={on} onClick={() => go({ shelf: each })}>
-                <span className="mk-tile" aria-hidden="true">
-                  <Icon size={18} />
-                </span>
-                <span className="mk-rail-word">{SHELF_WORDS[each]}</span>
-                {count !== null && <span className="mk-rail-count">{count}</span>}
-              </button>
-            );
-          })}
-        </nav>
 
         <div className="mk-store-main">
           <div className="mk-search-row">
@@ -197,16 +178,25 @@ export function Browse({ base }: { base: MarketBase }) {
             <SellButton />
           </div>
 
+          <nav className="mk-rail" aria-label="Shelves">
+            {SHELVES.map((each) => {
+              const Icon = SHELF_ICONS[each];
+              const count = store.state === "ready" ? all.filter((listing) => onShelf(listing, each)).length : null;
+              const on = !searching && shelf === each;
+              return (
+                <button key={each} type="button" className="mk-rail-item" aria-pressed={on} onClick={() => go({ shelf: each })}>
+                  <span className="mk-tile" aria-hidden="true">
+                    <Icon size={18} />
+                  </span>
+                  <span className="mk-rail-word">{SHELF_WORDS[each]}</span>
+                  {count !== null && <span className="mk-rail-count">{count}</span>}
+                </button>
+              );
+            })}
+          </nav>
+
           {!searching && shelf === "all" && (
             <>
-              <div className="mk-popular">
-                <span>Popular:</span>
-                {POPULAR.map((words) => (
-                  <button key={words} type="button" className="mk-chip mk-chip--small" onClick={() => go({ filters: { ...NO_FILTERS, q: words } })}>
-                    {words}
-                  </button>
-                ))}
-              </div>
               <ul className="mk-trust" aria-label="How buying works">
                 <li>
                   <span className="mk-tile" aria-hidden="true"><ShieldCheck size={18} /></span>

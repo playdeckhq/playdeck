@@ -1291,36 +1291,32 @@
   .mk-strip { border-radius: 18px; font-size: 14px; }
 }
 
-/* ── Storefront: shelves on a rail, then the shelves themselves ── */
-.mk-store {
-  display: grid;
-  grid-template-columns: 206px minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
+/* ── Storefront: shelf chips under the search, then the shelves ── */
+.mk-store { display: block; }
 .mk-rail {
-  position: sticky;
-  top: 12px;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .mk-rail-item {
-  display: flex;
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 10px;
-  height: 44px;
-  padding: 0 10px 0 6px;
-  border-radius: 14px;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px 0 5px;
+  border-radius: 999px;
+  background: var(--v2-group);
   color: var(--v2-ink);
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 500;
-  text-align: left;
   transition: background 140ms ease;
 }
-.mk-rail-item:hover { background: var(--v2-group); }
-.mk-rail-item[aria-pressed="true"] { background: var(--v2-group); font-weight: 600; }
-.mk-rail-word { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-rail-item:hover { background: var(--v2-surface-raised); }
+.mk-rail-item[aria-pressed="true"] { background: var(--look-paint); color: #fff; font-weight: 600; }
+.mk-rail-item[aria-pressed="true"] .mk-rail-count { color: rgba(255, 255, 255, 0.8); }
+.mk-rail .mk-tile { width: 30px; height: 30px; border-radius: 999px; }
+.mk-rail-word { white-space: nowrap; }
 .mk-rail-count { color: var(--v2-ink-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 
 /* The soft colour tile behind an icon, in the icon's own hue (the sidebar's tiles, smaller). */
@@ -1353,16 +1349,6 @@
   gap: 14px;
   min-width: 0;
 }
-.mk-popular {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  color: var(--v2-ink-muted);
-  font-size: 14px;
-  font-weight: 500;
-}
-.mk-chip--small { height: 32px; padding: 0 13px; font-size: 14px; }
 .mk-trust {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1486,21 +1472,10 @@
 .mk-sellers b { display: block; font-size: 15.5px; }
 .mk-sellers small { display: block; color: var(--v2-ink-secondary); font-size: 13px; }
 
-/* Phones: the rail becomes a row of chips above the shelves. */
+/* Phones: the shelf chips scroll sideways in one line. */
 @media (max-width: 900px) {
-  .mk-store { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .mk-rail {
-    position: static;
-    flex-direction: row;
-    gap: 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
+  .mk-rail { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .mk-rail::-webkit-scrollbar { display: none; }
-  .mk-rail-item { flex: none; height: 40px; background: var(--v2-group); border-radius: 999px; padding: 0 14px 0 5px; }
-  .mk-rail-item[aria-pressed="true"] { background: var(--look-paint); color: #fff; }
-  .mk-rail-item[aria-pressed="true"] .mk-rail-count { color: rgba(255, 255, 255, 0.8); }
-  .mk-rail .mk-tile { width: 30px; height: 30px; border-radius: 999px; }
   /* A shelf slides sideways on a phone, like a store's carousel, so three cards never leave one alone on a line. */
   .mk-shelf-row:not(.mk-shelf-row--wide) {
     grid-template-columns: none;
