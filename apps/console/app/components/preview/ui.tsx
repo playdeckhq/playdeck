@@ -71,7 +71,7 @@ export function ToneTile({ tone, icon: Icon, size = 36 }: { tone: ToneName; icon
     const style: CSSProperties = { width: size, height: size };
     return (
         <span className={`ap-tile ap-tone--${tone}`} style={style}>
-            <Icon size={Math.round(size * 0.84)} />
+            <Icon size={Math.round(size * 0.66)} />
         </span>
     );
 }

@@ -3726,18 +3726,19 @@ h2 .h2-state {
 
 /* ── Icons (components/icons.tsx), the same set and colours as the app ──
    Each icon with a hue draws in its own colour; the second tone is a lighter shade of it. */
+/* The -600 shades (9 Dec), as in the app: the -500 ones washed out on the pale page. */
 :root {
-  --hue-indigo: #6366f1;
-  --hue-violet: #8b5cf6;
-  --hue-sky: #0ea5e9;
-  --hue-blue: #3b82f6;
-  --hue-cyan: #06b6d4;
-  --hue-teal: #14b8a6;
-  --hue-emerald: #10b981;
-  --hue-amber: #f59e0b;
-  --hue-orange: #f97316;
-  --hue-rose: #f43f5e;
-  --hue-pink: #ec4899;
+  --hue-indigo: #4f46e5;
+  --hue-violet: #7c3aed;
+  --hue-sky: #0284c7;
+  --hue-blue: #2563eb;
+  --hue-cyan: #0891b2;
+  --hue-teal: #0d9488;
+  --hue-emerald: #059669;
+  --hue-amber: #d97706;
+  --hue-orange: #ea580c;
+  --hue-rose: #e11d48;
+  --hue-pink: #db2777;
 }
 .pd-icon { flex-shrink: 0; }
 .pd-icon[data-hue="indigo"] { color: var(--hue-indigo); }
@@ -3753,3 +3754,5 @@ h2 .h2-state {
 .pd-icon[data-hue="pink"] { color: var(--hue-pink); }
 /* The story panels chose their icon colours with the art around them, so they keep them. */
 :is(.pn, [class*="pn-"], .safe-lock, .stack-face) .pd-icon[data-hue] { color: inherit; }
+/* The second tone at 55% (it was 38%), as in the app, so an icon's light half still shows on a light page. */
+.pd-icon [opacity=".38"] { opacity: 0.55; }

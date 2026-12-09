@@ -56,7 +56,8 @@
     --a-line: rgb(51 60 102 / 0.16);
     --a-violet: #6a4390;
     --a-dusk: #333c66;
-    --a-paint: linear-gradient(105deg, #333c66 0%, #6a4390 52%, #c9508c 100%);
+    /* Look C (9 Dec), as in the app. */
+    --a-paint: linear-gradient(105deg, #30395f 0%, #5d4487 55%, #a9527f 100%);
     --a-ok: #15803d;
     --a-ok-soft: #e6f5eb;
     --a-wait: #9a5b00;
@@ -367,6 +368,23 @@
     flex: none;
     display: grid;
     place-items: center;
+}
+
+/* Look C (9 Dec), as in the app: a page's mark stands on a soft tile of the icon's own colour. */
+.ap-tile:has(> .pd-icon[data-hue="indigo"]) { --ic: var(--hue-indigo); }
+.ap-tile:has(> .pd-icon[data-hue="violet"]) { --ic: var(--hue-violet); }
+.ap-tile:has(> .pd-icon[data-hue="sky"]) { --ic: var(--hue-sky); }
+.ap-tile:has(> .pd-icon[data-hue="blue"]) { --ic: var(--hue-blue); }
+.ap-tile:has(> .pd-icon[data-hue="cyan"]) { --ic: var(--hue-cyan); }
+.ap-tile:has(> .pd-icon[data-hue="teal"]) { --ic: var(--hue-teal); }
+.ap-tile:has(> .pd-icon[data-hue="emerald"]) { --ic: var(--hue-emerald); }
+.ap-tile:has(> .pd-icon[data-hue="amber"]) { --ic: var(--hue-amber); }
+.ap-tile:has(> .pd-icon[data-hue="orange"]) { --ic: var(--hue-orange); }
+.ap-tile:has(> .pd-icon[data-hue="rose"]) { --ic: var(--hue-rose); }
+.ap-tile:has(> .pd-icon[data-hue="pink"]) { --ic: var(--hue-pink); }
+.ap-tile {
+    border-radius: 30%;
+    background: color-mix(in srgb, var(--ic, transparent) 13%, transparent);
 }
 
 .ap-tone--amber { --tone: #ee8a3c; }
