@@ -2,10 +2,12 @@ import {
     BookOpen,
     Bot,
     CalendarDays,
+    Compass,
     Inbox,
     Lightbulb,
     LockKeyhole,
     MessagesSquare,
+    PlugZap,
     ReceiptText,
     Settings,
     Store,
@@ -25,6 +27,8 @@ export type PageId =
     | 'needs'
     | 'conversations'
     | 'calendar'
+    | 'network'
+    | 'bring'
     | 'playbook'
     | 'vault'
     | 'spending'
@@ -55,6 +59,8 @@ export const NAV: NavItem[] = [
     { id: 'needs', label: 'Needs you', group: 'Agent', icon: Inbox, tone: 'amber', note: 'What waits for your yes' },
     { id: 'conversations', label: 'Conversations', group: 'Agent', icon: MessagesSquare, tone: 'blue', note: 'With people, and between your agent and theirs' },
     { id: 'calendar', label: 'Calendar', group: 'Agent', icon: CalendarDays, tone: 'green', note: 'Meetings your agent is arranging' },
+    { id: 'network', label: 'Network', group: 'Agent', icon: Compass, tone: 'teal', note: 'The people and services your agent knows' },
+    { id: 'bring', label: 'Bring your agent', group: 'Agent', icon: PlugZap, tone: 'amber', note: 'Give any agent a verified owner on Concordium' },
     { id: 'playbook', label: 'Playbook', group: 'You', icon: BookOpen, tone: 'teal', note: 'How your agent should work for you' },
     { id: 'vault', label: 'Vault', group: 'You', icon: LockKeyhole, tone: 'blue', note: 'What your agent can reach, and the proof' },
     { id: 'spending', label: 'Spending', group: 'You', icon: WalletCards, tone: 'green', note: 'What your agent may spend, and every spend it asked for' },

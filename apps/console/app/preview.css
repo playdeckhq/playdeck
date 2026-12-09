@@ -1552,6 +1552,160 @@ button.ap-item.is-on {
     translate: none;
 }
 
+/* ---- Network ---- */
+
+.ap-orbit-panel {
+    padding: 10px 14px 14px;
+}
+
+.ap-orbit {
+    position: relative;
+    height: 290px;
+    overflow: hidden;
+}
+
+/* Three rings round the agent: spoken with today, this week, earlier. */
+.ap-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    border: 1px dashed rgb(106 67 144 / 0.28);
+    border-radius: 50%;
+    translate: -50% -50%;
+}
+
+.ap-ring--1 { width: 36%; height: 46%; background: rgb(255 255 255 / 0.7); }
+.ap-ring--2 { width: 66%; height: 80%; background: rgb(255 255 255 / 0.45); }
+.ap-ring--3 { width: 98%; height: 118%; background: rgb(255 255 255 / 0.3); }
+
+.ap-ring-name {
+    position: absolute;
+    top: 50%;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--a-group);
+    color: var(--a-ink-3);
+    font-size: 12px;
+    translate: -50% -50%;
+}
+
+.ap-ring-name--1 { left: 32%; }
+.ap-ring-name--2 { left: 17%; }
+.ap-ring-name--3 { left: 4.5%; }
+
+
+
+.ap-orb-name {
+    position: absolute;
+    left: 50%;
+    top: calc(50% + 38px);
+    font-size: 12px;
+    font-weight: 600;
+    translate: -50% 0;
+}
+
+.ap-node {
+    position: absolute;
+    translate: -50% -50%;
+}
+
+.ap-node .ap-face {
+    box-shadow: 0 0 0 2px #fff, 0 6px 12px -6px rgb(51 60 102 / 0.5);
+}
+
+.ap-node-ok {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--a-ok);
+    box-shadow: 0 0 0 2px #fff;
+    color: #fff;
+}
+
+.ap-act {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 7px 12px;
+}
+
+.ap-pulse {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--a-ok);
+    animation: ap-pulse 1600ms ease-in-out infinite;
+}
+
+@keyframes ap-pulse {
+    50% {
+        box-shadow: 0 0 0 6px rgb(21 128 61 / 0.14);
+    }
+}
+
+/* ---- Bring your agent ---- */
+
+.ap-steps {
+    display: grid;
+    gap: 6px;
+    padding: 0;
+    list-style: none;
+}
+
+.ap-step {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 9px 14px;
+}
+
+.ap-step > i {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--a-wash);
+    color: var(--a-violet);
+    font-style: normal;
+    font-weight: 600;
+}
+
+.ap-step--done > i {
+    background: var(--a-ok-soft);
+    color: var(--a-ok);
+}
+
+.ap-step--ready {
+    box-shadow: inset 0 0 0 1.5px rgb(106 67 144 / 0.35);
+}
+
+.ap-step--locked .ap-row-words b {
+    color: var(--a-ink-2);
+}
+
+.ap-brought {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 10px;
+    padding: 11px 12px;
+}
+
+.ap-brought .ap-acts {
+    grid-column: 2;
+    gap: 10px;
+}
+
 /* ---- Playbook ---- */
 
 .ap-doc {
