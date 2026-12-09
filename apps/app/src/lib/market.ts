@@ -112,6 +112,8 @@ export interface Escrow {
   funded_tx: string | null;
   /** The seller's signed delivery on chain: the SHA-256 of the file the buyer gets, in the escrow contract. */
   delivered_tx: string | null;
+  /** When that delivery was final on chain (block time, ms): the buyer's review runs from here. */
+  delivered_at: number | null;
   /** The buyer's "something's wrong" on chain. */
   rejected_tx: string | null;
   released_tx: string | null;
@@ -139,8 +141,8 @@ export interface Deal {
    * delivery stays with Playdeck: the buyer cannot download it and may still take a refund after the deadline.
    */
   delivery_signed: boolean;
-  /** When the delivery was signed on chain, when the API sends it; the buyer's review time runs from here. */
-  delivered_at: number | null;
+  /** When the buyer's review of the signed delivery ends (the chain's delivery time + REVIEW_DAYS), or null. */
+  review_ends_at: number | null;
   created_at: number;
   updated_at: number;
   /** The listing as it was when the deal was read, when the API sends it along. */
@@ -275,6 +277,7 @@ function readEscrow(value: unknown): Escrow | null {
     deadline: numOrNull(raw.deadline),
     funded_tx: strOrNull(raw.funded_tx),
     delivered_tx: strOrNull(raw.delivered_tx),
+    delivered_at: numOrNull(raw.delivered_at),
     rejected_tx: strOrNull(raw.rejected_tx),
     released_tx: strOrNull(raw.released_tx),
     refunded_tx: strOrNull(raw.refunded_tx),
@@ -308,7 +311,7 @@ export function readDeal(value: unknown): Deal | null {
         ? { file: str(delivery.file), size: numOrNull(delivery.size), at: numOrNull(delivery.at), sha256: sha256OrNull(delivery.sha256) }
         : null,
     delivery_signed: raw.delivery_signed === true,
-    delivered_at: numOrNull(raw.delivered_at),
+    review_ends_at: numOrNull(raw.review_ends_at),
     created_at: num(raw.created_at),
     updated_at: num(raw.updated_at),
     listing: raw.listing === undefined ? undefined : readListing(raw.listing),
@@ -748,23 +751,23 @@ export const REVIEW_DAYS = 3;
 const DAY_MS = 86_400_000;
 
 /**
- * When the buyer's review of a signed delivery ends, or null while there is none. It runs from the delivery signed on
- * chain (`delivered_at`); without that the upload time stands in, a little early, and the API's refusal of an early
- * claim says the exact time.
+ * When the buyer's review of a signed delivery ends, or null while there is none: rejecting is possible before it,
+ * claiming from it. The API's review_ends_at counts from the chain's own delivery time; while that is not stored yet,
+ * the upload time stands in, a little early, and the API's refusal says the exact time.
  */
-export function reviewEndsAt(deal: Pick<Deal, "status" | "delivery_signed" | "delivery" | "delivered_at">): number | null {
+export function reviewEndsAt(deal: Pick<Deal, "status" | "delivery_signed" | "delivery" | "review_ends_at">): number | null {
   if (!isHandedOver(deal)) return null;
-  const from = deal.delivered_at ?? deal.delivery?.at ?? null;
-  return from === null ? null : from + REVIEW_DAYS * DAY_MS;
+  if (deal.review_ends_at !== null) return deal.review_ends_at;
+  return deal.delivery?.at == null ? null : deal.delivery.at + REVIEW_DAYS * DAY_MS;
 }
 
 /** When the seller may claim the money without a release: the end of a quiet review. Never while disputed. */
-export function claimOpensAt(deal: Pick<Deal, "status" | "delivery_signed" | "delivery" | "delivered_at">): number | null {
+export function claimOpensAt(deal: Pick<Deal, "status" | "delivery_signed" | "delivery" | "review_ends_at">): number | null {
   return reviewEndsAt(deal);
 }
 
 /** The buyer may say "something's wrong" while a signed delivery's review is running. */
-export function canBuyerReject(deal: Pick<Deal, "status" | "delivery_signed" | "delivery" | "delivered_at">, now: number): boolean {
+export function canBuyerReject(deal: Pick<Deal, "status" | "delivery_signed" | "delivery" | "review_ends_at">, now: number): boolean {
   const ends = reviewEndsAt(deal);
   return ends !== null && now < ends;
 }
@@ -803,7 +806,7 @@ export interface DealStep {
  * of the last step). A ready file: one step, paid. `maker` names who delivers, such as "Alex's agent" or "Your agent".
  */
 export function dealSteps(
-  deal: Pick<Deal, "kind" | "status" | "escrow" | "payment" | "delivery" | "delivery_signed" | "delivered_at">,
+  deal: Pick<Deal, "kind" | "status" | "escrow" | "payment" | "delivery" | "delivery_signed">,
   maker: string,
 ): DealStep[] {
   if (deal.kind === "digital") {
@@ -834,7 +837,7 @@ export function dealSteps(
       label: delivered ? `${maker} delivered` : `${maker} delivers`,
       state: delivered ? "done" : refunded ? "later" : funded ? "now" : "later",
       tx: deal.escrow?.delivered_tx ?? null,
-      at: deal.delivered_at ?? deal.delivery?.at ?? null,
+      at: deal.escrow?.delivered_at ?? deal.delivery?.at ?? null,
     },
     {
       id: "released",

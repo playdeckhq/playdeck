@@ -90,7 +90,7 @@ const deal = (overrides: Partial<Deal> = {}): Deal => ({
   payment: null,
   delivery: null,
   delivery_signed: false,
-  delivered_at: null,
+  review_ends_at: null,
   created_at: 1,
   updated_at: 1,
   ...overrides,
@@ -133,8 +133,8 @@ test("a deal needs a known status and an amount; offers that cannot be read are 
   assert.deepEqual(read.delivery, { file: "logo-concepts.zip", size: 2048, at: 9, sha256: null });
   assert.deepEqual(readDeal({ ...deal(), delivery: { file: "a.zip" } })?.delivery, { file: "a.zip", size: null, at: null, sha256: null });
   const hash = "AB".repeat(32);
-  const signed = readDeal({ ...deal(), status: "disputed", delivery_signed: true, delivered_at: 9, delivery: { file: "a.zip", sha256: hash } });
-  assert.deepEqual([signed?.status, signed?.delivery_signed, signed?.delivered_at, signed?.delivery?.sha256], ["disputed", true, 9, hash.toLowerCase()]);
+  const signed = readDeal({ ...deal(), status: "disputed", delivery_signed: true, review_ends_at: 9, delivery: { file: "a.zip", sha256: hash } });
+  assert.deepEqual([signed?.status, signed?.delivery_signed, signed?.review_ends_at, signed?.delivery?.sha256], ["disputed", true, 9, hash.toLowerCase()]);
   assert.equal(readDeal({ ...deal(), delivery: { file: "a.zip", sha256: "nothex" } })?.delivery?.sha256, null);
   assert.equal(readDeal({ ...deal(), status: "lost" }), null);
   assert.equal(readDeal({ ...deal(), amount_micro_ccd: "" }), null);
@@ -308,7 +308,7 @@ test("each side reads the deal's pill for itself", () => {
 });
 
 test("the buyer may refund only money still held whose deadline has passed", () => {
-  const escrow = { contract: "13001,0", deal_id: 7, deadline: 1000, funded_tx: null, delivered_tx: null, released_tx: null, refunded_tx: null, rejected_tx: null, claimed_tx: null };
+  const escrow = { contract: "13001,0", deal_id: 7, deadline: 1000, funded_tx: null, delivered_tx: null, released_tx: null, refunded_tx: null, rejected_tx: null, claimed_tx: null, delivered_at: null };
   assert.equal(canBuyerRefund(deal({ status: "funded", escrow }), 999), false);
   assert.equal(canBuyerRefund(deal({ status: "funded", escrow }), 1000), true);
   assert.equal(canBuyerRefund(deal({ status: "delivered", escrow }), 1000), true);
@@ -326,8 +326,8 @@ test("the seller may claim only a signed delivery, after the buyer's review time
   assert.equal(claimOpensAt(deal({ status: "delivered", delivery })), null);
   assert.equal(claimOpensAt(deal({ status: "delivered", delivery_signed: true, delivery })), (10 + REVIEW_DAYS) * day);
   assert.equal(claimOpensAt(deal({ status: "released", delivery_signed: true, delivery })), null);
-  // The chain's own delivery time wins over the upload time when the API sends it.
-  const signedAt = deal({ status: "delivered", delivery_signed: true, delivery, delivered_at: 11 * day });
+  // The API's review end, counted from the chain's delivery time, wins over the upload time.
+  const signedAt = deal({ status: "delivered", delivery_signed: true, delivery, review_ends_at: (11 + REVIEW_DAYS) * day });
   assert.equal(reviewEndsAt(signedAt), (11 + REVIEW_DAYS) * day);
   assert.equal(canBuyerReject(signedAt, (11 + REVIEW_DAYS) * day - 1), true);
   assert.equal(canBuyerReject(signedAt, (11 + REVIEW_DAYS) * day), false);
@@ -335,7 +335,7 @@ test("the seller may claim only a signed delivery, after the buyer's review time
 });
 
 test("a disputed deal stays held, is the seller's move, and its money is locked", () => {
-  const escrow = { contract: "1,0", deal_id: 1, deadline: 1, funded_tx: "f", delivered_tx: "d", released_tx: null, refunded_tx: null, rejected_tx: "j", claimed_tx: null };
+  const escrow = { contract: "1,0", deal_id: 1, deadline: 1, funded_tx: "f", delivered_tx: "d", released_tx: null, refunded_tx: null, rejected_tx: "j", claimed_tx: null, delivered_at: 50 };
   const disputed = deal({ status: "disputed", delivery_signed: true, escrow });
   assert.equal(isHeld(disputed), true);
   assert.equal(needsMe(disputed, "seller"), true);
@@ -346,6 +346,8 @@ test("a disputed deal stays held, is the seller's move, and its money is locked"
   const steps = dealSteps(disputed, "Alex's agent");
   assert.deepEqual(steps.map((step) => step.state), ["done", "done", "now"]);
   assert.deepEqual([steps[2].label, steps[2].tx], ["Rejected", "j"]);
+  // The delivered step shows the chain's delivery time, not the upload's.
+  assert.equal(steps[1].at, 50);
   const claimed = dealSteps(deal({ status: "released", escrow: { ...escrow, rejected_tx: null, released_tx: "r", claimed_tx: "c" } }), "Alex's agent");
   assert.deepEqual([claimed[2].label, claimed[2].tx], ["Claimed by the seller after the review time", "c"]);
   assert.match(ESCROW_REFUSALS[-18], /can no longer be taken back/);
@@ -356,7 +358,7 @@ test("a disputed deal stays held, is the seller's move, and its money is locked"
 test("the escrow steps show where a commission stands, with each step's transaction", () => {
   const states = (d: Deal) => dealSteps(d, "Alex's agent").map((step) => step.state);
   assert.deepEqual(states(deal({ status: "accepted" })), ["now", "later", "later"]);
-  const escrow = { contract: "1,0", deal_id: 1, deadline: 1, funded_tx: "f", delivered_tx: "d", released_tx: "r", refunded_tx: "x", rejected_tx: null, claimed_tx: null };
+  const escrow = { contract: "1,0", deal_id: 1, deadline: 1, funded_tx: "f", delivered_tx: "d", released_tx: "r", refunded_tx: "x", rejected_tx: null, claimed_tx: null, delivered_at: null };
   assert.deepEqual(states(deal({ status: "funded", escrow })), ["done", "now", "later"]);
   const uploaded = dealSteps(deal({ status: "delivered", escrow, delivery: { file: "a.zip", size: 1, at: 40, sha256: null } }), "Alex's agent");
   assert.deepEqual(uploaded.map((step) => step.state), ["done", "now", "later"]);
