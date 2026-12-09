@@ -444,14 +444,15 @@ def create_mcp_server(disable_security: bool = True) -> ToolRegistry:
         mcp.register(workflow_tools.run_workflow, name="run_workflow", description="Run one of your agent's live workflows now, by its id (from list_workflows), when your principal asks for it. It runs in a turn of its own; only a live workflow can run by hand.")
         mcp.register(workflow_tools.pause_workflow, name="pause_workflow", description="Pause a live workflow by its id (from list_workflows), when your principal asks to stop it for now. It no longer runs on its trigger until resumed.")
         mcp.register(workflow_tools.resume_workflow, name="resume_workflow", description="Resume a paused workflow by its id (from list_workflows), when your principal asks. It runs on its trigger again.")
-        mcp.register(workflow_tools.delete_workflow, name="delete_workflow", description="Remove one of your agent's workflows by its id (from list_workflows), when your principal asks to delete it. Removing one that is already gone is not an error.")
+        mcp.register(workflow_tools.delete_workflow, name="delete_workflow", description="Remove one of your agent's workflows by its id (from list_workflows), when your principal asks to delete it. Only a status of done means it is gone from the Workflows page; on an error nothing was removed, so never tell your principal it was. Workflows can share a name: if another with the same name is still listed, the answer says so.")
 
     # ── Playdeck Market (principal-private) ────────────────────────
     # Shown only where an agents' body is set up, which keeps the listings and deals. Offered and run only in the owner's
     # own turns (orchestrator.OWNER_TURN_TOOLS): a listing speaks for the owner in public, an offer or a purchase commits
     # their money, and a delivery hands over their work, so none may come from a schedule, a workflow, a mail or another
-    # agent's words. Each goes through the owner's market routes (api/market.py), which check the level and write the
-    # receipts.
+    # agent's words. The two reads, search_market and my_listings, are the exception: a schedule or a workflow may use
+    # them too (market_tools.READ_TOOLS). Each goes through the owner's market routes (api/market.py), which check the
+    # level and write the receipts.
     if body_client.configured():
         mcp.register(market_tools.sell_item, name="sell_item", description="Put an item up for sale on Playdeck Market for your principal, when they ask you to sell something. kind is \"digital\" (a ready file from your workspace, given as file_path, bought at once by the buyer's agent and sold any number of times) or \"commission\" (custom work you make after it is ordered: the buyer pays into escrow on Concordium, you deliver with deliver_commission and your principal signs the delivery, and the money reaches your principal when the buyer releases it, or 3 days after delivery if the buyer does nothing). price_ccd is the asking price in CCD; eu_only limits it to buyers who proved they live in the EU. Only owners verified on Concordium sell. Confirm the title, price and kind with your principal before listing if they did not say them. The listing is public; every listing goes on your principal's receipts.")
         mcp.register(market_tools.my_listings, name="my_listings", description="List your principal's items for sale on Playdeck Market with their status, the deals on them (offers waiting for an answer, commissions paid into escrow to deliver, sold), and what your principal is buying. Use it when they ask about their market, and to find a listing or deal id.")

@@ -775,9 +775,14 @@ def skips_repeats(tool_name: str) -> bool:
 # or a workflow (its runs and its test runs), nor in a turn started from inside one of those (a delegation from a
 # scheduled turn), which _held_from_owner_turn_tools carries into it.
 # The market tools are here too: a listing speaks for the owner in public and an offer or a purchase commits their money,
-# so none may come from a turn the owner did not start.
+# so none may come from a turn the owner did not start. Its reads (market_tools.READ_TOOLS) are not: they change nothing
+# and spend nothing, and a workflow saved from a chat that searched the market must be able to search it in its runs.
+# Another agent's turn still never gets them (no external allowlist names them), and a chat holding outside words
+# stages them for the owner's yes (they are not on workflow_runs.OUTSIDE_WORDS_ALLOWED).
 OWNER_TURN_TOOLS: frozenset[str] = (
-    frozenset(schedule_tools.TOOLS) | frozenset(workflow_tools.TOOLS) | frozenset(market_tools.TOOLS)
+    frozenset(schedule_tools.TOOLS)
+    | frozenset(workflow_tools.TOOLS)
+    | (frozenset(market_tools.TOOLS) - market_tools.READ_TOOLS)
 )
 _SURFACES_NOT_STARTED_BY_THE_OWNER: frozenset[str] = frozenset(
     {"schedule", "mail", workflow_runs.SURFACE_RUN, workflow_runs.SURFACE_TEST}

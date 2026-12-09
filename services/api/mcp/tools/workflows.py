@@ -71,6 +71,12 @@ _TEST_STARTED = (
     "A test run starts now with every send held back. Tell your principal; the workflow goes live by itself if the "
     "test passes, and its result shows on the Workflows page."
 )
+_PICK_BY_ID = "Pick the id of the one your principal named from the workflows below and remove that one."
+_SAME_NAME_LEFT = (
+    "That one is removed, but another workflow with the same name is still on the Workflows page "
+    "(still_listed_with_this_name). Tell your principal so, and remove it too only if they ask."
+)
+_NOT_READ_BACK = "Removed, but the list could not be read back just now to check the Workflows page."
 
 # The statuses the owner's workflow routes refuse with, as a code the model can tell apart. Their words go with it.
 _CODES = {
@@ -206,13 +212,45 @@ def delete_workflow(workflow_id: str, user_id: str = "") -> dict:
         ref = body_client.workflow_ref(workflow_id)
     except ValueError:
         return _error("workflow_id_invalid", f"Nothing was removed: {_ID_FORM}")
+    # Checked against the list the Workflows page shows, before and after: the model tells the owner "deleted" on a done,
+    # so done must mean the workflow has left that page, never an id that named nothing.
     try:
-        answer = agent_workflows.delete_workflow(ref, user={"id": user_id})
+        before = agent_workflows.list_workflows(user={"id": user_id})["workflows"]
     except HTTPException as refused:
         return _refusal(refused, "Nothing was removed")
-    if not answer["removed"]:
-        return {"status": "done", "id": ref, "removed": False, "note": "There was no such workflow, so nothing needed removing."}
-    return {"status": "done", "id": ref, "removed": True}
+    target = next((workflow for workflow in before if workflow.get("id") == ref), None)
+    if target is None:
+        return {**_error("not_found", f"Nothing was removed: your agent has no workflow {ref}. {_PICK_BY_ID}"), "workflows": _brief(before)}
+    try:
+        agent_workflows.delete_workflow(ref, user={"id": user_id})
+    except HTTPException as refused:
+        return _refusal(refused, "Nothing was removed")
+    return _read_back_removal(ref, target.get("name"), user_id)
+
+
+def _read_back_removal(ref: str, name: object, user_id: str) -> dict:
+    """
+    The answer to a removal, read back from the list. Workflows may share a name, so removing one by its id can leave
+    another of that name on the page; the model is told, so it does not say the workflow the owner named is gone.
+    """
+    try:
+        after = agent_workflows.list_workflows(user={"id": user_id})["workflows"]
+    except HTTPException:
+        # The body answered the delete of a workflow it listed without refusing it, so it is gone either way (removed now,
+        # or by a delete just before); only the read-back failed.
+        return {"status": "done", "id": ref, "removed": True, "note": _NOT_READ_BACK}
+    if any(workflow.get("id") == ref for workflow in after):
+        return _error("still_listed", f"Workflow {ref} is still listed after the removal, so it was not removed. Tell your principal.")
+    result: dict = {"status": "done", "id": ref, "removed": True}
+    same_name = [workflow for workflow in after if isinstance(name, str) and workflow.get("name") == name]
+    if same_name:
+        result["still_listed_with_this_name"] = _brief(same_name)
+        result["note"] = _SAME_NAME_LEFT
+    return result
+
+
+def _brief(workflows: list[dict]) -> list[dict]:
+    return [{"id": workflow.get("id"), "name": workflow.get("name"), "status": workflow.get("status")} for workflow in workflows]
 
 
 def _act(workflow_id: object, user_id: str, route, nothing_done: str, *, note: str | None = None) -> dict:
@@ -288,7 +326,8 @@ def _for_model(workflow: dict) -> dict:
         "has_private_link": bool(workflow.get("webhook_url")),
         "next_run_at": _utc(workflow.get("next_run_at")),
         "last_test": _last_test(last_test) if isinstance(last_test, dict) else None,
-        "last_runs": [_run(run) for run in runs[-_RUNS_SHOWN:] if isinstance(run, dict)] if isinstance(runs, list) else [],
+        # The body answers runs newest first (services/agents/src/workflows-handlers.ts), so the newest are at the front.
+        "last_runs": [_run(run) for run in runs[:_RUNS_SHOWN] if isinstance(run, dict)] if isinstance(runs, list) else [],
     }
 
 

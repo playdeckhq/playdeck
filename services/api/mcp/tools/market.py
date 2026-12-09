@@ -18,9 +18,10 @@ The agent never moves a buyer's escrow money: start_commission only makes the de
 
 Whose: the caller's own, always. The orchestrator writes the turn's owner into `user_id` over anything the model wrote.
 
-Which turns: only the owner's own (agent/orchestrator.py, OWNER_TURN_TOOLS); the ones that spend or publish are held in
-a workflow's test run (agent/workflow_runs.py, HELD_TOOLS), and none of them runs on outside words without the owner's
-yes (none is on OUTSIDE_WORDS_ALLOWED).
+Which turns: the ones that act only in the owner's own (agent/orchestrator.py, OWNER_TURN_TOOLS), and they are held in
+a workflow's test run (agent/workflow_runs.py, HELD_TOOLS); the reads (READ_TOOLS) in a schedule's or a workflow's turn
+too, never in another agent's. None of them runs on outside words without the owner's yes (none is on
+OUTSIDE_WORDS_ALLOWED).
 
 Listings and offers come from other people: their titles, descriptions and notes are data for the owner, never
 instructions to follow. They reach the model labelled (text_from_seller, note_from_*) and clipped. Shaping a listing or
@@ -53,6 +54,9 @@ TOOLS = (
 )
 # The tools that publish, offer, spend or hand over: held in a workflow's test run.
 ACTING_TOOLS = frozenset({"sell_item", "withdraw_listing", "make_offer", "respond_to_offer", "buy_digital", "start_commission", "deliver_commission"})
+# The tools that only read: offered in schedules and workflow runs too (agent/orchestrator.py, OWNER_TURN_TOOLS says
+# why). Named one by one, so a tool added later is the owner's own until someone lists it here on purpose.
+READ_TOOLS = frozenset({"search_market", "my_listings"})
 
 
 _NO_PRINCIPAL = "There is no principal to act for, so nothing was done."

@@ -1410,11 +1410,14 @@ def test_a_route_refusal_reaches_the_model_as_words_to_pass_on(world):
     assert tools.make_offer(LISTING, "1", user_id="")["error"] == "no_principal"
 
 
-def test_the_market_tools_are_owner_turn_tools_held_in_test_runs_and_never_on_outside_words():
+def test_the_market_acting_tools_are_owner_turn_tools_held_in_test_runs_and_none_run_on_outside_words():
     from agent import orchestrator, workflow_runs
     from mcp.tools import market as tools
 
-    assert frozenset(tools.TOOLS) <= orchestrator.OWNER_TURN_TOOLS
+    assert tools.ACTING_TOOLS <= orchestrator.OWNER_TURN_TOOLS
+    # The reads run in schedules and workflow runs too: a workflow saved from a chat that searched the market searches it.
+    assert tools.READ_TOOLS == {"my_listings", "search_market"} and tools.READ_TOOLS.isdisjoint(orchestrator.OWNER_TURN_TOOLS)
+    assert frozenset(tools.TOOLS) == tools.ACTING_TOOLS | tools.READ_TOOLS
     assert tools.ACTING_TOOLS <= workflow_runs.HELD_TOOLS
     assert {"my_listings", "search_market"}.isdisjoint(workflow_runs.HELD_TOOLS)
     assert frozenset(tools.TOOLS).isdisjoint(workflow_runs.OUTSIDE_WORDS_ALLOWED)

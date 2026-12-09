@@ -27,6 +27,7 @@ from tests.test_agent_workflows_routes import (  # noqa: F401  (body and written
     Body,
     body,
     signed_in,
+    workflow,
     workflow_calls,
     written,
 )
@@ -170,11 +171,56 @@ def test_run_answers_with_the_run_and_resume_needs_a_paused_one(body):
     assert refused["error"] == "refused" and "Only a paused workflow" in refused["error_message"]
 
 
-def test_delete_removes_it_and_a_second_delete_is_not_an_error(body, written):
+def _deletes(fake: Body) -> list[tuple[str, str, dict | None]]:
+    return [sent for sent in workflow_calls(fake) if sent[0] == "DELETE"]
+
+
+def test_delete_removes_it_from_the_list_the_page_shows(body, written):
     assert workflows.delete_workflow(WF_ID, user_id=USER) == {"status": "done", "id": WF_ID, "removed": True}
-    again = workflows.delete_workflow(WF_ID, user_id=USER)
-    assert again["status"] == "done" and again["removed"] is False
+    assert signed_in().get("/api/agent/workflows").json()["workflows"] == []
     assert [row["what"] for row in written] == ["Removed workflow Daily plan note"]
+
+
+def test_a_delete_by_an_id_the_agent_has_no_workflow_by_is_never_done(body, written):
+    body.held[OTHER_WF_ID] = workflow(id=OTHER_WF_ID, name="Marketplace check", status="failed_test")
+    del body.held[WF_ID]
+
+    result = workflows.delete_workflow(WF_ID, user_id=USER)
+
+    assert result["status"] == "error" and result["error"] == "not_found"
+    assert "Nothing was removed" in result["error_message"]
+    # The model is handed the ids it may mean, so it can remove the right one in the same turn.
+    assert result["workflows"] == [{"id": OTHER_WF_ID, "name": "Marketplace check", "status": "failed_test"}]
+    assert _deletes(body) == [] and written == []
+    assert OTHER_WF_ID in body.held
+
+
+def test_a_second_delete_of_the_same_workflow_is_not_reported_as_a_removal(body, written):
+    assert workflows.delete_workflow(WF_ID, user_id=USER)["removed"] is True
+    again = workflows.delete_workflow(WF_ID, user_id=USER)
+    assert again["status"] == "error" and again["error"] == "not_found"
+    assert [row["what"] for row in written] == ["Removed workflow Daily plan note"]
+
+
+def test_removing_one_of_two_workflows_that_share_a_name_says_the_other_is_still_listed(body, written):
+    body.held[WF_ID]["name"] = "Marketplace check"
+    body.held[OTHER_WF_ID] = workflow(id=OTHER_WF_ID, name="Marketplace check", status="failed_test")
+
+    result = workflows.delete_workflow(WF_ID, user_id=USER)
+
+    assert result["status"] == "done" and result["removed"] is True
+    assert result["still_listed_with_this_name"] == [{"id": OTHER_WF_ID, "name": "Marketplace check", "status": "failed_test"}]
+    assert "still on the Workflows page" in result["note"]
+    assert list(body.held) == [OTHER_WF_ID]
+
+
+def test_a_removal_the_list_still_shows_is_not_done(body, written, monkeypatch):
+    from api import agent_workflows
+
+    monkeypatch.setattr(agent_workflows, "delete_workflow", lambda ref, user: {"name": "ada", "id": ref, "removed": True})
+    result = workflows.delete_workflow(WF_ID, user_id=USER)
+    assert result["status"] == "error" and result["error"] == "still_listed"
+    assert WF_ID in body.held
 
 
 @pytest.mark.parametrize("workflow_id", ["", "wf_1", "../ada", None, WF_ID.upper()])
@@ -310,6 +356,37 @@ def test_a_turn_the_owner_did_not_start_is_refused_them_by_name(agent_turn, body
         assert {action["result"]["error"] for action in outcome["actions_taken"]} <= {"not_in_this_turn", "permission_denied"}
 
 
+@ENGINES
+@BOTH_LOOPS
+@pytest.mark.parametrize("surface", ["workflow", "workflow_test", "schedule"])
+def test_a_workflow_or_schedule_turn_may_read_the_market_but_never_act_on_it(agent_turn, engine, stream, surface):
+    from mcp.tools import market
+
+    agent_turn["script"] = Script(
+        [tool_call("search_market", {"query": "*", "category": "agent-services"})],
+        [tool_call("my_listings", {}, call_id="call-2")],
+        [tool_call("buy_digital", {"listing_id": "lst_0123456789abcdef"}, call_id="call-3")],
+        ["Done."],
+    )
+
+    run_turn(engine, stream, surface=surface)
+
+    offered = set(agent_turn["script"].tools_offered[0])
+    assert market.READ_TOOLS <= offered
+    assert offered.isdisjoint(market.ACTING_TOOLS)
+    assert "search_market" in agent_turn["ran"] and "my_listings" in agent_turn["ran"]
+    assert "buy_digital" not in agent_turn["ran"]
+
+
+def test_the_market_reads_stay_off_every_external_allowlist():
+    from mcp.tools import market
+
+    everything = {key: True for key in orchestrator.EXTERNAL_PERMISSION_GATES}
+    reachable = orchestrator._allowed_external_tools(everything, is_group_context=True)
+    assert reachable.isdisjoint(market.TOOLS)
+    assert market.READ_TOOLS < frozenset(market.TOOLS) and market.READ_TOOLS.isdisjoint(market.ACTING_TOOLS)
+
+
 @pytest.mark.parametrize("surface", ["workflow", "workflow_test"])
 def test_the_pydantic_engine_refuses_them_at_the_run_too(agent_turn, body, surface):
     turn = engine_pydantic._Turn(
@@ -367,3 +444,16 @@ def test_the_owners_route_and_the_tool_meet_the_same_body(body):
     by_route = signed_in().get(f"/api/agent/workflows/{WF_ID}").json()
     by_tool = workflows.list_workflows(user_id=USER)["workflows"][0]
     assert by_tool["id"] == by_route["id"] and by_tool["steps"] == by_route["steps"]
+
+
+def test_the_model_is_shown_the_newest_runs_which_the_body_lists_first(body):
+    # The body answers runs newest first; seven runs, so the two oldest must be the ones left out.
+    body.held[WF_ID]["runs"] = [
+        {"run_id": f"run_{n}", "trigger": "schedule", "at": 1765180800000, "conversation_id": f"c{n}", "outcome": "done",
+         "summary": f"Run {n}."}
+        for n in range(7, 0, -1)
+    ]
+
+    [shown] = workflows.list_workflows(user_id=USER)["workflows"]
+
+    assert [run["summary"].rsplit(" ", 2)[-2:] for run in shown["last_runs"]] == [["Run", f"{n}."] for n in range(7, 2, -1)]
