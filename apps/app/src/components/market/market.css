@@ -1413,10 +1413,8 @@
 .mk-shelf-row .mk-card-body { padding: 10px 14px 14px; gap: 5px; }
 
 /* Custom work: one long card per row, picture left, so the seller's own words have room. */
+/* Custom work keeps one card per line: its seller's words need the width, and three across cut the titles. */
 .mk-shelf-row--wide { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-@container (min-width: 960px) {
-  .mk-shelf-row--wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 .mk-card--wide .mk-card-link { flex-direction: row; }
 .mk-card--wide .mk-card-photo {
   flex: none;
