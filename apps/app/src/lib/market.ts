@@ -143,6 +143,11 @@ export interface Deal {
   delivery_signed: boolean;
   /** When the buyer's review of the signed delivery ends (the chain's delivery time + REVIEW_DAYS), or null. */
   review_ends_at: number | null;
+  /**
+   * The buyer rejected a delivery at least once. The contract then never lets the seller claim: they are paid only
+   * when the buyer releases, even after a new delivery puts the deal back to "delivered".
+   */
+  disputed_once: boolean;
   created_at: number;
   updated_at: number;
   /** The listing as it was when the deal was read, when the API sends it along. */
@@ -264,6 +269,16 @@ function readOffer(value: unknown): Offer | null {
   };
 }
 
+/**
+ * Whether the buyer ever rejected this deal's work. Read from the deal or its escrow record, whichever the API fills;
+ * a deal disputed now, or one with a reject transaction on record, counts too, so the claim button is never offered
+ * for a deal the contract will refuse (-22).
+ */
+function wasEverDisputed(raw: Record<string, unknown>): boolean {
+  const held = fields(raw.escrow);
+  return raw.disputed_once === true || held?.disputed_once === true || raw.status === "disputed" || strOrNull(held?.rejected_tx) !== null;
+}
+
 function sha256OrNull(value: unknown): string | null {
   return typeof value === "string" && /^[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : null;
 }
@@ -312,6 +327,7 @@ export function readDeal(value: unknown): Deal | null {
         : null,
     delivery_signed: raw.delivery_signed === true,
     review_ends_at: numOrNull(raw.review_ends_at),
+    disputed_once: wasEverDisputed(raw),
     created_at: num(raw.created_at),
     updated_at: num(raw.updated_at),
     listing: raw.listing === undefined ? undefined : readListing(raw.listing),
@@ -761,9 +777,9 @@ export function reviewEndsAt(deal: Pick<Deal, "status" | "delivery_signed" | "de
   return deal.delivery?.at == null ? null : deal.delivery.at + REVIEW_DAYS * DAY_MS;
 }
 
-/** When the seller may claim the money without a release: the end of a quiet review. Never while disputed. */
-export function claimOpensAt(deal: Pick<Deal, "status" | "delivery_signed" | "delivery" | "review_ends_at">): number | null {
-  return reviewEndsAt(deal);
+/** When the seller may claim the money without a release: the end of a quiet review, on a deal never disputed. */
+export function claimOpensAt(deal: Pick<Deal, "status" | "delivery_signed" | "delivery" | "review_ends_at" | "disputed_once">): number | null {
+  return deal.disputed_once ? null : reviewEndsAt(deal);
 }
 
 /** The buyer may say "something's wrong" while a signed delivery's review is running. */
@@ -787,6 +803,7 @@ export const ESCROW_REFUSALS: Readonly<Record<number, string>> = {
   [-19]: "The deadline to deliver has passed. Refund the buyer, or agree a new deal.",
   [-20]: "The 3-day review is over, so the delivery can no longer be turned down.",
   [-21]: "The buyer said something's wrong. Until one side gives in, the money stays locked: the buyer can release it, the seller can refund it or deliver again.",
+  [-22]: "A rejected deal can't be claimed. You're paid when the buyer releases it; you can also refund.",
 };
 
 export type StepState = "done" | "now" | "later";

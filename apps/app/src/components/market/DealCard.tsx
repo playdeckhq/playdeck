@@ -288,7 +288,9 @@ function NextMove({ deal, side, escrow, onDeal, counterpart, onAct }: NextMovePr
           )}
           {reviewEnds !== null && (
             <p className="mk-row-hint">
-              Review ends {dayWords(reviewEnds, now)}. If you do not release it or say something&apos;s wrong by then, {counterpart} can claim the payment.
+              {deal.disputed_once
+                ? `Review ends ${dayWords(reviewEnds, now)}. ${capitalised(counterpart)} is paid only when you release it.`
+                : `Review ends ${dayWords(reviewEnds, now)}. If you do not release it or say something's wrong by then, ${counterpart} can claim the payment.`}
             </p>
           )}
         </>
@@ -404,6 +406,11 @@ function SellerHeld({
         {explorer}
       </div>
       {toSign && <p className="mk-row-hint">Your wallet signs the file&apos;s fingerprint into the escrow. {capitalised(counterpart)} can download it once that is final.</p>}
+      {deal.disputed_once && deal.status !== "disputed" && (
+        <p className="mk-row-hint">
+          {capitalised(counterpart)} rejected this work once, so it can&apos;t be claimed. You&apos;ll be paid when they release it; you can also refund.
+        </p>
+      )}
       {claimAt !== null && !claimable && (
         <p className="mk-row-hint">
           {capitalised(counterpart)} is looking it over until {dayWords(claimAt, now)}. If they do not release it or turn it down, you can claim the payment then.

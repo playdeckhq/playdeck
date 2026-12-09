@@ -91,6 +91,7 @@ const deal = (overrides: Partial<Deal> = {}): Deal => ({
   delivery: null,
   delivery_signed: false,
   review_ends_at: null,
+  disputed_once: false,
   created_at: 1,
   updated_at: 1,
   ...overrides,
@@ -326,6 +327,13 @@ test("the seller may claim only a signed delivery, after the buyer's review time
   assert.equal(claimOpensAt(deal({ status: "delivered", delivery })), null);
   assert.equal(claimOpensAt(deal({ status: "delivered", delivery_signed: true, delivery })), (10 + REVIEW_DAYS) * day);
   assert.equal(claimOpensAt(deal({ status: "released", delivery_signed: true, delivery })), null);
+  // Once the buyer rejected the work, a new signed delivery is paid only by a release: never claimable.
+  assert.equal(claimOpensAt(deal({ status: "delivered", delivery_signed: true, delivery, disputed_once: true })), null);
+  const redelivered = readDeal({ ...deal(), status: "delivered", delivery_signed: true, escrow: { rejected_tx: "j" } });
+  assert.equal(redelivered?.disputed_once, true);
+  assert.equal(readDeal({ ...deal(), escrow: { disputed_once: true } })?.disputed_once, true);
+  assert.equal(readDeal({ ...deal(), disputed_once: true })?.disputed_once, true);
+  assert.equal(readDeal(deal())?.disputed_once, false);
   // The API's review end, counted from the chain's delivery time, wins over the upload time.
   const signedAt = deal({ status: "delivered", delivery_signed: true, delivery, review_ends_at: (11 + REVIEW_DAYS) * day });
   assert.equal(reviewEndsAt(signedAt), (11 + REVIEW_DAYS) * day);
@@ -353,6 +361,7 @@ test("a disputed deal stays held, is the seller's move, and its money is locked"
   assert.match(ESCROW_REFUSALS[-18], /can no longer be taken back/);
   assert.equal(ESCROW_REFUSALS[-99], undefined);
   assert.match(ESCROW_REFUSALS[-4], /after the deadline/);
+  assert.match(ESCROW_REFUSALS[-22], /rejected deal can't be claimed/);
 });
 
 test("the escrow steps show where a commission stands, with each step's transaction", () => {
