@@ -216,6 +216,7 @@ function storedEscrow(row: Record<string, unknown>): Escrow | null {
     deliveryHash: textOrNull(escrow, "deals", "delivery_hash"),
     rejectedTx: textOrNull(escrow, "deals", "rejected_tx"),
     claimedTx: textOrNull(escrow, "deals", "claimed_tx"),
+    deliveredAt: integerOrNull(escrow, "deals", "delivered_at"),
   };
 }
 
@@ -280,6 +281,7 @@ export function escrowJson(escrow: Escrow): Record<string, unknown> {
     delivery_hash: escrow.deliveryHash,
     rejected_tx: escrow.rejectedTx,
     claimed_tx: escrow.claimedTx,
+    delivered_at: escrow.deliveredAt,
   };
 }
 

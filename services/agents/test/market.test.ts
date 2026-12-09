@@ -219,6 +219,7 @@ describe("market rules", () => {
       deliveryHash: null,
       rejectedTx: null,
       claimedTx: null,
+      deliveredAt: null,
     };
 
     it("counters need the seller's offer and track its amount", () => {
@@ -768,9 +769,13 @@ describe("deals", () => {
     const dealId = await fundedDeal(listingId);
     const delivered = await readJson(await deliver(dealId, "work", "work.zip"));
     const hash = String((delivered["delivery"] as Record<string, unknown>)["sha256"]);
-    const onChain = escrow({ delivered_tx: TX_B, delivery_hash: hash });
-    expect(await readJson(await patchDeal(dealId, { escrow: onChain }))).toMatchObject({ escrow: { delivered_tx: TX_B, delivery_hash: hash, rejected_tx: null, claimed_tx: null } });
+    const signedAt = Date.now() - 5000;
+    const onChain = escrow({ delivered_tx: TX_B, delivery_hash: hash, delivered_at: signedAt });
+    expect(await readJson(await patchDeal(dealId, { escrow: onChain }))).toMatchObject({
+      escrow: { delivered_tx: TX_B, delivery_hash: hash, rejected_tx: null, claimed_tx: null, delivered_at: signedAt },
+    });
     expect((await patchDeal(dealId, { escrow: escrow({ delivered_tx: "nope" }) })).status).toBe(400);
+    expect((await patchDeal(dealId, { escrow: escrow({ delivered_at: "soon" }) })).status).toBe(400);
 
     const disputed = await readJson(await patchDeal(dealId, { status: "disputed", escrow: { ...onChain, rejected_tx: TX_C } }));
     expect(disputed).toMatchObject({ status: "disputed", escrow: { rejected_tx: TX_C } });
@@ -812,8 +817,15 @@ describe("deals", () => {
     expect((await deliver(onTime, "first", "work.zip")).status).toBe(200);
     expect((await patchDeal(onTime, { escrow: escrow({ deadline: Date.now() - 1000 }) })).status).toBe(200);
     expect((await readJson(await deliver(onTime, "second", "work.zip")))["error"]).toBe("past_deadline");
-    expect((await patchDeal(onTime, { status: "disputed" })).status).toBe(200);
+    expect((await patchDeal(onTime, { status: "disputed", escrow: escrow({ deadline: Date.now() - 1000, rejected_tx: TX_C }) })).status).toBe(200);
     expect(await readJson(await deliver(onTime, "revised", "work.zip"))).toMatchObject({ status: "delivered", delivery: { sha256: await sha256Of("revised") } });
+    // After a rejection the body reads delivered while the chain is still disputed: a corrected, unsigned upload is taken.
+    const corrected = await sha256Of("revised again");
+    expect(await readJson(await deliver(onTime, "revised again", "work.zip"))).toMatchObject({ status: "delivered", delivery: { sha256: corrected } });
+    // Once that hash is signed on chain the deal is delivered there too, and the deadline holds again.
+    const signed = escrow({ deadline: Date.now() - 1000, rejected_tx: TX_C, delivered_tx: TX_B, delivery_hash: corrected });
+    expect((await patchDeal(onTime, { escrow: signed })).status).toBe(200);
+    expect((await readJson(await deliver(onTime, "one more", "work.zip")))["error"]).toBe("past_deadline");
   });
 
   it("counts a disputed deal as open for its buyer", async () => {

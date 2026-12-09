@@ -459,6 +459,8 @@ export interface Escrow {
   readonly deliveryHash: string | null;
   readonly rejectedTx: string | null;
   readonly claimedTx: string | null;
+  /** Escrow v2: chain block time (ms) of the latest signed delivery; review and claim windows count from it. */
+  readonly deliveredAt: number | null;
 }
 
 export interface Payment {
@@ -532,10 +534,13 @@ export function parseEscrow(value: unknown): Escrow | null {
   const rejectedTx = txOrNull(field(escrow, "rejected_tx"));
   const claimedTx = txOrNull(field(escrow, "claimed_tx"));
   if (deliveredTx === undefined || deliveryHash === undefined || rejectedTx === undefined || claimedTx === undefined) return null;
+  const rawDeliveredAt = field(escrow, "delivered_at");
+  const deliveredAt = rawDeliveredAt === undefined || rawDeliveredAt === null ? null : isTime(rawDeliveredAt) ? rawDeliveredAt : undefined;
+  if (deliveredAt === undefined) return null;
   if (typeof contract !== "string" || !CONTRACT_PATTERN.test(contract)) return null;
   if (typeof dealId !== "number" || !Number.isSafeInteger(dealId) || dealId < 0) return null;
   if (!isTime(deadline) || fundedTx === undefined || releasedTx === undefined || refundedTx === undefined) return null;
-  return { contract, dealId, deadline, fundedTx, releasedTx, refundedTx, deliveredTx, deliveryHash, rejectedTx, claimedTx };
+  return { contract, dealId, deadline, fundedTx, releasedTx, refundedTx, deliveredTx, deliveryHash, rejectedTx, claimedTx, deliveredAt };
 }
 
 export function parsePayment(value: unknown): Payment | null {

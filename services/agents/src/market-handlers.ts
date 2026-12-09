@@ -977,9 +977,13 @@ function deliverableRefusal(deal: DealRecord, now: number): Response | null {
   if (!DELIVERABLE.includes(deal.status)) return refuse(409, "status_not_allowed");
   // Escrow v2 has one deadline: the seller delivers before it, the buyer may refund an undelivered deal from it. The
   // chain refuses a late delivery (TooLate), so the body refuses it too rather than store a file the chain never sees.
-  // A disputed deal takes a revised delivery at any time.
-  const deadline = deal.escrow?.deadline ?? null;
-  if (deal.status !== "disputed" && deadline !== null && now >= deadline) return refuse(409, "past_deadline");
+  // A disputed deal takes a revised delivery at any time. After a rejection the body reads delivered as soon as the
+  // seller uploads, but the chain stays disputed until that file's hash is signed: until then a corrected upload is
+  // still a revision of a disputed deal.
+  const escrow = deal.escrow;
+  const isUnsignedRevision = escrow !== null && escrow.rejectedTx !== null && escrow.deliveryHash !== (deal.delivery?.sha256 ?? null);
+  const isPastDeadline = escrow !== null && now >= escrow.deadline;
+  if (deal.status !== "disputed" && isPastDeadline && !isUnsignedRevision) return refuse(409, "past_deadline");
   return null;
 }
 
