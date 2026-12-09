@@ -241,7 +241,8 @@ export interface SentStep {
 /** The step names the API records a sent transaction under. */
 export type SentStepName = StepId | "switch_off" | "set_wallet";
 
-type SponsorAnswer = { sponsored: true; sponsor: string; transaction: string; expiry: string } | { sponsored: false; reason: string };
+/** Playdeck's fee payer's answer for one call: the co-signed transaction, or why the owner pays the fee this time. */
+export type SponsorAnswer = { sponsored: true; sponsor: string; transaction: string; expiry: string } | { sponsored: false; reason: string };
 
 /** Ask Playdeck's fee payer to co-sign one call. Never throws: when it cannot, the owner pays the fee. */
 async function askSponsor(userId: string, account: string, call: BuiltCall): Promise<SponsorAnswer> {
@@ -269,6 +270,12 @@ export interface Wallet {
    * approves.
    */
   sign(call: BuiltCall, userId: string): Promise<SentStep>;
+  /**
+   * The same for a call that carries the owner's own CCD into the contract (a payable entrypoint such as the market
+   * escrow's `open`), with the fee payer asked through `askSponsor`. The sponsor pays the fee only: the co-signed
+   * call is checked to move exactly `amountMicroCcd` before the wallet is shown it.
+   */
+  sendCall(call: BuiltCall, amountMicroCcd: bigint, askSponsor: () => Promise<SponsorAnswer>): Promise<SentStep>;
   /** Wait until the chain has made that transaction final. Rejects if the chain refused it. */
   waitUntilFinal(hash: string): Promise<void>;
 }
@@ -351,9 +358,9 @@ export async function connectWallet(onFound?: () => void): Promise<Wallet> {
 
   /**
    * The co-signed call, if it is exactly the call that was asked for. The wallet shows the owner what they sign, and
-   * this checks the same before it is shown: sender, contract, entrypoint, parameter and no CCD moved.
+   * this checks the same before it is shown: sender, contract, entrypoint, parameter and the CCD it moves.
    */
-  function sponsoredCall(text: string, call: BuiltCall) {
+  function sponsoredCall(text: string, call: BuiltCall, amountMicroCcd: bigint) {
     const signable = sdk.Transaction.fromJSONString(text, sdk.Transaction.signableFromJSON);
     const payload = signable.payload;
     if (payload.type !== sdk.AccountTransactionType.Update) return null;
@@ -363,14 +370,14 @@ export async function connectWallet(onFound?: () => void): Promise<Wallet> {
       payload.address.subindex === BigInt(call.contract_address.subindex) &&
       payload.receiveName.value === call.receive_name &&
       sdk.Parameter.toHexString(payload.message) === call.parameter_hex &&
-      payload.amount.microCcdAmount === BigInt(0);
+      payload.amount.microCcdAmount === amountMicroCcd;
     return same ? { ...signable, payload } : null;
   }
 
-  async function sign(call: BuiltCall, userId: string): Promise<SentStep> {
+  async function sendCall(call: BuiltCall, amountMicroCcd: bigint, askFeePayer: () => Promise<SponsorAnswer>): Promise<SentStep> {
     const schema = await schemaOf(call);
-    const offer = await askSponsor(userId, account, call);
-    const sponsored = offer.sponsored ? sponsoredCall(offer.transaction, call) : null;
+    const offer = await askFeePayer();
+    const sponsored = offer.sponsored ? sponsoredCall(offer.transaction, call, amountMicroCcd) : null;
     let walletSaid: string | null = null;
     if (offer.sponsored && sponsored !== null) {
       try {
@@ -393,12 +400,12 @@ export async function connectWallet(onFound?: () => void): Promise<Wallet> {
         account,
         sdk.AccountTransactionType.Update,
         {
-          amount: sdk.CcdAmount.zero(),
+          amount: sdk.CcdAmount.fromMicroCcd(amountMicroCcd),
           address: sdk.ContractAddress.create(call.contract_address.index, call.contract_address.subindex),
           receiveName: sdk.ReceiveName.fromString(call.receive_name),
           maxContractExecutionEnergy: sdk.Energy.create(call.suggested_energy),
         },
-        // The registry service writes the parameters in the JSON form of the contract's schema,
+        // The API writes the parameters in the JSON form of the contract's schema,
         // so the wallet serialises them to the same bytes the service computed.
         call.parameter_json as SmartContractParameters,
         { type: "module", value: schema.value },
@@ -425,5 +432,7 @@ export async function connectWallet(onFound?: () => void): Promise<Wallet> {
     }
   }
 
-  return { account, sign, waitUntilFinal };
+  const sign = (call: BuiltCall, userId: string) => sendCall(call, BigInt(0), () => askSponsor(userId, account, call));
+
+  return { account, sign, sendCall, waitUntilFinal };
 }

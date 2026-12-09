@@ -1,6 +1,6 @@
 import type { DeskApp } from "@/lib/agent-desktop";
 
-// Workflows came after the painted set and is drawn as a vector in the same tile style.
+// Workflows and Market came after the painted set and are drawn as vectors in the same tile style.
 const ICON_FILE: Readonly<Record<DeskApp, string>> = {
   chat: "chat.webp",
   terminal: "terminal.webp",
@@ -9,6 +9,7 @@ const ICON_FILE: Readonly<Record<DeskApp, string>> = {
   mail: "mail.webp",
   schedules: "schedules.webp",
   workflows: "workflows.svg",
+  market: "market.svg",
   record: "record.webp",
 };
 

@@ -66,9 +66,12 @@ Object.assign(MAP, {
   RotateCcw: [['restart','refresh'], 'sky'], ScanSearch: [['magnifer-zoom-in','magnifer'], 'blue'], SquareTerminal: [['programming','code-square'], 'teal'],
   UserRound: [['user-circle','user'], 'violet'], UsersRound: [['users-group-two-rounded','users-group-rounded'], 'violet'], Video: [['videocamera-record','videocamera'], 'rose'],
 });
-// The Creators page (8 Dec).
+// The Market (9 Dec): the page, its categories and its deals.
 Object.assign(MAP, {
-  TrendingUp: [['graph-up'], 'emerald'], Flame: [['fire'], 'orange'], UserSearch: [['user-rounded'], 'violet'],
+  Store: [['shop-2'], 'pink'], Ticket: [['ticket'], 'rose'], ImagePlus: [['gallery-add'], 'sky'], HandCoins: [['hand-money'], 'emerald'],
+  Safe: [['safe-square'], 'violet'], ShoppingCart: [['cart-large-2'], 'blue'], GraduationCap: [['square-academic-cap'], 'orange'],
+  Gamepad2: [['gamepad'], 'violet'], Clapperboard: [['clapperboard-play'], 'rose'], Upload: [['upload-minimalistic'], 'sky'],
+  FileSend: [['file-send'], 'teal'],
 });
 // Shapes Solar has no match for, drawn here in the same 24-unit box.
 export const CUSTOM = {

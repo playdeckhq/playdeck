@@ -38,6 +38,8 @@ export const WINDOWS: Readonly<Record<DeskApp, WindowKind>> = {
   schedules: { tall: false, showTitle: true, min: { w: 340, h: 240 }, frame: { x: 0.24, y: 0.1, w: 0.36, h: 0.62 } },
   // Offset from Schedules, so the two opened together do not sit exactly one over the other.
   workflows: { tall: false, showTitle: true, min: { w: 340, h: 240 }, frame: { x: 0.3, y: 0.06, w: 0.38, h: 0.62 } },
+  // Beside Workflows, a little lower, so the two opened together stay apart.
+  market: { tall: false, showTitle: true, min: { w: 360, h: 260 }, frame: { x: 0.36, y: 0.1, w: 0.36, h: 0.62 } },
   record: { tall: true, showTitle: true, min: { w: 480, h: 240 }, frame: { x: 0.14, y: 0.14, w: 0.52, h: 0.64 } },
 };
 

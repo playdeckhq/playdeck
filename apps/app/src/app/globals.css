@@ -114,7 +114,8 @@ html { scroll-behavior: smooth; }
 /* The signed-in app keeps room for the page's scrollbar whether or not the page scrolls. Without it the frame was a
    scrollbar narrower on a long page than on a short one, so the top bar's buttons moved sideways from page to page.
    The strip takes the main column's colour (--v2-surface, light and dark), so it reads as part of the column. */
-html:has(.app-shell-v2) {
+html:has(.app-shell-v2),
+html:has(.mk-public) {
   scrollbar-gutter: stable;
   /* The sign-in page's cloud field under a pale veil, so the app's card reads as lying on the same ground. */
   background:
@@ -122,9 +123,11 @@ html:has(.app-shell-v2) {
     url("/signin/clouds.webp") center / cover no-repeat fixed,
     #f3f1f5;
 }
-html[data-theme="dark"]:has(.app-shell-v2) { background: #0b0a10; }
+html[data-theme="dark"]:has(.app-shell-v2),
+html[data-theme="dark"]:has(.mk-public) { background: #0b0a10; }
 /* The body's own fill would cover that ground. */
-body:has(.app-shell-v2) { background: none; }
+body:has(.app-shell-v2),
+body:has(.mk-public) { background: none; }
 
 a       { color: inherit; text-decoration: none; }
 button  { font-family: inherit; border: none; background: none; cursor: pointer; color: inherit; }
@@ -5865,8 +5868,10 @@ a.inbox-card:hover,
 
 /* The signed-in app wears the sign-in page's look: one white card on the cloud field, a serif for titles, and the
    three paints of that page's main button (dusk blue, violet, petal pink). Colour beyond those is kept for states
-   (done, waiting, refused) and for the things themselves (portraits, app logos, a page's own tile). */
-.app-shell-v2 {
+   (done, waiting, refused) and for the things themselves (portraits, app logos, a page's own tile). The public
+   market (.mk-public, app/market) wears it too, outside the shell, so a buyer who is not signed in sees the app. */
+.app-shell-v2,
+.mk-public {
   --v2-paper: #fbfafd;
   --v2-surface: #ffffff;
   --v2-surface-raised: #f1ecf8;
@@ -5950,6 +5955,7 @@ a.inbox-card:hover,
 /* What both palettes share. These are worked out from the palette, so they are stated again wherever a palette is
    set: a custom property that reads another takes its value where it is declared, not where it is used. */
 .app-shell-v2,
+.mk-public,
 .pd-look,
 .app-shell-v2 .today {
   /* Nothing is set apart by a drawn line. A group is a soft fill, a field or a quiet button is a fill one step off
@@ -6039,7 +6045,8 @@ a.inbox-card:hover,
   box-shadow: 0 0 0 1px rgba(51, 60, 102, 0.05), 0 30px 60px -36px rgba(51, 60, 102, 0.4);
 }
 
-[data-theme="dark"] .app-shell-v2 {
+[data-theme="dark"] .app-shell-v2,
+[data-theme="dark"] .mk-public {
   --v2-paper: #110f17;
   --v2-surface: #17141f;
   --v2-surface-raised: #211c2d;
@@ -6083,6 +6090,7 @@ a.inbox-card:hover,
   --v2-dent: rgba(230, 237, 247, 0.07);
 }
 [data-theme="dark"] .app-shell-v2,
+[data-theme="dark"] .mk-public,
 [data-theme="dark"] .pd-look,
 [data-theme="dark"] .app-shell-v2 .today {
   --v2-well-in: var(--v2-surface-overlay);
@@ -6338,7 +6346,8 @@ a.inbox-card:hover,
    (services/sprite/public/style.css: --amber to --teal, .nav-item, .nav-mark), because people see the two side by
    side and the app is shown with the replica's pages. Slate is the app's own, for Settings, which the replica
    does not have. */
-.app-shell-v2 {
+.app-shell-v2,
+.mk-public {
   --tone-amber: #ee8a3c;
   --tone-blue: #4f73e6;
   --tone-green: #3fae6a;
@@ -6347,7 +6356,8 @@ a.inbox-card:hover,
   --tone-teal: #2fa79b;
   --tone-slate: #8f8ca3;
 }
-[data-theme="dark"] .app-shell-v2 {
+[data-theme="dark"] .app-shell-v2,
+[data-theme="dark"] .mk-public {
   --tone-amber: #fbbf24;
   --tone-blue: #60a5fa;
   --tone-green: #4ade80;

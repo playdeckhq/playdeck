@@ -7,7 +7,6 @@ import {
   Bot,
   CalendarClock,
   CalendarDays,
-  Compass,
   Globe,
   Inbox,
   ListChecks,
@@ -15,13 +14,10 @@ import {
   LockKeyhole,
   Mail,
   MessagesSquare,
-  Plug,
   ReceiptText,
-  PlugZap,
   Settings,
+  Store,
   Sun,
-  UserSearch,
-  Users,
   WalletCards,
   type IconComponent,
 } from "@/components/ui/icons";
@@ -46,21 +42,19 @@ export type NavItem = {
 // names they were built under, so links people have saved still open.
 export const PERSONA_NAV: NavItem[] = [
   { href: "/dashboard/chat",     label: "Today",         icon: Sun,            tone: "violet", tourId: "tour-nav-chat"     },
+  { href: "/dashboard/market",   label: "Market",        icon: Store,          tone: "pink"   },
   { href: "/dashboard/inbox",    label: "Needs you",     icon: Inbox,          tone: "amber",  badge: "inbox",    tourId: "tour-nav-inbox"    },
   { href: "/dashboard/messages", label: "Conversations", icon: MessagesSquare, tone: "blue",   tourId: "tour-nav-messages" },
   { href: "/dashboard/meetings", label: "Calendar",      icon: CalendarDays,   tone: "green",  badge: "meetings", tourId: "tour-nav-meetings" },
-  { href: "/dashboard/people",   label: "Network",       icon: Compass,        tone: "pink",   tourId: "tour-nav-people"   },
-  { href: "/dashboard/creators", label: "Creators",      icon: UserSearch,     tone: "violet" },
-  { href: "/dashboard/bring",    label: "Bring your agent", icon: PlugZap, tone: "amber", chainOnly: true },
-  { href: "/dashboard/groups",   label: "Teams",         icon: Users,          tone: "blue",   tourId: "tour-nav-groups"   },
 ];
 
+// The order the sidebar shows (9 Dec): Today, Market, Needs you, Conversations, Calendar, then the owner's own pages.
 export const YOU_NAV: NavItem[] = [
+  { href: "/dashboard/agent",    label: "Your agent", icon: Bot,       tone: "pink",   chainOnly: true },
+  { href: "/dashboard/wallet",   label: "Spending", icon: WalletCards, tone: "green",  tourId: "tour-nav-wallet", chainOnly: true },
+  { href: "/dashboard/receipts", label: "Receipts", icon: ReceiptText, tone: "violet", tourId: "tour-nav-receipts" },
   { href: "/dashboard/brief",    label: "Playbook", icon: BookOpen,    tone: "teal",   tourId: "tour-nav-brief"    },
   { href: "/dashboard/vault",    label: "Vault",    icon: LockKeyhole, tone: "blue",   tourId: "tour-nav-vault"    },
-  { href: "/dashboard/wallet",   label: "Spending", icon: WalletCards, tone: "green",  tourId: "tour-nav-wallet", chainOnly: true },
-  { href: "/dashboard/agent",    label: "Your agent", icon: Bot,       tone: "pink",   chainOnly: true },
-  { href: "/dashboard/receipts", label: "Receipts", icon: ReceiptText, tone: "violet", tourId: "tour-nav-receipts" },
   { href: "/dashboard/learned",  label: "What I learned", icon: Lightbulb, tone: "amber" },
 ];
 
@@ -68,7 +62,6 @@ export const YOU_NAV: NavItem[] = [
 export const FOUND_BY_SEARCH: NavItem[] = [
   { href: "/dashboard/inbox?view=todos",  label: "To-dos",          icon: ListChecks },
   { href: "/dashboard/settings/pages",    label: "Published pages", icon: Globe      },
-  { href: "/dashboard/settings/apps",     label: "Other AI apps",   icon: Plug       },
   { href: "/dashboard/agent/schedules",   label: "Schedules",       icon: CalendarClock, chainOnly: true },
   { href: "/dashboard/agent/mail",        label: "Agent mail",      icon: Mail,          chainOnly: true },
 ];

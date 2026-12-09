@@ -1051,3 +1051,60 @@
     animation: dka-slide 1.1s ease-in-out infinite;
   }
 }
+
+/* ── Market: the agent's listings and deals under way. Its list of deals wears the Schedules classes. ── */
+.dka-market-open,
+.dka-market-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dk-accent);
+}
+.dka-market-link { font-size: inherit; }
+.dka-market-open:hover,
+.dka-market-link:hover { text-decoration: underline; }
+.dka-market-sub {
+  margin: 14px 0 4px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  color: var(--dk-text-2);
+}
+.dka-market-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dka-market-items a {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+  color: inherit;
+}
+.dka-market-items li + li a { border-top: 1px solid var(--dk-line); }
+.dka-market-thumb {
+  grid-row: 1 / 3;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.dka-market-thumb .mk-photo { width: 100%; height: 100%; border-radius: 0; }
+.dka-market-thumb .mk-photo--none svg { width: 18px; height: 18px; }
+.dka-market-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dka-market-price {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dka-market-status {
+  grid-column: 2 / 4;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--dk-text-2);
+}

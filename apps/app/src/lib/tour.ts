@@ -52,9 +52,9 @@ const STOPS: TourStep[] = [
   },
   {
     key: "people",
-    targets: ["tour-nav-messages", "tour-nav-meetings", "tour-nav-people", "tour-nav-groups"],
+    targets: ["tour-nav-messages", "tour-nav-meetings"],
     title: "It works with people.",
-    body: "Its conversations, the meetings it is arranging, and the people and teams it knows.",
+    body: "Its conversations, and the meetings it is arranging.",
     icon: "people",
     tone: "sky",
   },

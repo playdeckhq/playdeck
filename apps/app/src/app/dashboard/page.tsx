@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useDashboard } from "@/contexts/DashboardContext";
+import { takeReturn } from "@/lib/market";
 
 /**
  * The /dashboard root is just a redirect. If the user hasn't finished
@@ -17,6 +18,7 @@ import { useDashboard } from "@/contexts/DashboardContext";
 export default function DashboardRedirect() {
   const router = useRouter();
   const { refreshOnboarding } = useDashboard();
+  const backTo = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
     const run = async () => {
@@ -24,7 +26,10 @@ export default function DashboardRedirect() {
       if (params.get("oauth")) {
         await refreshOnboarding();
       }
-      router.replace("/dashboard/chat");
+      // A visitor sent to sign in from the market goes back to the listing they were on (lib/market.ts). The stored
+      // page is read once and held in a ref, since the effect can run twice and the second read would find nothing.
+      if (backTo.current === undefined) backTo.current = takeReturn();
+      router.replace(backTo.current ?? "/dashboard/chat");
     };
     void run();
   }, [router, refreshOnboarding]);

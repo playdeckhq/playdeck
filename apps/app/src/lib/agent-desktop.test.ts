@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { EMPTY_DESK, deskReducer, frontApp, inOwnerWords, parseListing, spokenSoFar, type DeskState, type StreamEvent } from "./agent-desktop";
+import { EMPTY_DESK, appOfTool, deskReducer, frontApp, inOwnerWords, parseListing, spokenSoFar, type DeskState, type StreamEvent } from "./agent-desktop";
 
 function play(events: StreamEvent[], from: DeskState = EMPTY_DESK): DeskState {
   return events.reduce((state, event) => deskReducer(state, { kind: "event", event }), from);
@@ -269,4 +269,18 @@ test("a workflow tool opens the Workflows window and, once it answers, has the w
   assert.deepEqual(state.open, ["workflows"]);
   assert.equal(state.workflowsChanged, 1);
   assert.equal(state.schedulesChanged, 0);
+});
+
+test("a market tool opens the Market window and, once it answers, has the window ask again", () => {
+  const state = play([
+    { type: "tool_call_start", id: "m1", name: "sell_item" },
+    { type: "tool_call_end", id: "m1", name: "sell_item", arguments: { title: "Trek road bike" } },
+    { type: "tool_result", id: "m1", name: "sell_item", result: { status: "done" } },
+  ]);
+  assert.deepEqual(state.open, ["market"]);
+  assert.equal(state.marketChanged, 1);
+  assert.equal(state.workflowsChanged, 0);
+  for (const tool of ["my_listings", "withdraw_listing", "search_market", "make_offer", "respond_to_offer", "buy_digital", "start_safe_buy", "deliver_commission"]) {
+    assert.equal(appOfTool(tool), "market", tool);
+  }
 });

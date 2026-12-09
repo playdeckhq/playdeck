@@ -10,7 +10,7 @@
  * arrive here as the same three tool events, marked `by: "you"`, so one path draws both.
  */
 
-export const DESK_APPS = ["chat", "terminal", "files", "browser", "mail", "schedules", "workflows", "record"] as const;
+export const DESK_APPS = ["chat", "terminal", "files", "browser", "mail", "schedules", "workflows", "market", "record"] as const;
 export type DeskApp = (typeof DESK_APPS)[number];
 
 /** The agent's tools that show on the desktop, and the app each one opens (names from services/api/mcp/tools). */
@@ -35,17 +35,30 @@ const TOOL_APP: Readonly<Record<string, DeskApp>> = {
   pause_workflow: "workflows",
   resume_workflow: "workflows",
   delete_workflow: "workflows",
+  // The market tools (services/api, MARKET-SPEC.md sections 5 and 7).
+  sell_item: "market",
+  my_listings: "market",
+  withdraw_listing: "market",
+  search_market: "market",
+  make_offer: "market",
+  respond_to_offer: "market",
+  buy_digital: "market",
+  start_safe_buy: "market",
+  deliver_commission: "market",
 };
 
 /** Every tool call of a turn seen through the activity feed has an id that starts with this (lib/agent-activity.ts). */
 export const FEED_CALL_PREFIX = "feed-";
 
 const SCHEDULE_TOOLS: ReadonlySet<string> = new Set(["create_schedule", "list_schedules", "delete_schedule"]);
-const WORKFLOW_TOOLS: ReadonlySet<string> = new Set(
-  Object.entries(TOOL_APP)
-    .filter(([, app]) => app === "workflows")
-    .map(([tool]) => tool),
-);
+const toolsOf = (app: DeskApp): ReadonlySet<string> =>
+  new Set(
+    Object.entries(TOOL_APP)
+      .filter(([, opens]) => opens === app)
+      .map(([tool]) => tool),
+  );
+const WORKFLOW_TOOLS = toolsOf("workflows");
+const MARKET_TOOLS = toolsOf("market");
 
 export function appOfTool(tool: string): DeskApp | null {
   return TOOL_APP[tool] ?? null;
@@ -176,6 +189,8 @@ export interface DeskState {
   schedulesChanged: number;
   /** The same for the workflow tools and the Workflows window. */
   workflowsChanged: number;
+  /** The same for the market tools and the Market window. */
+  marketChanged: number;
 }
 
 export const WORKSPACE = "/workspace";
@@ -197,6 +212,7 @@ export const EMPTY_DESK: DeskState = {
   feeds: [],
   schedulesChanged: 0,
   workflowsChanged: 0,
+  marketChanged: 0,
 };
 
 export type DeskAction =
@@ -463,6 +479,7 @@ function answered(state: DeskState, id: string, result: Record<string, unknown>)
   }
   if (SCHEDULE_TOOLS.has(call.tool)) next.schedulesChanged = state.schedulesChanged + 1;
   if (WORKFLOW_TOOLS.has(call.tool)) next.workflowsChanged = state.workflowsChanged + 1;
+  if (MARKET_TOOLS.has(call.tool)) next.marketChanged = state.marketChanged + 1;
   return next;
 }
 
@@ -626,6 +643,7 @@ export const APP_NAMES: Readonly<Record<DeskApp, string>> = {
   mail: "Mail",
   schedules: "Schedules",
   workflows: "Workflows",
+  market: "Market",
   record: "Record",
 };
 

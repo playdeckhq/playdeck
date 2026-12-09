@@ -43,6 +43,7 @@ import { messageOf } from "@/lib/concordium";
 
 import { AboutPanel } from "./AboutPanel";
 import { BrowserApp, FilesApp, MailApp, RecordApp, SchedulesApp, WorkflowsApp } from "./apps";
+import { MarketApp } from "./MarketApp";
 import { ChatApp } from "./ChatApp";
 import { DeskWindow } from "./DeskWindow";
 import { Dock } from "./Dock";
@@ -82,6 +83,13 @@ const WORKING_WORDS: Record<string, string> = {
   update_workflow: "Changing a workflow",
   test_workflow: "Starting a test run",
   run_workflow: "Starting a workflow",
+  sell_item: "Listing an item",
+  search_market: "Searching the market",
+  make_offer: "Making an offer",
+  respond_to_offer: "Answering an offer",
+  buy_digital: "Buying a file",
+  start_safe_buy: "Ordering custom work",
+  deliver_commission: "Delivering custom work",
 };
 
 /** How often the menu bar asks how the computer is. Asking never wakes it. */
@@ -466,6 +474,8 @@ export function Desktop({ name, level, userId, recording }: DesktopProps) {
         return <SchedulesApp name={name} turn={turn + desk.schedulesChanged} />;
       case "workflows":
         return <WorkflowsApp name={name} turn={turn + desk.workflowsChanged} />;
+      case "market":
+        return <MarketApp name={name} turn={turn + desk.marketChanged} live={live} />;
       case "record":
         return <RecordApp userId={userId} turn={turn} />;
     }

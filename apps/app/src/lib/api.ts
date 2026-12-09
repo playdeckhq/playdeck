@@ -10,7 +10,7 @@
  */
 import { getSupabase } from "./supabase";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 /**
  * A call that came back with an error. `message` is fit to show a person: the API's own `detail`
