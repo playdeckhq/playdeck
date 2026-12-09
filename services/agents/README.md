@@ -660,7 +660,7 @@ chain). Code: `src/market.ts` (rules, pure), `src/market-store.ts` (D1),
   before funding. delivered -> disputed when the buyer rejects on chain; disputed -> delivered by a new delivery (new
   key, new sha256) only, or -> released / refunded. The escrow object
   also keeps `delivered_tx`, `delivery_hash`, `delivered_at` (ms), `rejected_tx` and `claimed_tx` (escrow v2); a release needs
-  `released_tx` or `claimed_tx`, and a recorded claim never changes. A delivery is taken from funded or delivered before `escrow.deadline` (409 `past_deadline` from it on), and from disputed at any time; after a rejection (`rejected_tx` set) an upload whose sha256 is not yet the signed `delivery_hash` is still a revision and skips the deadline; disputed counts
+  `released_tx` or `claimed_tx`, and a recorded claim never changes. A delivery is taken from funded or delivered before `escrow.deadline` (409 `past_deadline` from it on), and from disputed at any time; once a delivery was rejected (`rejected_tx` set, never cleared: the contract's `disputed_once`) the deadline no longer applies; disputed counts
   as an open deal. An accept needs the listing still active. Digital deals start and stay `paid`, and only they may have no
   `buyer_user_id` (a buyer from outside Playdeck). Every deal write is made against the `rev` it read.
 - Seller facts (`badge`, `agent_id`, `owner_account`, `agent_wallet`) are copied from the API's public facts route

@@ -822,10 +822,12 @@ describe("deals", () => {
     // After a rejection the body reads delivered while the chain is still disputed: a corrected, unsigned upload is taken.
     const corrected = await sha256Of("revised again");
     expect(await readJson(await deliver(onTime, "revised again", "work.zip"))).toMatchObject({ status: "delivered", delivery: { sha256: corrected } });
-    // Once that hash is signed on chain the deal is delivered there too, and the deadline holds again.
+    // Signed on chain too: the deal was disputed once, so the contract still takes a further fix past the deadline.
     const signed = escrow({ deadline: Date.now() - 1000, rejected_tx: TX_C, delivered_tx: TX_B, delivery_hash: corrected });
     expect((await patchDeal(onTime, { escrow: signed })).status).toBe(200);
-    expect((await readJson(await deliver(onTime, "one more", "work.zip")))["error"]).toBe("past_deadline");
+    expect(await readJson(await deliver(onTime, "one more", "work.zip"))).toMatchObject({ status: "delivered", delivery: { sha256: await sha256Of("one more") } });
+    // The rejection on record never goes back to null.
+    expect((await patchDeal(onTime, { escrow: { ...signed, rejected_tx: null } })).status).toBe(409);
   });
 
   it("reads escrow and delivery JSON stored before the escrow v2 keys existed", async () => {

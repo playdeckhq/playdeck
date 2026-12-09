@@ -694,6 +694,8 @@ function moveEscrow(current: DealState, target: DealStatus, sent: Escrow | undef
       return refusal(409, "escrow_mismatch");
     }
     if (old.claimedTx !== null && sent.claimedTx !== old.claimedTx) return refusal(409, "escrow_mismatch");
+    // A rejection marks the deal disputed_once on chain for good; a later rejection may replace the hash, never clear it.
+    if (old.rejectedTx !== null && sent.rejectedTx === null) return refusal(409, "escrow_mismatch");
   }
   const escrow = sent ?? old;
   if (target === "funded" && escrow?.fundedTx == null) return refusal(400, "escrow_required");
