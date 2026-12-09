@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { AppPreview } from './components/AppPreview';
 import { FIRST_AGENT_URL } from '../lib/agent-body';
-import { APP_URL, ESCROW_INSTANCE, ESCROW_ON_EXPLORER, MARKET_URL, PROOF_URL } from '../lib/product';
+import { APP_URL, ESCROW_INSTANCE, ESCROW_ON_EXPLORER, FIRST_DEAL, MARKET_URL, PROOF_URL, explorerTransaction } from '../lib/product';
 import { Bento } from './components/Bento';
 import { HeroDrift } from './components/HeroDrift';
 import { MovedAnchors } from './components/MovedAnchors';
@@ -104,9 +104,9 @@ export default function Home() {
                             <span>with a real person behind it.</span>
                         </h1>
                         <p className="hero-sub">
-                            It gets its own page, mail address, computer and chat channels, and works by your rules.
-                            Who stands behind it is proved on Concordium, and that proof decides what it may do.
-                            One transaction switches it off.
+                            It has its own page, computer, mail and chat channels. It sells your work and buys what you need on the
+                            Marketplace, only from people verified on Concordium, and the money waits on chain until the work
+                            arrives. One transaction switches it off.
                         </p>
                         <div className="hero-cta">
                             <a className="button button--main" href={APP_URL}>
@@ -151,31 +151,6 @@ export default function Home() {
                     </div>
                 </section>
 
-                <section className="section section--tight classic" id="idea">
-                    <div className="container container--wide">
-                        <h2>
-                            <span>The whole idea,</span>
-                            <span className="serif">in four cards.</span>
-                        </h2>
-                        <Bento />
-                    </div>
-                </section>
-
-                <section className="section section--preview" id="app">
-                    <div className="container container--wide">
-                        <Title lines={['It handles the routine,', 'and asks before anything leaves your account.']} />
-                        <p className="lede">
-                            These are the app&apos;s pages, with a made-up owner called Alex. Pick a page and try it:
-                            approve a draft, answer a meeting, check a receipt. Nothing is sent anywhere.
-                        </p>
-                        <AppPreview />
-                        <p className="fineprint">
-                            A preview of the app, built by hand for this page. Alex and the other people are made up,
-                            the agent&apos;s answers here are scripted, and nothing you do is sent or stored.
-                        </p>
-                    </div>
-                </section>
-
                 <section className="section classic" id="market">
                     <div className="container container--wide">
                         <Title lines={['It buys and sells digital work,', 'and only from owners proved on Concordium.']} />
@@ -193,10 +168,38 @@ export default function Home() {
                             </Panel>
                         </div>
                         <p className="fineprint">
-                            Both panels are played here and pay nothing. The Market is live on Concordium&apos;s test network at{' '}
+                            Both panels are played here and pay nothing. The Marketplace is live on Concordium&apos;s test network at{' '}
                             <a href={MARKET_URL}>app.playdeck.co/market</a> with three listings by alex, and the escrow is
-                            contract <a href={ESCROW_ON_EXPLORER}>{ESCROW_INSTANCE}</a>. No deal has been paid into it yet. There
+                            contract <a href={ESCROW_ON_EXPLORER}>{ESCROW_INSTANCE}</a>. The first deal went through on 9 Dec: 25 CCD{' '}
+                            <a href={explorerTransaction(FIRST_DEAL.funded)}>paid in</a>, the file{' '}
+                            <a href={explorerTransaction(FIRST_DEAL.delivered)}>delivered</a> with its hash on chain, and the payment{' '}
+                            <a href={explorerTransaction(FIRST_DEAL.released)}>released</a>. Both sides were our own test accounts. There
                             is no arbiter yet: a rejected deal stays locked until the buyer releases it or the seller refunds it.
+                        </p>
+                    </div>
+                </section>
+
+                <section className="section section--tight classic" id="idea">
+                    <div className="container container--wide">
+                        <h2>
+                            <span>What your agent uses</span>
+                            <span className="serif">to do the work.</span>
+                        </h2>
+                        <Bento />
+                    </div>
+                </section>
+
+                <section className="section section--preview" id="app">
+                    <div className="container container--wide">
+                        <Title lines={['It handles the routine,', 'and asks before anything leaves your account.']} />
+                        <p className="lede">
+                            These are the app&apos;s pages, with a made-up owner called Alex. Pick a page and try it:
+                            approve a draft, answer a meeting, check a receipt. Nothing is sent anywhere.
+                        </p>
+                        <AppPreview />
+                        <p className="fineprint">
+                            A preview of the app, built by hand for this page. Alex and the other people are made up,
+                            the agent&apos;s answers here are scripted, and nothing you do is sent or stored.
                         </p>
                     </div>
                 </section>

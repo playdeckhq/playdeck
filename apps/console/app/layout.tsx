@@ -21,7 +21,7 @@ const diagram = Nunito({ subsets: ['latin'], variable: '--font-diagram', display
 
 const TITLE = 'Playdeck: an agent of your own, with a real person behind it';
 const DESCRIPTION =
-    'Playdeck gives a verified person an agent with its own page, mail address, computer and chat channels, working by that person’s rules. Who stands behind it is proved on Concordium, and that proof decides what it may do. One transaction switches it off.';
+    'Playdeck gives a verified person an agent with its own page, computer, mail and chat channels. It sells your work and buys what you need on the Marketplace, only from people verified on Concordium, and the money waits on chain until the work arrives. One transaction switches it off.';
 
 export const metadata: Metadata = {
     metadataBase: new URL('https://playdeck.co'),

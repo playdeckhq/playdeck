@@ -117,16 +117,16 @@ const CONCORDIUM_PARTS: Part[] = [
         state: 'In build',
     },
     {
-        part: 'Market escrow',
+        part: 'Marketplace escrow',
         code: `smart contract ${ESCROW_INSTANCE}`,
-        does: 'Our own contract, playdeck_escrow, holds the price of custom work bought on Playdeck Marketplace. The seller signs the delivered file’s hash on chain, the buyer has 3 days to release or reject, and a rejected deal can never be claimed by the seller. No admin, no fee, no arbiter yet. Deployed on testnet 9 Dec. Step left: the first deal.',
-        state: 'In build',
+        does: 'Our own contract, playdeck_escrow, holds the price of custom work bought on Playdeck Marketplace. The seller signs the delivered file’s hash on chain, the buyer has 3 days to release or reject, and a rejected deal can never be claimed by the seller. No admin, no fee, no arbiter yet. Deployed on testnet 9 Dec, and the first deal was paid in, delivered and released the same day.',
+        state: 'Live',
         href: ESCROW_ON_EXPLORER,
     },
     {
         part: 'Sponsored transactions',
         code: 'zero CCD for the owner',
-        does: 'When you register your agent, link an agent, switch one off or act on a Market deal, your wallet signs and stays the sender, and Playdeck pays the fee. A sponsor co-signs only the registry calls an owner makes and the escrow’s own calls, a few a day for each account, and never pays any of a deal’s price. Deployed. Step left: the first one approved in a real owner’s wallet.',
+        does: 'When you register your agent, link an agent, switch one off or act on a Marketplace deal, your wallet signs and stays the sender, and Playdeck pays the fee. A sponsor co-signs only the registry calls an owner makes and the escrow’s own calls, a few a day for each account, and never pays any of a deal’s price. Deployed. Step left: the first one approved in a real owner’s wallet.',
         state: 'In build',
     },
 ];

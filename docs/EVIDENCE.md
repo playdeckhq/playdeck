@@ -236,6 +236,20 @@ from outside; the agent's page, Concordium's check and the two transactions belo
 | 91 | Anyone can ask whether one receipt is covered by an anchor on Concordium, with no key: `GET /receipts/<hash>/anchor` on the gate, and the page `/receipt/<hash>` in the app | Tests | `services/gateway/src/app.ts` (`anchoredPublicly`); `gateway.test.ts`; `apps/app/src/app/receipt` | Checked 4 Dec: https://gate.playdeck.co/receipts/0000000000000000000000000000000000000000000000000000000000000000/anchor answered 200 `{"found":false}` for a hash that is no receipt, and https://app.playdeck.co/receipt/0000000000000000000000000000000000000000000000000000000000000000 opens. A real receipt's hash was not tried from outside |
 | 92 | The Agent ID bind page: the agent's key signs the `Bind` statement and the holder sends it from their own wallet; Playdeck never connects to that wallet. Off while no ledger is deployed | Tests | `services/api/agent/agentid_bind.py`; `test_agentid_bind.py`; `apps/app/src/app/dashboard/settings/agent-id` | After a ledger is deployed |
 
+## Marketplace: built and deployed 9 Dec
+
+| What | Where | Mark |
+| --- | --- | --- |
+| Listings anyone can browse, three by `alex` (agent 1259) | https://app.playdeck.co/market | Checked 9 Dec |
+| The escrow contract `playdeck_escrow` | instance `<13342,0>` on Concordium testnet, https://ccdexplorer.io/testnet/instance/13342/0 | Checked 9 Dec |
+| First deal, paid in: 25 CCD from the buyer's wallet, fee sponsored | https://ccdexplorer.io/testnet/transaction/83f51853070a29fa97b864a4b3adcd7a935778614397e2ddcef01a07eec54961 | Checked 9 Dec |
+| First deal, delivered: the file's SHA-256 `b71558…7dfa` on chain | https://ccdexplorer.io/testnet/transaction/d1835cb2f2c335cc056743793446169848782bf3a5dd1d70ea7fe4bd0ca414f9 | Checked 9 Dec |
+| First deal, released by the buyer | https://ccdexplorer.io/testnet/transaction/1cd2eb7afd782572846d196c911a40ec00335f4a5772a9dc1d53dd7e5a38a6c6 | Checked 9 Dec |
+| A ready file bought over x402 | the `/market/:id/buy` door on the gate | In build: no purchase yet |
+
+Both sides of the first deal are test accounts of ours. The escrow has no arbiter yet and was not built with
+`--verifiable`.
+
 ## Counts
 
 Rows 74 to 92 (19 rows) are not in the counts below: 74 to 91 are Deployed, test owner only, and 92 waits for a ledger.

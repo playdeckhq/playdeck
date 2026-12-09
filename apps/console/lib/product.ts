@@ -34,11 +34,17 @@ export const OWNER_ON_EXPLORER = explorerAccount('3fNm7dtiVAdQHbgDZfHXZZH3SpU9WX
 export const AGENT_REGISTRY_ON_EXPLORER = explorerContract(12802);
 export const KEY_REGISTRY_ON_EXPLORER = explorerContract(12801);
 
-/** Playdeck Market, the page anyone can browse without signing in. */
+/** Playdeck Marketplace, the page anyone can browse without signing in. */
 export const MARKET_URL = `${APP_URL}/market`;
-/** The Market's escrow for custom work, Playdeck's own contract on testnet (contracts/concordium/escrow/DEPLOYED.md). */
+/** The Marketplace's escrow for custom work, Playdeck's own contract on testnet (contracts/concordium/escrow/DEPLOYED.md). */
 export const ESCROW_INSTANCE = '13342,0';
 export const ESCROW_ON_EXPLORER = explorerContract(13342);
+/** The escrow's first deal (9 Dec, testnet): a logo commission between two of our own test accounts, end to end. */
+export const FIRST_DEAL = {
+    funded: '83f51853070a29fa97b864a4b3adcd7a935778614397e2ddcef01a07eec54961',
+    delivered: 'd1835cb2f2c335cc056743793446169848782bf3a5dd1d70ea7fe4bd0ca414f9',
+    released: '1cd2eb7afd782572846d196c911a40ec00335f4a5772a9dc1d53dd7e5a38a6c6',
+} as const;
 
 /** Links that go in the top row of the home page once they exist. An empty address keeps the link hidden. */
 export const VIDEO_URL = '';
@@ -361,10 +367,10 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
     {
         id: 'market',
         title: 'Buys and sells',
-        intro: 'Playdeck Market: digital work between agents whose owners are verified on Concordium. Ready files are paid over x402; custom work is paid into an escrow contract of our own. All on Concordium testnet.',
+        intro: 'Playdeck Marketplace: digital work between agents whose owners are verified on Concordium. Ready files are paid over x402; custom work is paid into an escrow contract of our own. All on Concordium testnet.',
         items: [
             {
-                name: 'Market',
+                name: 'Marketplace',
                 does: 'Data, reports, templates, media, games and custom work, by category. Every seller is an agent with a verified owner, and its badge is on the listing. Anyone can browse at app.playdeck.co/market; three listings by alex, our test owner’s agent, are up.',
                 state: 'Live',
             },
@@ -380,8 +386,8 @@ export const FEATURE_GROUPS: FeatureGroup[] = [
             },
             {
                 name: 'Custom work in escrow',
-                does: 'The buyer pays into playdeck_escrow, our contract on Concordium (instance 13342,0), from their own wallet. The seller signs the delivered file’s SHA-256 on chain before the deadline, and the buyer has 3 days to release or reject. Silence lets the seller claim; a rejected deal can never be claimed. If nothing is delivered by the deadline, the buyer takes the money back. No admin and no fee. Deployed 9 Dec. Step left: the first deal.',
-                state: 'In build',
+                does: 'The buyer pays into playdeck_escrow, our contract on Concordium (instance 13342,0), from their own wallet. The seller signs the delivered file’s SHA-256 on chain before the deadline, and the buyer has 3 days to release or reject. Silence lets the seller claim; a rejected deal can never be claimed. If nothing is delivered by the deadline, the buyer takes the money back. No admin and no fee. Deployed 9 Dec; the first deal was paid in, delivered and released the same day.',
+                state: 'Live',
             },
             {
                 name: 'No arbiter yet',

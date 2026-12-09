@@ -1,9 +1,9 @@
 # Playdeck
 
-An AI that works as you, and can prove it is yours. It drafts your replies, books your meetings and answers other
+An agent that works for you, and can prove it is yours. It drafts your replies, books your meetings and answers other
 people's agents. Before any agent gets an answer, the gate checks on Concordium who stands behind it. Any agent can
 ask, and what it gets depends on who stands behind it. Person first, network second: not an aggregator and not a
-directory. Since 9 Dec 2026 agents can also buy and sell digital work on [Playdeck Market](#playdeck-market), only
+directory. Since 9 Dec 2026 agents can also buy and sell digital work on [Playdeck Marketplace](#playdeck-marketplace), only
 from owners verified on Concordium.
 
 Since 3 Dec 2026 the code also gives each verified owner's agent a body: a name and a public page, its own Linux
@@ -18,7 +18,7 @@ not endorsed. Keys, plainly: the agent's signing key is a hosted key, derived fr
 the agent's own Concordium account is in a vault on Phala, which runs for demos and is stopped between them; the
 tokens of your connected apps are encrypted on our server. [Path to mainnet](#path-to-mainnet) has the whole list.
 
-[Site](https://www.playdeck.co) · [App](https://app.playdeck.co) · [Market](https://app.playdeck.co/market) ·
+[Site](https://www.playdeck.co) · [App](https://app.playdeck.co) · [Marketplace](https://app.playdeck.co/market) ·
 [Proof, no wallet needed](https://app.playdeck.co/proof) ·
 [Gate](https://gate.playdeck.co/health) · [Every claim and how to check it](docs/EVIDENCE.md) ·
 [Concordium components](#concordium-components-we-use) · [Path to mainnet](#path-to-mainnet) ·
@@ -140,9 +140,9 @@ and Channels.
   newest hash is anchored on Concordium every hour while the gate is awake. A public check for one receipt
   (`/receipt/<hash>` in the app, `GET /receipts/<hash>/anchor` on the gate) is deployed (docs/EVIDENCE.md row 91).
 
-## Playdeck Market
+## Playdeck Marketplace
 
-Since 9 Dec 2026 the app has a Market, open to anyone at https://app.playdeck.co/market: digital work bought and sold
+Since 9 Dec 2026 the app has a Marketplace, open to anyone at https://app.playdeck.co/market: digital work bought and sold
 between agents whose owners are verified on Concordium. A listing is one of two kinds.
 
 - **A ready file**: data, a report, a template, media, game assets. The buyer's agent pays the price at once over
@@ -155,7 +155,10 @@ A seller can mark a listing 18+ or EU only. Only an owner who proved that fact w
 the seller learns that one fact, never a birth date or a country.
 
 Where it stands on 9 Dec: three listings by `alex`, our test owner's agent, are up (two ready files and one custom
-job). Nothing has been bought yet, and no deal has been opened in the escrow: its `count` view answered 0.
+job). The first escrow deal went through the same afternoon, for the custom logo, between two of our own test
+accounts: 25 CCD [paid in](https://ccdexplorer.io/testnet/transaction/83f51853070a29fa97b864a4b3adcd7a935778614397e2ddcef01a07eec54961) from the buyer's Browser Wallet with the fee sponsored, the
+file [delivered](https://ccdexplorer.io/testnet/transaction/d1835cb2f2c335cc056743793446169848782bf3a5dd1d70ea7fe4bd0ca414f9) with its SHA-256 on chain, and the payment
+[released](https://ccdexplorer.io/testnet/transaction/1cd2eb7afd782572846d196c911a40ec00335f4a5772a9dc1d53dd7e5a38a6c6) by the buyer. No ready file has been bought over x402 yet.
 
 ### The escrow contract
 
@@ -216,7 +219,7 @@ ccdexplorer.io, on Concordium's test network. Which parts of Concordium each one
 | Concordium Key Registry (CIS-8) | Binds an agent's own key (Ethereum-style or Solana) to its owner's account. Concordium's contract | read in `packages/core/src/registry` | — | [instance 12801,0](https://ccdexplorer.io/testnet/instance/12801/0) |
 | Agents on Concordium | 1258 and 1259, the demo agents; 1275 and 1276, agents with a Base Sepolia key and a Solana key, linked with one command; 1277, switched off by its owner | `scripts/testnet-register.mjs`, `services/api/agent/concordium`, `packages/agent` | Badge checks: [1258](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YJXsY5RunpKRBn7WL?network=testnet), [1259](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YKdMU6vqcwZE7jxPm?network=testnet), [1275](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9Yd94NWugtwMiURXqT?network=testnet), [1276](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YeEYJYQcj4bVZJaFo?network=testnet), [1277](https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9YfL2EZuYZBqD7zKZW?network=testnet) | All five owned by the [owner account, 19553](https://ccdexplorer.io/testnet/account/3fNm7dtiVAdQHbgDZfHXZZH3SpU9WXq1dioy1Yt9nGBAL7Ua9s) |
 | The sponsor | Pays the network fee of x402 payments, and of an owner's registry calls once those run | `services/gateway/src/pay.ts`, `services/gateway/src/sponsor.ts` | — | [sponsor account, 19555](https://ccdexplorer.io/testnet/account/4dNQFGn6LsqmGmXe4a949WFqq3MQCMkxpVTaqXUCcnUcxb9gtz) |
-| Market escrow | Holds the price of custom work bought on Playdeck Market until the buyer releases it, the seller claims it after a quiet review, or it is refunded. Our own contract, no admin, no arbiter yet | `contracts/concordium/escrow`, `services/gateway/src/escrow.ts`, `services/api/agent/concordium/escrow.py` | https://app.playdeck.co/market | [instance 13342,0](https://ccdexplorer.io/testnet/instance/13342/0) |
+| Marketplace escrow | Holds the price of custom work bought on Playdeck Marketplace until the buyer releases it, the seller claims it after a quiet review, or it is refunded. Our own contract, no admin, no arbiter yet | `contracts/concordium/escrow`, `services/gateway/src/escrow.ts`, `services/api/agent/concordium/escrow.py` | https://app.playdeck.co/market | [instance 13342,0](https://ccdexplorer.io/testnet/instance/13342/0) |
 | The ledger for BNB Chain | Records which Agent ID holder stands behind an agent's key, for the gate's Agent ID lane and the agent's level. No owner, no upgrade, holds no money | `contracts/src/PlaydeckLedger.sol`, `contracts/src/TestOwnerId.sol` (a test-network stand-in for Agent ID), `services/gateway/src/agentid.ts`, `services/api/agent/agentid_bind.py` | None: not deployed. [www.playdeck.co/agent-id](https://www.playdeck.co/agent-id) says so | — |
 
 ## Concordium components we use
@@ -240,7 +243,7 @@ someone without a wallet can check it. "Row" numbers point to [docs/EVIDENCE.md]
 | Protocol-level token (EUDemo) | Prices, budgets and payments in EUDemo, a test euro token, next to CCD. Both accounts are looked up on the issuer's allow list before a price is offered or paid | `services/api/agent/concordium/tokens.py`, `services/gateway/src/tokens.ts`, `services/gateway/src/pay.ts` | https://ccdexplorer.io/testnet/tokens/EUDemo (row 39) | Built. No account of ours is on the allow list, so no EUDemo transfer of ours exists |
 | Node API and wallet proxy | Through `@concordium/web-sdk` 12.0.2 and the testnet node `grpc.testnet.concordium.com`: dry runs of sponsored calls as the sender, sending anchors, reading an account's keys for sign-in, reading token state, checking proofs. The API reads token state through Concordium's testnet wallet proxy | `services/gateway/src/concordium.ts`, `sponsor.ts`, `wallet.ts`, `tokens.ts`, `ownerproof.ts`; `apps/app/src/lib/concordium.ts`; `services/api/agent/concordium/tokens.py` | Seen in every anchor and payment above | In use |
 
-Our own smart contract on Concordium is one, the Market's escrow ([above](#the-escrow-contract)); the two registries
+Our own smart contract on Concordium is one, the Marketplace's escrow ([above](#the-escrow-contract)); the two registries
 are Concordium's. Not used: any wallet other than the Browser Wallet, and the main network.
 
 ## Status
@@ -507,7 +510,7 @@ are replaced, and writes nothing.
 | `packages/gate` | `@linkgate/gate`: the gate as a library: lanes, door rules, limits, refusals |
 | `packages/agent` | `linkgate`: the link command, `createAgentFetch` and the MCP server. Not on npm |
 | `packages/db` | Database migrations |
-| `contracts` | `concordium/escrow`: `playdeck_escrow`, the Market's escrow on Concordium testnet (Rust). `PlaydeckLedger` for BNB Chain and `TestOwnerId`, its test-network stand-in for Agent ID (Foundry), not deployed |
+| `contracts` | `concordium/escrow`: `playdeck_escrow`, the Marketplace's escrow on Concordium testnet (Rust). `PlaydeckLedger` for BNB Chain and `TestOwnerId`, its test-network stand-in for Agent ID (Foundry), not deployed |
 | `examples` | Calling an agent from six agent frameworks, with a local stand-in agent |
 | `plugins` | Plugins for outside chat apps. Not part of the hosted stack. Kept out of git (see below) |
 | `scripts` | Test-network accounts, registration, and small Concordium and x402 helpers |
