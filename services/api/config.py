@@ -160,6 +160,20 @@ CONCORDIUM_CARD_INDEX_HOURS: str = os.getenv("CONCORDIUM_CARD_INDEX_HOURS", "0")
 # persona, so the owner can be shown. Empty when there is no gateway.
 CONCORDIUM_GATEWAY_URL: str = os.getenv("CONCORDIUM_GATEWAY_URL", "")
 
+# ── Playdeck Market (MARKET-SPEC.md) ─────────────────────────────────
+# The escrow instance physical items are paid into, as "<index>,<subindex>" (contracts/concordium/escrow, DEPLOYED.md).
+# Empty switches paying into escrow off: deals can still be made, never funded.
+ESCROW_CONTRACT: str = os.getenv("ESCROW_CONTRACT", "").strip()
+# The gate's public address, where a buyer's agent pays for a digital item over x402 (POST /market/<id>/buy). Public,
+# unlike CONCORDIUM_GATEWAY_URL: the purchase goes out over the internet like any other paid call.
+MARKET_GATE_PUBLIC_URL: str = os.getenv("MARKET_GATE_PUBLIC_URL", "https://gate.playdeck.co").strip().rstrip("/")
+# This API's own public address, for the download links handed to buyers. Unset, it is the address Telegram reaches.
+MARKET_DOWNLOAD_BASE_URL: str = (
+    os.getenv("MARKET_DOWNLOAD_BASE_URL", "").strip()
+    or os.getenv("TELEGRAM_WEBHOOK_BASE_URL", "").strip()
+    or PLAYDECK_WEBHOOK_BASE_URL
+).rstrip("/")
+
 # ── Agent ID (BNB Chain) ─────────────────────────────────────────────
 # The second way to be the verified owner of an agent: an Agent ID holder vouches for the agent's own key with
 # one `bind` call to PlaydeckLedger (contracts/src/PlaydeckLedger.sol). See agent/agentid_bind.py.

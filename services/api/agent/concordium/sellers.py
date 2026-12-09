@@ -193,6 +193,36 @@ def check(url: str, accepted: dict, pay_to: str) -> SellerCheck:
         return _unverified("Concordium's Agent Registry did not answer, so the seller could not be checked", badge)
 
 
+def check_listed(token_id: str, accepted: dict, pay_to: str) -> SellerCheck:
+    """
+    Check the seller of a Playdeck Market listing, whose agent number `token_id` the API's own registry record gives
+    (agent/market.py, seller_of), at the market door whose 402 is `accepted` and asks to be paid at `pay_to`.
+
+    The door is the gate's host, never the seller's, so the card rule of `check` cannot hold there. What ties the price
+    to the seller instead: the API named the listing's seller from its own record, and Concordium says that agent is
+    Active and paid at exactly `pay_to`. A badge the 402 names must be that agent's. Anything else is refused; a
+    registry that does not answer leaves it unverified, for the owner's rule to decide.
+    """
+    badge = _claimed_badge(accepted)
+    try:
+        agent = service.call("agent_of", token_id=token_id)
+    except service.RegistryError as error:
+        logger.warning("[sellers] the registry could not check market seller %s: %s", token_id, error)
+        return _unverified("Concordium's Agent Registry did not answer, so the seller could not be checked", badge)
+    if not isinstance(agent, dict) or agent.get("token_id") is None or str(agent["token_id"]) != str(token_id):
+        return SellerCheck("refused", f"the market's seller, agent #{token_id}, is not in Concordium's Agent Registry", badge)
+    own_badge = agent.get("token_address")
+    if badge is not None and own_badge and badge != own_badge:
+        return SellerCheck("refused", f"the market door names agent {badge}, but the listing's seller is agent {own_badge}", badge, str(token_id))
+    named = own_badge or badge or f"#{token_id}"
+    if agent.get("status") != "Active":
+        return SellerCheck("refused", f"agent {named} is {str(agent.get('status') or 'not active').lower()} on Concordium", own_badge, str(token_id))
+    wallet = agent.get("agent_wallet")
+    if wallet != pay_to:
+        return SellerCheck("refused", f"the market door asks to be paid at {pay_to}, but agent {named} is paid at {wallet or 'no account'} on Concordium", own_badge, str(token_id))
+    return SellerCheck("verified", f"{pay_to} is the registered wallet of agent {named}, the listing's seller, active on Concordium", own_badge, str(token_id))
+
+
 # ── Being paid: the persona's own wallet on chain ────────────────────
 
 _wallets: dict[str, tuple[float, str | None]] = {}

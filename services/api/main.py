@@ -77,6 +77,7 @@ from api.agent_browser import router as agent_browser_router
 from api.agent_channels import router as agent_channels_router
 from api.agent_activity import router as agent_activity_router
 from api.agent_workflows import router as agent_workflows_router
+from api.market import router as market_router
 from api.channel_events import internal_router as channel_events_internal_router
 
 # ─────────────────────────────────────────────────────────────────────
@@ -248,6 +249,7 @@ app.include_router(agent_browser_router, prefix="/api/agent", tags=["Agent body"
 app.include_router(agent_channels_router, prefix="/api/agent", tags=["Agent body"])
 app.include_router(agent_activity_router, prefix="/api/agent", tags=["Agent body"])
 app.include_router(agent_workflows_router, prefix="/api/agent", tags=["Agent body"])
+app.include_router(market_router, prefix="/api/market", tags=["Market"])
 # Not under /api: this is the path the agents' body (services/agents) calls, with a service key. The hosted API
 # Worker passes every path to the container; a proxy that passes only /api/* does not reach it.
 app.include_router(agent_body_internal_router, prefix="/internal/agents", tags=["Agent body"])

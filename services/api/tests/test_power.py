@@ -438,3 +438,40 @@ def test_the_wait_for_the_chain_leaves_the_api_time_to_wake_inside_the_bodys_wai
     # The hosted API took more than 5 s to answer from asleep (services/agents-s0/RESULTS.md, last section). Whatever
     # the body allows beyond the chain read is what waking, the database reads and the trip have between them.
     assert _body_timeout_seconds() - power._WAIT_FOR_CHAIN_SECONDS > 5
+
+
+class TestOwnerProved:
+    """power.owner_proved: one fact the owner holds a fresh proof of, under the same rules as the adult proof."""
+
+    def _proved(self, database: _Database, fact: str, entry: dict | None, *proofs: dict) -> bool:
+        database.tables["persona_concordium"] = [] if entry is None else [entry]
+        database.tables["owner_proofs"] = list(proofs)
+        return power.owner_proved(USER, fact, now=NOW)
+
+    def test_a_fresh_eu_residence_proof_holds(self, database):
+        assert self._proved(database, "eu-residence", _entry(), _proof(proves=["eu-residence"]))
+
+    def test_an_adult_proof_is_not_an_eu_one(self, database):
+        assert not self._proved(database, "eu-residence", _entry(), _proof())
+
+    @pytest.mark.parametrize(
+        ("entry", "proof"),
+        [
+            (None, _proof(proves=["eu-residence"])),
+            (_entry("revoked"), _proof(proves=["eu-residence"])),
+            (_entry(), _proof(days_old=91, proves=["eu-residence"])),
+            (_entry(), _proof(proves=["eu-residence"], badge=OTHER_BADGE)),
+            (_entry(), _proof(proves=["eu-residence"], owner_account=STRANGER)),
+        ],
+    )
+    def test_a_proof_that_does_not_match_or_is_stale_does_not_hold(self, database, entry, proof):
+        assert not self._proved(database, "eu-residence", entry, proof)
+
+    def test_a_read_that_fails_does_not_hold(self, database):
+        database.tables["persona_concordium"] = [_entry()]
+        database.failing["owner_proofs"] = RuntimeError("down")
+        assert not power.owner_proved(USER, "eu-residence", now=NOW)
+
+    def test_a_fact_no_owner_proves_is_a_mistake(self, database):
+        with pytest.raises(ValueError):
+            power.owner_proved(USER, "lives-on-mars", now=NOW)

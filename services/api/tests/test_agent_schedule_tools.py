@@ -220,9 +220,9 @@ def test_the_tools_are_offered_only_where_a_body_is_configured(monkeypatch):
 
 
 def test_the_tools_are_the_owner_turn_tools_and_no_external_allowlist_offers_them():
-    from mcp.tools import workflows
+    from mcp.tools import market, workflows
 
-    assert orchestrator.OWNER_TURN_TOOLS == frozenset(schedules.TOOLS) | frozenset(workflows.TOOLS)
+    assert orchestrator.OWNER_TURN_TOOLS == frozenset(schedules.TOOLS) | frozenset(workflows.TOOLS) | frozenset(market.TOOLS)
     everything = {key: True for key in orchestrator.EXTERNAL_PERMISSION_GATES}
     reachable = orchestrator._allowed_external_tools(everything, is_group_context=True)
     reachable |= orchestrator.APPROVAL_REQUIRED_TOOLS

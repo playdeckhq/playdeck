@@ -44,6 +44,11 @@ only for an unknown agent, so a workflow that is not there is its 409 workflow_n
 
 command_output reads what a running command has printed so far (run_command's live terminal), and browser_screenshot
 the picture of the page the agent's browser is on.
+
+The market calls (market_listings, market_listing, create_listing, update_listing, delete_listing, add_listing_photo,
+delete_listing_photo, own_listings, create_deal, update_deal, get_deal, buyer_deals, seller_deals, listing_file) reach
+the listings and deals the body keeps (MARKET-SPEC.md, sections 1 and 4). The body is the source of truth for both and
+enforces the listing's status rules; money is checked on the chain by api/market.py, never taken from the body.
 """
 
 from __future__ import annotations
@@ -52,6 +57,7 @@ import hashlib
 import re
 import uuid
 from typing import NoReturn
+from urllib.parse import quote
 
 import httpx
 
@@ -591,6 +597,530 @@ def _workflow(answer: dict, asked: str) -> dict:
     return answer
 
 
+# ── The market ───────────────────────────────────────────────────────
+# The limits of MARKET-SPEC.md (section 1, as section 7 changed it: digital first), as the body checks them. Checked
+# here too, so a listing the body would refuse for its form is never sent.
+
+# digital: a ready file, bought at once over x402. commission: custom digital work, paid into escrow, delivered later.
+LISTING_KINDS = ("digital", "commission")
+LISTING_CATEGORIES = (
+    "data", "reports", "design", "templates", "code", "media", "courses", "agent-services", "games", "passes", "other",
+)
+# Paid per answer from the seller's agent: the one digital category with no file to hand over.
+ANSWER_CATEGORY = "agent-services"
+# A listing limited to buyers whose owner holds a fresh proof of living in this region.
+LISTING_REGIONS = ("EU",)
+LISTING_STATUSES = ("active", "reserved", "sold", "withdrawn")
+# The statuses an owner may set by hand; the others follow the deal rules, which the body enforces.
+OWNER_LISTING_STATUSES = ("active", "withdrawn")
+DEAL_STATUSES = (
+    "offered", "countered", "accepted", "declined", "funded", "delivered", "released", "refunded", "paid", "cancelled",
+)
+MIN_TITLE_CHARS = 3
+MAX_TITLE_CHARS = 80
+MAX_DESCRIPTION_CHARS = 2000
+MAX_LOCATION_CHARS = 60
+MAX_FILE_PATH_CHARS = 1024
+MAX_OFFER_NOTE_CHARS = 500
+MAX_PHOTO_BYTES = 5 * 1024 * 1024
+PHOTO_TYPES = ("image/jpeg", "image/png", "image/webp")
+MAX_MARKET_PAGE = 50
+# 100,000 CCD in micro CCD (1 CCD = 1,000,000), the most one listing may ask.
+MAX_PRICE_MICRO_CCD = 100_000 * 1_000_000
+# A digital file is handed to its buyer through the API. Far bigger than this is not a market file.
+MAX_FILE_BYTES = 50 * 1024 * 1024
+# A commission's delivered file, as the body takes it in one request (MARKET-SPEC.md, section 7).
+MAX_DELIVERY_BYTES = 25 * 1024 * 1024
+MAX_DELIVERY_NAME_CHARS = 120
+# Matches one character a delivered file's name may not hold in the body: anything but letters, digits, ".", "_", "-"
+# and space (its PATH_SEGMENT rule). Each is replaced by "_".
+_DELIVERY_NAME_UNSAFE = re.compile(r"[^A-Za-z0-9._\- ]")
+# A delivery is copied from the seller agent's computer before the body answers: a 25 MB file, plus waking it.
+_DELIVERY_WAIT_SECONDS = 120.0
+_FILE_WAIT_SECONDS = 30.0
+# A photo upload carries up to 5 MB to the body, which writes it to R2 before it answers.
+_PHOTO_WAIT_SECONDS = 20.0
+# The ids the body makes: a prefix and 16 lower-case hex digits (used with fullmatch). Nothing that matches can leave
+# its path segment.
+_LISTING_ID = re.compile(r"lst_[0-9a-f]{16}")
+_DEAL_ID = re.compile(r"dl_[0-9a-f]{16}")
+_PHOTO_ID = re.compile(r"ph_[0-9a-f]{16}")
+# Matches a price as the market keeps it: a whole number of micro CCD in decimal digits, no sign, no leading zero.
+_MICRO_CCD = re.compile(r"[1-9][0-9]{0,17}")
+
+
+def listing_ref(listing_id: object) -> str:
+    """A listing's id in the one form the body makes it. Raises ValueError for anything else."""
+    if not isinstance(listing_id, str) or not _LISTING_ID.fullmatch(listing_id):
+        raise ValueError("not a listing id")
+    return listing_id
+
+
+def deal_ref(deal_id: object) -> str:
+    """A deal's id in the one form the body makes it. Raises ValueError for anything else."""
+    if not isinstance(deal_id, str) or not _DEAL_ID.fullmatch(deal_id):
+        raise ValueError("not a deal id")
+    return deal_id
+
+
+def photo_ref(photo_id: object) -> str:
+    """A photo's id in the one form the body makes it. Raises ValueError for anything else."""
+    if not isinstance(photo_id, str) or not _PHOTO_ID.fullmatch(photo_id):
+        raise ValueError("not a photo id")
+    return photo_id
+
+
+def micro_ccd(value: object) -> str:
+    """
+    A price as the market keeps it: a string of a whole number of micro CCD, above 0 and at most 100,000 CCD. Raises
+    ValueError for anything else, a float or a bool included: money is never a float here.
+    """
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        raise ValueError("a price is a whole number of micro CCD")
+    text = str(value)
+    if not _MICRO_CCD.fullmatch(text) or int(text) > MAX_PRICE_MICRO_CCD:
+        raise ValueError("a price is above 0 and at most 100000 CCD")
+    return text
+
+
+def listing_fields(fields: object, *, partial: bool = False) -> dict:
+    """
+    A new listing (or, with `partial`, a change to one) in the form the body takes. Raises ValueError naming the rule,
+    never the text that broke it. Unknown keys are refused, so nothing the owner did not mean reaches the body.
+    """
+    if not isinstance(fields, dict):
+        raise ValueError("a listing is an object")
+    allowed = {"title", "description", "kind", "category", "price_micro_ccd", "adult_only", "region_only", "location", "file_path"}
+    if partial:
+        allowed |= {"status"}
+    unknown = set(fields) - allowed
+    if unknown:
+        raise ValueError(f"a listing has no field {sorted(unknown)[0]}")
+    checks = {
+        "title": _listing_title,
+        "description": _listing_description,
+        "kind": _one_of(LISTING_KINDS, "kind"),
+        "category": _one_of(LISTING_CATEGORIES, "category"),
+        "price_micro_ccd": micro_ccd,
+        "adult_only": _flag,
+        "region_only": _region,
+        "location": _listing_location,
+        "file_path": _file_path,
+        "status": _one_of(OWNER_LISTING_STATUSES, "status"),
+    }
+    checked = {key: checks[key](value) for key, value in fields.items()}
+    if partial:
+        if not checked:
+            raise ValueError("a change names at least one field")
+        return checked
+    for required in ("title", "kind", "category", "price_micro_ccd"):
+        if required not in checked:
+            raise ValueError(f"a listing needs a {required}")
+    checked.setdefault("description", "")
+    checked.setdefault("adult_only", False)
+    checked.setdefault("region_only", None)
+    # Nothing on the market is shipped or picked up any more (section 7): a location is never sent.
+    if checked.get("location"):
+        raise ValueError("a listing has no location")
+    checked.pop("location", None)
+    if checked["kind"] == "digital":
+        if not checked.get("file_path") and checked["category"] != ANSWER_CATEGORY:
+            raise ValueError("a digital listing needs the file to sell, from the agent's workspace")
+    elif checked.get("file_path"):
+        raise ValueError("a commission has no file yet: it is made after the sale and delivered then")
+    return checked
+
+
+def _region(value: object) -> str | None:
+    if value is None:
+        return None
+    if value not in LISTING_REGIONS:
+        raise ValueError(f"region_only is one of {', '.join(LISTING_REGIONS)}, or null")
+    return str(value)
+
+
+def delivery_name(value: object) -> str:
+    """
+    A delivered file's name in the form the body keeps it: one path segment of letters, digits, ".", "_", "-" and
+    space, at most 120 characters. Other characters become "_"; a name with nothing left is refused (ValueError).
+    """
+    if not isinstance(value, str):
+        raise ValueError("a file has a name")
+    base = value.replace("\\", "/").rsplit("/", 1)[-1]
+    name = _DELIVERY_NAME_UNSAFE.sub("_", base).strip()[:MAX_DELIVERY_NAME_CHARS].strip()
+    if not name or name in (".", "..") or not name.strip("._ "):
+        raise ValueError("a file has a name")
+    return name
+
+
+def _listing_title(value: object) -> str:
+    if not isinstance(value, str):
+        raise ValueError("the title is text")
+    text = " ".join(value.split())
+    _utf8(text)
+    if not MIN_TITLE_CHARS <= len(text) <= MAX_TITLE_CHARS:
+        raise ValueError(f"the title is {MIN_TITLE_CHARS} to {MAX_TITLE_CHARS} characters")
+    return text
+
+
+def _listing_description(value: object) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str) or "\0" in value:
+        raise ValueError("the description is text")
+    text = value.strip()
+    _utf8(text)
+    if len(text) > MAX_DESCRIPTION_CHARS:
+        raise ValueError(f"the description is at most {MAX_DESCRIPTION_CHARS} characters")
+    return text
+
+
+def _listing_location(value: object) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("the location is text")
+    text = " ".join(value.split())
+    _utf8(text)
+    if len(text) > MAX_LOCATION_CHARS:
+        raise ValueError(f"the location is at most {MAX_LOCATION_CHARS} characters")
+    return text or None
+
+
+def _file_path(value: object) -> str:
+    if not isinstance(value, str) or not value.strip() or "\0" in value:
+        raise ValueError("the file is a path in the agent's workspace")
+    text = value.strip()
+    _utf8(text)
+    if len(text) > MAX_FILE_PATH_CHARS:
+        raise ValueError(f"the file's path is at most {MAX_FILE_PATH_CHARS} characters")
+    return text
+
+
+def _flag(value: object) -> bool:
+    if not isinstance(value, bool):
+        raise ValueError("adult_only is true or false")
+    return value
+
+
+def _one_of(choices: tuple[str, ...], field: str):
+    def check(value: object) -> str:
+        if not isinstance(value, str) or value not in choices:
+            raise ValueError(f"{field} is one of {', '.join(choices)}")
+        return value
+
+    return check
+
+
+def offer_note(value: object) -> str:
+    """An offer's note: one line of plain text, at most 500 characters, empty when there is none."""
+    if value is None:
+        return ""
+    if not isinstance(value, str) or "\0" in value:
+        raise ValueError("the note is text")
+    text = " ".join(value.split())
+    _utf8(text)
+    if len(text) > MAX_OFFER_NOTE_CHARS:
+        raise ValueError(f"the note is at most {MAX_OFFER_NOTE_CHARS} characters")
+    return text
+
+
+def market_listings(
+    *,
+    q: str | None = None,
+    category: str | None = None,
+    kind: str | None = None,
+    max_price_micro_ccd: str | None = None,
+    cursor: str | None = None,
+    limit: int = 20,
+) -> dict:
+    """
+    The public market: active listings of live sellers at level verified or facts, as the body serves them to anyone.
+    Returns {"listings": [...], "cursor": str | None}.
+    """
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_MARKET_PAGE:
+        raise ValueError(f"limit must be a whole number from 1 to {MAX_MARKET_PAGE}")
+    query: dict[str, str] = {"limit": str(limit)}
+    if q:
+        query["q"] = q[:200]
+    if category is not None:
+        query["category"] = _one_of(LISTING_CATEGORIES, "category")(category)
+    if kind is not None:
+        query["kind"] = _one_of(LISTING_KINDS, "kind")(kind)
+    if max_price_micro_ccd is not None:
+        query["max_price"] = micro_ccd(max_price_micro_ccd)
+    if cursor:
+        query["cursor"] = cursor[:200]
+    asked = "list the market"
+    path = "/market/listings?" + str(httpx.QueryParams(query))
+    answer = _market_answer(_send("GET", path), asked)
+    listings, following = answer.get("listings"), answer.get("cursor")
+    if not isinstance(listings, list) or not all(_is_listing(item) for item in listings):
+        raise BodyUnavailable(f"The agents' body answered without a list of listings when asked to {asked}.")
+    return {"listings": listings, "cursor": following if isinstance(following, str) and following else None}
+
+
+def market_listing(listing_id: str) -> dict | None:
+    """One public listing, or None when the body shows none by that id (withdrawn, or its seller is off)."""
+    asked = "read a listing"
+    response = _send("GET", f"/market/listings/{listing_ref(listing_id)}")
+    if response.status_code == 404:
+        return None
+    return _market_object(_market_answer(response, asked), "listing", _is_listing, asked)
+
+
+def internal_listing(listing_id: str) -> dict | None:
+    """
+    One listing in any status, or None when the body has none by that id. Its `seller` also carries the seller agent's
+    `user_id` from the body's directory and whether the seller is `visible` on the market right now (live, not stopped,
+    at level verified or facts): the facts the API checks before money moves.
+    """
+    asked = "read a listing"
+    response = _send("GET", f"/internal/market/listings/{listing_ref(listing_id)}")
+    if response.status_code == 404:
+        return None
+    return _market_object(_market_answer(response, asked), "listing", _is_listing, asked)
+
+
+def own_listings(name: str) -> list[dict]:
+    """Every listing of the agent `name`, in every status."""
+    asked = f"list {name}'s listings"
+    answer = _market_answer(_send("GET", f"/internal/agents/{_segment(name)}/market/listings"), asked)
+    listings = answer.get("listings")
+    if not isinstance(listings, list) or not all(_is_listing(item) for item in listings):
+        raise BodyUnavailable(f"The agents' body answered without a list of listings when asked to {asked}.")
+    return listings
+
+
+def create_listing(name: str, fields: dict) -> dict:
+    """Put one listing up for the agent `name`. `fields` as listing_fields checks them. Returns the listing."""
+    payload = listing_fields(fields)
+    asked = f"make a listing for {name}"
+    path = f"/internal/agents/{_segment(name)}/market/listings"
+    return _market_object(_market_answer(_send("POST", path, payload), asked), "listing", _is_listing, asked)
+
+
+def update_listing(name: str, listing_id: str, changes: dict) -> dict:
+    """Change one listing of the agent `name`: any of its fields, or status "withdrawn" or "active". Returns it."""
+    payload = listing_fields(changes, partial=True)
+    asked = f"change a listing of {name}"
+    path = f"/internal/agents/{_segment(name)}/market/listings/{listing_ref(listing_id)}"
+    return _market_object(_market_answer(_send("PATCH", path, payload), asked), "listing", _is_listing, asked)
+
+
+def delete_listing(name: str, listing_id: str) -> bool:
+    """Remove one listing of the agent `name`. False when it was not there, so asking twice is safe."""
+    asked = f"remove a listing of {name}"
+    path = f"/internal/agents/{_segment(name)}/market/listings/{listing_ref(listing_id)}"
+    try:
+        answer = _market_answer(_send("DELETE", path), asked)
+    except BodyRefused as refused:
+        if refused.status == 404:
+            return False
+        raise
+    # The body answers {"id", "deleted": true}; "removed" is read too, as its other delete routes write it.
+    deleted = answer.get("deleted", answer.get("removed"))
+    if not isinstance(deleted, bool):
+        raise BodyUnavailable(f"The agents' body did not say whether it removed it when asked to {asked}.")
+    return deleted
+
+
+def add_listing_photo(name: str, listing_id: str, content: bytes, content_type: str) -> str:
+    """Add one photo to a listing of the agent `name`. Returns the photo's id."""
+    kind = content_type.split(";")[0].strip().lower() if isinstance(content_type, str) else ""
+    if kind not in PHOTO_TYPES:
+        raise ValueError("a photo is a JPEG, PNG or WebP image")
+    if not isinstance(content, bytes) or not content or len(content) > MAX_PHOTO_BYTES:
+        raise ValueError(f"a photo is at most {MAX_PHOTO_BYTES // (1024 * 1024)} MB")
+    asked = f"add a photo to a listing of {name}"
+    path = f"/internal/agents/{_segment(name)}/market/listings/{listing_ref(listing_id)}/photos"
+    response = _send("POST", path, timeout=_PHOTO_WAIT_SECONDS, content=content, content_type=kind)
+    photo_id = _market_answer(response, asked).get("photo_id")
+    if not isinstance(photo_id, str) or not _PHOTO_ID.fullmatch(photo_id):
+        raise BodyUnavailable(f"The agents' body answered without the photo's id when asked to {asked}.")
+    return photo_id
+
+
+def delete_listing_photo(name: str, listing_id: str, photo_id: str) -> bool:
+    """Remove one photo from a listing of the agent `name`. False when it was not there."""
+    asked = f"remove a photo of {name}'s listing"
+    path = f"/internal/agents/{_segment(name)}/market/listings/{listing_ref(listing_id)}/photos/{photo_ref(photo_id)}"
+    return _removed(_market_answer(_send("DELETE", path), asked), asked)
+
+
+def create_deal(fields: dict) -> dict:
+    """
+    Open one deal: {listing_id, buyer_user_id, buyer_agent, kind, amount_micro_ccd, status, offers}. The body moves the
+    listing as the status says (accepted reserves it). Returns the deal.
+    """
+    asked = "open a deal"
+    return _market_object(_market_answer(_send("POST", "/internal/market/deals", fields), asked), "deal", _is_deal, asked)
+
+
+def update_deal(deal_id: str, changes: dict) -> dict:
+    """Change one deal: status, an offer to append, escrow, payment or delivery. Returns the deal as it now stands."""
+    asked = "change a deal"
+    path = f"/internal/market/deals/{deal_ref(deal_id)}"
+    return _market_object(_market_answer(_send("PATCH", path, changes), asked), "deal", _is_deal, asked)
+
+
+def get_deal(deal_id: str) -> dict | None:
+    """One deal, or None when the body holds none by that id."""
+    asked = "read a deal"
+    response = _send("GET", f"/internal/market/deals/{deal_ref(deal_id)}")
+    if response.status_code == 404:
+        return None
+    return _market_object(_market_answer(response, asked), "deal", _is_deal, asked)
+
+
+def buyer_deals(user_id: str) -> list[dict]:
+    """Every deal this user is the buyer in, newest first as the body keeps them."""
+    asked = "list a buyer's deals"
+    path = "/internal/market/deals?" + str(httpx.QueryParams({"buyer_user_id": _user(user_id)}))
+    return _deals(_market_answer(_send("GET", path), asked), asked)
+
+
+def seller_deals(name: str) -> list[dict]:
+    """Every deal the agent `name` is the seller in."""
+    asked = f"list {name}'s sales"
+    return _deals(_market_answer(_send("GET", f"/internal/agents/{_segment(name)}/market/deals"), asked), asked)
+
+
+def listing_file(name: str, listing_id: str) -> tuple[bytes, str | None]:
+    """The digital file of a listing of the agent `name`, with its content type when the body names one."""
+    asked = f"read the file of {name}'s listing"
+    path = f"/internal/agents/{_segment(name)}/market/files/{listing_ref(listing_id)}"
+    response = _send("GET", path, timeout=_FILE_WAIT_SECONDS)
+    if not 200 <= response.status_code < 300:
+        _market_answer(response, asked)
+        raise BodyUnavailable(f"The agents' body answered {response.status_code} when asked to {asked}.")
+    if len(response.content) > MAX_FILE_BYTES:
+        raise BodyUnavailable(f"The agents' body answered with too big a file when asked to {asked}.")
+    content_type = response.headers.get("content-type")
+    return response.content, content_type
+
+
+def deliver_file(deal_id: str, name: str, content: bytes) -> dict:
+    """
+    Hand over a commission's file: the body keeps it for the buyer and moves the deal to delivered. A file sent again
+    replaces the first. Returns the deal.
+    """
+    asked = "deliver a commission"
+    if not content or len(content) > MAX_DELIVERY_BYTES:
+        raise ValueError(f"a delivered file is 1 byte to {MAX_DELIVERY_BYTES // (1024 * 1024)} MB")
+    path = f"/internal/market/deals/{deal_ref(deal_id)}/delivery"
+    response = _send(
+        "PUT",
+        path,
+        timeout=_DELIVERY_WAIT_SECONDS,
+        content=content,
+        content_type="application/octet-stream",
+        # The body reads the name URI-decoded; percent-encoding keeps any character from breaking the header.
+        headers={"X-File-Name": quote(delivery_name(name), safe="")},
+    )
+    return _market_object(_market_answer(response, asked), "deal", _is_deal, asked)
+
+
+def workspace_path(value: object) -> str:
+    """A file in an agent's workspace, as the market takes it. Raises ValueError for anything else."""
+    return _file_path(value)
+
+
+def deliver_from_workspace(deal_id: str, file_path: object) -> dict:
+    """Hand over a commission's file from the seller agent's workspace; the body copies it off the agent's computer."""
+    asked = "deliver a commission from the agent's workspace"
+    path = f"/internal/market/deals/{deal_ref(deal_id)}/delivery/from-workspace"
+    response = _send("POST", path, {"file_path": _file_path(file_path)}, timeout=_DELIVERY_WAIT_SECONDS)
+    _raise_computer_refusal(response, asked)
+    return _market_object(_market_answer(response, asked), "deal", _is_deal, asked)
+
+
+# What the agent's computer, not the body, failed at while a file was copied off it: the body is up and says why, so
+# the owner is told that, not that Playdeck is down.
+_COMPUTER_REFUSALS = {502: "file_unreadable", 503: "computer_unavailable"}
+
+
+def _raise_computer_refusal(response: httpx.Response, asked: str) -> None:
+    expected = _COMPUTER_REFUSALS.get(response.status_code)
+    if expected is None:
+        return
+    try:
+        answer = response.json()
+    except ValueError:
+        return
+    if isinstance(answer, dict) and answer.get("error") == expected:
+        raise BodyRefused(response.status_code, expected, answer, asked)
+
+
+def delivered_file(deal_id: str) -> tuple[bytes, str | None]:
+    """A commission's delivered file, with its content type when the body names one."""
+    asked = "read a commission's delivered file"
+    response = _send("GET", f"/internal/market/deals/{deal_ref(deal_id)}/delivery", timeout=_FILE_WAIT_SECONDS)
+    if not 200 <= response.status_code < 300:
+        _market_answer(response, asked)
+        raise BodyUnavailable(f"The agents' body answered {response.status_code} when asked to {asked}.")
+    if len(response.content) > MAX_DELIVERY_BYTES:
+        raise BodyUnavailable(f"The agents' body answered with too big a file when asked to {asked}.")
+    return response.content, response.headers.get("content-type")
+
+
+def _is_listing(value: object) -> bool:
+    return isinstance(value, dict) and isinstance(value.get("id"), str) and isinstance(value.get("agent"), str)
+
+
+def _is_deal(value: object) -> bool:
+    return isinstance(value, dict) and isinstance(value.get("id"), str) and isinstance(value.get("listing_id"), str)
+
+
+def _market_object(answer: dict, key: str, valid, asked: str) -> dict:
+    """
+    The listing or deal in the body's answer. MARKET-SPEC.md says a route answers "→ listing", which a body may write
+    bare or under the object's name ({"listing": {...}}), as its schedule routes do; both are read, nothing else is.
+    """
+    inner = answer.get(key)
+    found = inner if isinstance(inner, dict) else answer
+    if not valid(found):
+        raise BodyUnavailable(f"The agents' body answered without the {key} when asked to {asked}.")
+    return found
+
+
+# The statuses the market routes refuse with beyond the body's usual ones: 413 for a photo or file too big, 415 for a
+# photo that is not the image it says.
+_MARKET_REFUSAL_STATUSES = frozenset({413, 415})
+
+
+def _market_answer(response: httpx.Response, asked: str) -> dict:
+    """
+    _answer, for the market routes. Their 404 names what is missing ({"error": "listing_not_found"}, "deal_not_found",
+    "photo_not_found"); only the body's empty 404 means there is no such agent. 413 and 415 are refusals there too.
+    """
+    if response.status_code == 404 or response.status_code in _MARKET_REFUSAL_STATUSES:
+        try:
+            answer = response.json()
+        except ValueError:
+            answer = None
+        code = answer.get("error") if isinstance(answer, dict) else None
+        if isinstance(code, str) and code and isinstance(answer, dict):
+            raise BodyRefused(response.status_code, code, answer, asked)
+        if response.status_code != 404:
+            raise BodyUnavailable(f"The agents' body answered {response.status_code} without a reason when asked to {asked}.")
+    return _answer(response, asked)
+
+
+def _deals(answer: dict, asked: str) -> list[dict]:
+    deals = answer.get("deals")
+    if not isinstance(deals, list) or not all(_is_deal(item) for item in deals):
+        raise BodyUnavailable(f"The agents' body answered without a list of deals when asked to {asked}.")
+    return deals
+
+
+def _removed(answer: dict, asked: str) -> bool:
+    removed = answer.get("removed")
+    if not isinstance(removed, bool):
+        raise BodyUnavailable(f"The agents' body did not say whether it removed it when asked to {asked}.")
+    return removed
+
+
 # ── The agent's browser picture ──────────────────────────────────────
 
 
@@ -895,18 +1425,34 @@ def _exec_answer(answer: dict, cmd: str, asked: str) -> dict:
 
 
 def _send(
-    method: str, path: str, payload: dict | None = None, *, timeout: float | httpx.Timeout = _TIMEOUT_SECONDS
+    method: str,
+    path: str,
+    payload: dict | None = None,
+    *,
+    timeout: float | httpx.Timeout = _TIMEOUT_SECONDS,
+    content: bytes | None = None,
+    content_type: str | None = None,
+    headers: dict[str, str] | None = None,
 ) -> httpx.Response:
+    """
+    One call to the body. `content` sends raw bytes of `content_type` in place of a JSON payload (a photo, a delivered
+    file); `headers` adds to the call's own.
+    """
     if not configured():
         raise BodyUnavailable("No agents' body is configured here (AGENTS_BODY_URL and AGENTS_BODY_KEY).")
+    headers = {**(headers or {}), "Authorization": f"Bearer {config.AGENTS_BODY_KEY}"}
+    extra: dict = {"json": payload}
+    if content is not None:
+        headers["Content-Type"] = content_type or "application/octet-stream"
+        extra = {"content": content}
     try:
         return httpx.request(
             method,
             f"{config.AGENTS_BODY_URL.rstrip('/')}{path}",
-            headers={"Authorization": f"Bearer {config.AGENTS_BODY_KEY}"},
-            json=payload,
+            headers=headers,
             timeout=timeout,
             follow_redirects=False,
+            **extra,
         )
     except httpx.HTTPError as error:
         raise BodyUnavailable(f"The agents' body could not be reached ({type(error).__name__}).") from error

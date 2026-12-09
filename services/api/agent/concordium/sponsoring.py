@@ -1,5 +1,6 @@
 """
-Playdeck pays the fee for an owner's registry calls (sponsored transactions, Concordium protocol 10).
+Playdeck pays the fee for an owner's registry calls, and for the escrow calls of Playdeck Market (sponsored
+transactions, Concordium protocol 10).
 
 The owner signs each call in their own wallet and stays its sender, so the chain shows them as the accountable
 owner; Playdeck's gateway co-signs as sponsor and pays the fee, so the owner can hold 0 CCD. The gateway decides
@@ -80,6 +81,21 @@ def sponsor(user_id: str, owner: str, call: dict) -> dict:
         raise registration.RegistrationError("Only the account that owns this agent can send its registry calls.")
     if not _owner_call(call):
         return {"sponsored": False, "reason": "Playdeck pays the fee only for your agent's registry calls."}
+    return _co_signed(user_id, owner, call)
+
+
+def sponsor_escrow(user_id: str, sender: str, call: dict) -> dict:
+    """
+    Ask the gateway to co-sign one Playdeck Market escrow call (open, release or refund) for `sender` to sign in their
+    own wallet. The caller (api/market.py) built `call` from the deal itself, so the browser cannot change the amount,
+    the seller or the escrow id; the gateway's dry run, as `sender`, is what tells whether the contract takes it. Only
+    `open` carries CCD, the buyer's own. Same answer as `sponsor`.
+    """
+    registration.account_bytes(sender)
+    return _co_signed(user_id, sender, call)
+
+
+def _co_signed(user_id: str, owner: str, call: dict) -> dict:
     base = config.CONCORDIUM_GATEWAY_URL.rstrip("/")
     if not base or not config.CONCORDIUM_GATE_KEY:
         return {"sponsored": False, "reason": "This server has no fee payer set up."}

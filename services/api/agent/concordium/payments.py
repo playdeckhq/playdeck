@@ -251,10 +251,12 @@ def _json_body(body: object) -> str | None:
     return text
 
 
-def buy(user_id: str, url: str, run=_run, body: dict | None = None) -> dict:
+def buy(user_id: str, url: str, run=_run, body: dict | None = None, seller_token_id: str | None = None) -> dict:
     """
     Fetch `url` for this user's persona, paying the seller when it asks and the owner allows it. With `body`, the
-    request is a POST of that JSON object, as for a seller that prices a question asked in the body.
+    request is a POST of that JSON object, as for a seller that prices a question asked in the body. With
+    `seller_token_id`, the caller already knows from its own records which registry agent sells here (a Playdeck Market
+    listing's seller): the payee is checked against that agent's wallet (sellers.check_listed) instead of the card rule.
 
     Returns {"status", "body", "price", "paid"}: `paid` is None when the seller asked for
     nothing, else the transaction and the amount. Raises ApprovalNeeded when the owner has to tap
@@ -279,7 +281,10 @@ def buy(user_id: str, url: str, run=_run, body: dict | None = None) -> dict:
         # A purchase is made in the owner's name. Without a verified owner there is no name to make it in.
         raise PaymentError("Your agent needs a verified owner before it can pay anyone.")
     if wallet:
-        return _buy_from_wallet(user_id, url, host, proof, text)
+        return _buy_from_wallet(user_id, url, host, proof, text, seller_token_id)
+    if seller_token_id is not None:
+        # The local paying script checks no seller; a known seller's wallet would go unchecked.
+        raise PaymentError("Only your agent's own account can buy on the market. Nothing was bought.")
     if text is not None:
         # The local paying script only GETs; a body would be dropped, and a different thing bought than was asked.
         raise PaymentError("Only your agent's own account can pay for a request with a body. Nothing was bought.")
@@ -396,7 +401,7 @@ def _ask(url: str, proof, extra: dict | None = None, body: str | None = None) ->
     return answer
 
 
-def _buy_from_wallet(user_id: str, url: str, host: str, proof, body: str | None = None) -> dict:
+def _buy_from_wallet(user_id: str, url: str, host: str, proof, body: str | None = None, seller_token_id: str | None = None) -> dict:
     waiting = budgets.take_paid_result(user_id, url, body)
     if waiting:
         return _bought(waiting, 200, waiting.get("result_body") or "")
@@ -414,7 +419,10 @@ def _buy_from_wallet(user_id: str, url: str, host: str, proof, body: str | None 
     if offer is None:
         raise PaymentError(f"{host} asked to be paid in a way this wallet cannot read. Nothing was paid.")
     # Before the owner is asked anything: is the account in this price the seller's registered wallet on Concordium?
-    seller = sellers.check(url, offer.accepted, offer.payee)
+    if seller_token_id is not None:
+        seller = sellers.check_listed(seller_token_id, offer.accepted, offer.payee)
+    else:
+        seller = sellers.check(url, offer.accepted, offer.payee)
     # A token with an allow list moves only between listed accounts, so the paying account is looked up too.
     payer = vault_client.wallet_address(user_id) if offer.asset != tokens.CCD and tokens.unit_of(offer.asset) else None
     try:

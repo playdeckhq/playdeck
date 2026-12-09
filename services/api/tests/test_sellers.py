@@ -199,3 +199,34 @@ def test_the_wallet_a_persona_is_paid_at_is_read_from_chain_and_kept_briefly(reg
         registry["answers"]["agent_of"] = service.RegistryError("down")
         sellers.forget_wallet("1259")
         sellers.registered_wallet("1259", now=lambda: clock[0])
+
+
+# ── A Playdeck Market listing's seller (check_listed) ─────────────────
+
+
+def test_a_market_seller_paid_at_its_registered_wallet_is_verified_without_the_card_rule(registry):
+    checked = sellers.check_listed("1259", _accepted(), SELLER_WALLET)
+    assert (checked.verdict, checked.badge, checked.token_id) == ("verified", BADGE, "1259")
+    # The market door is the gate's host: no card is read, and the agent is read by the number the API named.
+    assert registry["asked"] == [("agent_of", {"token_id": "1259"})]
+
+
+@pytest.mark.parametrize(
+    ("agent", "accepted", "pay_to"),
+    [
+        (_agent(), _accepted(), IMPOSTOR),
+        (_agent(status="Revoked"), _accepted(), SELLER_WALLET),
+        (_agent(), _accepted(badge="JyP9YKdMU6vqcwZE7jxQa"), SELLER_WALLET),
+        (_agent(token_id=7), _accepted(), SELLER_WALLET),
+        (None, _accepted(), SELLER_WALLET),
+    ],
+)
+def test_a_market_seller_whose_registry_entry_does_not_hold_is_refused(registry, agent, accepted, pay_to):
+    registry["answers"]["agent_of"] = agent
+    assert sellers.check_listed("1259", accepted, pay_to).refused
+
+
+def test_a_market_seller_the_registry_cannot_answer_for_is_unverified(registry):
+    registry["answers"]["agent_of"] = service.RegistryError("down")
+    checked = sellers.check_listed("1259", _accepted(), SELLER_WALLET)
+    assert checked.verdict == "unverified"

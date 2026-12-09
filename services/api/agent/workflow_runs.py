@@ -92,6 +92,15 @@ HELD_TOOLS: frozenset[str] = own_sends.TOOLS | frozenset({
     "append_notion_blocks",
     "draft_gmail_reply",
     "draft_gmail_replies",
+    # The market's tools that publish a listing, make or answer an offer, spend, or hand over work
+    # (mcp/tools/market.py, ACTING_TOOLS).
+    "sell_item",
+    "withdraw_listing",
+    "make_offer",
+    "respond_to_offer",
+    "buy_digital",
+    "start_commission",
+    "deliver_commission",
 }) | frozenset({
     # Writes into the owner's own record: a test run must not leave facts, a brief, todos or a name behind it.
     "remember_this",

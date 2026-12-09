@@ -213,16 +213,35 @@ def _has_agent_id_bind(user_id: str) -> bool:
     return agentid_bind.is_bound(user_id)
 
 
-def _facts_hold(user_id: str, entry: OnChainIdentity, now: datetime) -> bool:
+def owner_proved(user_id: str, fact: str, *, now: datetime | None = None) -> bool:
     """
-    True when the owner's newest checked adult proof for this entry still carries its agent to level 2. Raises
-    _ProofsUnreadable when the proofs cannot be read, so `level_of` and `read_level` each decide what that means.
+    True while this user's live registry entry has a fresh checked proof by its owner of `fact` (one of
+    owner_proof.FACTS), held to the same match and age rules as the adult proof behind level 2. False for no entry, a
+    revoked one, or a read that failed: whatever asks this (an EU-only listing on the market) is closed until it holds.
+    """
+    if fact not in owner_proof.FACTS:
+        raise ValueError(f"not a fact an owner proves: {fact}")
+    try:
+        entry = identity.of_user(user_id)
+        if entry is None or entry.revoked:
+            return False
+        return _facts_hold(user_id, entry, now or datetime.now(timezone.utc), fact=fact)
+    except Exception as error:
+        logger.warning("[power] %s: the owner's %s proof could not be read, so it does not hold: %s", user_id[:8], fact, type(error).__name__)
+        return False
+
+
+def _facts_hold(user_id: str, entry: OnChainIdentity, now: datetime, *, fact: str = _LEVEL_FACT) -> bool:
+    """
+    True when the owner's newest checked proof of `fact` (the adult proof, unless told) for this entry is still fresh;
+    the adult one carries its agent to level 2. Raises _ProofsUnreadable when the proofs cannot be read, so each
+    caller decides what that means.
     """
     # A proof made for another agent, or by an account that no longer owns this one, may be perfectly valid for that
     # agent or that account. It says nothing about who stands behind this one today, so only matching proofs count.
     try:
         proof = owner_proof.newest_checked_for(
-            user_id, network=entry.network, badge=entry.badge, owner_account=entry.owner_account, fact=_LEVEL_FACT
+            user_id, network=entry.network, badge=entry.badge, owner_account=entry.owner_account, fact=fact
         )
     # A missing table is already None there (nobody proved anything yet), so this is a read that really failed.
     except Exception as error:
@@ -233,7 +252,7 @@ def _facts_hold(user_id: str, entry: OnChainIdentity, now: datetime) -> bool:
     # the level, never raise it.
     if proof.get("network") != entry.network or proof.get("badge") != entry.badge or proof.get("owner_account") != entry.owner_account:
         return False
-    if _LEVEL_FACT not in (proof.get("proves") or []):
+    if fact not in (proof.get("proves") or []):
         return False
     proved_at = _moment(proof.get("proved_at"))
     return proved_at is not None and now - proved_at <= _MAX_PROOF_AGE

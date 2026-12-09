@@ -576,6 +576,28 @@ def test_inside_the_no_tap_limit_the_persona_pays_by_the_rule(world):
     assert world["pushed"] == []
 
 
+def test_a_market_purchase_checks_the_payee_against_the_listed_sellers_wallet(world, monkeypatch):
+    _budget(ask_above_micro_ccd=20_000)
+    asked: list[tuple] = []
+    judged: list[sellers.SellerCheck] = []
+
+    def check_listed(token_id, accepted, pay_to):
+        asked.append((token_id, pay_to))
+        return sellers.SellerCheck("verified", "the listing's seller, active on Concordium", "BadgeOfSeller1", token_id)
+
+    monkeypatch.setattr(sellers, "check_listed", check_listed)
+    making = budgets.create_spend_request
+
+    def create_spend_request(*args, **kwargs):
+        judged.append(kwargs["seller"])
+        return making(*args, **kwargs)
+
+    monkeypatch.setattr(budgets, "create_spend_request", create_spend_request)
+    bought = payments.buy(USER, URL, seller_token_id="77")
+    assert bought["paid"]["transaction"] == TX
+    assert asked == [("77", SELLER)] and judged[0].verified and judged[0].token_id == "77"
+
+
 def test_a_free_answer_costs_nothing_and_writes_no_spend(world, monkeypatch):
     _budget()
     monkeypatch.setattr(payments, "_fetch", lambda url, headers, host: httpx.Response(200, text="free", request=httpx.Request("GET", url)))
