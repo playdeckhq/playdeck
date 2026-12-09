@@ -161,7 +161,7 @@ CONCORDIUM_CARD_INDEX_HOURS: str = os.getenv("CONCORDIUM_CARD_INDEX_HOURS", "0")
 CONCORDIUM_GATEWAY_URL: str = os.getenv("CONCORDIUM_GATEWAY_URL", "")
 
 # ── Playdeck Market (MARKET-SPEC.md) ─────────────────────────────────
-# The escrow instance physical items are paid into, as "<index>,<subindex>" (contracts/concordium/escrow, DEPLOYED.md).
+# The escrow instance commissions are paid into, as "<index>,<subindex>" (contracts/concordium/escrow, DEPLOYED.md).
 # Empty switches paying into escrow off: deals can still be made, never funded.
 ESCROW_CONTRACT: str = os.getenv("ESCROW_CONTRACT", "").strip()
 # The gate's public address, where a buyer's agent pays for a digital item over x402 (POST /market/<id>/buy). Public,

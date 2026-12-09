@@ -277,6 +277,7 @@ class _Gate:
             "state": "Funded",
             "delivered_at": None,
             "delivery": None,
+            "disputed_once": False,
         }
 
     def delivered(self, tx: str, escrow_id: int, sha256: str, *, at: int = NOW_MS):
@@ -287,7 +288,7 @@ class _Gate:
     def disputed(self, tx: str, escrow_id: int):
         """The buyer's reject call, final."""
         self.transactions[tx] = {"status": "finalized", "events": [{"type": "disputed", "id": str(escrow_id), "by": BUYER_ACCOUNT}]}
-        self.chain[escrow_id]["state"] = "disputed"
+        self.chain[escrow_id].update(state="disputed", disputed_once=True)
 
 
 @pytest.fixture
@@ -1413,7 +1414,7 @@ class _Approvals:
         assert name in ("pending_approvals", "chat_messages")
         if self.down:
             raise httpx.ConnectError("database down")
-        self._table, self._filters = name, {}
+        self._table, self._filters, self._limit, self._newest_first = name, {}, None, False
         return self
 
     def insert(self, row):
@@ -1427,16 +1428,21 @@ class _Approvals:
         self._filters[column] = value
         return self
 
-    def order(self, *_args, **_kwargs):
+    def order(self, _column, desc=False):
+        self._newest_first = desc
         return self
 
-    def limit(self, _count):
+    def limit(self, count):
+        self._limit = count
         return self
 
     def execute(self):
         if self._table == "chat_messages":
+            # Kept in the order they were written (created_at ascending); ordered and limited as asked.
             found = [row for row in self.chat if all(row.get(key) == value for key, value in self._filters.items())]
-            return type("Answer", (), {"data": found})()
+            if self._newest_first:
+                found = found[::-1]
+            return type("Answer", (), {"data": found[: self._limit] if self._limit is not None else found})()
         return type("Answer", (), {"data": [{"id": f"apv-{len(self.rows)}"}]})()
 
 
@@ -1576,7 +1582,7 @@ def test_the_buyer_rejects_a_delivery_during_the_review_and_the_payment_is_locke
     assert deal["status"] == "disputed" and deal["escrow"]["rejected_tx"] == REJECT_TX
     notes = world["told"]["notes"]
     assert (BUYER, "You rejected the delivery for “Logo made for you”. Payment is locked until the buyer releases it or the seller refunds it") in notes
-    assert any(user == SELLER and line.startswith("The buyer rejected the delivery for “Logo made for you”. Payment is locked") for user, line in notes)
+    assert (SELLER, "The buyer rejected the delivery for “Logo made for you”. You'll be paid when the buyer releases it; deliver a new file in Market, or refund them") in notes
     count = len(notes)
     assert _as(BUYER).post(f"{path}/sent", json={"transaction": REJECT_TX}).status_code == 200 and len(world["told"]["notes"]) == count
     assert _as(BUYER).post(f"{path}/prepare").status_code == 409
@@ -1650,6 +1656,10 @@ def _turn(user_id: str, conversation_id: str, step):
         orchestrator._remember_stranger_words(conversation_id, turn)
 
 
+def _stored(conversation_id: str, actions, *, role: str = "assistant", content: str = "Here is what I found.") -> dict:
+    return {"user_id": BUYER, "conversation_id": conversation_id, "role": role, "content": content, "actions": actions}
+
+
 def _buy_asked(conversation_id: str):
     from agent import orchestrator
 
@@ -1669,9 +1679,9 @@ def test_a_search_in_one_turn_stages_a_buy_in_the_next(world, approvals, monkeyp
 
 def test_after_a_restart_the_stored_history_decides(world, approvals):
     approvals.chat = [
-        {"user_id": BUYER, "conversation_id": "chat-old", "actions": [{"tool": "search_market", "args": {}, "result": {}}]},
-        {"user_id": BUYER, "conversation_id": "chat-plain", "actions": [{"tool": "get_current_time", "args": {}, "result": {}}]},
-        {"user_id": BUYER, "conversation_id": "chat-plain", "actions": None},
+        _stored("chat-old", [{"tool": "search_market", "args": {}, "result": {}}]),
+        _stored("chat-plain", [{"tool": "get_current_time", "args": {}, "result": {}}]),
+        _stored("chat-plain", None),
     ]
     assert _turn(BUYER, "chat-old", lambda: _buy_asked("chat-old"))["status"] == "queued_for_approval"
     assert _turn(BUYER, "chat-plain", lambda: _buy_asked("chat-plain")) is None
@@ -1684,7 +1694,7 @@ def test_a_chat_seen_clean_is_read_again_every_turn(world, approvals):
     # Clean when first seen here...
     assert _turn(BUYER, "chat-shared", lambda: _buy_asked("chat-shared")) is None
     # ...then another container (or this one before a restart) stores a turn that ran a market tool in it.
-    approvals.chat.append({"user_id": BUYER, "conversation_id": "chat-shared", "actions": [{"tool": "my_listings", "args": {}, "result": {}}]})
+    approvals.chat.append(_stored("chat-shared", [{"tool": "my_listings", "args": {}, "result": {}}]))
     assert _turn(BUYER, "chat-shared", lambda: _buy_asked("chat-shared"))["status"] == "queued_for_approval"
 
 
@@ -1728,3 +1738,87 @@ def test_every_market_tool_that_shows_a_listing_or_a_deal_marks_the_conversation
         assert answer["status"] == "done", (name, answer)
         # The next turn in that chat starts marked.
         assert _turn(user_id, f"walk-{name}", market.stranger_words_in_this_turn) is True, name
+
+
+def test_the_mark_reads_exactly_the_messages_the_history_is_rebuilt_from(world, approvals):
+    from agent import orchestrator
+
+    window = orchestrator._HISTORY_WINDOW
+    total = window + 1
+    searched = [{"tool": "search_market", "args": {}, "result": {}}]
+
+    def chat_with_search_at(position: int, conversation_id: str) -> None:
+        for index in range(total):
+            approvals.chat.append(_stored(conversation_id, searched if index == position else None, content=f"message {index}"))
+
+    # The history is rebuilt from the newest messages, oldest first; a market result anywhere among them marks.
+    for position in (total - window, total - window // 2, total - 1):
+        chat = f"chat-at-{position}"
+        chat_with_search_at(position, chat)
+        replayed = orchestrator._load_history_from_db(BUYER, chat)
+        assert len(replayed) == window
+        assert [row["content"] for row in replayed] == [f"message {index}" for index in range(total - window, total)]
+        assert _turn(BUYER, chat, lambda chat=chat: _buy_asked(chat))["status"] == "queued_for_approval", position
+    # One older than the window (the model is not shown it), or a stored row without text (never replayed), does not.
+    chat_with_search_at(0, "chat-older")
+    assert all(row["content"] != "message 0" for row in orchestrator._load_history_from_db(BUYER, "chat-older"))
+    assert _turn(BUYER, "chat-older", lambda: _buy_asked("chat-older")) is None
+    approvals.chat.append(_stored("chat-textless", searched, content=""))
+    assert _turn(BUYER, "chat-textless", lambda: _buy_asked("chat-textless")) is None
+
+
+def test_the_history_and_the_mark_share_one_query(world, approvals, monkeypatch):
+    from agent import orchestrator
+
+    asked: list[tuple] = []
+    original = orchestrator._replayed_rows
+
+    def spy(user_id, conversation_id, limit=orchestrator._HISTORY_WINDOW):
+        asked.append((user_id, conversation_id, limit))
+        return original(user_id, conversation_id, limit)
+
+    monkeypatch.setattr(orchestrator, "_replayed_rows", spy)
+    orchestrator._load_history_from_db(BUYER, "chat-one")
+    orchestrator._stranger_words_turn(BUYER, "chat-one")
+    assert asked == [(BUYER, "chat-one", orchestrator._HISTORY_WINDOW)] * 2
+
+
+def test_work_the_buyer_rejected_once_is_never_claimed_even_after_a_new_delivery(world, monkeypatch):
+    deal_id = _disputed_deal(world)
+    _deliver_upload(deal_id, content=b"revised concepts")
+    world["gate"].delivered(OTHER_TX, 7, hashlib.sha256(b"revised concepts").hexdigest())
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": OTHER_TX}).status_code == 200
+    assert world["gate"].chain[7]["disputed_once"] is True
+    monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + 30 * escrow.DAY_MS)
+    refused = _as(SELLER).post(f"/api/market/deals/{deal_id}/claim/prepare")
+    assert refused.status_code == 409 and "paid when the buyer releases it" in refused.json()["detail"]
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/claim/sponsor", json={"owner_account": SELLER_ACCOUNT}).status_code == 409
+    assert _as(BUYER).post(f"/api/market/deals/{deal_id}/release/prepare").status_code == 200
+    # Long past the deadline, the seller may still answer with another file, since the deal was rejected once.
+    _deliver_upload(deal_id, content=b"third try")
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/prepare").status_code == 200
+
+
+def test_without_the_chains_word_a_recorded_reject_still_stops_the_claim(world, monkeypatch):
+    deal_id = _disputed_deal(world)
+    _deliver_upload(deal_id, content=b"revised concepts")
+    world["gate"].delivered(OTHER_TX, 7, hashlib.sha256(b"revised concepts").hexdigest())
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": OTHER_TX}).status_code == 200
+    # A gate that does not say disputed_once: the reject this API recorded (rejected_tx) decides.
+    del world["gate"].chain[7]["disputed_once"]
+    monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + 30 * escrow.DAY_MS)
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/claim/prepare").status_code == 409
+
+
+def test_a_claim_on_rejected_work_shown_on_chain_is_recorded_and_both_sides_are_told(world, monkeypatch):
+    deal_id = _disputed_deal(world)
+    _deliver_upload(deal_id, content=b"revised concepts")
+    world["gate"].delivered(OTHER_TX, 7, hashlib.sha256(b"revised concepts").hexdigest())
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": OTHER_TX}).status_code == 200
+    monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + 30 * escrow.DAY_MS)
+    claim_tx = "b2" * 32
+    world["gate"].transactions[claim_tx] = {"status": "finalized", "events": [{"type": "released", "id": "7", "by": SELLER_ACCOUNT}]}
+    world["gate"].chain[7]["state"] = "released"
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/claim/sent", json={"transaction": claim_tx}).status_code == 200
+    told = _irregular_notes(world)
+    assert {user for user, _line in told} == {BUYER, SELLER} and "had rejected" in told[0][1]

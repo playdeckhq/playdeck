@@ -68,7 +68,11 @@ def _persist_chat_message(
         print(f"[orchestrator] persist chat_messages failed: {type(e).__name__}: {e}")
 
 
-def _load_history_from_db(user_id: str, conversation_id: str, limit: int = 200) -> list[dict]:
+# How many stored messages a chat's history is rebuilt from.
+_HISTORY_WINDOW = 200
+
+
+def _load_history_from_db(user_id: str, conversation_id: str, limit: int = _HISTORY_WINDOW) -> list[dict]:
     """Rehydrate a conversation's history from `chat_messages` when it's not
     already in the in-process `_conversations` cache.
 
@@ -87,29 +91,38 @@ def _load_history_from_db(user_id: str, conversation_id: str, limit: int = 200) 
     "that founder") even without replaying the exact tool calls that
     produced it.
     """
+    try:
+        return [{"role": r["role"], "content": r["content"]} for r in _replayed_rows(user_id, conversation_id, limit)]
+    except Exception as e:
+        print(f"[orchestrator] history rehydration failed for {conversation_id}: {type(e).__name__}: {e}")
+        return []
+
+
+def _replayed_rows(user_id: str, conversation_id: str, limit: int = _HISTORY_WINDOW) -> list[dict]:
+    """
+    The stored messages of a chat that its rebuilt history is made of (the newest `limit`), oldest first: the one query both
+    _load_history_from_db (what the model is shown) and _stored_history_holds_stranger_words (whether that holds other
+    people's text) read, so the two can never look at different messages. Each row has role, content and actions. A
+    chat that is not stored (agent-to-agent threads, chats that hold outside words) has none. Raises when the store
+    cannot be read; each caller decides what that means for it.
+    """
     if not conversation_id or conversation_id.startswith("thread:"):
         return []
     if workflow_runs.carries_outside_words(conversation_id):
         return []
-    try:
-        sb = config.get_supabase()
-        rows = (
-            sb.table("chat_messages")
-            .select("role, content")
-            .eq("user_id", user_id)
-            .eq("conversation_id", conversation_id)
-            .order("created_at", desc=False)
-            .limit(limit)
-            .execute()
-        )
-        return [
-            {"role": r["role"], "content": r["content"]}
-            for r in (rows.data or [])
-            if r.get("content")
-        ]
-    except Exception as e:
-        print(f"[orchestrator] history rehydration failed for {conversation_id}: {type(e).__name__}: {e}")
-        return []
+    # The newest `limit` messages, so a long chat rebuilt after a restart keeps its latest turns; read newest first for
+    # the limit, then put back in the order they were written.
+    rows = (
+        config.get_supabase()
+        .table("chat_messages")
+        .select("role, content, actions")
+        .eq("user_id", user_id)
+        .eq("conversation_id", conversation_id)
+        .order("created_at", desc=True)
+        .limit(limit)
+        .execute()
+    )
+    return [row for row in reversed(rows.data or []) if row.get("content")]
 
 
 # ── Strangers' words in a conversation ───────────────────────────────
@@ -118,11 +131,11 @@ def _load_history_from_db(user_id: str, conversation_id: str, limit: int = 200) 
 # about it goes into the history every later turn of the chat replays. So the mark is kept per conversation, not per
 # turn: once a market tool has shown the model a listing or a deal in a chat, every acting market tool in that chat
 # waits for the owner's yes (mcp/tools/market.py, needs_owner_yes). A chat this process saw marked stays marked here; any
-# other chat's stored history is read at the start of every turn, within the same window _load_history_from_db replays
-# to the model, so the mark ends only when those messages are no longer part of what the model reads. Never cached as
-# clean: another container, a restart or a write this process did not see can add other people's text to any chat.
+# other chat's stored history is read at the start of every turn, through the same query _load_history_from_db rebuilds
+# the model's history from (_replayed_rows), so the mark holds exactly while those messages are part of what the model
+# reads. Never cached as clean: another container, a restart or a write this process did not see can add other
+# people's text to any chat.
 _stranger_words_conversations: set[str] = set()
-_HISTORY_WINDOW = 200
 
 
 def _stranger_words_turn(user_id: str, conversation_id: str) -> market_core.StrangerWordsTurn:
@@ -149,28 +162,16 @@ def _conversation_holds_stranger_words(user_id: str, conversation_id: str) -> bo
 
 def _stored_history_holds_stranger_words(user_id: str, conversation_id: str) -> bool:
     """
-    Whether the stored part of this chat the model is shown (its latest _HISTORY_WINDOW messages) ran a market tool. A
-    chat that is not stored (agent-to-agent threads, chats that hold outside words) has none to read. Fails closed: when
-    the history cannot be read, the chat counts as holding other people's text.
+    Whether the stored messages the model's history is rebuilt from (_replayed_rows) ran a market tool. Fails closed:
+    when they cannot be read, the chat counts as holding other people's text.
     """
-    if not conversation_id or conversation_id.startswith("thread:") or workflow_runs.carries_outside_words(conversation_id):
-        return False
     try:
-        rows = (
-            config.get_supabase()
-            .table("chat_messages")
-            .select("actions")
-            .eq("user_id", user_id)
-            .eq("conversation_id", conversation_id)
-            .order("created_at", desc=True)
-            .limit(_HISTORY_WINDOW)
-            .execute()
-        )
+        rows = _replayed_rows(user_id, conversation_id)
     except Exception as error:  # noqa: BLE001
         logger.warning("[orchestrator] the history of %s could not be read for strangers' words: %s", conversation_id, type(error).__name__)
         return True
-    for row in rows.data or []:
-        actions = row.get("actions") if isinstance(row, dict) else None
+    for row in rows:
+        actions = row.get("actions")
         if isinstance(actions, list) and any(isinstance(action, dict) and action.get("tool") in market_tools.TOOLS for action in actions):
             return True
     return False

@@ -28,10 +28,11 @@ same order and form:
         id         u64 little-endian
 
 The rules the contract keeps (and the API checks before it builds a call, so a wallet is not asked to sign a call the
-contract will refuse): only the seller delivers, from funded or delivered before the deadline, from disputed at any
-time, and every delivery replaces the hash and starts a new review; only the buyer rejects, while delivered and before
+contract will refuse): only the seller delivers, before the deadline until the buyer has rejected the deal once and at
+any time after, and every delivery replaces the hash and starts a new review; only the buyer rejects, while delivered and before
 REVIEW_DAYS have passed since the latest delivery (the deal is then disputed); only the buyer releases, while the money
-is held; only the seller claims, while delivered (never disputed) once the review is over; the seller refunds at any
+is held; only the seller claims, while delivered once the review is over, and never on a deal the buyer rejected once
+(disputed_once); the seller refunds at any
 time while the money is held, the buyer only while nothing was delivered and only from the deadline.
 
 `listing` on chain is the API's deal id ("dl_" and 16 hex digits). That ties one escrow to one deal: two deals of the
@@ -112,6 +113,9 @@ class ChainDeal:
     # The block time of the latest delivery and its file's SHA-256 (hex), or None while nothing is delivered.
     delivered_at_ms: int | None = None
     delivery: str | None = None
+    # The buyer rejected a delivery at least once; never cleared. From then on the seller cannot claim (only the buyer's
+    # release pays them), and may deliver again after the deadline. None when the gate's answer does not say.
+    disputed_once: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -307,7 +311,13 @@ def _chain_deal(body: dict) -> ChainDeal | None:
         return None
     if (body.get("delivered_at") is None) != (body.get("delivery") is None) or (body.get("delivered_at") is not None and delivered_at is None):
         return None
-    return ChainDeal(escrow_id, buyer, seller, amount, listing, deadline, state, delivered_at, delivery)
+    disputed_once = body.get("disputed_once")
+    if disputed_once is not None and not isinstance(disputed_once, bool):
+        return None
+    # A deal disputed now has been disputed once, whatever else the answer says.
+    if state == DISPUTED and disputed_once is False:
+        return None
+    return ChainDeal(escrow_id, buyer, seller, amount, listing, deadline, state, delivered_at, delivery, disputed_once)
 
 
 def _whole(value: object) -> int | None:

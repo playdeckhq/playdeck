@@ -532,3 +532,16 @@ def test_a_disputed_chain_deal_keeps_its_delivery_and_an_arbiter_key_is_ignored(
     gate["/internal/escrow/deals/7"] = httpx.Response(200, json={**body, "delivered_at": None, "delivery": None})
     with pytest.raises(escrow.EscrowError):
         escrow.read_deal(7)
+
+
+def test_disputed_once_is_read_when_the_gate_gives_it_and_unknown_when_it_does_not(gate):
+    base = {"id": "7", "buyer": "b", "seller": "s", "amount_micro_ccd": "1", "listing": "l", "deadline": 1, "state": "delivered", "delivered_at": 5, "delivery": "ab" * 32}
+    for given, read in ((True, True), (False, False)):
+        gate["/internal/escrow/deals/7"] = httpx.Response(200, json={**base, "disputed_once": given})
+        assert escrow.read_deal(7).disputed_once is read
+    gate["/internal/escrow/deals/7"] = httpx.Response(200, json=base)
+    assert escrow.read_deal(7).disputed_once is None
+    for bad in ({**base, "disputed_once": "yes"}, {**base, "state": "disputed", "disputed_once": False}):
+        gate["/internal/escrow/deals/7"] = httpx.Response(200, json=bad)
+        with pytest.raises(escrow.EscrowError):
+            escrow.read_deal(7)

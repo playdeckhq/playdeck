@@ -82,6 +82,7 @@ _FILE_RULE = "A digital item needs its file from your agent's workspace; a commi
 _DELIVERY_RULE = "Deliver one file of at most 25 MB."
 _NOT_TAKEN = "The file was not taken, so nothing was delivered."
 _DISPUTED_NO_CLAIM = "The buyer rejected the delivery, so the money cannot be claimed. Deliver a new file, or refund the buyer."
+_REJECTED_ONCE_NO_CLAIM = "The buyer rejected this work once, so it cannot be claimed any more: you are paid when the buyer releases it."
 _LOCKED = "Payment is locked until the buyer releases it or the seller refunds it"
 _DELIVERED_NO_REFUND = "The work was delivered, so the money is no longer yours to take back. Release it, or ask the seller to refund."
 _PRICE_RULE = "Give the price as a whole number of micro CCD, above 0 and up to 100000 CCD."
@@ -579,8 +580,8 @@ def reject_sent(deal_id: str, payload: Any = Body(default=None), user: dict = De
     market.note(user_id, f"You rejected the delivery for {title}. {_LOCKED}")
     seller_user = _other_side(deal, "buyer", listing)
     if seller_user:
-        market.receipt(seller_user, f"The buyer rejected the delivery for {title}", detail=f"{_LOCKED}; you can also deliver a new file; transaction {transaction}", decided_by="rule", source=f"escrow-rejected-in:{transaction}")
-        market.note(seller_user, f"The buyer rejected the delivery for {title}. {_LOCKED}; or deliver a new file in Market")
+        market.receipt(seller_user, f"The buyer rejected the delivery for {title}", detail=f"{_LOCKED}. The deal can no longer be claimed: you'll be paid when the buyer releases it. You can deliver a new file; transaction {transaction}", decided_by="rule", source=f"escrow-rejected-in:{transaction}")
+        market.note(seller_user, f"The buyer rejected the delivery for {title}. You'll be paid when the buyer releases it; deliver a new file in Market, or refund them")
     return {"status": "disputed", "deal": _deal_view(updated), "explorer": escrow.explorer_link(transaction)}
 
 
@@ -1254,6 +1255,14 @@ def _refund_deal(deal_id: str, user_id: str) -> dict:
     return deal
 
 
+def _rejected_once(held: dict, chain: escrow.ChainDeal) -> bool:
+    """
+    Whether the buyer has rejected this deal's work at least once: the contract's disputed_once, or, when the gate's
+    answer does not say, a reject this API recorded. Never cleared, even after a new delivery.
+    """
+    return chain.state == escrow.DISPUTED or bool(chain.disputed_once) or bool(held.get("rejected_tx"))
+
+
 def _rejectable_deal(deal_id: str, user_id: str) -> tuple[dict, escrow.ChainDeal]:
     """A deal the buyer may reject: a delivery is signed on chain and its review is still running."""
     deal = _funded_deal(deal_id, user_id, who=("buyer",))
@@ -1274,6 +1283,8 @@ def _claimable_deal(deal_id: str, user_id: str) -> dict:
     chain = _chain_deal_of(deal)
     if chain.state == escrow.DISPUTED:
         raise HTTPException(status_code=409, detail=_DISPUTED_NO_CLAIM)
+    if _rejected_once(deal.get("escrow") or {}, chain):
+        raise HTTPException(status_code=409, detail=_REJECTED_ONCE_NO_CLAIM)
     if chain.state != escrow.DELIVERED or chain.delivered_at_ms is None:
         raise HTTPException(status_code=409, detail="Sign the delivery in Market first; the money can be claimed only after the buyer's review time.")
     review_ends = chain.delivered_at_ms + escrow.REVIEW_DAYS * escrow.DAY_MS
@@ -1308,7 +1319,7 @@ def _require_delivery_time(deal: dict) -> None:
     deadline = held.get("deadline")
     if isinstance(deadline, int) and market.now_ms() < deadline:
         return
-    if deal["status"] == "disputed" or (isinstance(held.get("deal_id"), int) and _chain_deal_of(deal).state == escrow.DISPUTED):
+    if deal["status"] == "disputed" or (isinstance(held.get("deal_id"), int) and _rejected_once(held, _chain_deal_of(deal))):
         return
     raise HTTPException(status_code=409, detail="The deadline to deliver has passed. Refund the buyer, or agree a new deal.")
 
@@ -1511,6 +1522,8 @@ def _against_the_rules(held: dict, chain: escrow.ChainDeal, by: str | None, *, r
         return "the money was moved by an account that is neither the buyer's nor the seller's"
     now = market.now_ms()
     if released:
+        if by_seller and _rejected_once(held, chain):
+            return "the seller claimed the money on work the buyer had rejected"
         if by_seller and (chain.delivered_at_ms is None or now < chain.delivered_at_ms + escrow.REVIEW_DAYS * escrow.DAY_MS):
             return "the seller claimed the money before the buyer's review time was over"
         return None

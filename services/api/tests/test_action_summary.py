@@ -70,20 +70,20 @@ def _fake_mcp_call(name: str, args: dict):
     return {"success": True}
 
 
-def test_orchestrator_returns_action_summary():
-    # Patch provider and tools
-    orchestrator._get_provider = lambda: _FakeProvider()
-    orchestrator.mcp_server._call = _fake_mcp_call
+def test_orchestrator_returns_action_summary(monkeypatch):
+    # Patched through monkeypatch, so the stand-ins end with this test instead of leaking into every later one.
+    monkeypatch.setattr(orchestrator, "_get_provider", lambda: _FakeProvider())
+    monkeypatch.setattr(orchestrator.mcp_server, "_call", _fake_mcp_call)
 
     # Patch DB/context helpers so no real infra is needed
-    orchestrator._persist_chat_message = lambda *a, **k: None
+    monkeypatch.setattr(orchestrator, "_persist_chat_message", lambda *a, **k: None)
     async def _noop_ingest(*a, **k):
         pass
-    orchestrator.ingest_conversation = _noop_ingest
-    orchestrator._load_history_from_db = lambda *a, **k: []
-    orchestrator._format_user_brief = lambda *a, **k: "Test user brief"
-    orchestrator.list_connected_providers = lambda uid: []
-    orchestrator.is_linkedin_scraped = lambda uid: False
+    monkeypatch.setattr(orchestrator, "ingest_conversation", _noop_ingest, raising=False)
+    monkeypatch.setattr(orchestrator, "_load_history_from_db", lambda *a, **k: [])
+    monkeypatch.setattr(orchestrator, "_format_user_brief", lambda *a, **k: "Test user brief", raising=False)
+    monkeypatch.setattr(orchestrator, "list_connected_providers", lambda uid: [])
+    monkeypatch.setattr(orchestrator, "is_linkedin_scraped", lambda uid: False)
 
     user_id = str(uuid.uuid4())
     conversation_id = f"conv-{uuid.uuid4()}"
