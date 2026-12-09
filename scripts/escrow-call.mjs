@@ -1,12 +1,12 @@
 // One call to Playdeck Market's escrow on Concordium TESTNET, signed with a test account, for a live check by hand.
 //
-//   node scripts/escrow-call.mjs open    --export <buyer export>  --contract 13339,0 --seller <account> --listing dl_… --amount <micro CCD> [--days 7]
-//   node scripts/escrow-call.mjs deliver --export <seller export> --contract 13339,0 --id <deal id> --file <delivered file>   (or --hash <sha-256 hex>)
-//   node scripts/escrow-call.mjs reject  --export <buyer export>  --contract 13339,0 --id <deal id>
-//   node scripts/escrow-call.mjs release --export <buyer export>  --contract 13339,0 --id <deal id>
-//   node scripts/escrow-call.mjs claim   --export <seller export> --contract 13339,0 --id <deal id>
-//   node scripts/escrow-call.mjs refund  --export <buyer or seller export> --contract 13339,0 --id <deal id>
-//   node scripts/escrow-call.mjs view    --contract 13339,0 --id <deal id>
+//   node scripts/escrow-call.mjs open    --export <buyer export>  --contract 13342,0 --seller <account> --listing dl_… --amount <micro CCD> [--days 7]
+//   node scripts/escrow-call.mjs deliver --export <seller export> --contract 13342,0 --id <deal id> --file <delivered file>   (or --hash <sha-256 hex>)
+//   node scripts/escrow-call.mjs reject  --export <buyer export>  --contract 13342,0 --id <deal id>
+//   node scripts/escrow-call.mjs release --export <buyer export>  --contract 13342,0 --id <deal id>
+//   node scripts/escrow-call.mjs claim   --export <seller export> --contract 13342,0 --id <deal id>
+//   node scripts/escrow-call.mjs refund  --export <buyer or seller export> --contract 13342,0 --id <deal id>
+//   node scripts/escrow-call.mjs view    --contract 13342,0 --id <deal id>
 //
 // Every call is dry-run first, so a call the contract would refuse is named and never sent. The sender pays its own
 // fee here (the app's calls are sponsored through the gate instead). The export's key is never printed.

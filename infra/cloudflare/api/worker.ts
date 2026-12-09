@@ -69,6 +69,10 @@ const API_SETTINGS = [
     'AGENTID_LEDGER_ADDRESS',
     'AGENTID_CHAIN_ID',
     'AGENTID_RPC_URL',
+    // Playdeck Market (config.py): the escrow instance, and where buyers pay and download. Unset, each keeps its default.
+    'ESCROW_CONTRACT',
+    'MARKET_GATE_PUBLIC_URL',
+    'MARKET_DOWNLOAD_BASE_URL',
 ] as const;
 
 // Where the fingerprint of what the running container was started with is kept (never the settings).

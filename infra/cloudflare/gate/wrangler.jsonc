@@ -29,6 +29,8 @@
         // A container keeps no disk between runs, so the record goes to the database's gate_log table, under the
         // names the image gives the files (/data/gate-receipts.jsonl and its anchors). Renaming would start a new chain.
         "GATEWAY_LOG_SUPABASE_URL": "https://yfgrfgtnrcnotegxialc.supabase.co",
-        "GATEWAY_ANCHOR_EVERY_MINUTES": "60"
+        "GATEWAY_ANCHOR_EVERY_MINUTES": "60",
+        // Playdeck Market's escrow v2 on testnet (contracts/concordium/escrow/DEPLOYED.md). The API names the same one.
+        "ESCROW_CONTRACT": "13342,0"
     }
 }

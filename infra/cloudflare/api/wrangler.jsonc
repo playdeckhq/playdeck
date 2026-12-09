@@ -44,6 +44,8 @@
         // Must match the web build's NEXT_PUBLIC_FEATURE_CHAIN_UI: the API hides the Concordium routes the app hides.
         "FEATURE_CHAIN_UI": "true",
         "CONCORDIUM_CARD_INDEX_HOURS": "6",
+        // Playdeck Market's escrow v2 on testnet (contracts/concordium/escrow/DEPLOYED.md). The gate names the same one.
+        "ESCROW_CONTRACT": "13342,0",
         // No registry, deployer or card service stands beside this deployment: the API does without them.
         "PLAYDECK_REGISTRY_URL": "",
         "PLAYDECK_DEPLOYER_URL": "",
