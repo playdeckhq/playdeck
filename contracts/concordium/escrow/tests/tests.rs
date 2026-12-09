@@ -197,6 +197,7 @@ fn happy_path_open_then_release_pays_the_seller() {
             state: DealState::Funded,
             delivered_at: None,
             delivery: None,
+            disputed_once: false,
         })
     );
 
@@ -476,7 +477,12 @@ fn balance_equals_open_deals_after_every_step_of_a_random_sequence() {
                 2 => market.release(actor, id).is_ok(),
                 3 => market.refund(actor, id).is_ok(),
                 4 | 5 => market.deliver(actor, id, HashSha2256([steps.below(256) as u8; 32])).is_ok(),
-                6 => market.claim(actor, id).is_ok(),
+                6 => {
+                    let rejected_before = market.view(id).map(|deal| deal.disputed_once).unwrap_or(false);
+                    let claimed = market.claim(actor, id).is_ok();
+                    assert!(!(claimed && rejected_before), "seed {seed}: a deal the buyer rejected was claimed");
+                    claimed
+                }
                 7 | 8 => market.reject(actor, id).is_ok(),
                 _ => {
                     market.wait(steps.below(2 * DAY_MS));
@@ -564,8 +570,19 @@ fn wire_format_is_what_the_gateway_reads() {
     let at_hex = "00cc7286a2010000";
     let delivered = Event::Delivered { id: 7, seller, hash, at };
     assert_eq!(hex(&to_bytes(&delivered)), format!("03{id_hex}{twos}{hash_hex}{at_hex}"));
-    let view = DealView { id: 7, buyer, seller, amount, listing: listing.clone(), deadline, state: DealState::Released, delivered_at: None, delivery: None };
-    assert_eq!(hex(&to_bytes(&view)), format!("{id_hex}{ones}{twos}{amount_hex}{listing_hex}{deadline_hex}010000"));
+    let view = DealView {
+        id: 7,
+        buyer,
+        seller,
+        amount,
+        listing: listing.clone(),
+        deadline,
+        state: DealState::Released,
+        delivered_at: None,
+        delivery: None,
+        disputed_once: false,
+    };
+    assert_eq!(hex(&to_bytes(&view)), format!("{id_hex}{ones}{twos}{amount_hex}{listing_hex}{deadline_hex}01000000"));
     let view = DealView {
         id: 7,
         buyer,
@@ -576,8 +593,9 @@ fn wire_format_is_what_the_gateway_reads() {
         state: DealState::Disputed,
         delivered_at: Some(at),
         delivery: Some(hash),
+        disputed_once: true,
     };
-    assert_eq!(hex(&to_bytes(&view)), format!("{id_hex}{ones}{twos}{amount_hex}{listing_hex}{deadline_hex}0401{at_hex}01{hash_hex}"));
+    assert_eq!(hex(&to_bytes(&view)), format!("{id_hex}{ones}{twos}{amount_hex}{listing_hex}{deadline_hex}0401{at_hex}01{hash_hex}01"));
     assert_eq!(hex(&to_bytes(&DeliverParams { id: 7, hash })), format!("{id_hex}{hash_hex}"));
     assert_eq!(hex(&to_bytes(&Event::Disputed { id: 7, by: buyer })), format!("04{id_hex}{ones}"));
     let open = OpenParams { seller, listing, deadline };
@@ -790,12 +808,51 @@ fn the_seller_answers_a_dispute_with_new_work_even_after_the_deadline() {
     assert_eq!(events(&answered), vec![Event::Delivered { id, seller: SELLER, hash: REVISED, at }]);
     let deal = market.view(id).expect("the deal");
     assert_eq!((deal.state, deal.delivered_at, deal.delivery), (DealState::Delivered, Some(at), Some(REVISED)));
-    // A new review: the buyer may reject again within it, and only after it may the seller claim.
-    assert_eq!(refusal(&market.claim(SELLER, id).expect_err("new review")), EscrowError::ReviewNotOver);
+    assert!(deal.disputed_once, "a new file does not clear the dispute");
+    // A new review: the buyer may reject again within it.
     market.reject(BUYER, id).expect("reject again");
     market.deliver(SELLER, id, FILE).expect("and again");
+    // The deal is `Delivered` and past its deadline, and the seller may still send a revised file.
+    market.wait(DAY_MS);
+    market.deliver(SELLER, id, REVISED).expect("a revision after the deadline, once disputed");
+    assert_eq!(market.balance(), PRICE);
+}
+
+/// The third hole: a seller who could claim after a redelivery would redeliver junk until the buyer once missed a
+/// review. Once the buyer rejects, only the buyer's release pays the seller.
+#[test]
+fn a_rejected_deal_is_never_claimed_even_after_a_new_delivery() {
+    let mut market = market();
+    // Opened first: the helpers set deadlines from the starting block time, and this test waits past them.
+    let cancelled = market.disputed();
+    let id = market.open(PRICE);
+    assert!(!market.view(id).expect("the deal").disputed_once);
+    market.deliver(SELLER, id, FILE).expect("deliver");
+    assert!(!market.view(id).expect("the deal").disputed_once, "delivering is not a dispute");
+    market.reject(BUYER, id).expect("reject");
+    assert!(market.view(id).expect("the deal").disputed_once);
+    market.deliver(SELLER, id, REVISED).expect("redeliver");
+    market.wait(REVIEW_DAYS * DAY_MS + 1);
+    assert_eq!(market.state_of(id), Ok(DealState::Delivered));
+    assert_eq!(refusal(&market.claim(SELLER, id).expect_err("rejected once")), EscrowError::InDisputeEver);
+    market.wait(60 * DAY_MS);
+    assert_eq!(refusal(&market.claim(SELLER, id).expect_err("still rejected once")), EscrowError::InDisputeEver);
+    // The review is over, so the buyer cannot reject again, and neither side can take the money alone.
+    assert_eq!(refusal(&market.reject(BUYER, id).expect_err("review over")), EscrowError::ReviewOver);
+    assert_eq!(refusal(&market.refund(BUYER, id).expect_err("delivered")), EscrowError::AlreadyDelivered);
+    assert_eq!(market.balance(), PRICE + PRICE);
+
+    let seller_before = market.account(SELLER);
+    let released = market.release(BUYER, id).expect("the buyer still pays");
+    assert_eq!(events(&released), vec![Event::Released { id, buyer: BUYER, seller: SELLER, amount: PRICE, by: BUYER }]);
+    assert_eq!(market.account(SELLER), seller_before + PRICE);
+
+    market.deliver(SELLER, cancelled, REVISED).expect("redeliver, long after the deadline");
     market.wait(REVIEW_DAYS * DAY_MS);
-    market.claim(SELLER, id).expect("the buyer let the third review pass");
+    assert_eq!(refusal(&market.claim(SELLER, cancelled).expect_err("rejected once")), EscrowError::InDisputeEver);
+    let buyer_before = market.account(BUYER);
+    market.refund(SELLER, cancelled).expect("the seller gives it back");
+    assert_eq!(market.account(BUYER), buyer_before + PRICE);
     assert_eq!(market.balance(), Amount::zero());
 }
 

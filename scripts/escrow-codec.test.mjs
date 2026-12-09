@@ -28,7 +28,7 @@ test('writes the parameters the contract reads', () => {
 });
 
 test('reads a deal and each event', () => {
-    assert.deepEqual(decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}000000`), {
+    assert.deepEqual(decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}00000000`), {
         id: '7',
         buyer: BUYER,
         seller: SELLER,
@@ -38,9 +38,11 @@ test('reads a deal and each event', () => {
         state: 'funded',
         delivered_at: null,
         delivery: null,
+        disputed_once: false,
     });
-    const disputed = decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}0401${AT}01${HASH}`);
-    assert.deepEqual([disputed.state, disputed.delivered_at, disputed.delivery], ['disputed', 1_797_552_000_000, HASH]);
+    const disputed = decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}0401${AT}01${HASH}01`);
+    assert.deepEqual([disputed.state, disputed.delivered_at, disputed.delivery, disputed.disputed_once], ['disputed', 1_797_552_000_000, HASH, true]);
+    assert.throws(() => decodeDealView(`${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}00000002`), /neither 0 nor 1/);
     assert.deepEqual(decodeEvent(`04${ID}${ONES}`), { type: 'disputed', id: '7', by: BUYER });
     assert.equal(decodeEvent(`00${ID}${ONES}${TWOS}${AMOUNT}${LISTING}${DEADLINE}`).type, 'opened');
     assert.deepEqual(decodeEvent(`01${ID}${ONES}${TWOS}${AMOUNT}${TWOS}`), { type: 'released', id: '7', buyer: BUYER, seller: SELLER, amount_micro_ccd: '40000000', by: SELLER });
@@ -61,7 +63,8 @@ test('names reject codes and reads the command line', () => {
     assert.equal(errorName(-19), 'TooLate');
     assert.equal(errorName(-20), 'ReviewOver');
     assert.equal(errorName(-21), 'InDispute');
-    assert.equal(errorName(-22), '-22');
+    assert.equal(errorName(-22), 'InDisputeEver');
+    assert.equal(errorName(-23), '-23');
     assert.equal(errorName(-99), '-99');
     assert.deepEqual(argumentsOf(['open', '--seller', 'x', '--amount', '5']), { named: { seller: 'x', amount: '5' }, words: ['open'] });
     assert.throws(() => argumentsOf(['--seller']), /needs a value/);

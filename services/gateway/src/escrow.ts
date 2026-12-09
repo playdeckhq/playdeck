@@ -26,7 +26,8 @@ import {
 //   AccountAddress 32 bytes · Amount u64 micro CCD · Timestamp u64 ms · String u32 length + UTF-8 · enum u8 tag
 //   HashSha2256 32 bytes · Option<T> u8 (0 None, 1 Some) then T when Some
 //   DealView = id u64, buyer, seller, amount, listing String, deadline, state u8 (Funded 0, Released 1, Refunded 2,
-//              Delivered 3, Disputed 4), delivered_at Option<Timestamp>, delivery Option<HashSha2256>
+//              Delivered 3, Disputed 4), delivered_at Option<Timestamp>, delivery Option<HashSha2256>,
+//              disputed_once bool (u8 0 or 1)
 //   Event    = tag u8 (Opened 0, Released 1, Refunded 2, Delivered 3, Disputed 4), then
 //              Opened:    id, buyer, seller, amount, listing, deadline
 //              Released:  id, buyer, seller, amount, by (the buyer releasing, or the seller claiming)
@@ -68,10 +69,12 @@ export interface EscrowDeal {
     delivered_at: number | null;
     /** The SHA-256 of the latest delivered file, as lower-case hex; null before any delivery. */
     delivery: string | null;
+    /** The buyer rejected a delivery at least once. Never goes back to false; while true the seller cannot claim. */
+    disputed_once: boolean;
 }
 
 export type EscrowEvent =
-    | ({ type: 'opened' } & Omit<EscrowDeal, 'state' | 'delivered_at' | 'delivery'>)
+    | ({ type: 'opened' } & Omit<EscrowDeal, 'state' | 'delivered_at' | 'delivery' | 'disputed_once'>)
     | { type: 'released'; id: string; buyer: string; seller: string; amount_micro_ccd: string; by: string }
     | { type: 'refunded'; id: string; buyer: string; seller: string; amount_micro_ccd: string; by: string }
     | { type: 'delivered'; id: string; seller: string; hash: string; at: number }
@@ -119,6 +122,13 @@ class Reader {
         return Buffer.from(this.take(HASH_BYTES)).toString('hex');
     }
 
+    bool(): boolean {
+        const byte = this.u8();
+        if (byte === 0) return false;
+        if (byte === 1) return true;
+        throw new Error('the escrow value has a bool that is neither 0 nor 1');
+    }
+
     option<T>(value: () => T): T | null {
         const tag = this.u8();
         if (tag === 0) return null;
@@ -161,6 +171,7 @@ export function decodeDealView(hex: string): EscrowDeal {
     if (state === undefined) throw new Error('the escrow named a deal state this gateway does not know');
     const deliveredAt = read.option(() => Number(read.u64()));
     const delivery = read.option(() => read.hash());
+    const disputedOnce = read.bool();
     read.end();
     return {
         id: id.toString(),
@@ -172,6 +183,7 @@ export function decodeDealView(hex: string): EscrowDeal {
         state,
         delivered_at: deliveredAt,
         delivery,
+        disputed_once: disputedOnce,
     };
 }
 

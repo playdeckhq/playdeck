@@ -35,6 +35,7 @@ export const ERRORS = [
     'TooLate',
     'ReviewOver',
     'InDispute',
+    'InDisputeEver',
 ];
 
 /** The contract's name for a reject code, or the code itself when it is not one of the contract's. */
@@ -116,6 +117,9 @@ export function decodeDealView(hex) {
     if (deal.state === undefined) throw new Error('unknown deal state');
     deal.delivered_at = read.option(() => Number(read.u64()));
     deal.delivery = read.option(() => read.hash());
+    const disputedOnce = read.u8();
+    if (disputedOnce > 1) throw new Error('disputed_once is neither 0 nor 1');
+    deal.disputed_once = disputedOnce === 1;
     read.end();
     return deal;
 }

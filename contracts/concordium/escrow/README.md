@@ -11,8 +11,8 @@ The buyer opens a deal and pays the price into the contract. From then on:
 | State | Buyer | Seller |
 |---|---|---|
 | `Funded` (paid in, nothing delivered) | `release`: pay the seller. `refund` from the deadline on. | `deliver` before the deadline. `refund` at any time. |
-| `Delivered` (a file's SHA-256 and time on record) | `release`. `reject` during the 3-day review. No refund. | `deliver` again before the deadline (replaces the file, new review). `claim` once the review is over. `refund` at any time. |
-| `Disputed` (the buyer rejected the work) | `release`. No refund. | `deliver` again, even after the deadline (→ `Delivered`, new review). `refund` at any time. No claim. |
+| `Delivered` (a file's SHA-256 and time on record) | `release`. `reject` during the 3-day review. No refund. | `deliver` again before the deadline (replaces the file, new review), or at any time once the buyer has rejected the deal. `claim` once the review is over, only if the buyer never rejected the deal. `refund` at any time. |
+| `Disputed` (the buyer rejected the work) | `release`. No refund. | `deliver` again, even after the deadline (→ `Delivered`, new review). `refund` at any time. No claim, now or later. |
 | `Released` / `Refunded` | final | final |
 
 Nobody else can act on a deal: there is no admin and no arbiter.
@@ -25,8 +25,10 @@ In words:
 3. The buyer has 3 days from the latest delivery to accept (`release`) or reject (`reject`). Silence counts as
    acceptance: after the review the seller can `claim`. A seller cannot deliver junk and claim, because the buyer can
    reject it.
-4. A rejected (disputed) deal is never claimed. It ends when the buyer gives in (`release`), the seller gives in
-   (`refund`), or the seller answers with new work (a new review, which the buyer can reject again).
+4. Once the buyer rejects a deal, the seller can never `claim` it, not even after delivering again and waiting out a
+   new review (`disputed_once` stays true). Otherwise a seller could redeliver junk until the buyer once missed a
+   review. After a dispute only the buyer's `release` pays the seller; the seller can still deliver new work for the
+   buyer to look at, or give in (`refund`).
 5. A late answer to a dispute is allowed: the buyer could no longer refund anyway, and can reject the new file too.
 
 Guarantees:
@@ -48,19 +50,19 @@ own second account and take the payment for delivered work back.
 |---|---|---|---|
 | `init` | none | anyone | An empty escrow. |
 | `open` (payable) | `OpenParams { seller: AccountAddress, listing: String, deadline: Timestamp }` | the buyer, an account | Takes the CCD sent as a new `Funded` deal. Amount > 0, seller ≠ buyer, `listing` ≤ 64 bytes (Playdeck sends its deal id, `dl_` + 16 hex), deadline after the block time and at most 60 days after it (Playdeck asks for 7 days by default). Returns the new `u64` id (0, 1, 2, …). Logs `Opened`. |
-| `deliver` | `DeliverParams { id: u64, hash: HashSha2256 }` | the seller | From `Funded` or `Delivered` before the deadline, or from `Disputed` at any time: state `Delivered`, `delivered_at` = block time, `delivery` = hash. Logs `Delivered`. |
-| `reject` | `u64` id | the buyer | While `Delivered` and block time < `delivered_at` + 3 days: state `Disputed`. Logs `Disputed`. |
+| `deliver` | `DeliverParams { id: u64, hash: HashSha2256 }` | the seller | While open: before the deadline, or at any time once the buyer has rejected the deal: state `Delivered`, `delivered_at` = block time, `delivery` = hash. Logs `Delivered`. |
+| `reject` | `u64` id | the buyer | While `Delivered` and block time < `delivered_at` + 3 days: state `Disputed`, `disputed_once` = true for good. Logs `Disputed`. |
 | `release` | `u64` id | the buyer | While `Funded`, `Delivered` or `Disputed`: pays the seller, state `Released`. Logs `Released` with `by` = buyer. |
-| `claim` | `u64` id | the seller | While `Delivered` and block time ≥ `delivered_at` + 3 days: pays the seller, state `Released`. Logs `Released` with `by` = seller. |
+| `claim` | `u64` id | the seller | While `Delivered`, `disputed_once` false and block time ≥ `delivered_at` + 3 days: pays the seller, state `Released`. Logs `Released` with `by` = seller. |
 | `refund` | `u64` id | the seller while `Funded`, `Delivered` or `Disputed`; the buyer only while `Funded` and block time ≥ deadline | Pays the buyer back, state `Refunded`. Logs `Refunded`. |
-| `view` | `u64` id | anyone | `DealView { id, buyer, seller, amount, listing, deadline, state, delivered_at, delivery }`. |
+| `view` | `u64` id | anyone | `DealView { id, buyer, seller, amount, listing, deadline, state, delivered_at, delivery, disputed_once }`. |
 | `viewMany` | `Vec<u64>`, at most 50 | anyone | `Vec<Option<DealView>>` in the order asked; an unknown id is `None`. |
 | `count` | none | anyone | The next id: how many deals were ever opened. |
 
 A claim is logged as `Released`, not as an event of its own: either way the seller was paid, and `by` tells a
 release (the buyer) from a claim (the seller).
 
-Energy used (measured in the tests): `open` about 1,200, `deliver` 1,110, `reject` 1,020, `release` 1,410, `claim`
+Energy used (measured in the tests): `open` about 1,200, `deliver` 1,115, `reject` 1,020, `release` 1,415, `claim`
 1,380, `refund` 1,320. Well under the gate's sponsored-call cap of 30,000.
 
 ### Errors
@@ -87,9 +89,10 @@ The reject code is minus the position in this list. New errors are added at the 
 | -16 | `NotDelivered` | `claim` or `reject` on a deal that is not `Delivered` |
 | -17 | `ReviewNotOver` | `claim` less than 3 days after the latest delivery |
 | -18 | `AlreadyDelivered` | the buyer's `refund` after work was delivered |
-| -19 | `TooLate` | `deliver` at or after the deadline on a deal that is not disputed |
+| -19 | `TooLate` | `deliver` at or after the deadline on a deal the buyer never rejected |
 | -20 | `ReviewOver` | `reject` 3 days or more after the latest delivery |
 | -21 | `InDispute` | `claim` on a disputed deal |
+| -22 | `InDisputeEver` | `claim` on a deal the buyer rejected once, after the seller delivered again |
 
 ### Bytes
 
@@ -101,7 +104,7 @@ none, 1 some) then `T` when some, an enum one tag byte.
 - `deliver` parameter: id (u64) · hash (32)
 - `reject` / `release` / `claim` / `refund` / `view` parameter: id (u64)
 - `DealView`: id · buyer · seller · amount · listing · deadline · state (`Funded` 0, `Released` 1, `Refunded` 2,
-  `Delivered` 3, `Disputed` 4) · delivered_at (Option<Timestamp>) · delivery (Option<HashSha2256>)
+  `Delivered` 3, `Disputed` 4) · delivered_at (Option<Timestamp>) · delivery (Option<HashSha2256>) · disputed_once (bool, one byte 0/1)
 - Events, first byte the tag:
   - `Opened` 0: id, buyer, seller, amount, listing, deadline
   - `Released` 1: id, buyer, seller, amount, by

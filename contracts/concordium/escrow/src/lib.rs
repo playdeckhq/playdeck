@@ -10,8 +10,10 @@
 //! - Nothing was delivered by the deadline: the buyer takes the money back (`refund`). Once work is delivered the
 //!   buyer can no longer refund on their own, so a buyer cannot download the work, wait out the deadline and take the
 //!   money back; and since a buyer can reject a delivery, a seller cannot deliver junk and claim.
-//! - A disputed deal ends when one side gives in (the buyer releases, the seller refunds) or the seller delivers
-//!   again (a new review). There is no arbiter yet: neither side can take a disputed payment alone.
+//! - A disputed deal ends when one side gives in (the buyer releases, the seller refunds). The seller may deliver
+//!   again at any time (a new review the buyer may reject too), but once a buyer has rejected a deal the seller can
+//!   never `claim` it: otherwise a seller could redeliver junk until the buyer once missed a review. There is no
+//!   arbiter yet: neither side can take a disputed payment alone.
 //!
 //! There is no admin, no fee and no upgrade. `open` is the only entrypoint that takes CCD, and `release`, `claim` and
 //! `refund` are the only ones that pay any out, each exactly one deal's amount to that deal's seller or buyer.
@@ -67,6 +69,9 @@ pub struct Deal {
     pub delivered_at: Option<Timestamp>,
     /// The SHA-256 of the latest delivered file, so either side can show which file the deal was paid for.
     pub delivery: Option<HashSha2256>,
+    /// The buyer rejected a delivery at least once. Never cleared: from then on only the buyer's `release` pays the
+    /// seller, and `claim` is refused.
+    pub disputed_once: bool,
 }
 
 #[derive(Serial, DeserialWithState)]
@@ -103,6 +108,7 @@ pub struct DealView {
     pub state: DealState,
     pub delivered_at: Option<Timestamp>,
     pub delivery: Option<HashSha2256>,
+    pub disputed_once: bool,
 }
 
 /// What the contract logs. The first byte of each event is its tag: Opened 0, Released 1, Refunded 2, Delivered 3,
@@ -196,6 +202,9 @@ pub enum EscrowError {
     ReviewOver,
     /// `claim` on a disputed deal: the buyer rejected the work.
     InDispute,
+    /// `claim` on a deal the buyer rejected once, even if the seller delivered again since: after a dispute only the
+    /// buyer's `release` pays the seller.
+    InDisputeEver,
 }
 
 impl From<LogError> for EscrowError {
@@ -223,6 +232,7 @@ fn view_of(id: u64, deal: &Deal) -> DealView {
         state: deal.state,
         delivered_at: deal.delivered_at,
         delivery: deal.delivery,
+        disputed_once: deal.disputed_once,
     }
 }
 
@@ -324,6 +334,7 @@ fn open(ctx: &ReceiveContext, host: &mut Host<State>, amount: Amount, logger: &m
             state: DealState::Funded,
             delivered_at: None,
             delivery: None,
+            disputed_once: false,
         },
     );
     logger.log(&Event::Opened {
@@ -338,8 +349,9 @@ fn open(ctx: &ReceiveContext, host: &mut Host<State>, amount: Amount, logger: &m
 }
 
 /// The seller delivered the work: record the file's SHA-256 and the block time, and the deal is `Delivered`, which
-/// starts the buyer's review. Only the seller. From `Funded` or `Delivered` (a revised file replaces the last) only
-/// before the deadline; from `Disputed` at any time, since the buyer can reject the new file too. Logs `Delivered`.
+/// starts the buyer's review. Only the seller. Before the deadline while the buyer has never rejected the deal (a
+/// revised file replaces the last); at any time once they have, since the buyer can reject the new file too and the
+/// seller can no longer claim. Logs `Delivered`.
 #[receive(
     contract = "playdeck_escrow",
     name = "deliver",
@@ -354,9 +366,9 @@ fn deliver(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Logger) ->
     ensure!(ctx.sender() == Address::Account(deal.seller), EscrowError::NotSeller);
     ensure!(deal.state.is_open(), EscrowError::NotFunded);
     let at = ctx.metadata().slot_time();
-    // Late work would take away the buyer's refund after the deadline; an answer to a dispute would not, since the
-    // buyer already could not refund.
-    if deal.state != DealState::Disputed {
+    // Late work would take away the buyer's refund after the deadline. Once the buyer has rejected the deal it would
+    // not: the deal never goes back to `Funded`, so the buyer could not refund anyway, and the seller cannot claim.
+    if !deal.disputed_once {
         ensure!(at < deal.deadline, EscrowError::TooLate);
     }
 
@@ -375,8 +387,8 @@ fn deliver(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Logger) ->
     Ok(())
 }
 
-/// The buyer rejects the delivered work during the review: the deal is `Disputed`, and the seller can no longer
-/// claim. Only the buyer, only while `Delivered` and before the review is over. Logs `Disputed`.
+/// The buyer rejects the delivered work during the review: the deal is `Disputed`, and the seller can never claim it
+/// again, whatever they deliver next. Only the buyer, only while `Delivered` and before the review is over. Logs `Disputed`.
 #[receive(
     contract = "playdeck_escrow",
     name = "reject",
@@ -395,7 +407,11 @@ fn reject(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Logger) -> 
     if let Some(end) = review_end(&deal) {
         ensure!(ctx.metadata().slot_time() < end, EscrowError::ReviewOver);
     }
-    move_to(host, id, DealState::Disputed)?;
+    {
+        let mut stored = host.state_mut().deals.get_mut(&id).ok_or(EscrowError::NotFound)?;
+        stored.state = DealState::Disputed;
+        stored.disputed_once = true;
+    }
     logger.log(&Event::Disputed { id, by: deal.buyer })?;
     Ok(())
 }
@@ -419,8 +435,8 @@ fn release(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Logger) ->
 }
 
 /// The buyer neither accepted nor rejected a delivery: the seller takes the money once the review (3 days from the
-/// latest delivery) is over. Only the seller, only while `Delivered`, never while `Disputed`. Logs `Released` with
-/// the seller as `by`.
+/// latest delivery) is over. Only the seller, only while `Delivered`, and never on a deal the buyer rejected once.
+/// Logs `Released` with the seller as `by`.
 #[receive(
     contract = "playdeck_escrow",
     name = "claim",
@@ -436,6 +452,7 @@ fn claim(ctx: &ReceiveContext, host: &mut Host<State>, logger: &mut Logger) -> E
     ensure!(deal.state.is_open(), EscrowError::NotFunded);
     ensure!(deal.state != DealState::Disputed, EscrowError::InDispute);
     ensure!(deal.state == DealState::Delivered, EscrowError::NotDelivered);
+    ensure!(!deal.disputed_once, EscrowError::InDisputeEver);
     let end = review_end(&deal).ok_or(EscrowError::ReviewNotOver)?;
     ensure!(ctx.metadata().slot_time() >= end, EscrowError::ReviewNotOver);
     pay_seller(host, logger, id, &deal, deal.seller)
