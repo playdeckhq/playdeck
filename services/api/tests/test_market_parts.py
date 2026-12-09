@@ -521,3 +521,14 @@ def test_delivered_hashes_reads_only_this_deals_deliveries(monkeypatch):
         {"type": "released", "id": "7", "hash": "01" * 32},
     ]
     assert escrow.delivered_hashes(events, 7) == ["ab" * 32]
+
+
+def test_a_disputed_chain_deal_keeps_its_delivery_and_an_arbiter_key_is_ignored(gate):
+    body = {"id": "7", "buyer": "b", "seller": "s", "amount_micro_ccd": "1", "listing": "l", "deadline": 1, "state": "disputed", "delivered_at": 5, "delivery": "ab" * 32, "arbiter": None}
+    gate["/internal/escrow/deals/7"] = httpx.Response(200, json=body)
+    found = escrow.read_deal(7)
+    assert (found.state, found.delivered_at_ms, found.delivery) == (escrow.DISPUTED, 5, "ab" * 32)
+    assert escrow.DISPUTED in escrow.HOLDING
+    gate["/internal/escrow/deals/7"] = httpx.Response(200, json={**body, "delivered_at": None, "delivery": None})
+    with pytest.raises(escrow.EscrowError):
+        escrow.read_deal(7)

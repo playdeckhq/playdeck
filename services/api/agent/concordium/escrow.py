@@ -24,14 +24,15 @@ same order and form:
     DeliverParams { id: u64, hash: HashSha2256 }
         id         u64 little-endian
         hash       32 bytes, the SHA-256 of the delivered file's bytes
-    release(id: u64), claim(id: u64), refund(id: u64)
+    reject(id: u64), release(id: u64), claim(id: u64), refund(id: u64)
         id         u64 little-endian
 
 The rules the contract keeps (and the API checks before it builds a call, so a wallet is not asked to sign a call the
-contract will refuse): only the seller delivers, while the deal is funded or delivered, and delivering again replaces
-the hash and restarts the review; only the buyer releases, while funded or delivered; only the seller claims, once
-REVIEW_DAYS have passed since the latest delivery; the seller refunds at any time while the money is held, the buyer
-only while nothing was delivered and only from the deadline.
+contract will refuse): only the seller delivers, from funded or delivered before the deadline, from disputed at any
+time, and every delivery replaces the hash and starts a new review; only the buyer rejects, while delivered and before
+REVIEW_DAYS have passed since the latest delivery (the deal is then disputed); only the buyer releases, while the money
+is held; only the seller claims, while delivered (never disputed) once the review is over; the seller refunds at any
+time while the money is held, the buyer only while nothing was delivered and only from the deadline.
 
 `listing` on chain is the API's deal id ("dl_" and 16 hex digits). That ties one escrow to one deal: two deals of the
 same buyer on the same listing can never both claim the same money.
@@ -60,6 +61,7 @@ OPEN = f"{CONTRACT_NAME}.open"
 # the sponsor co-signs at most 30,000.
 SUGGESTED_ENERGY = 5000
 DELIVER = f"{CONTRACT_NAME}.deliver"
+REJECT = f"{CONTRACT_NAME}.reject"
 RELEASE = f"{CONTRACT_NAME}.release"
 CLAIM = f"{CONTRACT_NAME}.claim"
 REFUND = f"{CONTRACT_NAME}.refund"
@@ -72,10 +74,10 @@ DAY_MS = 24 * 60 * 60 * 1000
 REVIEW_DAYS = 3
 # The contract's limit on `listing`, in bytes.
 MAX_LISTING_BYTES = 64
-FUNDED, DELIVERED, RELEASED, REFUNDED = "funded", "delivered", "released", "refunded"
-CHAIN_STATES = (FUNDED, DELIVERED, RELEASED, REFUNDED)
+FUNDED, DELIVERED, DISPUTED, RELEASED, REFUNDED = "funded", "delivered", "disputed", "released", "refunded"
+CHAIN_STATES = (FUNDED, DELIVERED, DISPUTED, RELEASED, REFUNDED)
 # The states in which the contract holds the money.
-HOLDING = (FUNDED, DELIVERED)
+HOLDING = (FUNDED, DELIVERED, DISPUTED)
 PENDING, FINALIZED, FAILED = "pending", "finalized", "failed"
 # The gate reads one value from a node. Longer than this and it is not going to.
 _TIMEOUT_SECONDS = 15.0
@@ -300,8 +302,8 @@ def _chain_deal(body: dict) -> ChainDeal | None:
         delivery = None if body.get("delivery") is None else sha256_ref(body.get("delivery"))
     except ValueError:
         return None
-    # A delivered deal has both its time and its hash; a deal never delivered has neither.
-    if state == DELIVERED and (delivered_at is None or delivery is None):
+    # A delivered (or disputed) deal has both its time and its hash; a deal never delivered has neither.
+    if state in (DELIVERED, DISPUTED) and (delivered_at is None or delivery is None):
         return None
     if (body.get("delivered_at") is None) != (body.get("delivery") is None) or (body.get("delivered_at") is not None and delivered_at is None):
         return None

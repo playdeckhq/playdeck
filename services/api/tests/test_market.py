@@ -37,6 +37,7 @@ EU_LISTING = "lst_00000000000000e5"
 TX = "ab" * 32
 OTHER_TX = "cd" * 32
 DELIVER_TX = "ef" * 32
+REJECT_TX = "a1" * 32
 NOW_MS = 1_765_000_000_000
 _ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
@@ -229,7 +230,7 @@ class _Body:
             return httpx.Response(200, content=self.delivered[deal["id"]][1], headers={"content-type": "application/octet-stream"})
         if deal["kind"] != "commission":
             return httpx.Response(409, json={"error": "not_commission"})
-        if deal["status"] not in ("funded", "delivered"):
+        if deal["status"] not in ("funded", "delivered", "disputed"):
             return httpx.Response(409, json={"error": "status_not_allowed"})
         if path.endswith("/from-workspace"):
             name = payload["file_path"]
@@ -282,6 +283,11 @@ class _Gate:
         """The seller's deliver call, final: the event it logs, and the contract's deal as it holds it after."""
         self.transactions[tx] = {"status": "finalized", "events": [{"type": "delivered", "id": str(escrow_id), "seller": SELLER_ACCOUNT, "hash": sha256, "at": at}]}
         self.chain[escrow_id].update(state="delivered", delivered_at=at, delivery=sha256)
+
+    def disputed(self, tx: str, escrow_id: int):
+        """The buyer's reject call, final."""
+        self.transactions[tx] = {"status": "finalized", "events": [{"type": "disputed", "id": str(escrow_id), "by": BUYER_ACCOUNT}]}
+        self.chain[escrow_id]["state"] = "disputed"
 
 
 @pytest.fixture
@@ -1507,3 +1513,98 @@ def test_every_acting_market_tool_is_covered_and_no_reading_tool_is_staged():
     # Outside an orchestrator turn there is nothing to mark, and nothing is staged.
     market.stranger_words_read()
     assert not tools.needs_owner_yes("buy_digital")
+
+
+# ── Disputes: the buyer rejects a delivery ──────────────────────────
+
+
+def _disputed_deal(world) -> str:
+    deal_id = _funded_deal(world)
+    _signed_delivery(world, deal_id)
+    world["gate"].disputed(REJECT_TX, 7)
+    answer = _as(BUYER).post(f"/api/market/deals/{deal_id}/reject/sent", json={"transaction": REJECT_TX})
+    assert answer.status_code == 200, answer.text
+    return deal_id
+
+
+def test_the_buyer_rejects_a_delivery_during_the_review_and_the_payment_is_locked(world, monkeypatch):
+    sponsor = _sponsoring(monkeypatch)
+    deal_id = _funded_deal(world)
+    path = f"/api/market/deals/{deal_id}/reject"
+    assert _as(BUYER).post(f"{path}/prepare").status_code == 409
+    _signed_delivery(world, deal_id)
+    deal_view = _as(BUYER).get("/api/market/mine").json()["purchases"][0]
+    assert deal_view["escrow"]["delivered_at"] == NOW_MS and deal_view["review_ends_at"] == NOW_MS + 3 * escrow.DAY_MS
+
+    call = _as(BUYER).post(f"{path}/prepare").json()
+    assert call["entrypoint"] == "playdeck_escrow.reject" and call["parameter_hex"] == struct.pack("<Q", 7).hex()
+    assert _as(SELLER).post(f"{path}/prepare").status_code == 403
+    assert _as(BUYER).post(f"{path}/sponsor", json={"owner_account": BUYER_SECOND_ACCOUNT}).status_code == 403
+    assert _as(BUYER).post(f"{path}/sponsor", json={"owner_account": BUYER_ACCOUNT}).status_code == 200
+    assert sponsor.asked[0]["call"]["receive_name"] == "playdeck_escrow.reject"
+
+    world["gate"].disputed(REJECT_TX, 7)
+    assert _as(SELLER).post(f"{path}/sent", json={"transaction": REJECT_TX}).status_code == 403
+    answer = _as(BUYER).post(f"{path}/sent", json={"transaction": REJECT_TX})
+    assert answer.status_code == 200 and answer.json()["status"] == "disputed"
+    deal = world["body"].deals[deal_id]
+    assert deal["status"] == "disputed" and deal["escrow"]["rejected_tx"] == REJECT_TX
+    notes = world["told"]["notes"]
+    assert (BUYER, "You rejected the delivery for “Logo made for you”. Payment is locked until the buyer releases it or the seller refunds it") in notes
+    assert any(user == SELLER and line.startswith("The buyer rejected the delivery for “Logo made for you”. Payment is locked") for user, line in notes)
+    count = len(notes)
+    assert _as(BUYER).post(f"{path}/sent", json={"transaction": REJECT_TX}).status_code == 200 and len(world["told"]["notes"]) == count
+    assert _as(BUYER).post(f"{path}/prepare").status_code == 409
+
+
+def test_a_delivery_cannot_be_rejected_once_the_review_is_over(world, monkeypatch):
+    deal_id = _funded_deal(world)
+    _signed_delivery(world, deal_id)
+    monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + 3 * escrow.DAY_MS)
+    refused = _as(BUYER).post(f"/api/market/deals/{deal_id}/reject/prepare")
+    assert refused.status_code == 409 and "review time ended" in refused.json()["detail"]
+    # A reject that is not on chain marks nothing.
+    world["gate"].transactions[REJECT_TX] = {"status": "finalized", "events": []}
+    assert _as(BUYER).post(f"/api/market/deals/{deal_id}/reject/sent", json={"transaction": REJECT_TX}).status_code == 409
+    assert world["body"].deals[deal_id]["status"] == "delivered"
+
+
+def test_a_disputed_deal_ends_by_release_refund_or_a_new_delivery_never_a_claim(world, monkeypatch):
+    deal_id = _disputed_deal(world)
+    monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + 10 * escrow.DAY_MS)
+    claim = _as(SELLER).post(f"/api/market/deals/{deal_id}/claim/prepare")
+    assert claim.status_code == 409 and "rejected" in claim.json()["detail"]
+    assert _as(BUYER).post(f"/api/market/deals/{deal_id}/release/prepare").status_code == 200
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/refund/prepare").status_code == 200
+    assert _as(BUYER).post(f"/api/market/deals/{deal_id}/refund/prepare").status_code == 409
+    world["gate"].transactions[OTHER_TX] = {"status": "finalized", "events": [{"type": "refunded", "id": "7", "by": SELLER_ACCOUNT}]}
+    world["gate"].chain[7]["state"] = "refunded"
+    assert _as(SELLER).post(f"/api/market/deals/{deal_id}/refund/sent", json={"transaction": OTHER_TX}).status_code == 200
+    assert world["body"].deals[deal_id]["status"] == "refunded"
+
+
+def test_the_seller_answers_a_dispute_with_a_new_file_after_the_deadline(world, monkeypatch):
+    deal_id = _disputed_deal(world)
+    later = NOW_MS + 9 * escrow.DAY_MS
+    monkeypatch.setattr(market, "now_ms", lambda: later)
+    _deliver_upload(deal_id, content=b"revised concepts")
+    sha256 = hashlib.sha256(b"revised concepts").hexdigest()
+    call = _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/prepare")
+    assert call.status_code == 200 and call.json()["parameter"]["hash"] == sha256
+    world["gate"].delivered(OTHER_TX, 7, sha256, at=later)
+    answer = _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver/sent", json={"transaction": OTHER_TX})
+    assert answer.status_code == 200, answer.text
+    view = answer.json()["deal"]
+    assert view["status"] == "delivered" and view["delivery_signed"] is True
+    # A new review, counted from the new delivery.
+    assert view["review_ends_at"] == later + 3 * escrow.DAY_MS
+    assert _as(BUYER).get(f"/api/market/deals/{deal_id}/download").content == b"revised concepts"
+    assert _as(BUYER).post(f"/api/market/deals/{deal_id}/reject/prepare").status_code == 200
+
+
+def test_a_delivery_after_the_deadline_stays_refused_without_a_dispute(world, monkeypatch):
+    deal_id = _funded_deal(world)
+    _signed_delivery(world, deal_id)
+    monkeypatch.setattr(market, "now_ms", lambda: NOW_MS + 8 * escrow.DAY_MS)
+    upload = _as(SELLER).post(f"/api/market/deals/{deal_id}/deliver", files={"file": ("c.zip", b"late", "application/zip")})
+    assert upload.status_code == 409 and "deadline" in upload.json()["detail"]

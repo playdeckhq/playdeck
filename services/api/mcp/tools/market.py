@@ -415,6 +415,8 @@ def _deal_for_model(deal: dict) -> dict:
         "status": deal.get("status"),
         "delivered_file": (deal.get("delivery") or {}).get("file") if isinstance(deal.get("delivery"), dict) else None,
         "delivery_signed": bool(deal.get("delivery_signed")),
+        # Milliseconds since the epoch: the buyer may reject the signed delivery before it, the seller claim from it.
+        "review_ends_at": deal.get("review_ends_at"),
         "offers": [_offer_for_model(offer) for offer in offers if isinstance(offer, dict)],
     }
 

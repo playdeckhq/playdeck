@@ -81,6 +81,8 @@ _LISTING_RULE = "Check the item: a title of 3 to 80 characters, a category, a ki
 _FILE_RULE = "A digital item needs its file from your agent's workspace; a commission has none until it is delivered."
 _DELIVERY_RULE = "Deliver one file of at most 25 MB."
 _NOT_TAKEN = "The file was not taken, so nothing was delivered."
+_DISPUTED_NO_CLAIM = "The buyer rejected the delivery, so the money cannot be claimed. Deliver a new file, or refund the buyer."
+_LOCKED = "Payment is locked until the buyer releases it or the seller refunds it"
 _DELIVERED_NO_REFUND = "The work was delivered, so the money is no longer yours to take back. Release it, or ask the seller to refund."
 _PRICE_RULE = "Give the price as a whole number of micro CCD, above 0 and up to 100000 CCD."
 _PHOTO_RULE = "A photo is a JPEG, PNG or WebP image of at most 5 MB."
@@ -132,6 +134,7 @@ _DELIVERY_REFUSALS = {
     "not_commission": (409, "Only a commission is delivered; a digital item's file goes to its buyer when they pay."),
     "status_not_allowed": (409, "Deliver once the buyer has paid into escrow, and before the money is released or refunded."),
     "file_name_invalid": (400, f"{_DELIVERY_RULE} Give it a plain file name."),
+    "past_deadline": (409, "The deadline to deliver has passed. Refund the buyer, or agree a new deal."),
     "file_empty": (400, _DELIVERY_RULE),
     "file_too_large": (413, _DELIVERY_RULE),
     "file_path_invalid": (400, "Pick a file inside your agent's workspace."),
@@ -157,7 +160,7 @@ _DEAL_FIELDS = (
 _MIN_DEADLINE_MS = escrow.DEADLINE_DAYS * escrow.DAY_MS
 _CLOCK_SLACK_MS = 10 * 60 * 1000
 # The statuses a commission holds money in escrow in: paid in, and maybe delivered.
-_HELD = ("funded", "delivered")
+_HELD = ("funded", "delivered", "disputed")
 # What an EU-only listing asks the buyer's owner to have proved (agent/concordium/owner_proof.FACTS).
 _REGION_FACTS = {"EU": "eu-residence"}
 # Matches a file name as it may go into a Content-Disposition header: anything but the characters that would end the
@@ -531,6 +534,56 @@ def refund_sent(deal_id: str, payload: Any = Body(default=None), user: dict = De
     return _settle(deal_id, payload, user["id"], response, released=False)
 
 
+@router.post("/deals/{deal_id}/reject/prepare")
+def reject_prepare(deal_id: str, user: dict = Depends(get_current_user)) -> dict:
+    """
+    What the buyer's wallet sends to reject a delivery during the review (escrow.REVIEW_DAYS after the latest delivery
+    on chain). The deal is then disputed: the seller cannot claim, and the money stays locked until the buyer releases
+    it, the seller refunds it, or the seller delivers again.
+    """
+    return _id_call(_rejectable_deal(deal_id, user["id"])[0], escrow.REJECT)
+
+
+@router.post("/deals/{deal_id}/reject/sponsor")
+def reject_sponsor(deal_id: str, payload: Any = Body(default=None), user: dict = Depends(get_current_user)) -> dict:
+    """The reject call, co-signed for the account that paid into escrow (the buyer on chain), and no other."""
+    deal, chain = _rejectable_deal(deal_id, user["id"])
+    return _sponsored(user["id"], payload, _id_call(deal, escrow.REJECT), [chain.buyer])
+
+
+@router.post("/deals/{deal_id}/reject/sent")
+def reject_sent(deal_id: str, payload: Any = Body(default=None), user: dict = Depends(get_current_user), response: Response = None) -> dict:
+    """The buyer's wallet sent reject: once the chain shows this deal's escrow disputed, the deal is disputed."""
+    user_id = user["id"]
+    transaction = _transaction(_field(payload, "transaction"))
+    deal = _deal(deal_id)
+    if _role(deal, user_id) != "buyer":
+        raise HTTPException(status_code=403, detail="Only the buyer rejects a delivery.")
+    held = deal.get("escrow") if isinstance(deal.get("escrow"), dict) else {}
+    if deal["status"] == "disputed" and held.get("rejected_tx") == transaction:
+        return {"status": "disputed", "deal": _deal_view(deal)}
+    if deal["status"] != "delivered" or not isinstance(held.get("deal_id"), int):
+        raise HTTPException(status_code=409, detail=f"This deal is {deal['status']}; there is no delivery to reject.")
+    found = _final(transaction)
+    if found is None:
+        return _pending(response, deal)
+    escrow_id = held["deal_id"]
+    events = escrow.events_for(found.events, "Disputed", escrow_id)
+    chain = _chain_deal(escrow_id) if events else None
+    if chain is None or (chain.listing, chain.amount_micro_ccd, chain.state) != (deal["id"], int(deal["amount_micro_ccd"]), escrow.DISPUTED):
+        raise HTTPException(status_code=409, detail="That transaction did not reject this deal's delivery on Concordium. Nothing changed.")
+    updated = _update_deal(user_id, deal["id"], {"status": "disputed", "escrow": {**held, "rejected_tx": transaction}})
+    listing = _listing_for(deal)
+    title = _quoted(listing) if listing else "the commission"
+    market.receipt(user_id, f"Rejected the delivery for {title}", detail=f"{_LOCKED}; transaction {transaction}", source=f"escrow-rejected:{transaction}")
+    market.note(user_id, f"You rejected the delivery for {title}. {_LOCKED}")
+    seller_user = _other_side(deal, "buyer", listing)
+    if seller_user:
+        market.receipt(seller_user, f"The buyer rejected the delivery for {title}", detail=f"{_LOCKED}; you can also deliver a new file; transaction {transaction}", decided_by="rule", source=f"escrow-rejected-in:{transaction}")
+        market.note(seller_user, f"The buyer rejected the delivery for {title}. {_LOCKED}; or deliver a new file in Market")
+    return {"status": "disputed", "deal": _deal_view(updated), "explorer": escrow.explorer_link(transaction)}
+
+
 @router.post("/deals/{deal_id}/claim/prepare")
 def claim_prepare(deal_id: str, user: dict = Depends(get_current_user)) -> dict:
     """
@@ -597,7 +650,9 @@ def deliver_sent(deal_id: str, payload: Any = Body(default=None), user: dict = D
     # stands for the file the buyer gets, and the newer one is what to report.
     if chain is None or (chain.listing, chain.amount_micro_ccd, chain.state, chain.delivery) != (deal["id"], int(deal["amount_micro_ccd"]), escrow.DELIVERED, sha256):
         raise HTTPException(status_code=409, detail="That transaction did not record this deal's current file on Concordium. Nothing changed.")
-    updated = _update_deal(user_id, deal["id"], {"escrow": {**held, "delivered_tx": transaction, "delivery_hash": sha256}})
+    # delivered_at is the chain's block time of this delivery: the review (and the earliest claim) is counted from it.
+    record = {**held, "delivered_tx": transaction, "delivery_hash": sha256, "delivered_at": chain.delivered_at_ms}
+    updated = _update_deal(user_id, deal["id"], {"escrow": record})
     listing = _listing_for(deal)
     title = _quoted(listing) if listing else "the commission"
     file_name = _delivered_file_name(deal)
@@ -663,9 +718,7 @@ def deliver_commission(user_id: str, deal_id: str, *, upload: tuple[str, bytes] 
         raise HTTPException(status_code=409, detail=_DELIVERY_REFUSALS["not_commission"][1])
     if deal["status"] not in _HELD:
         raise HTTPException(status_code=409, detail=_DELIVERY_REFUSALS["status_not_allowed"][1])
-    deadline = (deal.get("escrow") or {}).get("deadline")
-    if not isinstance(deadline, int) or market.now_ms() >= deadline:
-        raise HTTPException(status_code=409, detail="The deadline to deliver has passed. Refund the buyer, or agree a new deal.")
+    _require_delivery_time(deal)
     if upload is None:
         try:
             body_client.workspace_path(file_path)
@@ -1137,7 +1190,8 @@ def _funded_deal(deal_id: str, user_id: str, *, who: tuple[str, ...]) -> dict:
     deal = _deal(deal_id)
     role = _role(deal, user_id)
     if role not in who:
-        raise HTTPException(status_code=403, detail="Only the buyer releases the money." if who == ("buyer",) else _NOT_YOUR_DEAL)
+        words = {("buyer",): "Only the buyer can do that on this deal.", ("seller",): "Only the seller can do that on this deal."}
+        raise HTTPException(status_code=403, detail=words.get(who, _NOT_YOUR_DEAL))
     if deal["status"] not in _HELD:
         raise HTTPException(status_code=409, detail=f"This deal is {deal['status']}; nothing is held in escrow for it.")
     held = deal.get("escrow")
@@ -1200,10 +1254,26 @@ def _refund_deal(deal_id: str, user_id: str) -> dict:
     return deal
 
 
+def _rejectable_deal(deal_id: str, user_id: str) -> tuple[dict, escrow.ChainDeal]:
+    """A deal the buyer may reject: a delivery is signed on chain and its review is still running."""
+    deal = _funded_deal(deal_id, user_id, who=("buyer",))
+    chain = _chain_deal_of(deal)
+    if chain.state == escrow.DISPUTED:
+        raise HTTPException(status_code=409, detail="You already rejected this delivery. " + _LOCKED + ".")
+    if chain.state != escrow.DELIVERED or chain.delivered_at_ms is None:
+        raise HTTPException(status_code=409, detail="There is no delivery signed on Concordium to reject yet.")
+    review_ends = chain.delivered_at_ms + escrow.REVIEW_DAYS * escrow.DAY_MS
+    if market.now_ms() >= review_ends:
+        raise HTTPException(status_code=409, detail=f"The review time ended at {_rfc3339(review_ends)}, so the delivery can no longer be rejected.")
+    return deal, chain
+
+
 def _claimable_deal(deal_id: str, user_id: str) -> dict:
     """A deal the seller may claim: the delivery is signed on chain and the buyer's review time is over."""
     deal = _funded_deal(deal_id, user_id, who=("seller",))
     chain = _chain_deal_of(deal)
+    if chain.state == escrow.DISPUTED:
+        raise HTTPException(status_code=409, detail=_DISPUTED_NO_CLAIM)
     if chain.state != escrow.DELIVERED or chain.delivered_at_ms is None:
         raise HTTPException(status_code=409, detail="Sign the delivery in Market first; the money can be claimed only after the buyer's review time.")
     review_ends = chain.delivered_at_ms + escrow.REVIEW_DAYS * escrow.DAY_MS
@@ -1223,12 +1293,24 @@ def _signable_delivery(deal_id: str, user_id: str) -> tuple[dict, str]:
         raise HTTPException(status_code=409, detail=f"This deal is {deal['status']}; upload the file first, then sign its delivery.")
     if held.get("delivered_tx") and held.get("delivery_hash") == sha256:
         raise HTTPException(status_code=409, detail="This file's delivery is already signed on Concordium.")
-    deadline = held.get("deadline")
-    # The seller's week ends at the escrow's deadline; after it the buyer may take the money back, so a delivery then
-    # is not offered here (MARKET-SPEC.md section 7).
-    if not isinstance(deadline, int) or market.now_ms() >= deadline:
-        raise HTTPException(status_code=409, detail="The deadline to deliver has passed. Refund the buyer, or agree a new deal.")
+    _require_delivery_time(deal)
     return deal, sha256
+
+
+def _require_delivery_time(deal: dict) -> None:
+    """
+    The seller's week ends at the escrow's deadline; after it the buyer may take the money back, so a delivery then is
+    not offered (MARKET-SPEC.md section 7), and the contract refuses it (TooLate). The one exception is an answer to a
+    rejected delivery: while the escrow is disputed the buyer cannot refund anyway, so the seller may deliver again at
+    any time. The chain is asked only once the deadline has passed, as only then does its word change the answer.
+    """
+    held = deal.get("escrow") if isinstance(deal.get("escrow"), dict) else {}
+    deadline = held.get("deadline")
+    if isinstance(deadline, int) and market.now_ms() < deadline:
+        return
+    if deal["status"] == "disputed" or (isinstance(held.get("deal_id"), int) and _chain_deal_of(deal).state == escrow.DISPUTED):
+        return
+    raise HTTPException(status_code=409, detail="The deadline to deliver has passed. Refund the buyer, or agree a new deal.")
 
 
 def _delivery_hash(deal: dict) -> str | None:
@@ -1636,6 +1718,14 @@ def _deal_view(deal: dict) -> dict:
     """A deal field by field, amounts as digit strings whichever way the body wrote them (a browser reads numbers as floats)."""
     view = {field: deal.get(field) for field in _DEAL_FIELDS}
     view["delivery_signed"] = _delivery_signed(deal)
+    held = deal.get("escrow") if isinstance(deal.get("escrow"), dict) else {}
+    delivered_at = held.get("delivered_at")
+    # When the buyer's review of the signed delivery ends: rejecting is possible before it, claiming from it.
+    view["review_ends_at"] = (
+        delivered_at + escrow.REVIEW_DAYS * escrow.DAY_MS
+        if isinstance(delivered_at, int) and not isinstance(delivered_at, bool) and view["delivery_signed"]
+        else None
+    )
     if view["amount_micro_ccd"] is not None:
         view["amount_micro_ccd"] = str(view["amount_micro_ccd"])
     if isinstance(view["offers"], list):
