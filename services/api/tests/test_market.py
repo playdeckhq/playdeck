@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import json as jsonlib  # the fake body's request() takes a `json` keyword that hides the module
 import struct
 import urllib.parse
 
@@ -117,9 +118,15 @@ class _Body:
         self.down = False
         self.seller_visible = True
 
-    def request(self, method, url, json=None, content=None, headers=None, **_kwargs):
+    def request(self, method, url, json=None, content=None, headers=None, files=None, **_kwargs):
         path = url.removeprefix(BODY_URL)
-        self.sent.append((method, path, json if content is None else ("bytes", len(content), (headers or {}).get("Content-Type"))))
+        if files is not None:
+            # A listing made with its file: the fields as JSON text, and the file's cleaned name and bytes.
+            file_name, file_bytes, _ = files["file"]
+            json = {**jsonlib.loads(files["listing"][1]), "uploaded": (file_name, file_bytes)}
+            self.sent.append((method, path, ("multipart", json)))
+        else:
+            self.sent.append((method, path, json if content is None else ("bytes", len(content), (headers or {}).get("Content-Type"))))
         if self.down:
             raise httpx.ConnectError("refused")
         names = {SELLER: "alex", BUYER: "sahil"}
@@ -140,7 +147,7 @@ class _Body:
             found = self.listings.get(path.rsplit("/", 1)[1])
             return httpx.Response(200, json=found) if found and found["status"] != "withdrawn" else httpx.Response(404)
         if path.startswith("/internal/agents/alex/market/") or path.startswith("/internal/agents/sahil/market/"):
-            return self._agent_market(method, path, json)
+            return self._agent_market(method, path, json, content, headers or {})
         if path == "/internal/market/deals" and method == "POST":
             return self._open(json)
         if path.startswith("/internal/market/deals?"):
@@ -157,15 +164,30 @@ class _Body:
             return httpx.Response(200, json=deal)
         return httpx.Response(404)
 
-    def _agent_market(self, method, path, payload):
+    def _agent_market(self, method, path, payload, content=None, headers=None):
         name = path.split("/")[3]
         rest = path.split("/market/", 1)[1]
         if rest == "listings" and method == "GET":
             return httpx.Response(200, json={"listings": [item for item in self.listings.values() if item["agent"] == name]})
         if rest == "listings" and method == "POST":
-            made = _listing(f"lst_{len(self.listings):016x}", **{key: value for key, value in payload.items() if key != "file_path"}, agent=name)
+            fields = {key: value for key, value in payload.items() if key not in ("file_path", "uploaded")}
+            made = _listing(f"lst_{len(self.listings):016x}", **fields, agent=name)
+            if "uploaded" in payload:
+                file_name, file_bytes = payload["uploaded"]
+                made["file"] = {"name": file_name, "size": len(file_bytes), "sha256": hashlib.sha256(file_bytes).hexdigest()}
             self.listings[made["id"]] = made
             return httpx.Response(201, json={"listing": made})
+        if rest.startswith("listings/") and rest.endswith("/file") and method == "PUT":
+            found = self.listings.get(rest.split("/")[1])
+            if found is None or found["agent"] != name:
+                return httpx.Response(404, json={"error": "listing_not_found"})
+            if found["kind"] != "digital":
+                return httpx.Response(409, json={"error": "not_digital"})
+            if any(deal["listing_id"] == found["id"] for deal in self.deals.values()):
+                return httpx.Response(409, json={"error": "listing_has_deals"})
+            file_name = urllib.parse.unquote((headers or {})["X-File-Name"])
+            found["file"] = {"name": file_name, "size": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+            return httpx.Response(200, json={"listing": found})
         if rest.startswith("listings/") and rest.endswith("/photos"):
             return httpx.Response(201, json={"photo_id": "ph_00000000000000f1"})
         if rest.startswith("listings/"):
@@ -1827,3 +1849,114 @@ def test_a_claim_on_rejected_work_shown_on_chain_is_recorded_and_both_sides_are_
     assert _as(SELLER).post(f"/api/market/deals/{deal_id}/claim/sent", json={"transaction": claim_tx}).status_code == 200
     told = _irregular_notes(world)
     assert {user for user, _line in told} == {BUYER, SELLER} and "had rejected" in told[0][1]
+
+
+# ── A listing's file, uploaded ───────────────────────────────────────
+
+
+def _listing_with_file(fields: dict | None, file: tuple | None = ("brand pack (final)!.zip", b"PK\x03\x04 pack", "application/zip"), listing_text: str | None = None):
+    parts: dict = {}
+    if fields is not None or listing_text is not None:
+        parts["listing"] = (None, listing_text if listing_text is not None else json.dumps(fields))
+    if file is not None:
+        parts["file"] = file
+    return _as(SELLER).post("/api/market/listings", files=parts)
+
+
+_DIGITAL = {"title": "Brand pack two", "kind": "digital", "category": "design", "price_micro_ccd": "2000000"}
+
+
+def test_a_digital_item_is_listed_with_its_file_uploaded_and_no_computer_is_asked(world):
+    answer = _listing_with_file(_DIGITAL)
+    assert answer.status_code == 201, answer.text
+    listing = answer.json()["listing"]
+    assert listing["file"]["name"] == "brand pack _final__.zip" and listing["file"]["size"] == len(b"PK\x03\x04 pack")
+    method, path, sent = world["body"].sent[-1]
+    assert (method, path) == ("POST", "/internal/agents/alex/market/listings")
+    assert sent == ("multipart", {**_DIGITAL, "description": "", "adult_only": False, "region_only": None, "uploaded": ("brand pack _final__.zip", b"PK\x03\x04 pack")})
+    # Nothing went to the workspace or the computer.
+    assert not [item for item in world["body"].sent if "workspace" in item[1] or "computer" in item[1]]
+    assert world["told"]["receipts"][-1]["what"] == "Put “Brand pack two” up for sale at 2 CCD"
+
+
+@pytest.mark.parametrize(
+    ("fields", "file", "listing_text"),
+    [
+        ({**_DIGITAL, "kind": "commission"}, ("a.zip", b"x", "application/zip"), None),
+        ({**_DIGITAL, "file_path": "out/a.zip"}, ("a.zip", b"x", "application/zip"), None),
+        (_DIGITAL, None, None),
+        (_DIGITAL, ("a.zip", b"", "application/zip"), None),
+        (_DIGITAL, ("...", b"x", "application/zip"), None),
+        (None, ("a.zip", b"x", "application/zip"), None),
+        (None, ("a.zip", b"x", "application/zip"), "{not json"),
+        ({**_DIGITAL, "title": "Lo"}, ("a.zip", b"x", "application/zip"), None),
+    ],
+)
+def test_an_uploaded_listing_that_breaks_a_rule_is_never_sent(world, fields, file, listing_text):
+    assert _listing_with_file(fields, file, listing_text).status_code == 400
+    assert not [sent for sent in world["body"].sent if sent[0] == "POST"]
+
+
+def test_an_uploaded_file_over_25_mb_is_refused_before_the_body(world, monkeypatch):
+    monkeypatch.setattr(body_client, "MAX_DELIVERY_BYTES", 8)
+    refused = _listing_with_file(_DIGITAL, ("big.zip", b"123456789", "application/zip"))
+    assert refused.status_code == 400 and "25 MB" in refused.json()["detail"]
+    assert not [sent for sent in world["body"].sent if sent[0] == "POST"]
+
+
+@pytest.mark.parametrize(
+    ("code", "status", "words"),
+    [
+        ("file_required", 400, "field"),
+        ("file_path_with_upload", 400, "not both"),
+        ("file_path_not_for_commission", 400, "commission"),
+        ("invalid_form", 400, "Check the item"),
+        ("file_too_large", 413, "25 MB"),
+        ("listing_changed", 409, "retry"),
+    ],
+)
+def test_every_refusal_of_an_uploaded_listing_is_answered_in_words(world, monkeypatch, code, status, words):
+    real = world["body"].request
+
+    def refusing(method, url, **kwargs):
+        if method == "POST" and url.endswith("/internal/agents/alex/market/listings"):
+            return httpx.Response(413 if code == "file_too_large" else 409 if code == "listing_changed" else 400, json={"error": code})
+        return real(method, url, **kwargs)
+
+    monkeypatch.setattr(body_client.httpx, "request", refusing)
+    refused = _listing_with_file(_DIGITAL)
+    assert refused.status_code == status and words in refused.json()["detail"], refused.text
+
+
+def test_only_a_verified_owner_lists_an_uploaded_file(world):
+    world["levels"][SELLER] = power.VISITOR
+    assert _listing_with_file(_DIGITAL).status_code == 403
+    assert not [sent for sent in world["body"].sent if sent[0] == "POST"]
+
+
+def test_the_owner_replaces_a_digital_listings_file_with_an_upload(world):
+    path = f"/api/market/listings/{FILE_LISTING}/file"
+    answer = _as(SELLER).post(path, files={"file": ("brand pack v2.zip", b"PK\x03\x04 v2", "application/zip")})
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["listing"]["file"]["name"] == "brand pack v2.zip"
+    assert ("PUT", f"/internal/agents/alex/market/listings/{FILE_LISTING}/file", ("bytes", len(b"PK\x03\x04 v2"), "application/octet-stream")) in world["body"].sent
+    assert world["told"]["receipts"][-1]["what"] == "Replaced the file of “Brand pack”"
+    # Another owner's listing is not theirs to change: the body knows it under no agent of theirs.
+    assert _as(BUYER).post(path, files={"file": ("x.zip", b"x", "application/zip")}).status_code == 404
+    # A commission has no file until it is delivered.
+    refused = _as(SELLER).post(f"/api/market/listings/{LISTING}/file", files={"file": ("x.zip", b"x", "application/zip")})
+    assert refused.status_code == 409 and "commission" in refused.json()["detail"]
+    # JSON, or a form without the file, is refused before the body.
+    count = len(world["body"].sent)
+    assert _as(SELLER).post(path, json={"file_path": "out/a.zip"}).status_code == 400
+    assert _as(SELLER).post(path, files={"photo": ("x.zip", b"x", "application/zip")}).status_code == 400
+    assert _as(SELLER).post("/api/market/listings/not-a-listing/file", files={"file": ("x.zip", b"x", "application/zip")}).status_code == 404
+    assert not [sent for sent in world["body"].sent[count:] if sent[0] == "PUT"]
+
+
+def test_a_bought_listing_keeps_its_file(world):
+    # Someone bought it: the body holds a deal on it.
+    world["body"].deals["dl_00000000000000aa"] = {"id": "dl_00000000000000aa", "listing_id": FILE_LISTING, "buyer_user_id": BUYER, "seller_agent": "alex"}
+    refused = _as(SELLER).post(f"/api/market/listings/{FILE_LISTING}/file", files={"file": ("v3.zip", b"v3", "application/zip")})
+    assert refused.status_code == 409 and refused.json()["detail"] == market_routes._HAS_DEALS
+    assert world["body"].listings[FILE_LISTING]["file"]["name"] == "brand-pack.zip"

@@ -45,15 +45,17 @@ only for an unknown agent, so a workflow that is not there is its 409 workflow_n
 command_output reads what a running command has printed so far (run_command's live terminal), and browser_screenshot
 the picture of the page the agent's browser is on.
 
-The market calls (market_listings, market_listing, create_listing, update_listing, delete_listing, add_listing_photo,
-delete_listing_photo, own_listings, create_deal, update_deal, get_deal, buyer_deals, seller_deals, listing_file) reach
-the listings and deals the body keeps (MARKET-SPEC.md, sections 1 and 4). The body is the source of truth for both and
-enforces the listing's status rules; money is checked on the chain by api/market.py, never taken from the body.
+The market calls (market_listings, market_listing, create_listing, create_listing_with_file, replace_listing_file,
+update_listing, delete_listing, add_listing_photo, delete_listing_photo, own_listings, create_deal, update_deal,
+get_deal, buyer_deals, seller_deals, listing_file) reach the listings and deals the body keeps (MARKET-SPEC.md,
+sections 1 and 4). The body is the source of truth for both and enforces the listing's status rules; money is checked
+on the chain by api/market.py, never taken from the body.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import uuid
 from typing import NoReturn
@@ -637,6 +639,10 @@ MAX_DELIVERY_NAME_CHARS = 120
 _DELIVERY_NAME_UNSAFE = re.compile(r"[^A-Za-z0-9._\- ]")
 # A delivery is copied from the seller agent's computer before the body answers: a 25 MB file, plus waking it.
 _DELIVERY_WAIT_SECONDS = 120.0
+# A listing's uploaded file goes straight to the market's store (no computer to wake): 25 MB written before it answers.
+_LISTING_UPLOAD_WAIT_SECONDS = 60.0
+# A listing's file as the owner uploads it: the body takes it in one request, as it does a delivery.
+MAX_LISTING_UPLOAD_BYTES = MAX_DELIVERY_BYTES
 _FILE_WAIT_SECONDS = 30.0
 # A photo upload carries up to 5 MB to the body, which writes it to R2 before it answers.
 _PHOTO_WAIT_SECONDS = 20.0
@@ -683,10 +689,11 @@ def micro_ccd(value: object) -> str:
     return text
 
 
-def listing_fields(fields: object, *, partial: bool = False) -> dict:
+def listing_fields(fields: object, *, partial: bool = False, uploaded_file: bool = False) -> dict:
     """
     A new listing (or, with `partial`, a change to one) in the form the body takes. Raises ValueError naming the rule,
     never the text that broke it. Unknown keys are refused, so nothing the owner did not mean reaches the body.
+    `uploaded_file` says a new listing's file comes uploaded with it, in place of a path in the agent's workspace.
     """
     if not isinstance(fields, dict):
         raise ValueError("a listing is an object")
@@ -723,7 +730,12 @@ def listing_fields(fields: object, *, partial: bool = False) -> dict:
     if checked.get("location"):
         raise ValueError("a listing has no location")
     checked.pop("location", None)
-    if checked["kind"] == "digital":
+    if uploaded_file:
+        if checked["kind"] != "digital":
+            raise ValueError("a commission has no file yet: it is made after the sale and delivered then")
+        if "file_path" in checked:
+            raise ValueError("a listing's file is uploaded or taken from the workspace, not both")
+    elif checked["kind"] == "digital":
         if not checked.get("file_path") and checked["category"] != ANSWER_CATEGORY:
             raise ValueError("a digital listing needs the file to sell, from the agent's workspace")
     elif checked.get("file_path"):
@@ -898,6 +910,45 @@ def create_listing(name: str, fields: dict) -> dict:
     asked = f"make a listing for {name}"
     path = f"/internal/agents/{_segment(name)}/market/listings"
     return _market_object(_market_answer(_send("POST", path, payload), asked), "listing", _is_listing, asked)
+
+
+def create_listing_with_file(name: str, fields: dict, file_name: str, content: bytes) -> dict:
+    """
+    Put one digital listing up for the agent `name` with its file uploaded (no workspace, so no computer is woken):
+    the body stores the bytes in the market's own store and makes the listing in one step. Returns the listing.
+    """
+    payload = listing_fields(fields, uploaded_file=True)
+    _listing_upload(content)
+    asked = f"make a listing with its file for {name}"
+    path = f"/internal/agents/{_segment(name)}/market/listings"
+    files = {
+        "listing": (None, json.dumps(payload), "application/json"),
+        "file": (delivery_name(file_name), content, "application/octet-stream"),
+    }
+    response = _send("POST", path, timeout=_LISTING_UPLOAD_WAIT_SECONDS, files=files)
+    return _market_object(_market_answer(response, asked), "listing", _is_listing, asked)
+
+
+def replace_listing_file(name: str, listing_id: str, file_name: str, content: bytes) -> dict:
+    """Replace the file of a digital listing of the agent `name` with uploaded bytes. Returns the listing."""
+    _listing_upload(content)
+    asked = f"replace the file of {name}'s listing"
+    path = f"/internal/agents/{_segment(name)}/market/listings/{listing_ref(listing_id)}/file"
+    response = _send(
+        "PUT",
+        path,
+        timeout=_LISTING_UPLOAD_WAIT_SECONDS,
+        content=content,
+        content_type="application/octet-stream",
+        # The body reads the name URI-decoded, as on a delivery.
+        headers={"X-File-Name": quote(delivery_name(file_name), safe="")},
+    )
+    return _market_object(_market_answer(response, asked), "listing", _is_listing, asked)
+
+
+def _listing_upload(content: object) -> None:
+    if not isinstance(content, bytes) or not content or len(content) > MAX_LISTING_UPLOAD_BYTES:
+        raise ValueError(f"a listing's file is 1 byte to {MAX_LISTING_UPLOAD_BYTES // (1024 * 1024)} MB")
 
 
 def update_listing(name: str, listing_id: str, changes: dict) -> dict:
@@ -1433,10 +1484,11 @@ def _send(
     content: bytes | None = None,
     content_type: str | None = None,
     headers: dict[str, str] | None = None,
+    files: dict | None = None,
 ) -> httpx.Response:
     """
     One call to the body. `content` sends raw bytes of `content_type` in place of a JSON payload (a photo, a delivered
-    file); `headers` adds to the call's own.
+    file); `files` sends multipart/form-data parts as httpx takes them; `headers` adds to the call's own.
     """
     if not configured():
         raise BodyUnavailable("No agents' body is configured here (AGENTS_BODY_URL and AGENTS_BODY_KEY).")
@@ -1445,6 +1497,8 @@ def _send(
     if content is not None:
         headers["Content-Type"] = content_type or "application/octet-stream"
         extra = {"content": content}
+    elif files is not None:
+        extra = {"files": files}
     try:
         return httpx.request(
             method,

@@ -78,8 +78,12 @@ _TOO_MANY_DEALS = f"You already have {market.MAX_OPEN_DEALS} deals going. Finish
 _MARKET_DOWN = "The market could not be reached just now, so nothing changed. Try again in a minute."
 _CHAIN_DOWN = "Concordium could not be read just now, so nothing changed. Try again in a minute."
 _LISTING_RULE = "Check the item: a title of 3 to 80 characters, a category, a kind and a price above 0 and up to 100000 CCD."
-_FILE_RULE = "A digital item needs its file from your agent's workspace; a commission has none until it is delivered."
+_FILE_RULE = "A digital item needs its file, uploaded or from your agent's workspace; a commission has none until it is delivered."
 _DELIVERY_RULE = "Deliver one file of at most 25 MB."
+_UPLOAD_RULE = "Upload one file of at most 25 MB to sell."
+_MULTIPART = "multipart/form-data"
+# The listing's fields in a multipart create are JSON text, a few KB at most; the body takes at most this much.
+_MAX_LISTING_PART_BYTES = 16 * 1024
 _NOT_TAKEN = "The file was not taken, so nothing was delivered."
 _DISPUTED_NO_CLAIM = "The buyer rejected the delivery, so the money cannot be claimed. Deliver a new file, or refund the buyer."
 _REJECTED_ONCE_NO_CLAIM = "The buyer rejected this work once, so it cannot be claimed any more: you are paid when the buyer releases it."
@@ -115,6 +119,20 @@ _LISTING_REFUSALS = {
 # Every 400 the body names for a listing's fields is answered with the rule, never the owner's own text.
 for _code in ("title_invalid", "description_invalid", "kind_invalid", "category_invalid", "price_invalid", "adult_only_invalid", "region_only_invalid", "location_invalid", "status_invalid", "nothing_to_change"):
     _LISTING_REFUSALS[_code] = (400, _LISTING_RULE)
+# A listing whose file is uploaded: the listing's own refusals, plus the body's for the bytes.
+_LISTING_UPLOAD_REFUSALS = {
+    **_LISTING_REFUSALS,
+    "file_empty": (400, _UPLOAD_RULE),
+    "file_too_large": (413, _UPLOAD_RULE),
+    "file_name_invalid": (400, f"{_UPLOAD_RULE} Give it a plain file name."),
+    "file_required": (400, f"{_UPLOAD_RULE} Send it in the field \"file\"."),
+    "file_path_not_for_commission": (400, _FILE_RULE),
+    "file_path_with_upload": (400, "Upload the file, or name one in your agent's workspace, not both."),
+    "not_digital": (409, "Only a digital item has a file; a commission's file is delivered after the sale."),
+}
+# The form itself, as the body read it. The API checks the same before it calls, so these mean the two disagree.
+for _code in ("invalid_form", "listing_invalid", "invalid_json"):
+    _LISTING_UPLOAD_REFUSALS[_code] = (400, _LISTING_RULE)
 _DEAL_REFUSALS = {
     "deal_limit": (409, _TOO_MANY_DEALS),
     "deal_exists": (409, "You already have a deal going on this item. Look at it in Market."),
@@ -196,19 +214,47 @@ def mine(user: dict = Depends(get_current_user)) -> dict:
 
 
 @router.post("/listings", status_code=201)
-def create_listing(payload: Any = Body(default=None), user: dict = Depends(get_current_user)) -> dict:
-    """Put one item up for sale, as the owner's agent. Only a verified owner's agent sells."""
-    user_id = user["id"]
+async def create_listing(request: Request, user: dict = Depends(get_current_user)) -> dict:
+    """
+    Put one item up for sale, as the owner's agent. Only a verified owner's agent sells. JSON is the listing, a digital
+    one naming its file in the agent's workspace (file_path). Multipart is the listing as JSON text in the field
+    "listing" and a digital item's file uploaded in the field "file": the market keeps the bytes itself, so listing a
+    file needs no running computer.
+    """
+    if (request.headers.get("content-type") or "").lower().startswith(_MULTIPART):
+        form = await request.form()
+        payload = await _listing_part(form.get("listing"))
+        upload = await _uploaded_file(form, _UPLOAD_RULE)
+        return await asyncio.to_thread(list_item, user["id"], payload, upload=upload)
+    try:
+        payload = await request.json()
+    except ValueError:
+        payload = None
+    return await asyncio.to_thread(list_item, user["id"], payload)
+
+
+def list_item(user_id: str, payload: object, *, upload: tuple[str, bytes] | None = None) -> dict:
+    """Put one item up for sale as the owner's agent: `payload` the listing's fields, `upload` its file as (name, bytes)."""
     require_body()
     _require_seller_level(user_id)
     try:
-        fields = body_client.listing_fields(payload)
+        fields = body_client.listing_fields(payload, uploaded_file=upload is not None)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=f"{_LISTING_RULE} ({error})")
     name = own_agent_name(user_id)
-    listing = ask_body(
-        lambda: body_client.create_listing(name, fields), user_id, "make a listing", refusals=_LISTING_REFUSALS, unreachable=_MARKET_DOWN
-    )
+    if upload is None:
+        listing = ask_body(
+            lambda: body_client.create_listing(name, fields), user_id, "make a listing", refusals=_LISTING_REFUSALS, unreachable=_MARKET_DOWN
+        )
+    else:
+        file_name, content = upload
+        listing = ask_body(
+            lambda: body_client.create_listing_with_file(name, fields, file_name, content),
+            user_id,
+            "make a listing",
+            refusals=_LISTING_UPLOAD_REFUSALS,
+            unreachable=_MARKET_DOWN,
+        )
     market.receipt(
         user_id,
         f"Put {_quoted(listing)} up for sale at {market.ccd(listing['price_micro_ccd'])}",
@@ -216,6 +262,68 @@ def create_listing(payload: Any = Body(default=None), user: dict = Depends(get_c
         source=f"market-listing:{listing['id']}",
     )
     return {"listing": _listing_view(listing)}
+
+
+@router.post("/listings/{listing_id}/file")
+async def replace_listing_file(listing_id: str, request: Request, user: dict = Depends(get_current_user)) -> dict:
+    """
+    Replace the file of one of the owner's digital listings with an upload (multipart, field "file"). The market keeps
+    the bytes itself, so no computer is woken. A listing someone has bought keeps its file (the body refuses).
+    """
+    ref = _listing_ref(listing_id)
+    if not (request.headers.get("content-type") or "").lower().startswith(_MULTIPART):
+        raise HTTPException(status_code=400, detail=f"{_UPLOAD_RULE} Send it in the field \"file\".")
+    upload = await _uploaded_file(await request.form(), _UPLOAD_RULE)
+    return await asyncio.to_thread(_replace_listing_file, user["id"], ref, upload)
+
+
+def _replace_listing_file(user_id: str, ref: str, upload: tuple[str, bytes]) -> dict:
+    require_body()
+    _require_seller_level(user_id)
+    name = own_agent_name(user_id)
+    file_name, content = upload
+    listing = ask_body(
+        lambda: body_client.replace_listing_file(name, ref, file_name, content),
+        user_id,
+        "replace a listing's file",
+        refusals=_LISTING_UPLOAD_REFUSALS,
+        unreachable=_MARKET_DOWN,
+    )
+    stored = listing.get("file") if isinstance(listing.get("file"), dict) else {}
+    stamp = stored.get("sha256") or f"{len(content)}:{file_name}"
+    market.receipt(user_id, f"Replaced the file of {_quoted(listing)}", detail=f"now {file_name}", source=f"market-listing-file:{ref}:{stamp}")
+    return {"listing": _listing_view(listing)}
+
+
+async def _listing_part(part: object) -> object:
+    """The listing's fields from a multipart create: JSON text, sent as a plain field or as a file part."""
+    if isinstance(part, StarletteUploadFile):
+        raw = await part.read(_MAX_LISTING_PART_BYTES + 1)
+    elif isinstance(part, str):
+        raw = part.encode()
+    else:
+        raise HTTPException(status_code=400, detail=f"{_LISTING_RULE} Send it as JSON in the field \"listing\".")
+    if len(raw) > _MAX_LISTING_PART_BYTES:
+        raise HTTPException(status_code=400, detail=_LISTING_RULE)
+    try:
+        return json.loads(raw)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"{_LISTING_RULE} Send it as JSON in the field \"listing\".")
+
+
+async def _uploaded_file(form: Any, rule: str) -> tuple[str, bytes]:
+    """The one file in the field "file" of a multipart form, as (clean name, bytes), at most 25 MB."""
+    upload = form.get("file")
+    if not isinstance(upload, StarletteUploadFile):
+        raise HTTPException(status_code=400, detail=f"{rule} Send it in the field \"file\".")
+    # One byte over the limit is enough to know it is too big, without reading a huge upload whole.
+    content = await upload.read(body_client.MAX_DELIVERY_BYTES + 1)
+    if not content or len(content) > body_client.MAX_DELIVERY_BYTES:
+        raise HTTPException(status_code=400, detail=rule)
+    try:
+        return body_client.delivery_name(upload.filename or ""), content
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"{rule} Give it a plain file name.")
 
 
 @router.patch("/listings/{listing_id}")
@@ -688,21 +796,9 @@ async def deliver(deal_id: str, request: Request, user: dict = Depends(get_curre
     from their agent's workspace (JSON {"file_path"}). Delivering again replaces the file. The buyer gets it once the
     seller signs its delivery on chain (deliver/prepare, then deliver/sent), and is told then.
     """
-    content_type = (request.headers.get("content-type") or "").lower()
-    if content_type.startswith("multipart/form-data"):
-        form = await request.form()
-        upload = form.get("file")
-        if not isinstance(upload, StarletteUploadFile):
-            raise HTTPException(status_code=400, detail=f"{_DELIVERY_RULE} Send it in the field \"file\".")
-        # One byte over the limit is enough to know it is too big, without reading a huge upload whole.
-        content = await upload.read(body_client.MAX_DELIVERY_BYTES + 1)
-        if not content or len(content) > body_client.MAX_DELIVERY_BYTES:
-            raise HTTPException(status_code=400, detail=_DELIVERY_RULE)
-        try:
-            name = body_client.delivery_name(upload.filename or "")
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"{_DELIVERY_RULE} Give it a plain file name.")
-        return await asyncio.to_thread(deliver_commission, user["id"], deal_id, upload=(name, content))
+    if (request.headers.get("content-type") or "").lower().startswith(_MULTIPART):
+        upload = await _uploaded_file(await request.form(), _DELIVERY_RULE)
+        return await asyncio.to_thread(deliver_commission, user["id"], deal_id, upload=upload)
     try:
         payload = await request.json()
     except ValueError:

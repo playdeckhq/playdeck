@@ -129,7 +129,7 @@ def sell_item(
     except ValueError as error:
         return _error("invalid", f"Nothing was listed: {error}.")
     try:
-        answer = market_routes.create_listing(fields, user={"id": user_id})
+        answer = market_routes.list_item(user_id, fields)
     except HTTPException as refused:
         return _refusal(refused, "Nothing was listed")
     listing = answer["listing"]
