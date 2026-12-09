@@ -7,6 +7,7 @@ import {
   Bot,
   CalendarClock,
   CalendarDays,
+  Compass,
   Globe,
   Inbox,
   ListChecks,
@@ -14,6 +15,7 @@ import {
   LockKeyhole,
   Mail,
   MessagesSquare,
+  PlugZap,
   ReceiptText,
   Settings,
   Store,
@@ -46,9 +48,12 @@ export const PERSONA_NAV: NavItem[] = [
   { href: "/dashboard/inbox",    label: "Needs you",     icon: Inbox,          tone: "amber",  badge: "inbox",    tourId: "tour-nav-inbox"    },
   { href: "/dashboard/messages", label: "Conversations", icon: MessagesSquare, tone: "blue",   tourId: "tour-nav-messages" },
   { href: "/dashboard/meetings", label: "Calendar",      icon: CalendarDays,   tone: "green",  badge: "meetings", tourId: "tour-nav-meetings" },
+  { href: "/dashboard/people",   label: "Network",       icon: Compass,        tone: "teal",   tourId: "tour-nav-people"   },
+  { href: "/dashboard/bring",    label: "Bring your agent", icon: PlugZap,     tone: "amber",  chainOnly: true },
 ];
 
-// The order the sidebar shows (9 Dec): Today, Market, Needs you, Conversations, Calendar, then the owner's own pages.
+// The order the sidebar shows (9 Dec): Today, Market, Needs you, Conversations, Calendar, Network, Bring your agent,
+// then the owner's own pages.
 export const YOU_NAV: NavItem[] = [
   { href: "/dashboard/agent",    label: "Your agent", icon: Bot,       tone: "pink",   chainOnly: true },
   { href: "/dashboard/wallet",   label: "Spending", icon: WalletCards, tone: "green",  tourId: "tour-nav-wallet", chainOnly: true },
